@@ -1737,6 +1737,12 @@ class SAr extends S {
   String get supportSuggestSlow => 'اتصالي بطيء';
 
   @override
+  String get supportSuggestBusy => 'هل الخدمة مزدحمة الآن؟';
+
+  @override
+  String get supportSuggestPremium => 'كيف أحصل على بريميوم؟';
+
+  @override
   String get supportWithTeam => 'هذه المحادثة الآن مع فريقنا.';
 
   @override

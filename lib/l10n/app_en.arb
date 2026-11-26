@@ -1449,6 +1449,14 @@
   "@supportSuggestSlow": {
     "description": "Suggested question on the empty support chat. The user speaks."
   },
+  "supportSuggestBusy": "Is it busy right now?",
+  "@supportSuggestBusy": {
+    "description": "Suggested question on the empty support chat while connected: whether Fortiva is busy now, as at peak hours. The user speaks."
+  },
+  "supportSuggestPremium": "How do I get Premium?",
+  "@supportSuggestPremium": {
+    "description": "Suggested question on the empty support chat while not connected and without Premium: how to get Premium, by buying it or through invites. The user speaks."
+  },
   "supportWithTeam": "This conversation is now with our team.",
   "@supportWithTeam": {
     "description": "Above the input box once people on the Fortiva team took over the conversation and the user is writing to them."

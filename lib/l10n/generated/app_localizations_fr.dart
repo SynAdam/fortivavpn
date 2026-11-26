@@ -1746,6 +1746,12 @@ class SFr extends S {
   String get supportSuggestSlow => 'Ma connexion est lente';
 
   @override
+  String get supportSuggestBusy => 'C\'est chargé en ce moment ?';
+
+  @override
+  String get supportSuggestPremium => 'Comment obtenir Premium ?';
+
+  @override
   String get supportWithTeam =>
       'Cette conversation est maintenant entre les mains de notre équipe.';
 

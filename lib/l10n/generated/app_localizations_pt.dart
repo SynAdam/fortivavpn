@@ -1727,6 +1727,12 @@ class SPt extends S {
   String get supportSuggestSlow => 'Minha conexão está lenta';
 
   @override
+  String get supportSuggestBusy => 'Está congestionado agora?';
+
+  @override
+  String get supportSuggestPremium => 'Como consigo o Premium?';
+
+  @override
   String get supportWithTeam => 'Esta conversa agora está com a nossa equipe.';
 
   @override

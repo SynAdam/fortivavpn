@@ -445,6 +445,8 @@
   "supportSuggestConnect": "Tôi không kết nối được",
   "supportSuggestData": "Hôm nay tôi có bao nhiêu dữ liệu?",
   "supportSuggestSlow": "Kết nối của tôi bị chậm",
+  "supportSuggestBusy": "Bây giờ có đang đông không?",
+  "supportSuggestPremium": "Làm sao để có Premium?",
   "supportWithTeam": "Cuộc trò chuyện này hiện do đội ngũ của chúng tôi tiếp nhận.",
   "supportTryAgainSoon": "Thử lại sau vài phút.",
   "supportDurationWholeHours": "{hours} giờ",

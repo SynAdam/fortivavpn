@@ -1714,6 +1714,12 @@ class SEn extends S {
   String get supportSuggestSlow => 'My connection is slow';
 
   @override
+  String get supportSuggestBusy => 'Is it busy right now?';
+
+  @override
+  String get supportSuggestPremium => 'How do I get Premium?';
+
+  @override
   String get supportWithTeam => 'This conversation is now with our team.';
 
   @override

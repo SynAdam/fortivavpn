@@ -469,6 +469,8 @@
   "supportSuggestConnect": "نمی‌تونم وصل بشم",
   "supportSuggestData": "امروز چقدر حجم دارم؟",
   "supportSuggestSlow": "اتصالم کنده",
+  "supportSuggestBusy": "الان شلوغه؟",
+  "supportSuggestPremium": "چطوری پریمیوم بگیرم؟",
   "supportWithTeam": "این گفتگو الان دست تیم ماست.",
   "supportTryAgainSoon": "چند دقیقه دیگه دوباره امتحان کن.",
   "supportDurationWholeHours": "{hours} ساعت",

@@ -1675,6 +1675,12 @@ class SFa extends S {
   String get supportSuggestSlow => 'اتصالم کنده';
 
   @override
+  String get supportSuggestBusy => 'الان شلوغه؟';
+
+  @override
+  String get supportSuggestPremium => 'چطوری پریمیوم بگیرم؟';
+
+  @override
   String get supportWithTeam => 'این گفتگو الان دست تیم ماست.';
 
   @override

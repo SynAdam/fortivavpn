@@ -1731,6 +1731,12 @@ class SDe extends S {
   String get supportSuggestSlow => 'Meine Verbindung ist langsam';
 
   @override
+  String get supportSuggestBusy => 'Ist es gerade ausgelastet?';
+
+  @override
+  String get supportSuggestPremium => 'Wie bekomme ich Premium?';
+
+  @override
   String get supportWithTeam => 'Dieses Gespräch liegt jetzt bei unserem Team.';
 
   @override

@@ -1731,6 +1731,12 @@ class SEs extends S {
   String get supportSuggestSlow => 'Mi conexión está lenta';
 
   @override
+  String get supportSuggestBusy => '¿Está saturado ahora mismo?';
+
+  @override
+  String get supportSuggestPremium => '¿Cómo consigo Premium?';
+
+  @override
   String get supportWithTeam =>
       'Esta conversación ahora está con nuestro equipo.';
 

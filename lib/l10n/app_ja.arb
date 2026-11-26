@@ -445,6 +445,8 @@
   "supportSuggestConnect": "接続できません",
   "supportSuggestData": "今日はあとどれくらいデータを使えますか？",
   "supportSuggestSlow": "接続が遅いです",
+  "supportSuggestBusy": "今は混んでいますか？",
+  "supportSuggestPremium": "プレミアムはどうすれば使えますか？",
   "supportWithTeam": "この会話は現在チームが対応しています。",
   "supportTryAgainSoon": "数分後にもう一度お試しください。",
   "supportDurationWholeHours": "{hours}時間",

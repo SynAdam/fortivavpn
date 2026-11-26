@@ -1714,6 +1714,12 @@ class SUz extends S {
   String get supportSuggestSlow => 'Ulanishim sekin';
 
   @override
+  String get supportSuggestBusy => 'Hozir band vaqtmi?';
+
+  @override
+  String get supportSuggestPremium => 'Premium\'ni qanday olaman?';
+
+  @override
   String get supportWithTeam => 'Bu suhbat endi jamoamizda.';
 
   @override

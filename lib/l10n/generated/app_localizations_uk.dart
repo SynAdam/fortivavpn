@@ -1762,6 +1762,12 @@ class SUk extends S {
   String get supportSuggestSlow => 'У мене повільне з\'єднання';
 
   @override
+  String get supportSuggestBusy => 'Зараз високе навантаження?';
+
+  @override
+  String get supportSuggestPremium => 'Як отримати Преміум?';
+
+  @override
   String get supportWithTeam => 'Цією розмовою тепер займається наша команда.';
 
   @override

@@ -1713,6 +1713,12 @@ class SHi extends S {
   String get supportSuggestSlow => 'मेरा कनेक्शन धीमा है';
 
   @override
+  String get supportSuggestBusy => 'क्या अभी व्यस्त समय है?';
+
+  @override
+  String get supportSuggestPremium => 'मुझे प्रीमियम कैसे मिलेगा?';
+
+  @override
   String get supportWithTeam => 'यह बातचीत अब हमारी टीम के पास है।';
 
   @override

@@ -445,6 +445,8 @@
   "supportSuggestConnect": "Ulana olmayapman",
   "supportSuggestData": "Bugun qancha trafikim bor?",
   "supportSuggestSlow": "Ulanishim sekin",
+  "supportSuggestBusy": "Hozir band vaqtmi?",
+  "supportSuggestPremium": "Premium'ni qanday olaman?",
   "supportWithTeam": "Bu suhbat endi jamoamizda.",
   "supportTryAgainSoon": "Bir necha daqiqadan keyin qayta urinib koʻring.",
   "supportDurationWholeHours": "{hours} soat",

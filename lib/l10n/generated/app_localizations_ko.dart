@@ -1618,6 +1618,12 @@ class SKo extends S {
   String get supportSuggestSlow => '연결이 느려요';
 
   @override
+  String get supportSuggestBusy => '지금 붐비나요?';
+
+  @override
+  String get supportSuggestPremium => '프리미엄은 어떻게 받나요?';
+
+  @override
   String get supportWithTeam => '이 대화는 이제 저희 팀이 맡고 있어요.';
 
   @override

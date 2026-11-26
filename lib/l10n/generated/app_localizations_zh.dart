@@ -1593,6 +1593,12 @@ class SZh extends S {
   String get supportSuggestSlow => '我的连接很慢';
 
   @override
+  String get supportSuggestBusy => '现在是高峰期吗？';
+
+  @override
+  String get supportSuggestPremium => '怎样获得高级版？';
+
+  @override
   String get supportWithTeam => '此对话现在由我们的团队处理。';
 
   @override

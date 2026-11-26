@@ -445,6 +445,8 @@
   "supportSuggestConnect": "Не можу підключитися",
   "supportSuggestData": "Скільки трафіку в мене сьогодні?",
   "supportSuggestSlow": "У мене повільне з'єднання",
+  "supportSuggestBusy": "Зараз високе навантаження?",
+  "supportSuggestPremium": "Як отримати Преміум?",
   "supportWithTeam": "Цією розмовою тепер займається наша команда.",
   "supportTryAgainSoon": "Спробуйте ще раз за кілька хвилин.",
   "supportDurationWholeHours": "{hours} год",

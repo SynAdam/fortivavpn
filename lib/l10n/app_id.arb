@@ -445,6 +445,8 @@
   "supportSuggestConnect": "Saya tidak bisa terhubung",
   "supportSuggestData": "Berapa data saya hari ini?",
   "supportSuggestSlow": "Koneksi saya lambat",
+  "supportSuggestBusy": "Apakah sedang ramai sekarang?",
+  "supportSuggestPremium": "Bagaimana cara mendapatkan Premium?",
   "supportWithTeam": "Percakapan ini sekarang ditangani tim kami.",
   "supportTryAgainSoon": "Coba lagi dalam beberapa menit.",
   "supportDurationWholeHours": "{hours} jam",

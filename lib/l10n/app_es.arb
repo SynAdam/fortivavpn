@@ -445,6 +445,8 @@
   "supportSuggestConnect": "No puedo conectarme",
   "supportSuggestData": "¿Cuántos datos tengo hoy?",
   "supportSuggestSlow": "Mi conexión está lenta",
+  "supportSuggestBusy": "¿Está saturado ahora mismo?",
+  "supportSuggestPremium": "¿Cómo consigo Premium?",
   "supportWithTeam": "Esta conversación ahora está con nuestro equipo.",
   "supportTryAgainSoon": "Intenta de nuevo en unos minutos.",
   "supportDurationWholeHours": "{hours} h",

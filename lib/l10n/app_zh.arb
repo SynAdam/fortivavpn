@@ -445,6 +445,8 @@
   "supportSuggestConnect": "我无法连接",
   "supportSuggestData": "我今天还有多少流量？",
   "supportSuggestSlow": "我的连接很慢",
+  "supportSuggestBusy": "现在是高峰期吗？",
+  "supportSuggestPremium": "怎样获得高级版？",
   "supportWithTeam": "此对话现在由我们的团队处理。",
   "supportTryAgainSoon": "请过几分钟再试。",
   "supportDurationWholeHours": "{hours} 小时",

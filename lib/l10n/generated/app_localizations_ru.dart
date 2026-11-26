@@ -1762,6 +1762,12 @@ class SRu extends S {
   String get supportSuggestSlow => 'У меня медленное соединение';
 
   @override
+  String get supportSuggestBusy => 'Сейчас высокая нагрузка?';
+
+  @override
+  String get supportSuggestPremium => 'Как получить Премиум?';
+
+  @override
   String get supportWithTeam =>
       'Теперь этим разговором занимается наша команда.';
 

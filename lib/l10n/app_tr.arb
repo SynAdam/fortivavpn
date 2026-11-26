@@ -445,6 +445,8 @@
   "supportSuggestConnect": "Bağlanamıyorum",
   "supportSuggestData": "Bugün ne kadar verim var?",
   "supportSuggestSlow": "Bağlantım yavaş",
+  "supportSuggestBusy": "Şu an yoğun mu?",
+  "supportSuggestPremium": "Premium'u nasıl alırım?",
   "supportWithTeam": "Bu konuşma artık ekibimizde.",
   "supportTryAgainSoon": "Birkaç dakika sonra yeniden deneyin.",
   "supportDurationWholeHours": "{hours} sa",

@@ -1688,6 +1688,12 @@ class SVi extends S {
   String get supportSuggestSlow => 'Kết nối của tôi bị chậm';
 
   @override
+  String get supportSuggestBusy => 'Bây giờ có đang đông không?';
+
+  @override
+  String get supportSuggestPremium => 'Làm sao để có Premium?';
+
+  @override
   String get supportWithTeam =>
       'Cuộc trò chuyện này hiện do đội ngũ của chúng tôi tiếp nhận.';
 

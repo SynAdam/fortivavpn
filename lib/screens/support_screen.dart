@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../core/design_system.dart';
 import '../core/haptics.dart';
 import '../core/state/app_config_state.dart';
+import '../core/state/billing_state.dart';
 import '../core/state/support_state.dart';
 import '../data/models/support_chat.dart';
 import '../data/models/version_info.dart';
@@ -171,13 +172,40 @@ class SupportScreen extends StatefulWidget {
         l10n.supportGenericError;
   }
 
-  /// The questions offered on an empty chat. Tapping one asks it, and it
-  /// counts like any other question.
-  static List<String> suggestions(S l10n) => [
-    l10n.supportSuggestConnect,
-    l10n.supportSuggestData,
-    l10n.supportSuggestSlow,
-  ];
+  /// The questions offered on an empty chat, by what the phone is doing.
+  /// Tapping one asks it, and it counts like any other question.
+  ///
+  /// Three in four questions asked in the chat in the 30 days to
+  /// 2026-11-25 were one of these taps. A phone that was not connected was
+  /// offered "My connection is slow", and its answer could only treat it
+  /// as a phone that cannot connect: 6 of the 13 answers rated down. So a
+  /// connected phone is offered its speed and whether Fortiva is busy now,
+  /// and one that is not connected is offered connecting and Premium.
+  /// Premium is left out while the phone has it.
+  static List<String> suggestions(
+    S l10n, {
+    bool connected = false,
+    bool premium = false,
+  }) => connected
+      ? [
+          l10n.supportSuggestSlow,
+          l10n.supportSuggestBusy,
+          l10n.supportSuggestData,
+        ]
+      : [
+          l10n.supportSuggestConnect,
+          l10n.supportSuggestData,
+          if (!premium) l10n.supportSuggestPremium,
+        ];
+
+  /// Whether this phone has Premium now, or false when that cannot be read.
+  static bool _premiumNow(BuildContext context) {
+    try {
+      return context.watch<BillingState?>()?.premium.active ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// The language to lay [text] out in: the app's own when the text starts
   /// in the app's script, else a stand-in for the script it starts in. So
@@ -645,7 +673,11 @@ class _SupportScreenState extends State<SupportScreen> {
         team: state.writesToTeam,
         suggestions: state.teamOnly || !canAsk
             ? const []
-            : SupportScreen.suggestions(l10n),
+            : SupportScreen.suggestions(
+                l10n,
+                connected: state.connectedNow,
+                premium: SupportScreen._premiumNow(context),
+              ),
         onAsk: canAsk ? (question) => _ask(state, question) : null,
       );
     }

@@ -1707,6 +1707,12 @@ class SUr extends S {
   String get supportSuggestSlow => 'میرا کنکشن سست ہے';
 
   @override
+  String get supportSuggestBusy => 'کیا ابھی رش ہے؟';
+
+  @override
+  String get supportSuggestPremium => 'مجھے پریمیم کیسے ملے گا؟';
+
+  @override
   String get supportWithTeam => 'یہ گفتگو اب ہماری ٹیم کے پاس ہے۔';
 
   @override

@@ -1694,6 +1694,12 @@ class SId extends S {
   String get supportSuggestSlow => 'Koneksi saya lambat';
 
   @override
+  String get supportSuggestBusy => 'Apakah sedang ramai sekarang?';
+
+  @override
+  String get supportSuggestPremium => 'Bagaimana cara mendapatkan Premium?';
+
+  @override
   String get supportWithTeam => 'Percakapan ini sekarang ditangani tim kami.';
 
   @override

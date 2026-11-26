@@ -445,6 +445,8 @@
   "supportSuggestConnect": "मैं कनेक्ट नहीं हो पा रहा",
   "supportSuggestData": "आज मेरे पास कितना डेटा है?",
   "supportSuggestSlow": "मेरा कनेक्शन धीमा है",
+  "supportSuggestBusy": "क्या अभी व्यस्त समय है?",
+  "supportSuggestPremium": "मुझे प्रीमियम कैसे मिलेगा?",
   "supportWithTeam": "यह बातचीत अब हमारी टीम के पास है।",
   "supportTryAgainSoon": "कुछ मिनट बाद फिर से कोशिश करें।",
   "supportDurationWholeHours": "{hours} घंटे",

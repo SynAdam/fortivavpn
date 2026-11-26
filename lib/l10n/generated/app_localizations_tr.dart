@@ -1691,6 +1691,12 @@ class STr extends S {
   String get supportSuggestSlow => 'Bağlantım yavaş';
 
   @override
+  String get supportSuggestBusy => 'Şu an yoğun mu?';
+
+  @override
+  String get supportSuggestPremium => 'Premium\'u nasıl alırım?';
+
+  @override
   String get supportWithTeam => 'Bu konuşma artık ekibimizde.';
 
   @override

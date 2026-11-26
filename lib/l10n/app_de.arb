@@ -445,6 +445,8 @@
   "supportSuggestConnect": "Ich kann keine Verbindung herstellen",
   "supportSuggestData": "Wie viel Datenvolumen habe ich heute?",
   "supportSuggestSlow": "Meine Verbindung ist langsam",
+  "supportSuggestBusy": "Ist es gerade ausgelastet?",
+  "supportSuggestPremium": "Wie bekomme ich Premium?",
   "supportWithTeam": "Dieses Gespräch liegt jetzt bei unserem Team.",
   "supportTryAgainSoon": "Versuch es in ein paar Minuten noch einmal.",
   "supportDurationWholeHours": "{hours} Std.",

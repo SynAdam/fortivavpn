@@ -1619,6 +1619,12 @@ class SJa extends S {
   String get supportSuggestSlow => '接続が遅いです';
 
   @override
+  String get supportSuggestBusy => '今は混んでいますか？';
+
+  @override
+  String get supportSuggestPremium => 'プレミアムはどうすれば使えますか？';
+
+  @override
   String get supportWithTeam => 'この会話は現在チームが対応しています。';
 
   @override

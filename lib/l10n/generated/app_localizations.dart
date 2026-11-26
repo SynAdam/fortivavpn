@@ -2799,6 +2799,18 @@ abstract class S {
   /// **'My connection is slow'**
   String get supportSuggestSlow;
 
+  /// Suggested question on the empty support chat while connected: whether Fortiva is busy now, as at peak hours. The user speaks.
+  ///
+  /// In en, this message translates to:
+  /// **'Is it busy right now?'**
+  String get supportSuggestBusy;
+
+  /// Suggested question on the empty support chat while not connected and without Premium: how to get Premium, by buying it or through invites. The user speaks.
+  ///
+  /// In en, this message translates to:
+  /// **'How do I get Premium?'**
+  String get supportSuggestPremium;
+
   /// Above the input box once people on the Fortiva team took over the conversation and the user is writing to them.
   ///
   /// In en, this message translates to:

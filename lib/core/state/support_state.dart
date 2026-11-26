@@ -264,6 +264,17 @@ class SupportState extends ChangeNotifier {
   final bool Function() _connected;
   final String? Function() _problem;
 
+  /// Whether the app is connected now, as a message would say it
+  /// (chatConnected), or false when that cannot be read. The chat screen
+  /// picks its suggested questions by it (SupportScreen.suggestions).
+  bool get connectedNow {
+    try {
+      return _connected();
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Whether the app is still looking for a way to connect
   /// (ConnectFlow.searching, or a tunnel being checked). False when not
   /// given.

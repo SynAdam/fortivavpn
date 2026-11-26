@@ -445,6 +445,8 @@
   "supportSuggestConnect": "لا أستطيع الاتصال",
   "supportSuggestData": "كم لديّ من البيانات اليوم؟",
   "supportSuggestSlow": "اتصالي بطيء",
+  "supportSuggestBusy": "هل الخدمة مزدحمة الآن؟",
+  "supportSuggestPremium": "كيف أحصل على بريميوم؟",
   "supportWithTeam": "هذه المحادثة الآن مع فريقنا.",
   "supportTryAgainSoon": "حاول مرة أخرى بعد بضع دقائق.",
   "supportDurationWholeHours": "{hours} س",

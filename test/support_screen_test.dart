@@ -181,16 +181,20 @@ class _Backend implements SupportService {
   }
 }
 
-SupportState _chatWith(_Backend backend, {DateTime Function()? clock}) =>
-    SupportState(
-      service: backend,
-      deviceId: () async => 'DEV-1',
-      register: () async {},
-      sharing: () async => false,
-      language: () => 'en',
-      clock: clock ?? () => _t0,
-      foreground: () => true,
-    );
+SupportState _chatWith(
+  _Backend backend, {
+  DateTime Function()? clock,
+  bool connected = false,
+}) => SupportState(
+  service: backend,
+  deviceId: () async => 'DEV-1',
+  register: () async {},
+  sharing: () async => false,
+  connected: () => connected,
+  language: () => 'en',
+  clock: clock ?? () => _t0,
+  foreground: () => true,
+);
 
 /// A 429 as the backend sends it, asking to wait [wait].
 ApiException _tooSoon(String code, Duration wait) => ApiException(
@@ -367,8 +371,9 @@ void main() {
     Locale locale = const Locale('en'),
     Future<void> Function(Uri url)? open,
     DateTime Function()? clock,
+    bool connected = false,
   }) async {
-    final state = _chatWith(backend, clock: clock);
+    final state = _chatWith(backend, clock: clock, connected: connected);
     await state.checkStatus(force: true);
     await tester.pumpWidget(
       ChangeNotifierProvider<SupportState>(
@@ -1901,13 +1906,15 @@ void main() {
     ) async {
       final backend = _Backend();
       await pumpChat(tester, backend);
+      // Not connected: connecting, the day's data and Premium.
       for (final text in [
         "I can't connect",
         'How much data do I have today?',
-        'My connection is slow',
+        'How do I get Premium?',
       ]) {
         expect(find.text(text), findsOneWidget);
       }
+      expect(find.text('My connection is slow'), findsNothing);
       // Only these three questions are offered.
       expect(find.byKey(const ValueKey('support-suggestion-3')), findsNothing);
       await tester.tap(find.text('How much data do I have today?'));
@@ -1924,6 +1931,70 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    testWidgets('a connected phone is offered speed and how busy it is', (
+      tester,
+    ) async {
+      final backend = _Backend();
+      await pumpChat(tester, backend, connected: true);
+      for (final text in [
+        'My connection is slow',
+        'Is it busy right now?',
+        'How much data do I have today?',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+      }
+      // A connected phone is not asked whether it can connect.
+      expect(find.text("I can't connect"), findsNothing);
+      expect(find.byKey(const ValueKey('support-suggestion-3')), findsNothing);
+      await tester.tap(find.text('Is it busy right now?'));
+      await tester.pump();
+      await tester.pump();
+      expect(backend.sent.single['text'], 'Is it busy right now?');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets(
+      'Premium is not offered to a phone that has it',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: S.localizationsDelegates,
+            supportedLocales: S.supportedLocales,
+            home: Builder(
+              builder: (context) {
+                final l10n = S.of(context)!;
+                expect(SupportScreen.suggestions(l10n, premium: true), [
+                  l10n.supportSuggestConnect,
+                  l10n.supportSuggestData,
+                ]);
+                expect(SupportScreen.suggestions(l10n), [
+                  l10n.supportSuggestConnect,
+                  l10n.supportSuggestData,
+                  l10n.supportSuggestPremium,
+                ]);
+                // Connected, Premium or not, the same three.
+                for (final premium in [false, true]) {
+                  expect(
+                    SupportScreen.suggestions(
+                      l10n,
+                      connected: true,
+                      premium: premium,
+                    ),
+                    [
+                      l10n.supportSuggestSlow,
+                      l10n.supportSuggestBusy,
+                      l10n.supportSuggestData,
+                    ],
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+      },
+    );
 
     testWidgets('a suggested question leaves what the user typed in the box', (
       tester,
