@@ -65,6 +65,11 @@ class DeviceIdentity {
 
   String? _cached;
 
+  /// The id once [resolve] has read or made it in this run, or null
+  /// before that. Never waits, for a call that must not be held up by
+  /// secure storage.
+  String? get known => _cached;
+
   Future<String> resolve() async {
     if (_cached != null) return _cached!;
 

@@ -59,10 +59,16 @@ class CandidateProber {
   static const lastRunKey = 'fortiva_candidate_probe_last_run';
 
   /// Never test more than this in one run, whatever the backend offers. It
-  /// caps a run at eight core starts even if a candidate list arrives long,
-  /// and the backend takes at most eight results in one report. It was
-  /// three, and the rest of a longer list was never tested on that phone.
-  static const maxPerRun = 8;
+  /// caps a run at twelve core starts even if a candidate list arrives
+  /// long. Every phone gets at most eight. A phone the backend places
+  /// outside Iran gets up to four more after those, links measured for its
+  /// own country, and they come last so the first eight are tested as
+  /// before. It was eight, and three before that.
+  static const maxPerRun = 12;
+
+  /// The most results the backend takes in one report; a longer run sends
+  /// them in more than one.
+  static const maxPerReport = 8;
 
   final CandidateSource _source;
   final CandidateProbe _probe;
@@ -196,7 +202,14 @@ class CandidateProber {
       // whole value of the reading. Claimed via_tunnel true, the backend
       // would refuse to attribute the result to a carrier and the run would
       // have measured nothing.
-      await _send(await _deviceId(), results, false);
+      final deviceId = await _deviceId();
+      for (var i = 0; i < results.length; i += maxPerReport) {
+        await _send(
+          deviceId,
+          results.skip(i).take(maxPerReport).toList(),
+          false,
+        );
+      }
     } catch (e) {
       debugPrint('CandidateProber: could not measure candidates: $e');
     } finally {

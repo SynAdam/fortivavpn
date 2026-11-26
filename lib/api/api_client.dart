@@ -308,8 +308,12 @@ class ApiClient {
 
   /// GET request. [fallback] false keeps the call on the phone's own
   /// network, for a call whose answer depends on the route it took.
-  Future<dynamic> get(String endpoint, {bool fallback = true}) =>
-      _send('GET', endpoint, null, fallback: fallback);
+  /// [headers] go with this call on every route, after [ApiConfig.headers].
+  Future<dynamic> get(
+    String endpoint, {
+    bool fallback = true,
+    Map<String, String>? headers,
+  }) => _send('GET', endpoint, null, fallback: fallback, headers: headers);
 
   /// POST request
   Future<dynamic> post(String endpoint, {Map<String, dynamic>? body}) =>
@@ -355,13 +359,15 @@ class ApiClient {
           )
           as Uint8List;
 
-  /// [file] is set for [getBytes], and null for a JSON call.
+  /// [file] is set for [getBytes], and null for a JSON call. [headers] are
+  /// sent beside [ApiConfig.headers] on a JSON call.
   Future<dynamic> _send(
     String method,
     String endpoint,
     Map<String, dynamic>? body, {
     required bool fallback,
     _File? file,
+    Map<String, String>? headers,
   }) async {
     final routes = fallback ? _routes() : Stream.value(_Route.direct());
     var tunnelFailed = false;
@@ -373,7 +379,7 @@ class ApiClient {
       final http.BaseResponse response;
       try {
         response = file == null
-            ? await _attempt(route, method, endpoint, encoded)
+            ? await _attempt(route, method, endpoint, encoded, headers)
             : await _open(route, endpoint);
       } catch (e, st) {
         _observe(method, endpoint, route, encoded, watch, error: e);
@@ -602,14 +608,16 @@ class ApiClient {
     _Route route,
     String method,
     String endpoint,
-    String? encoded,
-  ) {
+    String? encoded, [
+    Map<String, String>? extra,
+  ]) {
     final (client, base) = _clientFor(route);
     final uri = Uri.parse('$base$endpoint');
+    final headers = {...ApiConfig.headers, ...?extra};
     final Future<http.Response> request = switch (method) {
-      'GET' => client.get(uri, headers: ApiConfig.headers),
-      'POST' => client.post(uri, headers: ApiConfig.headers, body: encoded),
-      'DELETE' => client.delete(uri, headers: ApiConfig.headers),
+      'GET' => client.get(uri, headers: headers),
+      'POST' => client.post(uri, headers: headers, body: encoded),
+      'DELETE' => client.delete(uri, headers: headers),
       _ => throw ArgumentError.value(method, 'method'),
     };
     return request.timeout(ApiConfig.timeout);

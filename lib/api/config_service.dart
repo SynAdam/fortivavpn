@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
+
 import 'api_client.dart';
+import 'device_identity.dart';
 import '../data/models/door_outbound.dart';
 import '../data/models/probe_candidate.dart';
 import '../data/models/server.dart';
@@ -23,9 +26,45 @@ abstract interface class CandidateSource {
 class ConfigService implements ServerConfigSource, CandidateSource {
   static final ConfigService _instance = ConfigService._internal();
   factory ConfigService() => _instance;
-  ConfigService._internal();
+  ConfigService._internal() : _client = ApiClient(), _deviceId = _knownDeviceId;
 
-  final ApiClient _client = ApiClient();
+  /// A service on [client] whose device id comes from [deviceId], for
+  /// tests that have no network and no secure storage.
+  @visibleForTesting
+  ConfigService.forTest({
+    required ApiClient client,
+    required String? Function() deviceId,
+  }) : _client = client,
+       _deviceId = deviceId;
+
+  static String? _knownDeviceId() => DeviceIdentity.instance.known;
+
+  final ApiClient _client;
+  final String? Function() _deviceId;
+
+  /// The header that names this device on the two shared lists below. The
+  /// backend reads it to order a phone's community list, and to add links
+  /// to test, by what phones in its own country got through; without it
+  /// the phone gets the list for its network, as before. The value is the
+  /// device id this app registered and already sends in every
+  /// /api/v1/devices/ path.
+  static const deviceIdHeader = 'X-Device-Id';
+
+  /// [deviceIdHeader] with this device's id, or null when the id is not
+  /// known yet in this run or cannot be read, so the call still goes out
+  /// without it. It never waits for the id: these lists feed the shared
+  /// link fallback, which must start as soon as it did before. The app
+  /// reads its id when it registers at launch, so the id is known by the
+  /// time these lists are fetched. Never throws.
+  Map<String, String>? _deviceHeaders() {
+    try {
+      final id = _deviceId()?.trim() ?? '';
+      return id.isEmpty ? null : {deviceIdHeader: id};
+    } catch (e) {
+      debugPrint('ConfigService: could not read the device id ($e)');
+      return null;
+    }
+  }
 
   /// Get all official configs from backend
   ///
@@ -50,12 +89,15 @@ class ConfigService implements ServerConfigSource, CandidateSource {
 
   /// Get community configs (from Telegram channels and other sources)
   ///
-  /// GET /api/v1/configs/community
+  /// GET /api/v1/configs/community, with [deviceIdHeader].
   ///
   /// Returns a list of raw connection URI strings
   @override
   Future<List<String>> getCommunityConfigs() async {
-    final response = await _client.get('/api/v1/configs/community');
+    final response = await _client.get(
+      '/api/v1/configs/community',
+      headers: _deviceHeaders(),
+    );
 
     if (response is! List) {
       throw ApiException(
@@ -69,7 +111,9 @@ class ConfigService implements ServerConfigSource, CandidateSource {
 
   /// Get the links an operator wants measured from this network.
   ///
-  /// GET /api/v1/configs/candidates
+  /// GET /api/v1/configs/candidates, with [deviceIdHeader]. A phone the
+  /// backend places outside Iran gets up to four more after the first
+  /// eight, for its own country.
   ///
   /// Almost always empty. These are NOT servers: they are dialled once by
   /// the delay test so the backend can learn whether they work from inside
@@ -78,7 +122,10 @@ class ConfigService implements ServerConfigSource, CandidateSource {
   /// one bad entry cannot stop the rest being measured.
   @override
   Future<List<ProbeCandidate>> getProbeCandidates() async {
-    final response = await _client.get('/api/v1/configs/candidates');
+    final response = await _client.get(
+      '/api/v1/configs/candidates',
+      headers: _deviceHeaders(),
+    );
 
     if (response is! List) {
       throw ApiException(

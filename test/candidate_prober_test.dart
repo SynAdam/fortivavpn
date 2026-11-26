@@ -211,13 +211,46 @@ void main() {
   test('never tests more than the per-run cap, however many arrive', () async {
     final t = build(
       candidates: [
-        for (var i = 1; i <= 10; i++) candidate(i, host: 'h$i.example.com'),
+        for (var i = 1; i <= 20; i++) candidate(i, host: 'h$i.example.com'),
       ],
     );
 
     await t.prober.maybeRun(idle: true);
 
+    expect(CandidateProber.maxPerRun, 12);
     expect(t.probed, hasLength(CandidateProber.maxPerRun));
+  });
+
+  test('a run of more than eight is sent in reports of at most eight, in '
+      'order', () async {
+    // The backend takes at most eight results in one report. A phone it
+    // places outside Iran gets up to four more candidates after the eight
+    // every phone gets.
+    final t = build(
+      candidates: [
+        for (var i = 1; i <= 12; i++) candidate(i, host: 'h$i.example.com'),
+      ],
+    );
+
+    await t.prober.maybeRun(idle: true);
+
+    expect(t.sent.map((r) => r.length), [8, 4]);
+    expect(t.sent.expand((r) => r).map((p) => p['candidate_id']), [
+      for (var i = 1; i <= 12; i++) i,
+    ]);
+    expect(t.viaTunnel, [false, false]);
+  });
+
+  test('eight or fewer go in one report', () async {
+    final t = build(
+      candidates: [
+        for (var i = 1; i <= 8; i++) candidate(i, host: 'h$i.example.com'),
+      ],
+    );
+
+    await t.prober.maybeRun(idle: true);
+
+    expect(t.sent.map((r) => r.length), [8]);
   });
 
   test('a link the test cannot dial does not take a place', () async {
@@ -231,16 +264,16 @@ void main() {
               '?security=tls&allowInsecure=1#i',
           label: 'i',
         ),
-        for (var i = 1; i <= 10; i++) candidate(i, host: 'h$i.example.com'),
+        for (var i = 1; i <= 14; i++) candidate(i, host: 'h$i.example.com'),
       ],
     );
 
     await t.prober.maybeRun(idle: true);
 
     expect(t.probed.map((s) => s.id), [
-      for (var i = 1; i <= 8; i++) 'candidate-$i',
+      for (var i = 1; i <= 12; i++) 'candidate-$i',
     ]);
-    expect(t.sent.single, hasLength(8));
+    expect(t.sent.map((r) => r.length), [8, 4]);
   });
 
   test('tests vmess, trojan and ss candidates too', () async {
