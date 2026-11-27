@@ -15,9 +15,10 @@ import 'vpn_event_reporter.dart';
 /// row's `client_ts` by the gap, as it does for door checks and events,
 /// because some phones' clocks are hours or days off.
 ///
-/// Three reports use it: what the size probe measured (SizeProbeRunner),
-/// what each connect tap did (ConnectTraces) and the record of the app's
-/// own uploads (DeliveryLog). All three follow what the door checks
+/// Four reports use it: what the size probe measured (SizeProbeRunner),
+/// what each connect tap did (ConnectTraces), the record of the app's own
+/// uploads (DeliveryLog) and each time the app asked Google Play for its
+/// rating card (ReviewAskReport). All four follow what the door checks
 /// learned (see VpnEventReporter):
 ///
 /// * every upload stays under [VpnEventReporter.probeUploadBytes], because
@@ -126,12 +127,46 @@ class ReportQueue {
     clock: clock,
   );
 
+  /// Each time the app asked Google Play for its rating card, and Play's
+  /// answer, for POST /devices/{id}/review-asks. See ReviewAskReport.
+  factory ReportQueue.reviewAsks({
+    BackendPost? post,
+    Future<String> Function()? deviceId,
+    Future<void> Function()? register,
+    DateTime Function()? clock,
+  }) => ReportQueue(
+    storageKey: reviewAsksKey,
+    path: 'review-asks',
+    keptFor: reviewAsksKeptFor,
+    // Two rows per ask and at most three asks per install, so this is
+    // never reached.
+    maxRows: 20,
+    post: post,
+    deviceId: deviceId,
+    register: register,
+    clock: clock,
+  );
+
   static const sizeProbesKey = 'fortiva_size_probes_queue';
   static const deliveryLogKey = 'fortiva_delivery_log_queue';
   static const connectTracesKey = 'fortiva_connect_traces_queue';
+  static const reviewAsksKey = 'fortiva_review_asks_queue';
+
+  /// How long a rating card ask may wait for a route. Much longer than the
+  /// door checks wait, because a count stays true however late it arrives,
+  /// while a reading of the network goes stale. A phone makes at most six
+  /// of these rows ever, so they cost nothing to keep. And 30 days covers
+  /// a backend that does not have the endpoint yet: the rows wait for a
+  /// later run of the app to find it.
+  static const reviewAsksKeptFor = Duration(days: 30);
 
   /// Every queue's storage, for the sharing switch to drop.
-  static const allKeys = [sizeProbesKey, deliveryLogKey, connectTracesKey];
+  static const allKeys = [
+    sizeProbesKey,
+    deliveryLogKey,
+    connectTracesKey,
+    reviewAsksKey,
+  ];
 
   /// Where the rows are stored.
   final String storageKey;

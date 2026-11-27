@@ -328,7 +328,7 @@ class SEs extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      'Envía informes de conexión, tu operador y tu país, el modelo del teléfono, la versión de Android, dónde encontraste la app según Google Play y si viste o tocaste nuestros mensajes, nuestras ofertas de Premium y nuestra tarjeta de invitación. Mientras esté activado, la app también prueba servidores en segundo plano, incluidos servidores públicos que comparten otras personas. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
+      'Envía informes de conexión, tu operador y tu país, el modelo del teléfono, la versión de Android, dónde encontraste la app según Google Play, si viste o tocaste nuestros mensajes, nuestras ofertas de Premium y nuestra tarjeta de invitación, y cuándo la app pidió una valoración a Google Play. Mientras esté activado, la app también prueba servidores en segundo plano, incluidos servidores públicos que comparten otras personas. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
 
   @override
   String get security => 'Cumplimiento';

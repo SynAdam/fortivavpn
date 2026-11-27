@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/state/review_prompt.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/review_ask_report.dart';
 
 /// 10:00 in Tehran on 2026-10-06.
 final _t0 = DateTime.utc(2026, 10, 6, 6, 30);
@@ -14,16 +18,26 @@ void main() {
   late String? installer;
   late int requests;
   late Object? requestError;
+  late FakeReviewAskReport report;
+
+  /// What the report had been told when Play was asked.
+  late List<ReviewAskCall>? reportedBeforeRequest;
+
+  /// How long Play takes to answer, on the test clock.
+  late Duration requestTakes;
 
   ReviewPrompt make() => ReviewPrompt(
     installer: () async => installer,
     request: () async {
       requests++;
+      reportedBeforeRequest = [...report.calls];
+      now = now.add(requestTakes);
       if (requestError != null) throw requestError!;
       return {'ok': true};
     },
     openListing: () async => true,
     clock: () => now,
+    report: report,
   );
 
   setUp(() {
@@ -32,6 +46,9 @@ void main() {
     installer = ReviewPrompt.playInstaller;
     requests = 0;
     requestError = null;
+    report = FakeReviewAskReport();
+    reportedBeforeRequest = null;
+    requestTakes = Duration.zero;
   });
 
   /// A verified connect on each of [days] Tehran days, ending at [_t0].
@@ -204,6 +221,129 @@ void main() {
     expect(await review.due(enabled: true, upSince: longEnough()), isFalse);
     await goodDays(review, 3);
     expect(await review.due(enabled: true, upSince: longEnough()), isTrue);
+  });
+
+  group('reports each ask', () {
+    test('the ask is reported before Play is asked', () async {
+      final review = make();
+      await goodDays(review, 3);
+      await review.ask();
+      final before = reportedBeforeRequest!;
+      expect(before, hasLength(1));
+      expect(before.single.kind, 'asked');
+      expect(before.single.ask, 1);
+      expect(before.single.at, _t0);
+    });
+
+    test('the ask number is 1, then 2 in a later run past the gap', () async {
+      var review = make();
+      await goodDays(review, 3);
+      await review.ask();
+
+      // A new run on the same saved record, once the gap has passed.
+      now = _t0.add(ReviewPrompt.askGap);
+      review = make();
+      expect(await review.due(enabled: true, upSince: longEnough()), isTrue);
+      await review.ask();
+
+      expect([for (final c in report.of('asked')) c.ask], [1, 2]);
+      expect([for (final c in report.of('answered')) c.ask], [1, 2]);
+      expect(report.of('asked').last.at, _t0.add(ReviewPrompt.askGap));
+    });
+
+    test('the answer is reported once it arrives, with the time of the '
+        'ask', () async {
+      requestTakes = const Duration(seconds: 40);
+      final review = make();
+      await goodDays(review, 3);
+      await review.ask();
+
+      expect([for (final c in reportedBeforeRequest!) c.kind], ['asked']);
+      expect([for (final c in report.calls) c.kind], ['asked', 'answered']);
+      final answered = report.of('answered').single;
+      expect(answered.ask, 1);
+      expect(answered.at, _t0);
+      expect(answered.answer, {'ok': true});
+      expect(answered.thrown, isNull);
+    });
+
+    test('a request that throws is still reported as answered, with the '
+        'error', () async {
+      final error = Exception('Play is not there');
+      requestError = error;
+      final review = make();
+      await goodDays(review, 3);
+      await review.ask();
+
+      final answered = report.of('answered').single;
+      expect(answered.ask, 1);
+      expect(answered.at, _t0);
+      expect(answered.answer, isNull);
+      expect(answered.thrown, same(error));
+    });
+
+    test('a second ask in the same run reports nothing', () async {
+      final review = make();
+      await goodDays(review, 3);
+      await review.ask();
+      await review.ask();
+      expect(requests, 1);
+      expect([for (final c in report.calls) c.kind], ['asked', 'answered']);
+    });
+
+    test('an ask whose record cannot be read is reported as ask 0', () async {
+      final review = ReviewPrompt(
+        installer: () async => installer,
+        request: () async => {'ok': true},
+        clock: () => now,
+        prefs: () => Future.error(StateError('no preferences')),
+        report: report,
+      );
+      await review.ask();
+      expect([for (final c in report.calls) c.ask], [0, 0]);
+    });
+
+    test('a report that never finishes does not delay the ask', () async {
+      report = FakeReviewAskReport(neverDone: true);
+      final review = make();
+      await goodDays(review, 3);
+      await review.ask().timeout(const Duration(seconds: 1));
+
+      expect(requests, 1);
+      expect([for (final c in report.calls) c.kind], ['asked', 'answered']);
+      final prefs = await SharedPreferences.getInstance();
+      final saved =
+          jsonDecode(prefs.getString(ReviewPrompt.stateKey)!)
+              as Map<String, dynamic>;
+      expect(saved['asks'], 1);
+    });
+
+    for (final broken in ['throws at once', 'fails later']) {
+      test('a report that $broken never stops the ask, and the record still '
+          'counts it', () async {
+        report = FakeReviewAskReport(
+          throwNow: broken == 'throws at once',
+          failLater: broken == 'fails later',
+        );
+        final review = make();
+        await goodDays(review, 3);
+        await review.ask();
+        // Let a failed future's error arrive, so an unhandled one fails the
+        // test.
+        await pumpEventQueue();
+
+        expect(requests, 1);
+        expect([for (final c in report.calls) c.kind], ['asked', 'answered']);
+        final prefs = await SharedPreferences.getInstance();
+        final saved =
+            jsonDecode(prefs.getString(ReviewPrompt.stateKey)!)
+                as Map<String, dynamic>;
+        expect(saved['asks'], 1);
+        expect(saved['asked_at'], _t0.millisecondsSinceEpoch);
+        now = _t0.add(const Duration(days: 1));
+        expect(await make().due(enabled: true, upSince: longEnough()), isFalse);
+      });
+    }
   });
 
   group('review_prompt flag', () {

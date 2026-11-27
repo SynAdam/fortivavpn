@@ -323,7 +323,9 @@ on 160.0.
 ## Not done yet
 
 What the app has and the extension does not, besides what a browser cannot
-do (it cannot run Xray or speak VLESS, see "How it connects"):
+do (it cannot run Xray or speak VLESS, see "How it connects", and Google
+Play's in-app rating card does not exist in a browser, so the extension
+never asks for it and sends no rating asks):
 
 - Invite codes: entering a friend's code, and the invite screen with the
   data a person's invites earn. The code sheet takes Premium keys and gift
@@ -337,6 +339,8 @@ do (it cannot run Xray or speak VLESS, see "How it connects"):
 - Reporting how connects go. The backend reads `/devices/{id}/events` as a
   phone's, so browsers need reporting of their own first (see "What the
   extension sends").
+- A link to rate the extension on its own store page, as the app's
+  Settings item opens its Google Play listing.
 
 ## Publishing
 

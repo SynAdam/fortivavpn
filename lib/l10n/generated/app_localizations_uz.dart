@@ -328,7 +328,7 @@ class SUz extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      'Ulanish hisobotlari, operatoringiz va mamlakatingiz, telefon modeli va Android versiyasi, Google Play maʼlumotiga koʻra ilovani qayerdan topganingiz, shuningdek, xabarlarimiz, Premium takliflarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi, jumladan boshqalar ulashgan ochiq serverlarni. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
+      'Ulanish hisobotlari, operatoringiz va mamlakatingiz, telefon modeli va Android versiyasi, Google Play maʼlumotiga koʻra ilovani qayerdan topganingiz, xabarlarimiz, Premium takliflarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz, shuningdek, ilova Google Play orqali qachon baho soʻragani yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi, jumladan boshqalar ulashgan ochiq serverlarni. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
 
   @override
   String get security => 'Muvofiqlik';

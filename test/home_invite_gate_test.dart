@@ -25,6 +25,7 @@ import 'package:fortiva_vpn/widgets/update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/invite_home.dart';
+import 'helpers/review_ask_report.dart';
 
 /// When the invite card shows on the home screen (clients #271): after
 /// good days, once per run, and never with the rating card, the Premium
@@ -318,6 +319,7 @@ void main() {
         asked?.add(1);
         return null;
       },
+      report: FakeReviewAskReport(),
     );
 
     testWidgets('yields to the rating card when it is due, and never in '

@@ -192,3 +192,6 @@ where fortivavpn.com/macos serves the newest one, and the backend's
 - The app cannot keep its own traffic out of the tunnel, as Android's
   per-app VPN does: its requests go through the tunnel while it is up, as
   on Windows.
+- The app cannot ask for Google Play's rating card. The card is part of
+  Google Play on Android, and the Mac app is installed from the website,
+  not from Google Play. So it never asks and sends no rating asks.

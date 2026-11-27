@@ -738,7 +738,7 @@ abstract class S {
   /// Under the Share connection diagnostics switch in Settings. The first sentence names what the switch sends, and is Google Play's disclosure: keep it as it is. The next two say that the switch also lets the app test servers in the background, public servers shared by others among them, and that turning it off stops those tests. Change it whenever the switch starts or stops sending or testing something.
   ///
   /// In en, this message translates to:
-  /// **'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, and whether you saw or tapped our messages, Premium offers and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
+  /// **'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, whether you saw or tapped our messages, Premium offers and invite card, and when the app asked Google Play for a rating. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
   String get shareDiagnosticsBody;
 
   /// No description provided for @security.

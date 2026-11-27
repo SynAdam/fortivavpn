@@ -233,3 +233,9 @@ them.
   links in every protocol. Building the configuration without it would
   make it much smaller.
 - OpenWrt 25's apk packages. `install.sh` installs there without one.
+
+## What the router cannot do that phones do
+
+- It cannot ask for Google Play's rating card. The card is part of Google
+  Play on Android, and the router program is installed with `install.sh`,
+  not from Google Play. So it never asks and sends no rating asks.

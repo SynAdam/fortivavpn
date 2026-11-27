@@ -101,7 +101,7 @@
   "tools": "Diagnostik",
   "settingsGeneral": "Umum",
   "shareDiagnosticsTitle": "Bagikan diagnostik koneksi",
-  "shareDiagnosticsBody": "Mengirim laporan koneksi, operator dan negara Anda, model ponsel dan versi Android, dari mana Anda menemukan aplikasi ini menurut Google Play, serta apakah Anda melihat atau mengetuk pesan, penawaran Premium, dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.",
+  "shareDiagnosticsBody": "Mengirim laporan koneksi, operator dan negara Anda, model ponsel dan versi Android, dari mana Anda menemukan aplikasi ini menurut Google Play, apakah Anda melihat atau mengetuk pesan, penawaran Premium, dan kartu undangan kami, serta kapan aplikasi meminta penilaian melalui Google Play. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.",
   "security": "Kepatuhan",
   "privacyDashboard": "Analisis Endpoint",
   "privacyDashboardSubtitle": "Transparansi IP & pemantauan kebocoran",

@@ -32,6 +32,7 @@ import 'helpers/app_theme.dart';
 import 'helpers/invite_home.dart';
 import 'helpers/invite_tree.dart';
 import 'helpers/limit_sheet.dart';
+import 'helpers/review_ask_report.dart';
 
 /// The introduction to the invite tree opens by itself once per install,
 /// on the home screen, at the first calm moment of a run that knows the
@@ -346,6 +347,7 @@ void main() {
         asked.add(1);
         return null;
       },
+      report: FakeReviewAskReport(),
     );
     final invite = InvitePrompt();
     final backend = ReferralBackend(answer: treeAnswer());

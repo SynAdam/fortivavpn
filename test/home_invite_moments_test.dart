@@ -36,6 +36,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/invite_home.dart';
 import 'helpers/invite_tree.dart';
+import 'helpers/review_ask_report.dart';
 
 /// The invite card at its two moments: right after a good session the user
 /// ended with the power button, and with a short wait when the app comes to
@@ -184,6 +185,7 @@ void main() {
       asked?.add(1);
       return null;
     },
+    report: FakeReviewAskReport(),
   );
 
   FixedBilling calmCardBilling() => FixedBilling(_calmCardInfo);

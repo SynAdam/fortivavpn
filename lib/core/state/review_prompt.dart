@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../services/review_ask_report.dart';
 import '../../services/vpn_event_reporter.dart';
 import '../../services/tunnel_channels.dart';
 
@@ -24,6 +25,10 @@ import '../../services/tunnel_channels.dart';
 /// appeared or what the user chose, so this counts asks, not ratings, and
 /// stops after a few.
 ///
+/// Each ask, and Play's answer to it, is reported to the backend while
+/// Share connection diagnostics is on (ReviewAskReport). The report never
+/// delays the ask or stops it.
+///
 /// Nothing here may get in the way of connecting. Every failure is caught
 /// and logged, and the outcome hook only writes to preferences.
 class ReviewPrompt extends ChangeNotifier {
@@ -33,11 +38,13 @@ class ReviewPrompt extends ChangeNotifier {
     Future<bool> Function()? openListing,
     DateTime Function()? clock,
     Future<SharedPreferences> Function()? prefs,
+    ReviewAskReport? report,
   }) : _installer = installer ?? _platformInstaller,
        _request = request ?? _platformRequest,
        _openListing = openListing ?? _platformOpenListing,
        _clock = clock ?? DateTime.now,
-       _prefs = prefs ?? SharedPreferences.getInstance {
+       _prefs = prefs ?? SharedPreferences.getInstance,
+       _report = report ?? ReviewAskReport() {
     unawaited(_resolveInstaller());
   }
 
@@ -75,6 +82,7 @@ class ReviewPrompt extends ChangeNotifier {
   final Future<bool> Function() _openListing;
   final DateTime Function() _clock;
   final Future<SharedPreferences> Function() _prefs;
+  final ReviewAskReport _report;
 
   bool? _fromPlay;
   bool _askedThisRun = false;
@@ -186,19 +194,53 @@ class ReviewPrompt extends ChangeNotifier {
 
   /// Ask Play for the card. The ask is counted before the call, so an app
   /// that dies while the card is up never asks twice in a row.
+  ///
+  /// The ask is reported twice, with the same time: once before Play is
+  /// called, so it is not lost if the app dies while the card is up, and
+  /// once with Play's answer. Neither report is waited for.
   Future<void> ask() async {
     if (_askedThisRun) return;
     _askedThisRun = true;
     final now = _clock();
+    // Which ask of this install this is. It stays 0 only when the record
+    // cannot be read; the backend keeps 0 as no number.
+    var number = 0;
     await _update((state) {
       state.asks += 1;
       state.askedAt = now;
+      number = state.asks;
     });
+    _reportAside(() => _report.asked(ask: number, at: now));
+    Object? answer;
+    Object? thrown;
     try {
-      final answer = await _request();
+      answer = await _request();
       debugPrint('ReviewPrompt: asked ($answer)');
     } catch (e) {
+      thrown = e;
       debugPrint('ReviewPrompt: ask failed ($e)');
+    }
+    _reportAside(
+      () => _report.answered(
+        ask: number,
+        at: now,
+        answer: answer,
+        thrown: thrown,
+      ),
+    );
+  }
+
+  /// Start [report] without waiting for it. An error it throws, at once or
+  /// later, is only logged, so a report can never delay or break the ask.
+  static void _reportAside(Future<void> Function() report) {
+    try {
+      unawaited(
+        report().catchError((Object e) {
+          debugPrint('ReviewPrompt: could not report the ask ($e)');
+        }),
+      );
+    } catch (e) {
+      debugPrint('ReviewPrompt: could not report the ask ($e)');
     }
   }
 

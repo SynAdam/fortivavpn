@@ -24,6 +24,8 @@ import 'package:fortiva_vpn/widgets/update_dialog.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/review_ask_report.dart';
+
 /// The home screen asks for the rating card only at a calm moment: the
 /// tunnel up a while, nothing else on screen or waiting, no update
 /// pending, and never after another popup in the same run.
@@ -198,6 +200,7 @@ void main() {
         return null;
       },
       clock: () => DateTime.now().add(elapsed),
+      report: FakeReviewAskReport(),
     );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(

@@ -327,7 +327,7 @@ class SId extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      'Mengirim laporan koneksi, operator dan negara Anda, model ponsel dan versi Android, dari mana Anda menemukan aplikasi ini menurut Google Play, serta apakah Anda melihat atau mengetuk pesan, penawaran Premium, dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
+      'Mengirim laporan koneksi, operator dan negara Anda, model ponsel dan versi Android, dari mana Anda menemukan aplikasi ini menurut Google Play, apakah Anda melihat atau mengetuk pesan, penawaran Premium, dan kartu undangan kami, serta kapan aplikasi meminta penilaian melalui Google Play. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
 
   @override
   String get security => 'Kepatuhan';

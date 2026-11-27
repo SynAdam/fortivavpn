@@ -222,6 +222,12 @@ class VpnEventReporter {
                register: register,
                clock: clock,
              ),
+             ReportQueue.reviewAsks(
+               post: post,
+               deviceId: deviceId,
+               register: register,
+               clock: clock,
+             ),
            ];
 
   static const storageKey = 'fortiva_vpn_events_queue';
@@ -232,11 +238,11 @@ class VpnEventReporter {
 
   /// Set the settings switch. Turning it off also drops every report
   /// waiting on the phone (events, door checks, size probe readings,
-  /// connect traces and the delivery log), because the user has said no
-  /// and a report queued earlier must not go out after that. Door checks
-  /// can wait up to [closedProbesKeptFor] and are tried on a timer and on
-  /// every network change, so they would otherwise keep going out for
-  /// hours.
+  /// connect traces, the delivery log and rating asks), because the user
+  /// has said no and a report queued earlier must not go out after that.
+  /// Door checks can wait up to [closedProbesKeptFor] and are tried on a
+  /// timer and on every network change, so they would otherwise keep going
+  /// out for hours.
   static Future<void> setSharing(bool on) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(sharePrefKey, on);

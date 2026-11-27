@@ -187,6 +187,12 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'phone for a route to the backend, and the most one door-check '
         'upload carries. Report delivery tuning, never shown.',
   ),
+  'lib/services/report_queue.dart': (
+    hits: ['Duration(days: 30)'],
+    reason:
+        'How long a rating card ask waits on the phone for a route to the '
+        'backend. Report delivery tuning, never shown.',
+  ),
   'lib/services/tunnel_pipe.dart': (
     hits: ['4 << 20'],
     reason:

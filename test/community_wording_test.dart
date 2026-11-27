@@ -100,9 +100,9 @@ void main() {
       body,
       startsWith(
         'Sends connection reports, your carrier and country, phone model and '
-        'Android version, where Google Play says you found the app, and '
-        'whether you saw or tapped our messages, Premium offers and invite '
-        'card.',
+        'Android version, where Google Play says you found the app, whether '
+        'you saw or tapped our messages, Premium offers and invite card, and '
+        'when the app asked Google Play for a rating.',
       ),
     );
     expect(body, contains('in the background'));
@@ -110,6 +110,7 @@ void main() {
     final fa = read('fa')['shareDiagnosticsBody'] as String;
     expect(fa, contains('پس‌زمینه'));
     expect(fa, contains('سرورهای عمومی'));
+    expect(fa, contains('درخواست امتیاز'));
   });
 
   test('the steps name the app as Android\'s VPN list shows it', () {

@@ -8,6 +8,8 @@ import 'package:fortiva_vpn/data/models/invite_prompt_rules.dart';
 import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/review_ask_report.dart';
+
 /// The invite card's record and the backend's rules for it (clients #271).
 ///
 /// Every number comes from the register answer's invite_prompt block. The
@@ -531,6 +533,7 @@ void main() {
         installer: () async => ReviewPrompt.playInstaller,
         request: () async => null,
         clock: () => at,
+        report: FakeReviewAskReport(),
       );
       expect(await review.lastAskDay(), isNull);
       await review.ask();

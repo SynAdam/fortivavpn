@@ -137,6 +137,11 @@ class AccountService {
     // What this device's connect taps did, waiting to be reported. It
     // names this device's doors and attempts, like the door checks above.
     'fortiva_connect_traces_queue',
+    // The rating card asks waiting to be reported. They name this device's
+    // asks, so they go with the account. The record of the asks themselves
+    // (review_prompt_state) is kept, so a new account is not asked again,
+    // and waiting rows are never stored in it for that reason.
+    'fortiva_review_asks_queue',
     // Messages from the Fortiva team: the last list, which ones popped up
     // or were read, and the receipts waiting to be sent. The list was
     // picked for this device's row, and the receipts name it, so they go

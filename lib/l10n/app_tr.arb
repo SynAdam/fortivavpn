@@ -101,7 +101,7 @@
   "tools": "Araçlar",
   "settingsGeneral": "Genel",
   "shareDiagnosticsTitle": "Bağlantı tanılamalarını paylaş",
-  "shareDiagnosticsBody": "Bağlantı raporları, operatörünüz ve ülkeniz, telefon modeli ve Android sürümü, Google Play'e göre uygulamayı nereden bulduğunuz, ayrıca mesajlarımızı, Premium tekliflerimizi ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.",
+  "shareDiagnosticsBody": "Bağlantı raporları, operatörünüz ve ülkeniz, telefon modeli ve Android sürümü, Google Play'e göre uygulamayı nereden bulduğunuz, mesajlarımızı, Premium tekliflerimizi ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız, ayrıca uygulamanın Google Play üzerinden ne zaman değerlendirme istediği gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.",
   "security": "Güvenlik",
   "privacyDashboard": "Gizlilik Panosu",
   "privacyDashboardSubtitle": "IP bilgisi ve sızıntı koruması",

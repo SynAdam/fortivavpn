@@ -329,7 +329,7 @@ class SFr extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      'Envoie les rapports de connexion, votre opérateur et votre pays, le modèle du téléphone, la version d\'Android, l\'endroit où vous avez trouvé l\'application selon Google Play et si vous avez vu ou touché nos messages, nos offres Premium et notre carte d\'invitation. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan, dont des serveurs publics partagés par d\'autres. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
+      'Envoie les rapports de connexion, votre opérateur et votre pays, le modèle du téléphone, la version d\'Android, l\'endroit où vous avez trouvé l\'application selon Google Play, si vous avez vu ou touché nos messages, nos offres Premium et notre carte d\'invitation, et quand l\'application a demandé une évaluation à Google Play. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan, dont des serveurs publics partagés par d\'autres. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
 
   @override
   String get security => 'Sécurité';
