@@ -2683,4 +2683,28 @@ class SEs extends S {
   String stageNextTryStarting(String stage) {
     return 'El próximo intento empieza ahora por $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android no recibió la aprobación para la conexión VPN. Inténtalo de nuevo y elige «Aceptar» cuando Android pregunte.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app está configurada como «VPN siempre activada», así que Android no deja iniciar otra VPN. Abre la configuración de VPN, desactiva «VPN siempre activada» para $app y vuelve a intentarlo.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android cerró la solicitud de permiso de VPN. Si otra app de VPN está configurada como «VPN siempre activada», desactívalo en la configuración de VPN y vuelve a intentarlo.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Este dispositivo no mostró la solicitud de permiso de VPN. Si otra app de VPN está configurada como «VPN siempre activada», desactívalo. Algunos TV box no permiten ninguna app de VPN.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android permitió la conexión VPN. Vuelve a intentarlo para conectarte.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Intentar de nuevo';
 }

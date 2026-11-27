@@ -2445,4 +2445,27 @@ class SZh extends S {
   String stageNextTryStarting(String stage) {
     return '正在从$stage开始下一次尝试';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android 没有收到 VPN 连接的确认。请重试，并在 Android 询问时选择「确定」。';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app 被设为「始终开启的 VPN」，因此 Android 不允许其他 VPN 启动。请打开 VPN 设置，为 $app 关闭「始终开启的 VPN」，然后重试。';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android 关闭了 VPN 权限请求。如果其他 VPN 应用被设为「始终开启的 VPN」，请在 VPN 设置中关闭它，然后重试。';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      '此设备没有显示 VPN 权限请求。如果其他 VPN 应用被设为「始终开启的 VPN」，请将其关闭。有些电视盒子完全不允许 VPN 应用。';
+
+  @override
+  String get vpnPermissionGrantedNoLink => 'Android 已允许 VPN 连接。请重试以连接。';
+
+  @override
+  String get vpnPermissionTryAgain => '重试';
 }

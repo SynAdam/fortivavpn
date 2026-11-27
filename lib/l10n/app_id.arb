@@ -688,5 +688,11 @@
   "searchStopped": "Pencarian dihentikan",
   "homeConnectedCommunity": "Terhubung lewat server komunitas",
   "stageGettingServers": "Mengambil server Anda",
-  "stageNextTryStarting": "Percobaan berikutnya dimulai sekarang dari {stage}"
+  "stageNextTryStarting": "Percobaan berikutnya dimulai sekarang dari {stage}",
+  "vpnPermissionDenied": "Android tidak mendapat persetujuan untuk koneksi VPN. Coba lagi dan pilih \"Oke\" saat Android bertanya.",
+  "vpnPermissionBlockedBy": "{app} disetel sebagai \"VPN selalu aktif\", jadi Android tidak mengizinkan VPN lain berjalan. Buka pengaturan VPN, matikan \"VPN selalu aktif\" untuk {app}, lalu coba lagi.",
+  "vpnPermissionBlocked": "Android menutup permintaan izin VPN. Jika aplikasi VPN lain disetel sebagai \"VPN selalu aktif\", matikan itu di pengaturan VPN, lalu coba lagi.",
+  "vpnPermissionUnavailable": "Perangkat ini tidak menampilkan permintaan izin VPN. Jika aplikasi VPN lain disetel sebagai \"VPN selalu aktif\", matikan itu. Beberapa TV box sama sekali tidak mengizinkan aplikasi VPN.",
+  "vpnPermissionGrantedNoLink": "Android mengizinkan koneksi VPN. Coba lagi untuk terhubung.",
+  "vpnPermissionTryAgain": "Coba lagi"
 }

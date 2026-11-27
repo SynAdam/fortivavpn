@@ -1175,7 +1175,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// nothing, so a quick second tap cannot start a connect over the
   /// teardown. Otherwise a tap connects.
   ///
-  /// [trigger] says what started a connect, for its trace: the button
+  /// [trigger] says what started a connect, for its trace: the button or
+  /// the error bar's Try again, which starts the button's connect
   /// ([TraceTrigger.tap]), or the error bar's offer ([TraceTrigger.pick]).
   void _toggle(
     VpnService vpn,
@@ -1307,21 +1308,34 @@ class _HomeScreenState extends State<HomeScreen> {
   /// runs a one second diagnosis on every failure and knew things like
   /// "TCP to this server timed out while the internet works" while
   /// telling the user "Server not working, try another".
+  ///
+  /// A VPN permission stop is said from the platform's own code, and its
+  /// diagnosis does not replace it. Until 2026-11-26 the verdict arrived
+  /// a few seconds later and replaced the sentence that named the app holding
+  /// always-on VPN with one that named none. For a request that only
+  /// needed an OK it offered VPN settings, which cannot give the
+  /// permission.
   Widget _errorBar(
     S l10n,
     VpnService vpn,
     ConnectFlow flow,
     DedicatedState dedicated,
     ServerState servers,
+    Server? active,
   ) {
+    final permission = vpn.permissionFailure;
     final verdict = vpn.failureVerdict;
-    final message = verdict == null
+    final message = permission != null
+        ? permission.sentence(l10n)
+        : verdict == null
         ? vpn.errorMessage!
         : _verdictSentence(l10n, verdict);
 
     // The platform's own permission signal outranks the diagnosis: it is
     // set from the error the platform returned, not inferred from probes.
-    final action = vpn.errorNeedsVpnSettings
+    final action = permission != null
+        ? permission.action
+        : vpn.errorNeedsVpnSettings
         ? FailureAction.openVpnSettings
         : verdict == null
         ? FailureAction.none
@@ -1335,6 +1349,7 @@ class _HomeScreenState extends State<HomeScreen> {
       askSupport: true,
       actionLabel: switch (action) {
         FailureAction.openVpnSettings => l10n.openVpnSettings,
+        FailureAction.tryAgain => l10n.vpnPermissionTryAgain,
         FailureAction.checkInternet => l10n.diagCheckInternet,
         FailureAction.tryAnotherServer =>
           alternative == null
@@ -1344,6 +1359,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       onAction: switch (action) {
         FailureAction.openVpnSettings => vpn.openVpnSettings,
+        FailureAction.tryAgain => () => _tryAgain(vpn, flow, active),
         // Naming the problem is the whole of the advice here; there is no
         // screen in this app that fixes the phone's own connection.
         FailureAction.checkInternet => null,
@@ -1424,6 +1440,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     return servers.officialServers.where(other).firstOrNull ??
         servers.communityServers.where(other).firstOrNull;
+  }
+
+  /// The error bar's Try again: the connect the power button starts, for
+  /// the server it would start it for. Only on the user's tap; nothing
+  /// tries again by itself.
+  void _tryAgain(VpnService vpn, ConnectFlow flow, Server? server) {
+    // A wait for the next try would make the tap below a stop, as it does
+    // for the offer of another server (_switchTo).
+    if (flow.stage == ConnectStage.waiting) flow.cancel();
+    _toggle(vpn, flow, server);
   }
 
   /// Move to [server] and dial it, which is what the user asked for by
@@ -1749,7 +1775,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // on from. On 2026-10-23 it offered Nuremberg 30 seconds into a tap
       // that connected through a community server at 47 seconds.
       if (vpn.errorMessage != null && !flow.searchRunning && !_starting)
-        _errorBar(l10n, vpn, flow, dedicated, serverState),
+        _errorBar(l10n, vpn, flow, dedicated, serverState, active),
 
       // Every other place to get what the app needs has failed. A friend's
       // phone standing next to this one is the place left.

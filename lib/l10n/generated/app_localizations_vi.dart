@@ -2610,4 +2610,28 @@ class SVi extends S {
   String stageNextTryStarting(String stage) {
     return 'Lần thử tiếp theo đang bắt đầu với $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android chưa nhận được sự đồng ý cho kết nối VPN. Hãy thử lại và chọn \"OK\" khi Android hỏi.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app đang được đặt là \"VPN luôn bật\", nên Android không cho VPN khác khởi động. Mở cài đặt VPN, tắt \"VPN luôn bật\" cho $app, rồi thử lại.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android đã đóng yêu cầu cấp quyền VPN. Nếu một ứng dụng VPN khác đang được đặt là \"VPN luôn bật\", hãy tắt tùy chọn đó trong cài đặt VPN, rồi thử lại.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Thiết bị này không hiển thị yêu cầu cấp quyền VPN. Nếu một ứng dụng VPN khác đang được đặt là \"VPN luôn bật\", hãy tắt tùy chọn đó. Một số TV box hoàn toàn không cho phép ứng dụng VPN.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android đã cho phép kết nối VPN. Hãy thử lại để kết nối.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Thử lại';
 }

@@ -4262,6 +4262,42 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Starting the next try with {stage}'**
   String stageNextTryStarting(String stage);
+
+  /// Error bar after a connect that Android's VPN permission request ended without an OK. The user may have chosen Cancel, or the phone closed the request. The bar's button (vpnPermissionTryAgain) starts the connect again. OK is the button of Android's own request: use the word Android shows on that button in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Android did not get an OK for the VPN connection. Try again and choose OK when Android asks.'**
+  String get vpnPermissionDenied;
+
+  /// Error bar when another VPN app is set as Android's always-on VPN, so Android would not start this app's VPN. The bar's button opens Android's VPN settings (openVpnSettings). Name Android's switch the way killSwitchSteps names it in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} is set as always-on VPN, so Android will not let another VPN start. Open VPN settings, turn off always-on for {app}, then try again.'**
+  String vpnPermissionBlockedBy(String app);
+
+  /// Error bar when Android closed its VPN permission request by itself and the app could not read which app, if any, is set as always-on VPN. The bar's button opens Android's VPN settings (openVpnSettings).
+  ///
+  /// In en, this message translates to:
+  /// **'Android closed the VPN permission request. If another VPN app is set as always-on, turn that off in VPN settings, then try again.'**
+  String get vpnPermissionBlocked;
+
+  /// Error bar when the device did not show Android's VPN permission request at all. Seen on some TV boxes whose Android has no such request. The bar's button opens Android's VPN settings (openVpnSettings).
+  ///
+  /// In en, this message translates to:
+  /// **'This device did not show the VPN permission request. If another VPN app is set as always-on, turn it off. Some TV boxes do not allow VPN apps at all.'**
+  String get vpnPermissionUnavailable;
+
+  /// Error bar when Android gave the VPN permission but the connect did not go on after it. Another try connects. The bar's button (vpnPermissionTryAgain) starts the connect again.
+  ///
+  /// In en, this message translates to:
+  /// **'Android allowed the VPN connection. Try again to connect.'**
+  String get vpnPermissionGrantedNoLink;
+
+  /// Button on the error bar of vpnPermissionDenied and vpnPermissionGrantedNoLink. Starts the same connect as the Connect button. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get vpnPermissionTryAgain;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

@@ -688,5 +688,11 @@
   "searchStopped": "Busca interrompida",
   "homeConnectedCommunity": "Conectado por um servidor da comunidade",
   "stageGettingServers": "Obtendo os seus servidores",
-  "stageNextTryStarting": "A próxima tentativa começa agora por {stage}"
+  "stageNextTryStarting": "A próxima tentativa começa agora por {stage}",
+  "vpnPermissionDenied": "O Android não recebeu um OK para a conexão VPN. Tente de novo e escolha \"OK\" quando o Android pedir.",
+  "vpnPermissionBlockedBy": "{app} está definido como \"VPN sempre ativa\", então o Android não deixa outra VPN iniciar. Abra as configurações de VPN, desative \"VPN sempre ativa\" para {app} e tente de novo.",
+  "vpnPermissionBlocked": "O Android fechou o pedido de permissão de VPN. Se outro aplicativo de VPN estiver definido como \"VPN sempre ativa\", desative isso nas configurações de VPN e tente de novo.",
+  "vpnPermissionUnavailable": "Este dispositivo não mostrou o pedido de permissão de VPN. Se outro aplicativo de VPN estiver definido como \"VPN sempre ativa\", desative isso. Alguns TV box não permitem nenhum aplicativo de VPN.",
+  "vpnPermissionGrantedNoLink": "O Android permitiu a conexão VPN. Tente de novo para conectar.",
+  "vpnPermissionTryAgain": "Tentar de novo"
 }

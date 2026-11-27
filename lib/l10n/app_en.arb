@@ -2410,5 +2410,36 @@
         "type": "String"
       }
     }
+  },
+  "vpnPermissionDenied": "Android did not get an OK for the VPN connection. Try again and choose OK when Android asks.",
+  "@vpnPermissionDenied": {
+    "description": "Error bar after a connect that Android's VPN permission request ended without an OK. The user may have chosen Cancel, or the phone closed the request. The bar's button (vpnPermissionTryAgain) starts the connect again. OK is the button of Android's own request: use the word Android shows on that button in this language."
+  },
+  "vpnPermissionBlockedBy": "{app} is set as always-on VPN, so Android will not let another VPN start. Open VPN settings, turn off always-on for {app}, then try again.",
+  "@vpnPermissionBlockedBy": {
+    "description": "Error bar when another VPN app is set as Android's always-on VPN, so Android would not start this app's VPN. The bar's button opens Android's VPN settings (openVpnSettings). Name Android's switch the way killSwitchSteps names it in this language.",
+    "placeholders": {
+      "app": {
+        "type": "String",
+        "example": "NPV Tunnel",
+        "description": "The name of the other VPN app, as Android shows it."
+      }
+    }
+  },
+  "vpnPermissionBlocked": "Android closed the VPN permission request. If another VPN app is set as always-on, turn that off in VPN settings, then try again.",
+  "@vpnPermissionBlocked": {
+    "description": "Error bar when Android closed its VPN permission request by itself and the app could not read which app, if any, is set as always-on VPN. The bar's button opens Android's VPN settings (openVpnSettings)."
+  },
+  "vpnPermissionUnavailable": "This device did not show the VPN permission request. If another VPN app is set as always-on, turn it off. Some TV boxes do not allow VPN apps at all.",
+  "@vpnPermissionUnavailable": {
+    "description": "Error bar when the device did not show Android's VPN permission request at all. Seen on some TV boxes whose Android has no such request. The bar's button opens Android's VPN settings (openVpnSettings)."
+  },
+  "vpnPermissionGrantedNoLink": "Android allowed the VPN connection. Try again to connect.",
+  "@vpnPermissionGrantedNoLink": {
+    "description": "Error bar when Android gave the VPN permission but the connect did not go on after it. Another try connects. The bar's button (vpnPermissionTryAgain) starts the connect again."
+  },
+  "vpnPermissionTryAgain": "Try again",
+  "@vpnPermissionTryAgain": {
+    "description": "Button on the error bar of vpnPermissionDenied and vpnPermissionGrantedNoLink. Starts the same connect as the Connect button. Short."
   }
 }

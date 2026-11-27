@@ -2619,4 +2619,28 @@ class SId extends S {
   String stageNextTryStarting(String stage) {
     return 'Percobaan berikutnya dimulai sekarang dari $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android tidak mendapat persetujuan untuk koneksi VPN. Coba lagi dan pilih \"Oke\" saat Android bertanya.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app disetel sebagai \"VPN selalu aktif\", jadi Android tidak mengizinkan VPN lain berjalan. Buka pengaturan VPN, matikan \"VPN selalu aktif\" untuk $app, lalu coba lagi.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android menutup permintaan izin VPN. Jika aplikasi VPN lain disetel sebagai \"VPN selalu aktif\", matikan itu di pengaturan VPN, lalu coba lagi.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Perangkat ini tidak menampilkan permintaan izin VPN. Jika aplikasi VPN lain disetel sebagai \"VPN selalu aktif\", matikan itu. Beberapa TV box sama sekali tidak mengizinkan aplikasi VPN.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android mengizinkan koneksi VPN. Coba lagi untuk terhubung.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Coba lagi';
 }

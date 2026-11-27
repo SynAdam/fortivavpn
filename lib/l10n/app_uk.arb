@@ -688,5 +688,11 @@
   "searchStopped": "Пошук зупинено",
   "homeConnectedCommunity": "Підключено через сервер спільноти",
   "stageGettingServers": "Отримуємо ваші сервери",
-  "stageNextTryStarting": "Починаємо наступну спробу з етапу «{stage}»"
+  "stageNextTryStarting": "Починаємо наступну спробу з етапу «{stage}»",
+  "vpnPermissionDenied": "Android не отримав «OK» для VPN-підключення. Спробуйте ще раз і виберіть «OK», коли Android запитає.",
+  "vpnPermissionBlockedBy": "Для {app} увімкнено «Постійна мережа VPN», тому Android не дає запустити інший VPN. Відкрийте налаштування VPN, вимкніть «Постійна мережа VPN» для {app} і спробуйте ще раз.",
+  "vpnPermissionBlocked": "Android закрив запит дозволу на VPN. Якщо для іншого VPN-застосунку увімкнено «Постійна мережа VPN», вимкніть це в налаштуваннях VPN і спробуйте ще раз.",
+  "vpnPermissionUnavailable": "Цей пристрій не показав запит дозволу на VPN. Якщо для іншого VPN-застосунку увімкнено «Постійна мережа VPN», вимкніть це. Деякі ТВ-приставки взагалі не дозволяють VPN-застосунки.",
+  "vpnPermissionGrantedNoLink": "Android дозволив VPN-підключення. Спробуйте ще раз, щоб підключитися.",
+  "vpnPermissionTryAgain": "Спробувати ще раз"
 }

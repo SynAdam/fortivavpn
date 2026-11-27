@@ -2471,4 +2471,28 @@ class SJa extends S {
   String stageNextTryStarting(String stage) {
     return '$stage から再試行を始めています';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android で VPN 接続の許可が得られませんでした。もう一度試して、Android に確認されたら「OK」を選んでください。';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app が「常時接続 VPN」に設定されているため、Android は別の VPN を開始できません。VPN 設定を開いて $app の「常時接続 VPN」をオフにしてから、もう一度お試しください。';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android が VPN の許可リクエストを閉じました。別の VPN アプリが「常時接続 VPN」に設定されている場合は、VPN 設定でオフにしてから、もう一度お試しください。';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'このデバイスでは VPN の許可リクエストが表示されませんでした。別の VPN アプリが「常時接続 VPN」に設定されている場合は、オフにしてください。一部の TV ボックスでは VPN アプリをまったく使えません。';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android で VPN 接続が許可されました。もう一度試して接続してください。';
+
+  @override
+  String get vpnPermissionTryAgain => '再試行';
 }

@@ -2721,4 +2721,28 @@ class SRu extends S {
   String stageNextTryStarting(String stage) {
     return 'Начинаем следующую попытку с этапа «$stage»';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android не получил «ОК» для VPN-подключения. Попробуйте снова и нажмите «ОК», когда Android спросит.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return 'Для $app включена «Постоянная VPN», поэтому Android не даёт запустить другую VPN. Откройте настройки VPN, выключите «Постоянная VPN» для $app и попробуйте снова.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android закрыл запрос разрешения на VPN. Если для другого VPN-приложения включена «Постоянная VPN», выключите её в настройках VPN и попробуйте снова.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Это устройство не показало запрос разрешения на VPN. Если для другого VPN-приложения включена «Постоянная VPN», выключите её. Некоторые ТВ-приставки вообще не разрешают VPN-приложения.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android разрешил VPN-подключение. Попробуйте снова, чтобы подключиться.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Повторить';
 }

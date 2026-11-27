@@ -688,5 +688,11 @@
   "searchStopped": "Arama durduruldu",
   "homeConnectedCommunity": "Bir topluluk sunucusu üzerinden bağlandı",
   "stageGettingServers": "Sunucularınız alınıyor",
-  "stageNextTryStarting": "Sonraki deneme şimdi {stage} ile başlıyor"
+  "stageNextTryStarting": "Sonraki deneme şimdi {stage} ile başlıyor",
+  "vpnPermissionDenied": "Android, VPN bağlantısı için onay almadı. Yeniden deneyin ve Android sorduğunda \"Tamam\"ı seçin.",
+  "vpnPermissionBlockedBy": "{app} \"Her zaman açık VPN\" olarak ayarlı, bu yüzden Android başka bir VPN'in başlamasına izin vermiyor. VPN ayarlarını açın, {app} için \"Her zaman açık VPN\" seçeneğini kapatın ve yeniden deneyin.",
+  "vpnPermissionBlocked": "Android, VPN izni isteğini kapattı. Başka bir VPN uygulaması \"Her zaman açık VPN\" olarak ayarlıysa VPN ayarlarından bunu kapatın ve yeniden deneyin.",
+  "vpnPermissionUnavailable": "Bu cihaz VPN izni isteğini göstermedi. Başka bir VPN uygulaması \"Her zaman açık VPN\" olarak ayarlıysa bunu kapatın. Bazı TV kutuları VPN uygulamalarına hiç izin vermez.",
+  "vpnPermissionGrantedNoLink": "Android VPN bağlantısına izin verdi. Bağlanmak için yeniden deneyin.",
+  "vpnPermissionTryAgain": "Yeniden dene"
 }

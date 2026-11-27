@@ -2719,4 +2719,28 @@ class SUk extends S {
   String stageNextTryStarting(String stage) {
     return 'Починаємо наступну спробу з етапу «$stage»';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android не отримав «OK» для VPN-підключення. Спробуйте ще раз і виберіть «OK», коли Android запитає.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return 'Для $app увімкнено «Постійна мережа VPN», тому Android не дає запустити інший VPN. Відкрийте налаштування VPN, вимкніть «Постійна мережа VPN» для $app і спробуйте ще раз.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android закрив запит дозволу на VPN. Якщо для іншого VPN-застосунку увімкнено «Постійна мережа VPN», вимкніть це в налаштуваннях VPN і спробуйте ще раз.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Цей пристрій не показав запит дозволу на VPN. Якщо для іншого VPN-застосунку увімкнено «Постійна мережа VPN», вимкніть це. Деякі ТВ-приставки взагалі не дозволяють VPN-застосунки.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android дозволив VPN-підключення. Спробуйте ще раз, щоб підключитися.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Спробувати ще раз';
 }

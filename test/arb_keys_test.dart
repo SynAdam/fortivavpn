@@ -71,6 +71,31 @@ void main() {
     expect(LocaleState.supportedLanguages['uz'], contains('\u02bb'));
   });
 
+  // The error bar after a connect Android stopped at its VPN permission.
+  // Until 2026-11-26 the app said these in English to every user.
+  const permissionKeys = [
+    'vpnPermissionDenied',
+    'vpnPermissionBlockedBy',
+    'vpnPermissionBlocked',
+    'vpnPermissionUnavailable',
+    'vpnPermissionGrantedNoLink',
+    'vpnPermissionTryAgain',
+  ];
+
+  test('the VPN permission messages are in all 18 files, translated', () {
+    expect(files, hasLength(18));
+    for (final file in files) {
+      final name = file.path.split('/').last;
+      final arb = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      for (final key in permissionKeys) {
+        expect(arb[key], isA<String>(), reason: '$name $key');
+        if (name == 'app_en.arb') continue;
+        expect(arb[key], isNot(en[key]), reason: '$name $key is English');
+      }
+      expect(arb['vpnPermissionBlockedBy'], contains('{app}'), reason: name);
+    }
+  });
+
   for (final file in files) {
     final name = file.path.split('/').last;
     final code = name.substring(4, name.length - 4);

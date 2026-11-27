@@ -2650,4 +2650,28 @@ class SHi extends S {
   String stageNextTryStarting(String stage) {
     return 'अगली कोशिश अब $stage से शुरू हो रही है';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android को VPN कनेक्शन के लिए मंज़ूरी नहीं मिली। फिर से कोशिश करें और जब Android पूछे, तो \"ठीक है\" चुनें।';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app \"वीपीएन हमेशा चालू रखें\" पर सेट है, इसलिए Android कोई दूसरा VPN शुरू नहीं होने देगा। VPN सेटिंग खोलें, $app के लिए \"वीपीएन हमेशा चालू रखें\" बंद करें, फिर दोबारा कोशिश करें।';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android ने VPN अनुमति का अनुरोध बंद कर दिया। अगर कोई दूसरा VPN ऐप \"वीपीएन हमेशा चालू रखें\" पर सेट है, तो उसे VPN सेटिंग में बंद करें, फिर दोबारा कोशिश करें।';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'इस डिवाइस ने VPN अनुमति का अनुरोध नहीं दिखाया। अगर कोई दूसरा VPN ऐप \"वीपीएन हमेशा चालू रखें\" पर सेट है, तो उसे बंद करें। कुछ TV बॉक्स VPN ऐप चलने ही नहीं देते।';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android ने VPN कनेक्शन की अनुमति दे दी। कनेक्ट करने के लिए फिर से कोशिश करें।';
+
+  @override
+  String get vpnPermissionTryAgain => 'फिर से कोशिश करें';
 }

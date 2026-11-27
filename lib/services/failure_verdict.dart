@@ -117,6 +117,11 @@ enum FailureAction {
   /// Send them to the system VPN settings.
   openVpnSettings,
 
+  /// Start the same connect the Connect button starts, once, on the
+  /// user's tap. For a VPN permission request that only needed an OK
+  /// (PermissionFailure.action). No verdict leads here.
+  tryAgain,
+
   /// Move to a different server, which is the fix for every block we can
   /// see from here.
   tryAnotherServer,

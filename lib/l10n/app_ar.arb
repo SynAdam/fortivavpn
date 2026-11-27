@@ -688,5 +688,11 @@
   "searchStopped": "توقف البحث",
   "homeConnectedCommunity": "متصل عبر خادم المجتمع",
   "stageGettingServers": "جارٍ جلب خوادمك",
-  "stageNextTryStarting": "تبدأ المحاولة التالية الآن مع {stage}"
+  "stageNextTryStarting": "تبدأ المحاولة التالية الآن مع {stage}",
+  "vpnPermissionDenied": "لم يتلقَّ أندرويد موافقة على اتصال VPN. أعد المحاولة واختر «حسنًا» عندما يسألك أندرويد.",
+  "vpnPermissionBlockedBy": "التطبيق {app} مضبوط على «شبكة VPN قيد التشغيل دائمًا»، لذلك لن يسمح أندرويد بتشغيل VPN آخر. افتح إعدادات VPN، وأوقف «شبكة VPN قيد التشغيل دائمًا» للتطبيق {app}، ثم أعد المحاولة.",
+  "vpnPermissionBlocked": "أغلق أندرويد طلب إذن VPN. إذا كان تطبيق VPN آخر مضبوطًا على «شبكة VPN قيد التشغيل دائمًا»، فأوقف ذلك في إعدادات VPN، ثم أعد المحاولة.",
+  "vpnPermissionUnavailable": "لم يعرض هذا الجهاز طلب إذن VPN. إذا كان تطبيق VPN آخر مضبوطًا على «شبكة VPN قيد التشغيل دائمًا»، فأوقفه. بعض أجهزة التلفزيون لا تسمح بتطبيقات VPN على الإطلاق.",
+  "vpnPermissionGrantedNoLink": "سمح أندرويد باتصال VPN. أعد المحاولة للاتصال.",
+  "vpnPermissionTryAgain": "أعد المحاولة"
 }

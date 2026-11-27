@@ -2666,4 +2666,28 @@ class SPt extends S {
   String stageNextTryStarting(String stage) {
     return 'A próxima tentativa começa agora por $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'O Android não recebeu um OK para a conexão VPN. Tente de novo e escolha \"OK\" quando o Android pedir.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app está definido como \"VPN sempre ativa\", então o Android não deixa outra VPN iniciar. Abra as configurações de VPN, desative \"VPN sempre ativa\" para $app e tente de novo.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'O Android fechou o pedido de permissão de VPN. Se outro aplicativo de VPN estiver definido como \"VPN sempre ativa\", desative isso nas configurações de VPN e tente de novo.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Este dispositivo não mostrou o pedido de permissão de VPN. Se outro aplicativo de VPN estiver definido como \"VPN sempre ativa\", desative isso. Alguns TV box não permitem nenhum aplicativo de VPN.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'O Android permitiu a conexão VPN. Tente de novo para conectar.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Tentar de novo';
 }

@@ -24,6 +24,7 @@ import '../utils/vless_link.dart';
 import 'connect_diagnostics.dart';
 import 'failure_verdict.dart';
 import 'keeper.dart';
+import 'permission_failure.dart';
 import 'psiphon_entries.dart';
 import 'stall_watch.dart';
 import 'stored_from_background.dart';
@@ -125,6 +126,7 @@ class VpnService extends ChangeNotifier {
   bool _isEnablingVpn = false; // true while switching from proxy → VPN mode
   bool _errorNeedsVpnSettings = false;
   bool _failedOnPermission = false;
+  PermissionFailure? _permissionFailure;
   bool _lostSlot = false;
   bool _mayTakeSlot = false;
 
@@ -192,6 +194,13 @@ class VpnService extends ChangeNotifier {
   /// not cleared with the error, so the connect flow can still tell after
   /// it has cleared the message off the screen.
   bool get failedOnPermission => _failedOnPermission;
+
+  /// The VPN permission stop the error on screen is about, for the screen
+  /// to say in the user's language (PermissionFailure.sentence). Null while
+  /// there is no error, and when the error is about something else.
+  /// Cleared with the error, unlike [failedOnPermission].
+  PermissionFailure? get permissionFailure =>
+      _errorMessage == null ? null : _permissionFailure;
 
   /// Whether the last connect found another VPN app holding the phone's VPN
   /// slot, and left it to that app ([startFailedSlotTaken]). Kept until the
@@ -871,6 +880,7 @@ class VpnService extends ChangeNotifier {
     _isEnablingVpn = false;
     _errorMessage = null;
     _errorNeedsVpnSettings = false;
+    _permissionFailure = null;
     _forgetDiagnosis();
     _status = VpnStatus.disconnected;
     _currentConnection = null;
@@ -948,6 +958,7 @@ class VpnService extends ChangeNotifier {
       (event) => applyNativeStatus(event.toString()),
       onError: (error) {
         _errorMessage = error.toString();
+        _permissionFailure = null;
         _updateStatus(VpnStatus.error);
       },
     );
@@ -2191,6 +2202,7 @@ class VpnService extends ChangeNotifier {
     _isVerifying = false;
     _isEnablingVpn = false;
     _errorMessage = reason;
+    _permissionFailure = null;
     // Before the listeners hear of the error: the connect flow reads it
     // as soon as its attempt ends.
     _failedAfterUp = true;
@@ -2327,6 +2339,7 @@ class VpnService extends ChangeNotifier {
     _isEnablingVpn = false;
     _errorMessage = reason;
     _errorNeedsVpnSettings = false;
+    _permissionFailure = null;
     _status = VpnStatus.error;
     _currentConnection = null;
     _clearConnectionInfo();
@@ -2757,6 +2770,7 @@ class VpnService extends ChangeNotifier {
     // Clear previous states
     _errorMessage = null;
     _errorNeedsVpnSettings = false;
+    _permissionFailure = null;
     _failedOnPermission = false;
     _lostSlot = false;
     _failedAfterUp = false;
@@ -2915,7 +2929,11 @@ class VpnService extends ChangeNotifier {
       if (run != _attemptRun) return;
 
       _cancelConnectWatchdog();
-      _errorMessage = _messageForPlatformError(e);
+      // The platform's own text, for whatever only asks whether there is
+      // an error. A permission stop is said on screen from
+      // [permissionFailure], in the user's language.
+      _errorMessage = e.message ?? 'Connection failed';
+      _permissionFailure = PermissionFailure.fromPlatform(e.code, e.details);
       _errorNeedsVpnSettings = _needsVpnSettings(e.code);
       _failedOnPermission = _isPermissionError(e.code);
       unawaited(reportConnectFailure(_currentServerHost, _currentUri, e.code));
@@ -3019,28 +3037,6 @@ class VpnService extends ChangeNotifier {
     }
   }
 
-  /// Turn a native error into something a user can act on.
-  String _messageForPlatformError(PlatformException e) {
-    switch (e.code) {
-      case 'PERMISSION_DENIED':
-        return 'VPN permission is required. Tap connect and choose OK.';
-      case 'PERMISSION_BLOCKED':
-        final blocker = e.details is String ? e.details as String : null;
-        return blocker != null
-            ? '$blocker is set as your always-on VPN, so Android will not ask '
-                  'for permission. Turn it off in VPN settings, then try again.'
-            : 'Android would not show the VPN permission request. Turn off '
-                  'always-on VPN for any other VPN app, then try again.';
-      case 'PERMISSION_GRANTED_NO_LINK':
-        return 'VPN permission granted. Tap connect to continue.';
-      case 'PERMISSION_UNAVAILABLE':
-        return 'This device would not show the VPN permission request. '
-            'Check whether another VPN app is set as always-on.';
-      default:
-        return e.message ?? 'Connection failed';
-    }
-  }
-
   /// Take the tunnel down, or stop the attempt that is bringing it up.
   ///
   /// This is the user's stop, and it works from every state a connect can
@@ -3087,6 +3083,7 @@ class VpnService extends ChangeNotifier {
       if (run == _attemptRun) _stopAnswered = true;
     } on PlatformException catch (e) {
       _errorMessage = e.message ?? 'Disconnection failed';
+      _permissionFailure = null;
       _updateStatus(VpnStatus.error);
       rethrow;
     }
@@ -3100,6 +3097,7 @@ class VpnService extends ChangeNotifier {
     _attemptRun++;
     _errorMessage = null;
     _errorNeedsVpnSettings = false;
+    _permissionFailure = null;
     _forgetDiagnosis();
     _status = VpnStatus.disconnected;
     _currentConnection = null;
@@ -3130,6 +3128,7 @@ class VpnService extends ChangeNotifier {
   void clearError() {
     _errorMessage = null;
     _errorNeedsVpnSettings = false;
+    _permissionFailure = null;
     _forgetDiagnosis();
     if (_status == VpnStatus.error) {
       _updateStatus(VpnStatus.disconnected);

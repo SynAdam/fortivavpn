@@ -688,5 +688,11 @@
   "searchStopped": "Qidiruv toʻxtatildi",
   "homeConnectedCommunity": "Hamjamiyat serveri orqali ulandi",
   "stageGettingServers": "Serverlaringiz olinmoqda",
-  "stageNextTryStarting": "Keyingi urinish hozir {stage} bilan boshlanmoqda"
+  "stageNextTryStarting": "Keyingi urinish hozir {stage} bilan boshlanmoqda",
+  "vpnPermissionDenied": "Android VPN ulanishi uchun ruxsat olmadi. Qayta urinib koʻring va Android soʻraganda \"OK\"ni tanlang.",
+  "vpnPermissionBlockedBy": "{app} \"Doimiy VPN\" qilib sozlangan, shuning uchun Android boshqa VPN ishga tushishiga yoʻl qoʻymaydi. VPN sozlamalarini oching, {app} uchun \"Doimiy VPN\"ni oʻchiring va qayta urinib koʻring.",
+  "vpnPermissionBlocked": "Android VPN ruxsati soʻrovini yopdi. Agar boshqa VPN ilovasi \"Doimiy VPN\" qilib sozlangan boʻlsa, uni VPN sozlamalarida oʻchiring va qayta urinib koʻring.",
+  "vpnPermissionUnavailable": "Bu qurilma VPN ruxsati soʻrovini koʻrsatmadi. Agar boshqa VPN ilovasi \"Doimiy VPN\" qilib sozlangan boʻlsa, uni oʻchiring. Ayrim TV pristavkalar VPN ilovalariga umuman ruxsat bermaydi.",
+  "vpnPermissionGrantedNoLink": "Android VPN ulanishiga ruxsat berdi. Ulanish uchun qayta urinib koʻring.",
+  "vpnPermissionTryAgain": "Qayta urinish"
 }

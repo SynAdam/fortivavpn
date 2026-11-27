@@ -11,6 +11,7 @@ import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/home_screen.dart';
 import 'package:fortiva_vpn/services/failure_verdict.dart';
+import 'package:fortiva_vpn/services/permission_failure.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -131,11 +132,15 @@ class _FailedVpn extends VpnService {
     required this.diag,
     required this.reason,
     this.needsSettings = false,
+    this.permission,
   });
 
   final Map<String, dynamic>? diag;
   final String reason;
   final bool needsSettings;
+
+  /// The VPN permission stop the platform named, as the service keeps it.
+  final PermissionFailure? permission;
   final connects = <Server>[];
   int settingsOpened = 0;
 
@@ -159,6 +164,9 @@ class _FailedVpn extends VpnService {
 
   @override
   bool get errorNeedsVpnSettings => needsSettings;
+
+  @override
+  PermissionFailure? get permissionFailure => permission;
 
   @override
   Map<String, dynamic>? get lastDiagnosis => diag;
@@ -221,6 +229,7 @@ void main() {
     _FailedVpn vpn, {
     ServerState? servers,
     List<Server> own = const [_first, _second],
+    Locale locale = const Locale('en'),
   }) async {
     final dedicated = _FakeDedicated(own: own);
     await tester.pumpWidget(
@@ -236,11 +245,11 @@ void main() {
           ),
           ChangeNotifierProvider<LocaleState>(create: (_) => LocaleState()),
         ],
-        child: const MaterialApp(
+        child: MaterialApp(
           localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
-          locale: Locale('en'),
-          home: HomeScreen(),
+          locale: locale,
+          home: const HomeScreen(),
         ),
       ),
     );
@@ -350,6 +359,150 @@ void main() {
     await tester.tap(find.text('Open VPN settings'));
     await tester.pump();
     expect(vpn.settingsOpened, 1);
+  });
+
+  group('a VPN permission stop', () {
+    final en = lookupS(const Locale('en'));
+    const owner = 'NPV Tunnel';
+
+    // What the diagnosis of a permission stop reads: the error code names
+    // the permission, and a phone offline at the time fails the control
+    // fetch too. Neither verdict may replace the platform's own reason.
+    const verdicts = {
+      'needs permission': {'control': 'ok', 'vpn_permission': false},
+      'no internet': {'control': 'fail'},
+    };
+
+    for (final MapEntry(key: read, value: diag) in verdicts.entries) {
+      testWidgets('without an OK offers Try again, not VPN settings, under '
+          'a $read verdict', (tester) async {
+        final vpn = _FailedVpn(
+          diag: diag,
+          reason: 'VPN permission was denied',
+          permission: const PermissionFailure(PermissionFailureKind.denied),
+        );
+        // A shared link on the card, which the button dials straight
+        // away. One of this device's own goes through the door checks
+        // first, and those need a network the test does not have.
+        final servers = _Servers(shared: const [_shared])
+          ..selectServer(_shared);
+        await pumpHome(tester, vpn, servers: servers);
+        // The verdict is in: the screen still says the platform's reason.
+        expect(vpn.failureVerdict, isNotNull);
+
+        expect(find.text(en.vpnPermissionDenied), findsOneWidget);
+        expect(find.text(en.diagVerdictNeedsPermission), findsNothing);
+        expect(find.text(en.diagVerdictNoInternet), findsNothing);
+        expect(find.text(en.openVpnSettings), findsNothing);
+        expect(find.text(en.diagCheckInternet), findsNothing);
+
+        await tester.tap(find.text(en.vpnPermissionTryAgain));
+        await tester.pump();
+        // The pick's check answers first.
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // The power button's own connect, for the server on the card,
+        // once.
+        expect(vpn.connects.single.id, _shared.id);
+        expect(vpn.settingsOpened, 0);
+        await tester.pump(const Duration(seconds: 30));
+        expect(vpn.connects, hasLength(1));
+      });
+
+      testWidgets('names the app that holds always-on VPN, and a $read '
+          'verdict does not replace it', (tester) async {
+        final vpn = _FailedVpn(
+          diag: diag,
+          reason: 'Always-on VPN is held by another app',
+          needsSettings: true,
+          permission: const PermissionFailure(
+            PermissionFailureKind.blocked,
+            owner: owner,
+          ),
+        );
+        await pumpHome(tester, vpn);
+
+        expect(find.text(en.vpnPermissionBlockedBy(owner)), findsOneWidget);
+        expect(find.text(en.diagVerdictNeedsPermission), findsNothing);
+        expect(find.text(en.diagVerdictNoInternet), findsNothing);
+        expect(find.text(en.vpnPermissionTryAgain), findsNothing);
+
+        await tester.tap(find.text(en.openVpnSettings));
+        await tester.pump();
+        expect(vpn.settingsOpened, 1);
+        expect(vpn.connects, isEmpty);
+      });
+    }
+
+    testWidgets('closed by Android with no app named leads to VPN settings', (
+      tester,
+    ) async {
+      final vpn = _FailedVpn(
+        diag: verdicts['needs permission'],
+        reason: 'The VPN permission dialog did not appear',
+        needsSettings: true,
+        permission: const PermissionFailure(PermissionFailureKind.blocked),
+      );
+      await pumpHome(tester, vpn);
+
+      expect(find.text(en.vpnPermissionBlocked), findsOneWidget);
+      await tester.tap(find.text(en.openVpnSettings));
+      await tester.pump();
+      expect(vpn.settingsOpened, 1);
+    });
+
+    testWidgets('with no request on the device leads to VPN settings', (
+      tester,
+    ) async {
+      final vpn = _FailedVpn(
+        diag: verdicts['needs permission'],
+        reason: 'This device has no VPN permission dialog',
+        needsSettings: true,
+        permission: const PermissionFailure(PermissionFailureKind.unavailable),
+      );
+      await pumpHome(tester, vpn);
+
+      expect(find.text(en.vpnPermissionUnavailable), findsOneWidget);
+      expect(find.text(en.vpnPermissionTryAgain), findsNothing);
+      await tester.tap(find.text(en.openVpnSettings));
+      await tester.pump();
+      expect(vpn.settingsOpened, 1);
+    });
+
+    testWidgets('given with nothing to connect offers Try again', (
+      tester,
+    ) async {
+      final vpn = _FailedVpn(
+        diag: verdicts['needs permission'],
+        reason: 'VPN permission granted',
+        permission: const PermissionFailure(
+          PermissionFailureKind.grantedNoLink,
+        ),
+      );
+      await pumpHome(tester, vpn);
+
+      expect(find.text(en.vpnPermissionGrantedNoLink), findsOneWidget);
+      expect(find.text(en.openVpnSettings), findsNothing);
+      expect(find.text(en.vpnPermissionTryAgain), findsOneWidget);
+    });
+
+    testWidgets('is said in the language of the app', (tester) async {
+      final fa = lookupS(const Locale('fa'));
+      final vpn = _FailedVpn(
+        diag: verdicts['needs permission'],
+        reason: 'Always-on VPN is held by another app',
+        needsSettings: true,
+        permission: const PermissionFailure(
+          PermissionFailureKind.blocked,
+          owner: owner,
+        ),
+      );
+      await pumpHome(tester, vpn, locale: const Locale('fa'));
+
+      expect(find.text(fa.vpnPermissionBlockedBy(owner)), findsOneWidget);
+      expect(find.text(en.vpnPermissionBlockedBy(owner)), findsNothing);
+      expect(find.text(fa.openVpnSettings), findsOneWidget);
+    });
   });
 
   testWidgets('the raw checks are behind a details tap', (tester) async {

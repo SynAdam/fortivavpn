@@ -2579,4 +2579,28 @@ class SFa extends S {
   String stageNextTryStarting(String stage) {
     return 'تلاش بعدی همین حالا با $stage شروع می‌شود';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'اندروید برای اتصال VPN تأیید نگرفت. دوباره تلاش کنید و وقتی اندروید پرسید، «تأیید» را بزنید.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app روی «VPN همیشه روشن» تنظیم شده است، پس اندروید اجازه نمی‌دهد VPN دیگری روشن شود. تنظیمات VPN را باز کنید، «VPN همیشه روشن» را برای $app خاموش کنید و دوباره تلاش کنید.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'اندروید درخواست اجازهٔ VPN را بست. اگر یک برنامهٔ VPN دیگر روی «VPN همیشه روشن» تنظیم شده است، آن را در تنظیمات VPN خاموش کنید و دوباره تلاش کنید.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'این دستگاه درخواست اجازهٔ VPN را نشان نداد. اگر یک برنامهٔ VPN دیگر روی «VPN همیشه روشن» تنظیم شده است، آن را خاموش کنید. بعضی از باکس‌های تلویزیون اصلاً اجازهٔ اجرای برنامهٔ VPN را نمی‌دهند.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'اندروید اتصال VPN را اجازه داد. برای وصل شدن دوباره تلاش کنید.';
+
+  @override
+  String get vpnPermissionTryAgain => 'دوباره تلاش کنید';
 }

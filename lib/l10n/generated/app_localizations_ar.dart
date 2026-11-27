@@ -2662,4 +2662,28 @@ class SAr extends S {
   String stageNextTryStarting(String stage) {
     return 'تبدأ المحاولة التالية الآن مع $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'لم يتلقَّ أندرويد موافقة على اتصال VPN. أعد المحاولة واختر «حسنًا» عندما يسألك أندرويد.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return 'التطبيق $app مضبوط على «شبكة VPN قيد التشغيل دائمًا»، لذلك لن يسمح أندرويد بتشغيل VPN آخر. افتح إعدادات VPN، وأوقف «شبكة VPN قيد التشغيل دائمًا» للتطبيق $app، ثم أعد المحاولة.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'أغلق أندرويد طلب إذن VPN. إذا كان تطبيق VPN آخر مضبوطًا على «شبكة VPN قيد التشغيل دائمًا»، فأوقف ذلك في إعدادات VPN، ثم أعد المحاولة.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'لم يعرض هذا الجهاز طلب إذن VPN. إذا كان تطبيق VPN آخر مضبوطًا على «شبكة VPN قيد التشغيل دائمًا»، فأوقفه. بعض أجهزة التلفزيون لا تسمح بتطبيقات VPN على الإطلاق.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'سمح أندرويد باتصال VPN. أعد المحاولة للاتصال.';
+
+  @override
+  String get vpnPermissionTryAgain => 'أعد المحاولة';
 }

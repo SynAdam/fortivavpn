@@ -2649,4 +2649,28 @@ class SUz extends S {
   String stageNextTryStarting(String stage) {
     return 'Keyingi urinish hozir $stage bilan boshlanmoqda';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android VPN ulanishi uchun ruxsat olmadi. Qayta urinib koʻring va Android soʻraganda \"OK\"ni tanlang.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app \"Doimiy VPN\" qilib sozlangan, shuning uchun Android boshqa VPN ishga tushishiga yoʻl qoʻymaydi. VPN sozlamalarini oching, $app uchun \"Doimiy VPN\"ni oʻchiring va qayta urinib koʻring.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android VPN ruxsati soʻrovini yopdi. Agar boshqa VPN ilovasi \"Doimiy VPN\" qilib sozlangan boʻlsa, uni VPN sozlamalarida oʻchiring va qayta urinib koʻring.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Bu qurilma VPN ruxsati soʻrovini koʻrsatmadi. Agar boshqa VPN ilovasi \"Doimiy VPN\" qilib sozlangan boʻlsa, uni oʻchiring. Ayrim TV pristavkalar VPN ilovalariga umuman ruxsat bermaydi.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android VPN ulanishiga ruxsat berdi. Ulanish uchun qayta urinib koʻring.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Qayta urinish';
 }

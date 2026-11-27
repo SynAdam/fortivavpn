@@ -2612,4 +2612,28 @@ class SUr extends S {
   String stageNextTryStarting(String stage) {
     return 'اگلی کوشش اب $stage سے شروع ہو رہی ہے';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'اینڈرائیڈ کو VPN کنکشن کے لیے منظوری نہیں ملی۔ دوبارہ کوشش کریں اور جب اینڈرائیڈ پوچھے تو \"ٹھیک ہے\" چنیں۔';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app \"ہمیشہ آن VPN\" پر سیٹ ہے، اس لیے اینڈرائیڈ کوئی دوسرا VPN شروع نہیں ہونے دیتا۔ VPN سیٹنگز کھولیں، $app کے لیے \"ہمیشہ آن VPN\" بند کریں، پھر دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'اینڈرائیڈ نے VPN اجازت کی درخواست بند کر دی۔ اگر کوئی دوسری VPN ایپ \"ہمیشہ آن VPN\" پر سیٹ ہے تو اسے VPN سیٹنگز میں بند کریں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'اس ڈیوائس نے VPN اجازت کی درخواست نہیں دکھائی۔ اگر کوئی دوسری VPN ایپ \"ہمیشہ آن VPN\" پر سیٹ ہے تو اسے بند کریں۔ کچھ TV باکس VPN ایپس کی اجازت ہی نہیں دیتے۔';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'اینڈرائیڈ نے VPN کنکشن کی اجازت دے دی۔ کنیکٹ کرنے کے لیے دوبارہ کوشش کریں۔';
+
+  @override
+  String get vpnPermissionTryAgain => 'دوبارہ کوشش کریں';
 }

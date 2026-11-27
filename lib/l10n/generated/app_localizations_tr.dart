@@ -2606,4 +2606,28 @@ class STr extends S {
   String stageNextTryStarting(String stage) {
     return 'Sonraki deneme şimdi $stage ile başlıyor';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android, VPN bağlantısı için onay almadı. Yeniden deneyin ve Android sorduğunda \"Tamam\"ı seçin.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app \"Her zaman açık VPN\" olarak ayarlı, bu yüzden Android başka bir VPN\'in başlamasına izin vermiyor. VPN ayarlarını açın, $app için \"Her zaman açık VPN\" seçeneğini kapatın ve yeniden deneyin.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android, VPN izni isteğini kapattı. Başka bir VPN uygulaması \"Her zaman açık VPN\" olarak ayarlıysa VPN ayarlarından bunu kapatın ve yeniden deneyin.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Bu cihaz VPN izni isteğini göstermedi. Başka bir VPN uygulaması \"Her zaman açık VPN\" olarak ayarlıysa bunu kapatın. Bazı TV kutuları VPN uygulamalarına hiç izin vermez.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android VPN bağlantısına izin verdi. Bağlanmak için yeniden deneyin.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Yeniden dene';
 }

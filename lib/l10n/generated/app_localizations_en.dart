@@ -2652,4 +2652,28 @@ class SEn extends S {
   String stageNextTryStarting(String stage) {
     return 'Starting the next try with $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android did not get an OK for the VPN connection. Try again and choose OK when Android asks.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app is set as always-on VPN, so Android will not let another VPN start. Open VPN settings, turn off always-on for $app, then try again.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android closed the VPN permission request. If another VPN app is set as always-on, turn that off in VPN settings, then try again.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'This device did not show the VPN permission request. If another VPN app is set as always-on, turn it off. Some TV boxes do not allow VPN apps at all.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android allowed the VPN connection. Try again to connect.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Try again';
 }

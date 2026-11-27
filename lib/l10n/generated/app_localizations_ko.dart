@@ -2478,4 +2478,28 @@ class SKo extends S {
   String stageNextTryStarting(String stage) {
     return '지금 $stage부터 다시 시도합니다';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android에서 VPN 연결에 대한 확인을 받지 못했습니다. 다시 시도하고 Android가 물으면 \"확인\"을 선택하세요.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app이(가) \"연결 유지 VPN\"으로 설정되어 있어 Android가 다른 VPN을 시작하지 않습니다. VPN 설정을 열고 $app의 \"연결 유지 VPN\"을 끈 다음 다시 시도하세요.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android가 VPN 권한 요청을 닫았습니다. 다른 VPN 앱이 \"연결 유지 VPN\"으로 설정되어 있다면 VPN 설정에서 끈 다음 다시 시도하세요.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      '이 기기에서 VPN 권한 요청이 표시되지 않았습니다. 다른 VPN 앱이 \"연결 유지 VPN\"으로 설정되어 있다면 끄세요. 일부 TV 박스는 VPN 앱을 아예 허용하지 않습니다.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android에서 VPN 연결을 허용했습니다. 다시 시도하여 연결하세요.';
+
+  @override
+  String get vpnPermissionTryAgain => '다시 시도';
 }

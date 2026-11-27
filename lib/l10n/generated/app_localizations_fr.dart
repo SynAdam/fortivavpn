@@ -2699,4 +2699,28 @@ class SFr extends S {
   String stageNextTryStarting(String stage) {
     return 'Le prochain essai commence maintenant par $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android n\'a pas reçu d\'accord pour la connexion VPN. Réessayez et choisissez « OK » quand Android le demande.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app est réglée en « VPN permanent », donc Android ne laisse démarrer aucun autre VPN. Ouvrez les réglages VPN, désactivez « VPN permanent » pour $app, puis réessayez.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android a fermé la demande d\'autorisation VPN. Si une autre application VPN est réglée en « VPN permanent », désactivez-le dans les réglages VPN, puis réessayez.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Cet appareil n\'a pas affiché la demande d\'autorisation VPN. Si une autre application VPN est réglée en « VPN permanent », désactivez-le. Certains boîtiers TV n\'autorisent aucune application VPN.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android a autorisé la connexion VPN. Réessayez pour vous connecter.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Réessayer';
 }

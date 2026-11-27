@@ -688,5 +688,11 @@
   "searchStopped": "Recherche arrêtée",
   "homeConnectedCommunity": "Connecté via un serveur communautaire",
   "stageGettingServers": "Récupération de vos serveurs",
-  "stageNextTryStarting": "Le prochain essai commence maintenant par {stage}"
+  "stageNextTryStarting": "Le prochain essai commence maintenant par {stage}",
+  "vpnPermissionDenied": "Android n'a pas reçu d'accord pour la connexion VPN. Réessayez et choisissez « OK » quand Android le demande.",
+  "vpnPermissionBlockedBy": "{app} est réglée en « VPN permanent », donc Android ne laisse démarrer aucun autre VPN. Ouvrez les réglages VPN, désactivez « VPN permanent » pour {app}, puis réessayez.",
+  "vpnPermissionBlocked": "Android a fermé la demande d'autorisation VPN. Si une autre application VPN est réglée en « VPN permanent », désactivez-le dans les réglages VPN, puis réessayez.",
+  "vpnPermissionUnavailable": "Cet appareil n'a pas affiché la demande d'autorisation VPN. Si une autre application VPN est réglée en « VPN permanent », désactivez-le. Certains boîtiers TV n'autorisent aucune application VPN.",
+  "vpnPermissionGrantedNoLink": "Android a autorisé la connexion VPN. Réessayez pour vous connecter.",
+  "vpnPermissionTryAgain": "Réessayer"
 }

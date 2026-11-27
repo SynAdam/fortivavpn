@@ -2682,4 +2682,28 @@ class SDe extends S {
   String stageNextTryStarting(String stage) {
     return 'Nächster Versuch beginnt jetzt mit $stage';
   }
+
+  @override
+  String get vpnPermissionDenied =>
+      'Android hat kein OK für die VPN-Verbindung bekommen. Versuche es erneut und wähle OK, wenn Android fragt.';
+
+  @override
+  String vpnPermissionBlockedBy(String app) {
+    return '$app ist als \"Durchgehend aktives VPN\" eingestellt, deshalb lässt Android kein anderes VPN starten. Öffne die VPN-Einstellungen, schalte \"Durchgehend aktives VPN\" für $app aus und versuche es erneut.';
+  }
+
+  @override
+  String get vpnPermissionBlocked =>
+      'Android hat die Anfrage zur VPN-Berechtigung geschlossen. Wenn eine andere VPN-App als \"Durchgehend aktives VPN\" eingestellt ist, schalte das in den VPN-Einstellungen aus und versuche es erneut.';
+
+  @override
+  String get vpnPermissionUnavailable =>
+      'Dieses Gerät hat die Anfrage zur VPN-Berechtigung nicht angezeigt. Wenn eine andere VPN-App als \"Durchgehend aktives VPN\" eingestellt ist, schalte das aus. Manche TV-Boxen erlauben gar keine VPN-Apps.';
+
+  @override
+  String get vpnPermissionGrantedNoLink =>
+      'Android hat die VPN-Verbindung erlaubt. Versuche es erneut, um dich zu verbinden.';
+
+  @override
+  String get vpnPermissionTryAgain => 'Erneut versuchen';
 }
