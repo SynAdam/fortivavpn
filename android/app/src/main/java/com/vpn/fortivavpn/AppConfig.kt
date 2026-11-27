@@ -82,6 +82,15 @@ object AppConfig {
     const val PREF_LOCAL_SOCKS_AUTH = "pref_local_socks_auth"
 
     /**
+     * The SOCKS port and the local DNS port the core listens on, chosen
+     * by the tunnel's process before each try of the core
+     * (handler/LocalPorts.kt). PREF_SOCKS_PORT and PREF_LOCAL_DNS_PORT
+     * stay the preferred ones.
+     */
+    const val PREF_CORE_SOCKS_PORT = "pref_core_socks_port"
+    const val PREF_CORE_DNS_PORT = "pref_core_dns_port"
+
+    /**
      * The backend's outbound of each door of the last connect that has one,
      * as a JSON object from the door's guid to what the app sent for it
      * (handler/DoorOutbounds.kt). Empty or absent when no door has one.

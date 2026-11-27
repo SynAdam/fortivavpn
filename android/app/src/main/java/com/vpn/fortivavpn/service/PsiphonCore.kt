@@ -27,8 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * The library listens as a SOCKS proxy on 127.0.0.1 and the core's `proxy`
  * outbound points at it, so tun2socks, the routing rules, the counters and
- * port 10808 work as they do for any door. See V2RayVpnService.start for
- * the order of the steps.
+ * the core's SOCKS port work as they do for any door. See
+ * V2RayVpnService.start for the order of the steps.
  *
  * This is the host the library calls back into (psi.PsiphonProvider),
  * written here instead of using Psiphon's PsiphonTunnel.java: that class

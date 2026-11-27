@@ -785,7 +785,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             Log.i(AppConfig.TAG, "   - IPv6 Router: ${vpnConfig.ipv6Router}")
         }
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED)) {
-            val localDnsPort = Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_LOCAL_DNS_PORT), AppConfig.PORT_LOCAL_DNS.toInt())
+            val localDnsPort = SettingsManager.getLocalDnsPort()
             cmd.add("--dnsgw")
             cmd.add("$LOOPBACK:${localDnsPort}")
             Log.i(AppConfig.TAG, "   - DNS Gateway: $LOOPBACK:$localDnsPort")

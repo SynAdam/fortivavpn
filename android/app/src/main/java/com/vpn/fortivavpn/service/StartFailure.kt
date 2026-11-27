@@ -81,7 +81,11 @@ object StartFailure {
     /** libv2ray "startup failed:", other than a port in use. */
     const val STARTUP_FAILED = "startup_failed"
 
-    /** A local port the core listens on is held by another app. */
+    /**
+     * A local port the core listens on is held by another app. CoreStart
+     * then builds the same config again on other ports (LocalPorts), so
+     * this is sent only when those tries failed too.
+     */
     const val PORT_IN_USE = "port_in_use"
 
     /** The core's start returned, but the core is not running. */

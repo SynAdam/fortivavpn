@@ -16,6 +16,7 @@ import com.vpn.fortivavpn.R
 import com.vpn.fortivavpn.dto.ConfigResult
 import com.vpn.fortivavpn.dto.EConfigType
 import com.vpn.fortivavpn.dto.ProfileItem
+import com.vpn.fortivavpn.handler.LocalPorts
 import com.vpn.fortivavpn.handler.LocalSocks
 import com.vpn.fortivavpn.handler.MmkvManager
 import com.vpn.fortivavpn.handler.SettingsManager
@@ -205,6 +206,9 @@ object V2RayServiceManager {
         // its configs is built, so the group, the fallbacks of CoreStart
         // and tun2socks all read the same ones (LocalSocks).
         LocalSocks.renew()
+        // Local ports that are free now, for the same readers (LocalPorts).
+        // The backup network's proxy is about to listen on its own port.
+        val ports = LocalPorts.Tries(setOfNotNull(PsiphonSession.active()?.port))
 
         // Several doors at once when the app sent standby doors with this
         // one, and the one door otherwise or when the group cannot be built.
@@ -244,18 +248,26 @@ object V2RayServiceManager {
         // The group and the backend's door outbounds are new. A core that
         // will not start with them must not cost the user the connection
         // the one door's link would have given (CoreStart).
-        val started = CoreStart.firstThatStarts(result, grouped, ::runCore) { group ->
+        // Each later config is built on ports chosen again just before it
+        // (CoreStart.firstOnFreePorts).
+        val started = CoreStart.firstOnFreePorts(
+            result,
+            grouped,
+            ::runCore,
+            ports,
+            lastError = { lastCoreError },
+        ) { group, doorOutbounds ->
             if (group) {
                 V2rayConfigManager.getV2rayAutoSelectConfig(
                     service,
                     doors,
                     doorExits(),
                     doorPenalties(),
-                    doorOutbounds = false,
+                    doorOutbounds = doorOutbounds,
                     own = own,
                 )
             } else {
-                V2rayConfigManager.getV2rayConfig(service, guid, doorOutbounds = false)
+                V2rayConfigManager.getV2rayConfig(service, guid, doorOutbounds = doorOutbounds)
             }
         }
         if (started == null) {

@@ -473,6 +473,9 @@ object Utils {
      */
     fun findFreePort(ports: List<Int>): Int {
         for (port in ports) {
+            // A port past 65535, such as 100 above a port the system gave,
+            // is skipped rather than thrown.
+            if (port !in 0..65535) continue
             try {
                 return ServerSocket(port).use { it.localPort }
             } catch (ex: IOException) {

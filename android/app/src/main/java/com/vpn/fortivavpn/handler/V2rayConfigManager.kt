@@ -907,10 +907,7 @@ object V2rayConfigManager {
                     network = "tcp,udp"
                 )
 
-                val localDnsPort = Utils.parseInt(
-                    MmkvManager.decodeSettingsString(AppConfig.PREF_LOCAL_DNS_PORT),
-                    AppConfig.PORT_LOCAL_DNS.toInt()
-                )
+                val localDnsPort = SettingsManager.getLocalDnsPort()
                 v2rayConfig.inbounds.add(
                     V2rayConfig.InboundBean(
                         tag = "dns-in",

@@ -266,12 +266,13 @@ object SettingsManager {
     }
 
     /**
-     * Get the SOCKS port.
-     * @return The SOCKS port.
+     * The SOCKS port the core listens on: the one chosen for its last try
+     * (LocalPorts), else the preferred one.
      */
-    fun getSocksPort(): Int {
-        return Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PORT), AppConfig.PORT_SOCKS.toInt())
-    }
+    fun getSocksPort(): Int = LocalPorts.socks()
+
+    /** The core's local DNS port, the same way as [getSocksPort]. */
+    fun getLocalDnsPort(): Int = LocalPorts.dns()
 
 
     /** The geo databases the core resolves `geoip:` and `geosite:` tokens from. */
