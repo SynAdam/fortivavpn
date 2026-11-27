@@ -69,6 +69,11 @@ class AccountService {
     // row the source was sent with, and the new row should get it too.
     'fortiva_install_source_read',
     'fortiva_install_source',
+    // Whether the backend has answered a register from this install
+    // (DeviceService.prefRegistered). The deletion removes the device row
+    // and the id, so the first server list call of the new id waits for a
+    // register again.
+    'fortiva_device_registered',
     // Which released version the user had waved away, and when. Written
     // by builds up to 1.6.10 only, and removed at launch by later ones
     // (UpdateDialog.forgetOldLater), so this only matters for a deletion

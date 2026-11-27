@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -53,6 +54,22 @@ class DeviceService {
   /// that stops waiting sends without the source, and a later one sends it.
   static const sourceWait = Duration(seconds: 2);
 
+  /// Set once the backend has answered a register from this install with a
+  /// device. An account deletion clears it (AccountService), so the new id
+  /// counts as unknown again. Read by [registerFirst].
+  static const prefRegistered = 'fortiva_device_registered';
+
+  /// How many registers this service has sent in this run.
+  int _sends = 0;
+
+  /// The last register sent: its number in [_sends], the id it was for and
+  /// its answer. A register that would send the same body waits for it
+  /// instead (see [registerDevice]).
+  ({int number, String deviceId, Future<Device> answer})? _last;
+
+  /// The last register sent that has no answer yet.
+  Future<Device>? _inFlight;
+
   /// Resolve the persistent device ID.
   ///
   /// Delegates to [DeviceIdentity], which prefers a value that survives a
@@ -107,6 +124,14 @@ class DeviceService {
   /// With [waitForSource] false it goes without the install source and does
   /// not ask for it, for a caller that a connect may be waiting on. The source
   /// goes with the register at launch.
+  ///
+  /// A register with nothing to add to one sent after it began (no source
+  /// and no argument) waits for that one's answer instead of sending the
+  /// same body again. On a new install the first server list call sends a
+  /// register without the source ([registerFirst]) while the launch
+  /// register still waits for it. When Play has no source, the launch
+  /// register then takes that answer, and the phone sends one register
+  /// instead of two. When the one it waited for fails, it goes itself.
   Future<Device> registerDevice({
     String? deviceModel,
     String? osVersion,
@@ -114,14 +139,8 @@ class DeviceService {
     String? language,
     bool waitForSource = true,
   }) async {
-    if (_deleting) {
-      // Status 0, as for no answer: every caller keeps what it was sending
-      // and tries again later, by then under the new id.
-      throw ApiException(
-        statusCode: 0,
-        message: 'the account is being deleted',
-      );
-    }
+    if (_deleting) throw _deletionRuns();
+    final sendsBefore = _sends;
     // Started first so they run alongside the reads below. None throws.
     final testLab = _testLab.read();
     final facts = _facts.read();
@@ -155,11 +174,63 @@ class DeviceService {
       ...?source,
     };
 
+    final adds =
+        source != null ||
+        deviceModel != null ||
+        osVersion != null ||
+        pushToken != null ||
+        language != null;
+    final last = _last;
+    if (!adds &&
+        last != null &&
+        last.number > sendsBefore &&
+        last.deviceId == deviceId) {
+      try {
+        return await last.answer;
+      } catch (_) {
+        // That one failed, so this one is sent below after all.
+      }
+      if (_deleting) throw _deletionRuns();
+    }
+    return _send(body, deviceId, withSource: source != null);
+  }
+
+  /// Status 0, as for no answer: every caller keeps what it was sending
+  /// and tries again later, by then under the new id.
+  static ApiException _deletionRuns() =>
+      ApiException(statusCode: 0, message: 'the account is being deleted');
+
+  /// Send [body] as register, and keep it as [_last] and [_inFlight] until
+  /// it has its answer.
+  Future<Device> _send(
+    Map<String, dynamic> body,
+    String deviceId, {
+    required bool withSource,
+  }) {
+    final answer = _post(body, deviceId, withSource: withSource);
+    _last = (number: ++_sends, deviceId: deviceId, answer: answer);
+    _inFlight = answer;
+    void answered() {
+      if (identical(_inFlight, answer)) _inFlight = null;
+    }
+
+    unawaited(
+      answer.then((_) => answered(), onError: (Object _) => answered()),
+    );
+    return answer;
+  }
+
+  Future<Device> _post(
+    Map<String, dynamic> body,
+    String deviceId, {
+    required bool withSource,
+  }) async {
     final response = await _client.post('/api/v1/devices/register', body: body);
     final device = Device.fromJson(response as Map<String, dynamic>);
+    await _noteRegistered(deviceId);
     // Only once the backend answered with a device: a register that failed
     // keeps the source for the next one.
-    if (source != null) {
+    if (withSource) {
       try {
         await _sourceSent();
       } catch (e) {
@@ -168,6 +239,60 @@ class DeviceService {
       }
     }
     return device;
+  }
+
+  /// Keep that the backend knows this install ([prefRegistered]). Not for
+  /// an answer that lands while an account deletion runs, or after one gave
+  /// the install a new id: that answer is about the old id. Never throws.
+  Future<void> _noteRegistered(String deviceId) async {
+    try {
+      if (_deleting || await getDeviceId() != deviceId) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(prefRegistered) != true) {
+        await prefs.setBool(prefRegistered, true);
+      }
+    } catch (e) {
+      debugPrint('DeviceService: could not keep the register ($e)');
+    }
+  }
+
+  /// Wait until the backend knows this device, before a call it answers
+  /// with 404 for a device it has never seen. The first server list call
+  /// of a new install waits on this (DedicatedState).
+  ///
+  /// Returns at once when a register from this install has had its answer,
+  /// in this run or an earlier one. Otherwise it waits for the register in
+  /// flight, or sends one. That register never waits for the install
+  /// source: the launch register waits for it, up to [sourceWait], and that
+  /// would hold the server list back further. Never throws. A call that
+  /// still gets its 404 registers again then.
+  ///
+  /// The first server list call used to go out beside the launch register.
+  /// On 2026-11-27, 2,384 of 3,743 new phones that connected got a 404 on
+  /// it and had to register and ask again: about 1 s more at the median and
+  /// 13 s at p90.
+  Future<void> registerFirst() async {
+    if (_deleting) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(prefRegistered) == true) return;
+    } catch (_) {
+      // Unknown, so it registers: at worst one register more.
+    }
+    final inFlight = _inFlight;
+    if (inFlight != null) {
+      // Sent already, so it waits for no source.
+      await inFlight.then((_) {}, onError: (Object _) {});
+      return;
+    }
+    // Two calls at once send one register: the second waits for the
+    // first's (see registerDevice).
+    await registerDevice(waitForSource: false).then<void>(
+      (_) {},
+      onError: (Object e) {
+        debugPrint('DeviceService: register before the servers failed ($e)');
+      },
+    );
   }
 
   /// The install source, or null when there is none or it did not come

@@ -560,6 +560,12 @@ void main() {
 
       test('recovers from an unknown device without waiting for the source, '
           'and the next register still carries it', () async {
+        // A phone registered before, so the first call goes at once, and a
+        // backend that no longer knows it.
+        SharedPreferences.setMockInitialValues({
+          DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
+          DeviceService.prefRegistered: true,
+        });
         var asked = 0;
         Future<Map<String, String>?> stalled =
             Completer<Map<String, String>?>().future;

@@ -38,11 +38,22 @@ class DedicatedState extends ChangeNotifier {
     Future<DedicatedConfigs> Function(String deviceId, {bool? viaTunnel})?
     provision,
     @visibleForTesting DeviceService? deviceService,
+    @visibleForTesting Duration registerWait = DedicatedState.registerWait,
   }) : _prefs = prefs ?? SharedPreferences.getInstance,
        _now = now ?? DateTime.now,
        _fetch = fetch,
        _provision = provision,
-       _deviceService = deviceService ?? DeviceService();
+       _deviceService = deviceService ?? DeviceService(),
+       _registerWait = registerWait;
+
+  /// How long a new install's first server list call waits for its
+  /// register (DeviceService.registerFirst). After that the call goes out
+  /// and a 404 is recovered from as before. Without a limit, a phone the
+  /// backend already knows (a reinstall: the flag and the kept servers are
+  /// gone, the id is the same) and a line that cuts our API would both get
+  /// their list later than when the two calls went out together.
+  static const registerWait = Duration(seconds: 2);
+  final Duration _registerWait;
 
   final DeviceService _deviceService;
   final PingService _pingService = PingService();
@@ -205,6 +216,12 @@ class DedicatedState extends ChangeNotifier {
   /// taken up or kept on the phone while an account deletion runs.
   bool _forgetting = false;
 
+  /// Set once the phone holds an answer for these servers, from this run
+  /// or kept from an earlier one: the backend knew the device then. Until
+  /// it is set, the call for them first waits for a register
+  /// (DeviceService.registerFirst). Cleared by [reset].
+  bool _answered = false;
+
   /// Bumped by [reset]. An answer that arrives for an earlier generation
   /// belongs to an account that was deleted meanwhile, and is dropped.
   int _generation = 0;
@@ -278,6 +295,16 @@ class DedicatedState extends ChangeNotifier {
     final generation = _generation;
     try {
       final fetch = _fetch;
+      if (fetch == null && !_answered) {
+        // A new install: see _fetchProvisioning. The register goes on
+        // after the wait ends.
+        await _deviceService.registerFirst().timeout(
+          _registerWait,
+          onTimeout: () {},
+        );
+        // An account deletion started meanwhile: no call for the old id.
+        if (generation != _generation || _forgetting) return;
+      }
       final result = fetch != null
           ? await fetch(viaTunnel: viaTunnel)
           : await _fetchProvisioning(
@@ -286,6 +313,7 @@ class DedicatedState extends ChangeNotifier {
             );
       // The account was deleted while this was on its way.
       if (generation != _generation || _forgetting) return;
+      _answered = true;
       _quota = result.quota;
       _testPoint = result.testPoint;
       _doorPair = result.doorPair;
@@ -335,6 +363,9 @@ class DedicatedState extends ChangeNotifier {
       final prefs = await _prefs();
       final raw = prefs.getString(prefSaved);
       if (raw == null) return;
+      // Kept by a build from before DeviceService.prefRegistered, so the
+      // first launch after an update does not wait for a register.
+      if (generation == _generation) _answered = true;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
       final at = DateTime.tryParse('${decoded['at']}');
@@ -407,10 +438,13 @@ class DedicatedState extends ChangeNotifier {
   /// never seen it.
   ///
   /// The provisioning endpoint 404s for an unregistered device, and
-  /// registration is fired at launch without being awaited, so on a first
-  /// run this call can and does arrive first. That used to cost only the
-  /// quota line; now it costs the app the servers it connects through, so
-  /// the 404 is recovered from rather than reported.
+  /// registration is fired at launch without being awaited. So until the
+  /// phone knows the backend has the device, [_refresh] first waits for a
+  /// register that does not wait for the install source
+  /// (DeviceService.registerFirst). A 404 that comes all the same, because
+  /// that register failed or the backend lost the device, is recovered from
+  /// rather than reported: it costs the app the servers it connects
+  /// through.
   Future<DedicatedConfigs> _fetchProvisioning(
     String deviceId, {
     bool? viaTunnel,
@@ -722,6 +756,8 @@ class DedicatedState extends ChangeNotifier {
     _generation++;
     _forgetting = false;
     _quotaFresh = false;
+    // The next id is new to the backend.
+    _answered = false;
     // A save that passed its checks just before this cannot outlive it.
     unawaited(
       _prefs()
