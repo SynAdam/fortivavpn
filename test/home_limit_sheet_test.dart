@@ -277,7 +277,7 @@ class _QuickFlow extends ConnectFlow {
 
   @override
   Future<void> connectShared(
-    Server picked, {
+    Server? picked, {
     required Future<List<Server>> Function() shared,
     List<Server> Function()? own,
     Server? Function()? preferredOwn,

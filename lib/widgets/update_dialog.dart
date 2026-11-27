@@ -530,30 +530,29 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
     final servers = context.read<ServerState>();
 
     var server = activeServer(dedicated, servers);
-    if (server == null) {
-      // Nothing to dial: the allowance is spent, or no server has loaded
-      // yet. connectFromButton then asks for both again and returns at
-      // once, which the home screen explains with its status line and
-      // server card. Here those are behind the dialog and the button
-      // looked dead, so the same asks are awaited with the button shown
-      // as busy, and what they bring is dialled, because the user asked
-      // to connect.
+    if (server == null && dedicated.isBlocked) {
+      // Nothing to dial while the allowance is spent. connectFromButton
+      // then asks whether it has refilled and returns at once, which the
+      // home screen explains with its status line and server card. Here
+      // those are behind the dialog and the button looked dead, so the
+      // ask is awaited with the button shown as busy, and a refill is
+      // dialled, because the user asked to connect.
       _setWaiting(true);
       try {
         await refreshAllowance(vpn: vpn, dedicated: dedicated);
-        if (!dedicated.isBlocked && servers.selectedServer == null) {
-          await servers.loadServers();
-        }
       } catch (e) {
-        debugPrint('UpdateDialog: could not load servers to connect ($e)');
+        debugPrint('UpdateDialog: could not read the allowance ($e)');
       } finally {
         _setWaiting(false);
       }
       if (!mounted) return;
       server = activeServer(dedicated, servers);
       // Still spent: [_ConnectLine] says so and when it refills.
-      if (server == null) return;
+      if (server == null && dedicated.isBlocked) return;
     }
+    // With no server loaded yet, connectFromButton asks for the servers
+    // with the button shown as busy (onWaitingForOwn), dials what they
+    // bring, and searches when they bring nothing.
     await connectFromButton(
       server,
       vpn: vpn,

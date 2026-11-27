@@ -75,6 +75,12 @@ Future<void> refreshAllowance({
   if (vpn.isConnected || vpn.isConnecting) vpn.disconnect();
 }
 
+/// How long a tap with no servers of its own waits for them before it
+/// dials the shared links. Long enough for a phone whose network carries
+/// our calls; on one that cuts them, the fetch would take every route's
+/// timeout in turn.
+const ownServersWait = Duration(seconds: 8);
+
 /// What a tap on the connect button does while the tunnel is down.
 ///
 /// The home screen's button and the Connect button on the forced update
@@ -82,10 +88,9 @@ Future<void> refreshAllowance({
 /// exactly the servers, doors and fallbacks the home screen would use.
 ///
 /// [server] is what the button would dial, usually [activeServer]. Null
-/// means there is nothing to connect through yet. Over the allowance, the
-/// only thing a tap can usefully do is ask whether the window has refilled
-/// since the last look; before provisioning has come back, ask for it
-/// again rather than leaving a dead button or opening an empty picker.
+/// means there is nothing on the card yet. Over the allowance, the only
+/// thing a tap can usefully do then is ask whether the window has refilled
+/// since the last look.
 ///
 /// A shared link that only stands in for servers that have not loaded is
 /// not a pick. Those servers are asked for again first: a new install
@@ -96,12 +101,17 @@ Future<void> refreshAllowance({
 /// away does not dial. [trigger] says what started it, for the connect
 /// trace: a tap on Connect, or the error bar's offer of another server
 /// ([TraceTrigger.pick]).
-/// How long a tap with no servers of its own waits for them before it
-/// dials the shared links. Long enough for a phone whose network carries
-/// our calls; on one that cuts them, the fetch would take every route's
-/// timeout in turn.
-const ownServersWait = Duration(seconds: 8);
-
+///
+/// A tap with nothing on the card waits the same way, and asks for the
+/// shared servers and the public list again beside this device's own
+/// servers. Whatever has arrived after the wait is dialled. When nothing
+/// has, the tap still starts a search, with no server to put first
+/// ([_withoutOwnServers]). It is the search a tap makes once every door is
+/// closed. It checks the shared links that arrive, hands over to this
+/// device's doors once they arrive, dials the backup network where the
+/// backend offers it, and tries again after a wait. Up to 2.4.2 the tap
+/// asked for the servers and returned: no search, no trace, and the screen
+/// went back to "Setting up your server".
 Future<void> connectFromButton(
   Server? server, {
   required VpnService vpn,
@@ -112,32 +122,49 @@ Future<void> connectFromButton(
   bool Function()? stillWanted,
   TraceTrigger trigger = TraceTrigger.tap,
 }) async {
-  if (server == null) {
+  if (server == null && dedicated.isBlocked) {
     unawaited(refreshAllowance(vpn: vpn, dedicated: dedicated));
-    if (!dedicated.isBlocked) servers.loadServers();
     return;
   }
   flow.reset();
 
-  if (!server.isDedicated && !servers.isChosen && dedicated.paths.isEmpty) {
+  if (server == null ||
+      (!server.isDedicated && !servers.isChosen && dedicated.paths.isEmpty)) {
     onWaitingForOwn?.call(true);
     try {
       // At most [ownServersWait]: a network that cuts our calls makes the
       // fetch wait out every route, about ten seconds each, and the user
       // waits for nothing. The fetch carries on, and the shared links are
-      // raced meanwhile.
-      await refreshAllowance(
-        vpn: vpn,
-        dedicated: dedicated,
-      ).timeout(ownServersWait, onTimeout: () {});
+      // raced meanwhile. With nothing on the card, the shared servers and
+      // the public list are asked for too, as at launch.
+      await Future.wait([
+        refreshAllowance(vpn: vpn, dedicated: dedicated),
+        if (server == null) servers.loadServers(),
+      ]).timeout(ownServersWait, onTimeout: () => const <void>[]);
+    } catch (e) {
+      // Neither ask is meant to throw. If one does, the tap goes on with
+      // what is there.
+      debugPrint('connectFromButton: could not ask for the servers: $e');
     } finally {
       onWaitingForOwn?.call(false);
     }
     if (!(stillWanted?.call() ?? true)) return;
-    final active = activeServer(dedicated, servers);
-    // Null once the refresh finds the allowance spent.
-    if (active == null) return;
-    server = active;
+    // The refresh found the allowance spent: the screen says so.
+    if (dedicated.isBlocked) return;
+    server = activeServer(dedicated, servers);
+  }
+
+  if (server == null) {
+    // Still nothing to dial. The search runs all the same.
+    await _withoutOwnServers(
+      null,
+      vpn: vpn,
+      flow: flow,
+      dedicated: dedicated,
+      servers: servers,
+      trigger: trigger,
+    );
+    return;
   }
 
   // This device's own servers: the flow picks the door, tries the
@@ -195,8 +222,9 @@ Future<void> stopConnecting({
 /// link's TLS was being reset, the phone got "Server not working, try
 /// another" again and again while other doors worked.
 ///
-/// Without servers of its own, or over the allowance, [server] is dialled
-/// on its own, as before.
+/// Without servers of its own, a shared [server] is dialled first and the
+/// other shared links after it ([_withoutOwnServers]). Over the allowance,
+/// [server] is dialled on its own.
 ///
 /// [afterStall] when no one tapped: the tunnel stopped carrying data and
 /// StallRecovery looks for another door. The screen says so while it
@@ -216,49 +244,15 @@ Future<void> dialServer(
 }) async {
   final paths = dedicated.isBlocked ? const <Server>[] : dedicated.paths;
   if (paths.isEmpty && !dedicated.isBlocked && !server.isDedicated) {
-    // No servers of its own yet: the pick, then the other shared links.
-    if (flow.isBusy) flow.cancel();
-    final sharedReady = _lookForShared(servers);
-    // A link the fallback chose is not the user's pick: on a handover to
-    // our doors it is checked beside them (ownFirst), as on the normal path.
-    final pickByFallback = servers.chosenByFallback;
-    final pickIsChoice = servers.isChosen && !pickByFallback;
-    await flow.connectShared(
+    await _withoutOwnServers(
       server,
-      shared: () async {
-        await sharedReady;
-        // The shared links are unmetered: none while the allowance is spent.
-        return dedicated.isBlocked ? const <Server>[] : sharedFallback(servers);
-      },
-      // The device's own servers, once they arrive. The run hands over to
-      // them at once, rather than racing shared links while they sit here.
-      own: () => dedicated.isBlocked ? const <Server>[] : dedicated.paths,
-      // Read when the run hands over, after the servers and their saved
-      // selection have arrived: a server of ours goes first only when the
-      // user picked it (see _pickedOwn).
-      preferredOwn: () => _pickedOwn(server, dedicated),
-      selection: () => dedicated.selectedServer,
-      pickIsChoice: pickIsChoice,
-      pickByFallback: pickByFallback,
-      blocked: () => dedicated.isBlocked,
-      // Where the tap landed, not a pick, as in connect below.
-      onSwitchedServer: (s) => dedicated.select(s, byUser: false),
-      // The tunnel is on another shared link now, so the card names it
-      // and the next tap tries it first.
-      onShared: (s) => servers.selectServer(s, byFallback: true),
-      onMovedBack: (_) => _movedBack(servers),
-      allowanceSpent: () => askAllowance(vpn, dedicated),
-      beforeRetry: () => _beforeRetry(vpn, dedicated, servers),
+      vpn: vpn,
+      flow: flow,
+      dedicated: dedicated,
+      servers: servers,
       afterStall: afterStall,
       trigger: trigger,
     );
-    // A pick of the user's that failed while one of ours carried the
-    // tunnel: the next tap goes straight to ours.
-    if ((pickIsChoice || pickByFallback) &&
-        flow.stage == ConnectStage.done &&
-        (flow.chosen?.isDedicated ?? false)) {
-      servers.clearChoice();
-    }
     return;
   }
   if (paths.isEmpty) {
@@ -323,6 +317,67 @@ Future<void> dialServer(
   }
 }
 
+/// Connect a device that has no servers of its own yet: [server], a shared
+/// link, first, then the other shared links ([ConnectFlow.connectShared]).
+///
+/// [server] is null when there is nothing on the card at all. The run then
+/// checks whatever shared links the public list, the fallback file or the
+/// shared servers give by then, hands over to this device's doors once
+/// they arrive, and tries again after a wait when nothing connects
+/// (connectFromButton).
+Future<void> _withoutOwnServers(
+  Server? server, {
+  required VpnService vpn,
+  required ConnectFlow flow,
+  required DedicatedState dedicated,
+  required ServerState servers,
+  bool afterStall = false,
+  TraceTrigger trigger = TraceTrigger.tap,
+}) async {
+  if (flow.isBusy) flow.cancel();
+  final sharedReady = _lookForShared(servers);
+  // A link the fallback chose is not the user's pick: on a handover to
+  // our doors it is checked beside them (ownFirst), as on the normal path.
+  final pickByFallback = server != null && servers.chosenByFallback;
+  final pickIsChoice = server != null && servers.isChosen && !pickByFallback;
+  await flow.connectShared(
+    server,
+    shared: () async {
+      await sharedReady;
+      // The shared links are unmetered: none while the allowance is spent.
+      return dedicated.isBlocked ? const <Server>[] : sharedFallback(servers);
+    },
+    // The device's own servers, once they arrive. The run hands over to
+    // them at once, rather than racing shared links while they sit here.
+    own: () => dedicated.isBlocked ? const <Server>[] : dedicated.paths,
+    // Read when the run hands over, after the servers and their saved
+    // selection have arrived: a server of ours goes first only when the
+    // user picked it (see _pickedOwn).
+    preferredOwn: () => _pickedOwn(server, dedicated),
+    selection: () => dedicated.selectedServer,
+    pickIsChoice: pickIsChoice,
+    pickByFallback: pickByFallback,
+    blocked: () => dedicated.isBlocked,
+    // Where the tap landed, not a pick, as in dialServer's connect.
+    onSwitchedServer: (s) => dedicated.select(s, byUser: false),
+    // The tunnel is on another shared link now, so the card names it
+    // and the next tap tries it first.
+    onShared: (s) => servers.selectServer(s, byFallback: true),
+    onMovedBack: (_) => _movedBack(servers),
+    allowanceSpent: () => askAllowance(vpn, dedicated),
+    beforeRetry: () => _beforeRetry(vpn, dedicated, servers),
+    afterStall: afterStall,
+    trigger: trigger,
+  );
+  // A pick of the user's that failed while one of ours carried the
+  // tunnel: the next tap goes straight to ours.
+  if ((pickIsChoice || pickByFallback) &&
+      flow.stage == ConnectStage.done &&
+      (flow.chosen?.isDedicated ?? false)) {
+    servers.clearChoice();
+  }
+}
+
 /// The community link the fallback chose is no longer the selection once
 /// the tunnel has moved back to one of our doors. One the user picked
 /// stays, though nothing holds our doors behind such a link.
@@ -343,12 +398,12 @@ void _movedBack(ServerState servers) {
 /// rarely passed on the phone's carrier while another server's mostly did,
 /// and some of them failed.
 ///
-/// For a shared link [server], the server of this device's own behind it
-/// is the selection, and it counts only when the user picked it.
-Server? _pickedOwn(Server server, DedicatedState dedicated) {
+/// For a shared link [server], or none, the server of this device's own
+/// behind it is the selection, and it counts only when the user picked it.
+Server? _pickedOwn(Server? server, DedicatedState dedicated) {
   final selected = dedicated.selectedServer;
   final byUser = dedicated.selectedByUser;
-  if (!server.isDedicated) return byUser ? selected : null;
+  if (server == null || !server.isDedicated) return byUser ? selected : null;
   if (selected == null || !server.sameServerAs(selected)) return server;
   return byUser ? server : null;
 }

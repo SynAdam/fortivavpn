@@ -138,6 +138,10 @@ class _FakeServers extends ServerState {
   /// Holds a load open until the test completes it.
   Completer<void>? loading;
 
+  /// Whether a load brings nothing, as on a network that cuts our calls:
+  /// no shared server and no public list.
+  bool bringsNothing = false;
+
   @override
   Server? get selectedServer => loaded ? _shared : null;
 
@@ -145,9 +149,17 @@ class _FakeServers extends ServerState {
   Future<void> loadServers({bool forceRefresh = false}) async {
     loads++;
     await loading?.future;
-    loaded = true;
+    if (!bringsNothing) loaded = true;
     notifyListeners();
   }
+
+  @override
+  Future<List<Server>> communityForFallback({
+    Duration? wait,
+    bool refresh = false,
+  }) => bringsNothing
+      ? Future.value(const <Server>[])
+      : super.communityForFallback(wait: wait, refresh: refresh);
 }
 
 /// Records what the dialog asks of the tunnel instead of dialling, and
@@ -892,6 +904,30 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(vpn.connects, [_shared]);
+      await stopConnect(tester);
+    });
+
+    // Up to 2.4.2 the button came back after the wait as if nothing had
+    // been tapped: no search ran.
+    testWidgets('Connect with no server to load still searches', (
+      tester,
+    ) async {
+      await pump(tester, rulesWith(forcedVersion()), serversLoaded: false);
+      servers.bringsNothing = true;
+      servers.loading = Completer<void>();
+
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      // The load ends with nothing, and the search runs with nothing to
+      // dial. This flow has no tries after a wait, so it ends.
+      servers.loading!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(servers.loads, 1);
+      expect(flow!.stage, ConnectStage.nothingOpen);
+      expect(vpn.connects, isEmpty);
       await stopConnect(tester);
     });
 

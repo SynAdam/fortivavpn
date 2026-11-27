@@ -1388,8 +1388,17 @@ class ConnectFlow extends ChangeNotifier {
   /// With the backend's [RetrySettings], a tap that found nothing open
   /// tries again by itself, as [connect] does. [trigger] is read as
   /// [connect] reads it.
+  ///
+  /// [picked] is null when the phone has nothing to put first: no server
+  /// of its own and none on the card. The run is then the search a tap
+  /// makes once every door is closed. It checks the links [shared] gives,
+  /// when there are any, and hands over to the own doors when [own] has
+  /// some. When nothing connects it ends as such a search ends: at nothing
+  /// open, at a cut way abroad or at no internet, with the backup network
+  /// and the tries after a wait that those endings get. Until 2.4.2 a tap
+  /// with nothing on the card started no run at all.
   Future<void> connectShared(
-    Server picked, {
+    Server? picked, {
     required Future<List<Server>> Function() shared,
     List<Server> Function()? own,
     Server? Function()? preferredOwn,
@@ -1451,10 +1460,13 @@ class ConnectFlow extends ChangeNotifier {
         }
         // No servers of this device's own to try yet. A handover to them
         // enters their stage after all. The pick's stage shows from its
-        // first second, and the other shared links come after it.
+        // first second, and the other shared links come after it. Without
+        // a pick, the shared links' stage starts when they are checked.
         _skippedStages.add(RouteKind.own);
-        _enter(RouteKind.of(picked));
-        _again.add(RouteKind.community);
+        if (picked != null) {
+          _enter(RouteKind.of(picked));
+          _again.add(RouteKind.community);
+        }
         return _connectShared(
           picked,
           run,
@@ -1478,7 +1490,7 @@ class ConnectFlow extends ChangeNotifier {
   }
 
   Future<void> _connectShared(
-    Server picked,
+    Server? picked,
     int run,
     String attemptId,
     ConnectTrace? trace, {
@@ -1517,10 +1529,13 @@ class ConnectFlow extends ChangeNotifier {
     // Read beside the pick's check, which does not wait for it.
     final networkKey = _networkKey();
     // The pick is checked before it is dialled. A closed one is not
-    // dialled, and the other links are checked next.
-    final pickOpen = await _checkPick(picked, run, networkKey, trace, control);
+    // dialled, and the other links are checked next. Without a pick they
+    // are checked at once.
+    final pickOpen = picked == null
+        ? false
+        : await _checkPick(picked, run, networkKey, trace, control);
     if (pickOpen == null) return;
-    if (pickOpen) {
+    if (picked != null && pickOpen) {
       // The allowance can be found spent while the pick was checked. The
       // shared links are unmetered, so none is dialled then.
       if (_spentNow(blocked)) return;
@@ -1550,7 +1565,9 @@ class ConnectFlow extends ChangeNotifier {
     if (paths.isNotEmpty) {
       _vpn.clearError();
       // A pick found closed is written down by its check ([_checkPick]).
-      if (pickOpen) await _memory.markFailed(await networkKey, picked.pathKey);
+      if (picked != null && pickOpen) {
+        await _memory.markFailed(await networkKey, picked.pathKey);
+      }
       if (_halted(run)) return;
       return handOver(paths);
     }
@@ -1597,7 +1614,9 @@ class ConnectFlow extends ChangeNotifier {
     // on one without, every dial fails, and the failure would put the pick
     // at the back for the day on this network. A pick found closed was not
     // dialled, and its check wrote it down ([_checkPick]).
-    if (online && pickOpen) await _memory.markFailed(network, picked.pathKey);
+    if (online && picked != null && pickOpen) {
+      await _memory.markFailed(network, picked.pathKey);
+    }
     if (how == _Fallback.ended || _halted(run)) return;
     // The device's own servers arrived during the race: they get their
     // turn now, rather than after the retry wait or never.
