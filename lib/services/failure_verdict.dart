@@ -41,6 +41,15 @@ enum FailureVerdict {
   /// Every probe passed and the tunnel still carried nothing.
   throttled,
 
+  /// The backup network found no way through this network in its time
+  /// ([backupTimedOut]). Read from the platform's words for the failed
+  /// start, not from a diagnosis, and only for the screen. In the 7 days
+  /// to 2026-11-27
+  /// about 15 new phones that never connected failed only this way, on
+  /// lines where almost every door check failed too. The network blocks the
+  /// way out, and nothing on the phone is at fault.
+  noWayThrough,
+
   /// A diagnosis that fits none of the rows above.
   unknown,
 }
@@ -54,6 +63,19 @@ const _dnsOk = {'ok', 'skipped'};
 const _tlsCut = {'reset', 'timeout'};
 
 final _deviceError = RegExp(r'permission|always[- ]on', caseSensitive: false);
+
+/// The backup network's reasons for a start that found no way through in
+/// its time. "timeout" is the app's own wait for the first tunnel,
+/// "establish_timeout" the network's. See PsiphonFailure on Android.
+const _backupTimeouts = {'timeout', 'establish_timeout'};
+
+/// Whether [native], what the platform said about a failed start
+/// (nativeStartFailure in vpn_service.dart), is the backup network running
+/// out of time: "failed:psiphon:timeout" or
+/// "failed:psiphon:establish_timeout".
+bool backupTimedOut(Map<String, String> native) =>
+    native['native_step'] == 'psiphon' &&
+    _backupTimeouts.contains(native['native_reason']);
 
 /// Read one failure's diagnosis.
 ///
@@ -69,10 +91,18 @@ final _deviceError = RegExp(r'permission|always[- ]on', caseSensitive: false);
 /// after a control fetch that passed. In the 4 days to 2026-10-23, about
 /// 10 to 25 taps a day ended at no internet on phones our API was
 /// answering.
+///
+/// [native] is what the platform said about a failed start
+/// (nativeStartFailure in vpn_service.dart). Only [backupTimedOut] reads
+/// it, after no internet, a cut way abroad and a missing permission and
+/// before everything else. Those three keep their verdict, so the connect
+/// flow ends a try as it did and the support chat gets the same kind of
+/// problem. Before everything else, so it needs no diagnosis at all.
 FailureVerdict? verdictFor({
   Map<String, dynamic>? diag,
   String? error,
   bool online = false,
+  Map<String, String> native = const {},
 }) {
   final d = diag ?? const <String, dynamic>{};
   final control = d['control'];
@@ -91,6 +121,8 @@ FailureVerdict? verdictFor({
   if (d['vpn_permission'] == false || _deviceError.hasMatch(error ?? '')) {
     return FailureVerdict.needsPermission;
   }
+
+  if (backupTimedOut(native)) return FailureVerdict.noWayThrough;
 
   if (d.isEmpty) return null;
   if (control != 'ok' && !online) return FailureVerdict.unknown;
@@ -138,5 +170,8 @@ FailureAction actionFor(FailureVerdict verdict) => switch (verdict) {
   FailureVerdict.serverUnreachable => FailureAction.tryAnotherServer,
   FailureVerdict.blockedTls => FailureAction.tryAnotherServer,
   FailureVerdict.throttled => FailureAction.tryAnotherServer,
+  // Another server is no help on this network. The sentence names what
+  // is: trying again later, or on another network.
+  FailureVerdict.noWayThrough => FailureAction.none,
   FailureVerdict.unknown => FailureAction.none,
 };

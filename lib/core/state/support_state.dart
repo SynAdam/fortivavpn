@@ -1360,7 +1360,10 @@ class SupportState extends ChangeNotifier {
     FailureVerdict.serverUnreachable ||
     FailureVerdict.blockedTls ||
     FailureVerdict.throttled => 'network_trouble',
-    FailureVerdict.unknown || null => 'unclear',
+    // The backup network running out of time read as unknown, or as no
+    // verdict, before it had a verdict of its own. It keeps their word, so
+    // what the backend gets does not change.
+    FailureVerdict.noWayThrough || FailureVerdict.unknown || null => 'unclear',
   };
 
   static final _random = Random.secure();

@@ -605,10 +605,23 @@ class VpnService extends ChangeNotifier {
 
   FailureVerdict? _failureVerdict;
 
+  /// What the platform said about the failed start on screen
+  /// ([nativeStartFailure]), for [failureVerdict] until its diagnosis is
+  /// in. Empty for any other error. Kept for the screen only: the report
+  /// carries its own copy.
+  Map<String, String> _startFailure = const {};
+
   /// What went wrong, in a form the screen can turn into one sentence.
   /// Null when nothing has failed, or when the failure carried no
   /// diagnosis to read.
-  FailureVerdict? get failureVerdict => _failureVerdict;
+  ///
+  /// A start the platform's words explain has its verdict from the moment
+  /// it fails: the backup network running out of time (backupTimedOut) is
+  /// [FailureVerdict.noWayThrough] at once. That is also the only verdict
+  /// a start nobody tapped for can get, since no diagnosis runs for it
+  /// ([_failConnect]).
+  FailureVerdict? get failureVerdict =>
+      _failureVerdict ?? verdictFor(native: _startFailure);
 
   /// Remember what a failure's checks found, and what they mean.
   ///
@@ -621,25 +634,48 @@ class VpnService extends ChangeNotifier {
   ///
   /// [since] is when the failed attempt's tap began ([_tapStartedAt]), read
   /// before the diagnosis, because the next dial replaces it.
+  ///
+  /// [native] is what the platform said about a failed start
+  /// ([nativeStartFailure]).
+  ///
+  /// [shown] is [_failureShown] when the failure was put on screen. The
+  /// screen keeps the diagnosis only while that failure is still the one
+  /// on screen. A diagnosis takes up to about 5 seconds, and the connect
+  /// flow clears a failed dial's error at once. Kept after that, its
+  /// verdict stood for the next failure that had no diagnosis of its own,
+  /// such as a start from the quick settings tile. [ready] gets the verdict
+  /// either way, so the flow ends a try as it did.
   void _keepDiagnosis(
     Map<String, dynamic>? diag,
     String? error,
     Completer<FailureVerdict?>? ready,
-    DateTime? since,
-  ) {
-    _lastDiagnosis = diag;
-    final verdict = _failureVerdict = verdictFor(
+    DateTime? since, {
+    Map<String, String> native = const {},
+    required int shown,
+  }) {
+    final verdict = verdictFor(
       diag: diag,
       error: error,
       online: since != null && ApiClient.answeredSince(since),
+      native: native,
     );
     if (ready != null && !ready.isCompleted) ready.complete(verdict);
+    if (shown != _failureShown) return;
+    _lastDiagnosis = diag;
+    _failureVerdict = verdict;
     notifyListeners();
   }
+
+  /// Goes up each time a failure is put on screen and each time one is
+  /// cleared, so a diagnosis that lands late can tell whether its failure
+  /// is still the one on screen ([_keepDiagnosis]).
+  int _failureShown = 0;
 
   void _forgetDiagnosis() {
     _lastDiagnosis = null;
     _failureVerdict = null;
+    _startFailure = const {};
+    _failureShown++;
   }
 
   /// When the tap the current attempt belongs to began, from [tapStarted],
@@ -2203,6 +2239,8 @@ class VpnService extends ChangeNotifier {
     _isEnablingVpn = false;
     _errorMessage = reason;
     _permissionFailure = null;
+    _startFailure = const {};
+    _failureShown++;
     // Before the listeners hear of the error: the connect flow reads it
     // as soon as its attempt ends.
     _failedAfterUp = true;
@@ -2239,6 +2277,7 @@ class VpnService extends ChangeNotifier {
     // This failure's own, for the same reason ([failureSettled]).
     final ready = _verdictReady;
     final since = _tapStartedAt;
+    final shown = _failureShown;
     // The timeline says how far this attempt got before it stalled: a
     // tunnel that came up in one second and then carried nothing is a
     // different fault from one that never came up.
@@ -2252,7 +2291,7 @@ class VpnService extends ChangeNotifier {
     }
     await _tunnelGone();
     final diag = await diagnose(host, uri);
-    _keepDiagnosis(diag, reason, ready, since);
+    _keepDiagnosis(diag, reason, ready, since, shown: shown);
     await _events.record(
       VpnEventType.verifyFailed,
       door: door,
@@ -2317,6 +2356,9 @@ class VpnService extends ChangeNotifier {
   /// 2026-10-27, 16 such failures arrived with no attempt id and the Live
   /// page counted each as a failed tap.
   void _failConnect(String reason, {Map<String, String> native = const {}}) {
+    // A new failure on screen. A second "failed" while the first is still
+    // on screen keeps the first one's diagnosis.
+    if (_status != VpnStatus.error || _errorMessage == null) _failureShown++;
     if (_connectRunning) {
       _verdictReady = Completer<FailureVerdict?>();
       unawaited(
@@ -2337,7 +2379,12 @@ class VpnService extends ChangeNotifier {
     _cancelConnectWatchdog();
     _isVerifying = false;
     _isEnablingVpn = false;
+    // The error text stays [reason], the text the report files, so counts
+    // by error do not move. The screen shows the verdict's sentence when
+    // there is one ([failureVerdict]), and [native] gives one at once for
+    // the backup network running out of time.
     _errorMessage = reason;
+    _startFailure = native;
     _errorNeedsVpnSettings = false;
     _permissionFailure = null;
     _status = VpnStatus.error;
@@ -2617,8 +2664,9 @@ class VpnService extends ChangeNotifier {
     final strategy = _currentStrategy;
     final ready = _verdictReady;
     final since = _tapStartedAt;
+    final shown = _failureShown;
     final diag = await diagnose(host, uri);
-    _keepDiagnosis(diag, reason, ready, since);
+    _keepDiagnosis(diag, reason, ready, since, native: native, shown: shown);
     await _events.record(
       VpnEventType.connectFailed,
       door: door,
@@ -2769,6 +2817,7 @@ class VpnService extends ChangeNotifier {
 
     // Clear previous states
     _errorMessage = null;
+    _startFailure = const {};
     _errorNeedsVpnSettings = false;
     _permissionFailure = null;
     _failedOnPermission = false;

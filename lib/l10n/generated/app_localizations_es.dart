@@ -1516,6 +1516,10 @@ class SEs extends S {
       'El servidor respondió a todas las pruebas y aun así el túnel no transportó nada. La conexión está siendo frenada.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Ahora mismo no hay forma de conectarse a través de esta red. Inténtalo más tarde o conéctate desde otra red, como los datos móviles o el wifi.';
+
+  @override
   String get diagCheckInternet => 'Revisa tu internet';
 
   @override

@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "无法从您的网络访问此服务器。它要么在此处被屏蔽，要么已停机。",
   "diagVerdictBlockedTls": "与此服务器的连接在建立过程中被切断。这正是网络过滤的表现。",
   "diagVerdictThrottled": "服务器通过了所有检查，但隧道仍然没有传输任何数据。连接正在被限速。",
+  "diagVerdictNoWayThrough": "目前在此网络上找不到可以通过的线路。请稍后再试，或换用其他网络连接，例如移动数据或 Wi-Fi。",
   "diagCheckInternet": "检查您的网络",
   "diagTryServer": "用 {server} 重新搜索",
   "diagTryAnotherServer": "试试其他服务器",

@@ -1180,6 +1180,10 @@
   "diagVerdictServerUnreachable": "This server cannot be reached from your network. It is either blocked here or down.",
   "diagVerdictBlockedTls": "The connection to this server is being cut while it is being set up. That is what filtering looks like.",
   "diagVerdictThrottled": "The server answered every check and the tunnel still carried nothing. The connection is being slowed.",
+  "diagVerdictNoWayThrough": "No way through was found on this network right now. Try again later, or connect on another network, such as mobile data or Wi-Fi.",
+  "@diagVerdictNoWayThrough": {
+    "description": "Error bar text, and the line under the connect button after a search ended, when the backup network found no way through the phone's network in its time. The network blocks the way out, and nothing on the phone is wrong. Says what the user can do: try again later, or use another network. Do not name the backup network."
+  },
   "diagCheckInternet": "Check your internet",
   "diagTryServer": "Start a new search on {server}",
   "diagTryAnotherServer": "Try another server",

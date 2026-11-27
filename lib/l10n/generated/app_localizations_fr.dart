@@ -1528,6 +1528,10 @@ class SFr extends S {
       'Le serveur a répondu à chaque contrôle et pourtant rien n\'est passé par le tunnel. La connexion est ralentie.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Aucun chemin n\'a été trouvé à travers ce réseau pour le moment. Réessayez plus tard, ou connectez-vous depuis un autre réseau, comme les données mobiles ou le Wi-Fi.';
+
+  @override
   String get diagCheckInternet => 'Vérifier votre connexion Internet';
 
   @override

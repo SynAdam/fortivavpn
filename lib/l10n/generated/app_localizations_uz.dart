@@ -1500,6 +1500,10 @@ class SUz extends S {
       'Server har bir tekshiruvga javob berdi, lekin tunel baribir hech narsa oʻtkazmadi. Ulanish sekinlashtirilmoqda.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Hozir bu tarmoq orqali oʻtadigan yoʻl topilmadi. Keyinroq qayta urinib koʻring yoki boshqa tarmoq, masalan, mobil internet yoki Wi-Fi orqali ulaning.';
+
+  @override
   String get diagCheckInternet => 'Internetingizni tekshiring';
 
   @override

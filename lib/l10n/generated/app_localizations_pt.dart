@@ -1513,6 +1513,10 @@ class SPt extends S {
       'O servidor respondeu a todas as verificações e, mesmo assim, o túnel não transportou nada. A conexão está sendo desacelerada.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Nenhum caminho foi encontrado por esta rede agora. Tente de novo mais tarde ou conecte por outra rede, como os dados móveis ou o Wi-Fi.';
+
+  @override
   String get diagCheckInternet => 'Verifique sua internet';
 
   @override

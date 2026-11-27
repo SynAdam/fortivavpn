@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "Bu serverga tarmogʻingizdan ulanib boʻlmaydi. U bu yerda bloklangan yoki ishlamayapti.",
   "diagVerdictBlockedTls": "Bu serverga ulanish oʻrnatilayotgan paytda uzilmoqda. Filtrlash aynan shunday koʻrinadi.",
   "diagVerdictThrottled": "Server har bir tekshiruvga javob berdi, lekin tunel baribir hech narsa oʻtkazmadi. Ulanish sekinlashtirilmoqda.",
+  "diagVerdictNoWayThrough": "Hozir bu tarmoq orqali oʻtadigan yoʻl topilmadi. Keyinroq qayta urinib koʻring yoki boshqa tarmoq, masalan, mobil internet yoki Wi-Fi orqali ulaning.",
   "diagCheckInternet": "Internetingizni tekshiring",
   "diagTryServer": "{server} bilan yangi qidiruv",
   "diagTryAnotherServer": "Boshqa serverni sinab koʻring",

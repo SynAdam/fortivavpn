@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "Server ini tidak bisa dijangkau dari jaringan Anda. Server ini diblokir di sini atau sedang mati.",
   "diagVerdictBlockedTls": "Koneksi ke server ini diputus saat sedang disiapkan. Seperti itulah ciri penyaringan.",
   "diagVerdictThrottled": "Server menjawab semua pemeriksaan, tetapi tunnel tetap tidak membawa apa pun. Koneksinya sedang diperlambat.",
+  "diagVerdictNoWayThrough": "Saat ini tidak ada jalan tembus di jaringan ini. Coba lagi nanti, atau hubungkan lewat jaringan lain, seperti data seluler atau Wi-Fi.",
   "diagCheckInternet": "Periksa internet Anda",
   "diagTryServer": "Pencarian baru dengan {server}",
   "diagTryAnotherServer": "Coba server lain",

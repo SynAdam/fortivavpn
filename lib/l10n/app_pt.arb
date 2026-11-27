@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "Este servidor não pode ser alcançado da sua rede. Ou ele está bloqueado aqui, ou está fora do ar.",
   "diagVerdictBlockedTls": "A conexão com este servidor é cortada enquanto está sendo estabelecida. Esse é o comportamento típico de filtragem.",
   "diagVerdictThrottled": "O servidor respondeu a todas as verificações e, mesmo assim, o túnel não transportou nada. A conexão está sendo desacelerada.",
+  "diagVerdictNoWayThrough": "Nenhum caminho foi encontrado por esta rede agora. Tente de novo mais tarde ou conecte por outra rede, como os dados móveis ou o Wi-Fi.",
   "diagCheckInternet": "Verifique sua internet",
   "diagTryServer": "Nova busca com {server}",
   "diagTryAnotherServer": "Tentar outro servidor",

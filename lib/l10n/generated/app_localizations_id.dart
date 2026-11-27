@@ -1480,6 +1480,10 @@ class SId extends S {
       'Server menjawab semua pemeriksaan, tetapi tunnel tetap tidak membawa apa pun. Koneksinya sedang diperlambat.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Saat ini tidak ada jalan tembus di jaringan ini. Coba lagi nanti, atau hubungkan lewat jaringan lain, seperti data seluler atau Wi-Fi.';
+
+  @override
   String get diagCheckInternet => 'Periksa internet Anda';
 
   @override

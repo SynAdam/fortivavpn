@@ -1379,6 +1379,7 @@ class _HomeScreenState extends State<HomeScreen> {
     FailureVerdict.serverUnreachable => l10n.diagVerdictServerUnreachable,
     FailureVerdict.blockedTls => l10n.diagVerdictBlockedTls,
     FailureVerdict.throttled => l10n.diagVerdictThrottled,
+    FailureVerdict.noWayThrough => l10n.diagVerdictNoWayThrough,
     // Nothing useful to say beyond what the platform already said.
     FailureVerdict.unknown => l10n.diagTryAnotherServer,
   };
@@ -1521,6 +1522,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case ConnectStage.cutOff:
         return l10n.diagCutOff;
       case ConnectStage.nothingOpen:
+        if (flow.noWayThrough) return l10n.diagVerdictNoWayThrough;
         return l10n.diagNothingOpen;
       case ConnectStage.waiting:
         // Why it waits: the last try's end.
@@ -1530,7 +1532,11 @@ class _HomeScreenState extends State<HomeScreen> {
           _ => l10n.homeTryingAgain,
         };
       case ConnectStage.failed:
-        if (vpn.status != VpnStatus.connected) return l10n.diagPathFailed;
+        if (vpn.status != VpnStatus.connected) {
+          // The backup network ran out of time after that door.
+          if (flow.noWayThrough) return l10n.diagVerdictNoWayThrough;
+          return l10n.diagPathFailed;
+        }
       default:
         break;
     }
@@ -1583,6 +1589,7 @@ class _HomeScreenState extends State<HomeScreen> {
     l10n.diagNoInternet,
     l10n.diagCutOff,
     l10n.diagNothingOpen,
+    l10n.diagVerdictNoWayThrough,
     l10n.homeCutOffTryingAgain,
     l10n.homeOfflineTryingAgain,
     l10n.homeTryingAgain,

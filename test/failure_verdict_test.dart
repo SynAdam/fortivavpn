@@ -220,6 +220,94 @@ void main() {
     });
   });
 
+  group('the backup network running out of time', () {
+    // What the platform says about the failed start
+    // (nativeStartFailure): "failed:psiphon:timeout" is the app's own
+    // wait for the first tunnel, "failed:psiphon:establish_timeout" the
+    // network's.
+    const timeout = {'native_step': 'psiphon', 'native_reason': 'timeout'};
+    const establish = {
+      'native_step': 'psiphon',
+      'native_reason': 'establish_timeout',
+    };
+
+    test('is no way through, with or without a diagnosis', () {
+      for (final native in [timeout, establish]) {
+        expect(
+          verdictFor(native: native),
+          FailureVerdict.noWayThrough,
+          reason: '$native',
+        );
+        // The backup network has no server of ours to probe, so its
+        // diagnosis is the control fetch and the platform report. Up to
+        // now that read as unknown, and the screen said "Try another
+        // server".
+        expect(
+          verdictFor(
+            diag: {'control': 'ok', 'network': 'mobile'},
+            error: 'The tunnel did not start. Try another location.',
+            native: native,
+          ),
+          FailureVerdict.noWayThrough,
+          reason: '$native',
+        );
+        expect(
+          verdictFor(diag: {'control': 'ok'}, online: true, native: native),
+          FailureVerdict.noWayThrough,
+          reason: '$native',
+        );
+      }
+    });
+
+    test('no internet, a cut way abroad and a missing permission keep their '
+        'verdict', () {
+      expect(
+        verdictFor(diag: {'control': 'fail'}, native: timeout),
+        FailureVerdict.noInternet,
+      );
+      expect(
+        verdictFor(
+          diag: {'control': 'fail', 'control_home': 'ok'},
+          native: establish,
+        ),
+        FailureVerdict.cutOff,
+      );
+      expect(
+        verdictFor(
+          diag: {'control': 'ok', 'vpn_permission': false},
+          native: timeout,
+        ),
+        FailureVerdict.needsPermission,
+      );
+    });
+
+    test('only those two words of the backup network step count', () {
+      expect(
+        backupTimedOut({'native_step': 'psiphon', 'native_reason': 'timeout'}),
+        isTrue,
+      );
+      expect(backupTimedOut(establish), isTrue);
+      for (final native in <Map<String, String>>[
+        const {},
+        const {'native_reason': 'timeout'},
+        const {'native_step': 'psiphon', 'native_reason': 'start_error'},
+        const {'native_step': 'psiphon', 'native_reason': 'exiting'},
+        const {'native_step': 'core', 'native_reason': 'timeout'},
+        // The backup network ended after the tunnel was built: not the
+        // wait for a way through.
+        const {'native_step': 'finish', 'native_reason': 'establish_timeout'},
+      ]) {
+        expect(backupTimedOut(native), isFalse, reason: '$native');
+        expect(
+          verdictFor(diag: {'control': 'ok'}, native: native),
+          FailureVerdict.unknown,
+          reason: '$native',
+        );
+        expect(verdictFor(native: native), isNull, reason: '$native');
+      }
+    });
+  });
+
   group('the action that fits', () {
     test('each verdict leads somewhere the user can act', () {
       expect(actionFor(FailureVerdict.noInternet), FailureAction.checkInternet);
@@ -240,6 +328,9 @@ void main() {
         FailureAction.tryAnotherServer,
       );
       expect(actionFor(FailureVerdict.unknown), FailureAction.none);
+      // Another server does not help on a network that lets nothing
+      // through. The sentence says what does.
+      expect(actionFor(FailureVerdict.noWayThrough), FailureAction.none);
     });
 
     test('every verdict has an action, so none can be added silently', () {

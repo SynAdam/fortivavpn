@@ -363,6 +363,10 @@ class ConnectFlow extends ChangeNotifier {
   /// for it again.
   bool _permissionRefused = false;
 
+  /// Whether this try's dial of the backup network ran out of time
+  /// ([FailureVerdict.noWayThrough]). See [noWayThrough].
+  bool _backupNoWay = false;
+
   /// Whether the next dial is the first of a tap: the one dial that may
   /// take the phone's VPN slot from another VPN app
   /// (VpnService.allowTakingSlot). The rest of the tap's search and the
@@ -600,6 +604,17 @@ class ConnectFlow extends ChangeNotifier {
   /// same stages as [isBusy]. main.dart adds a tunnel that is being checked
   /// (VpnService.isVerifying).
   bool get searching => isBusy;
+
+  /// Whether the try ended without a tunnel after the backup network ran
+  /// out of time ([_backupNetwork]), for the line under the button. The
+  /// flow clears that dial's error, so the error bar never says it. Only
+  /// while the try ends on all paths closed or a failed tunnel. A cut way
+  /// abroad and no internet keep their own line, and the wait before the
+  /// next try says the app tries again. The trace and the stage do not
+  /// change.
+  bool get noWayThrough =>
+      _backupNoWay &&
+      (_stage == ConnectStage.nothingOpen || _stage == ConnectStage.failed);
 
   /// Whether the backup network is being dialled, because nothing else
   /// connected on this try ([_backupNetwork]).
@@ -1760,6 +1775,8 @@ class ConnectFlow extends ChangeNotifier {
       );
       return;
     }
+    // Read before the error is cleared, since the verdict goes with it.
+    _backupNoWay = _vpn.failureVerdict == FailureVerdict.noWayThrough;
     // The failure is reported already. Left on screen, it would name a
     // network the user never chose. A refused VPN permission stays, since
     // its message says what to do.
@@ -2025,6 +2042,7 @@ class ConnectFlow extends ChangeNotifier {
     _onShared = onShared;
     _onMovedBack = onMovedBack;
     _permissionRefused = false;
+    _backupNoWay = false;
     _startStages();
     final started = _tapStartedAt = DateTime.now();
     final tap = recentTaps.began();

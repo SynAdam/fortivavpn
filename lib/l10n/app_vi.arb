@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "Không thể truy cập máy chủ này từ mạng của bạn. Máy chủ bị chặn ở đây hoặc đang ngừng hoạt động.",
   "diagVerdictBlockedTls": "Kết nối đến máy chủ này bị cắt ngay trong lúc đang thiết lập. Đó là dấu hiệu của việc lọc chặn.",
   "diagVerdictThrottled": "Máy chủ đã phản hồi mọi kiểm tra nhưng đường hầm vẫn không truyền được gì. Kết nối đang bị làm chậm.",
+  "diagVerdictNoWayThrough": "Hiện chưa tìm được đường đi qua mạng này. Hãy thử lại sau, hoặc kết nối bằng mạng khác, như dữ liệu di động hoặc Wi-Fi.",
   "diagCheckInternet": "Kiểm tra Internet của bạn",
   "diagTryServer": "Tìm kiếm mới với {server}",
   "diagTryAnotherServer": "Thử máy chủ khác",

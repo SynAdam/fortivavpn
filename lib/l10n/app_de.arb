@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "Dieser Server ist aus deinem Netzwerk nicht erreichbar. Er ist entweder hier blockiert oder ausgefallen.",
   "diagVerdictBlockedTls": "Die Verbindung zu diesem Server wird beim Aufbau unterbrochen. So sieht Filterung aus.",
   "diagVerdictThrottled": "Der Server hat auf jede Prüfung geantwortet, und trotzdem kam durch den Tunnel nichts an. Die Verbindung wird gedrosselt.",
+  "diagVerdictNoWayThrough": "Über dieses Netz kommt gerade keine Verbindung durch. Versuche es später erneut oder verbinde dich über ein anderes Netz, etwa mobile Daten oder WLAN.",
   "diagCheckInternet": "Internetverbindung prüfen",
   "diagTryServer": "Neue Suche mit {server}",
   "diagTryAnotherServer": "Anderen Server versuchen",

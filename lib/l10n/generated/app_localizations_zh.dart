@@ -1397,6 +1397,10 @@ class SZh extends S {
   String get diagVerdictThrottled => '服务器通过了所有检查，但隧道仍然没有传输任何数据。连接正在被限速。';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      '目前在此网络上找不到可以通过的线路。请稍后再试，或换用其他网络连接，例如移动数据或 Wi-Fi。';
+
+  @override
   String get diagCheckInternet => '检查您的网络';
 
   @override

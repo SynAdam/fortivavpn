@@ -1516,6 +1516,10 @@ class SDe extends S {
       'Der Server hat auf jede Prüfung geantwortet, und trotzdem kam durch den Tunnel nichts an. Die Verbindung wird gedrosselt.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Über dieses Netz kommt gerade keine Verbindung durch. Versuche es später erneut oder verbinde dich über ein anderes Netz, etwa mobile Daten oder WLAN.';
+
+  @override
   String get diagCheckInternet => 'Internetverbindung prüfen';
 
   @override

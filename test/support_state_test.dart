@@ -1427,6 +1427,12 @@ void main() {
         'network_trouble',
       );
       expect(SupportState.problemCategory(null), 'unclear');
+      // The backup network running out of time was unknown, or no verdict,
+      // before it had one of its own. Its word for the backend stays.
+      expect(
+        SupportState.problemCategory(FailureVerdict.noWayThrough),
+        'unclear',
+      );
     });
 
     test('client ids are version 4 UUIDs', () {

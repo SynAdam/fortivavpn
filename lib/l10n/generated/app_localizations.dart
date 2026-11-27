@@ -2439,6 +2439,12 @@ abstract class S {
   /// **'The server answered every check and the tunnel still carried nothing. The connection is being slowed.'**
   String get diagVerdictThrottled;
 
+  /// Error bar text, and the line under the connect button after a search ended, when the backup network found no way through the phone's network in its time. The network blocks the way out, and nothing on the phone is wrong. Says what the user can do: try again later, or use another network. Do not name the backup network.
+  ///
+  /// In en, this message translates to:
+  /// **'No way through was found on this network right now. Try again later, or connect on another network, such as mobile data or Wi-Fi.'**
+  String get diagVerdictNoWayThrough;
+
   /// No description provided for @diagCheckInternet.
   ///
   /// In en, this message translates to:

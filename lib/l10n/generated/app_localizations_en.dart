@@ -1504,6 +1504,10 @@ class SEn extends S {
       'The server answered every check and the tunnel still carried nothing. The connection is being slowed.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'No way through was found on this network right now. Try again later, or connect on another network, such as mobile data or Wi-Fi.';
+
+  @override
   String get diagCheckInternet => 'Check your internet';
 
   @override

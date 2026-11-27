@@ -1529,6 +1529,10 @@ class SAr extends S {
       'أجاب الخادم عن كل الفحوصات، ومع ذلك لم يمرر النفق شيئًا. يتم إبطاء الاتصال.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'لم يُعثر على طريق للاتصال عبر هذه الشبكة الآن. حاول مرة أخرى لاحقًا، أو اتصل عبر شبكة أخرى، مثل بيانات الجوال أو الواي فاي.';
+
+  @override
   String get diagCheckInternet => 'تحقق من اتصالك بالإنترنت';
 
   @override

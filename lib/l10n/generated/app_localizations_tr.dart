@@ -1479,6 +1479,10 @@ class STr extends S {
       'Sunucu her kontrole yanıt verdi ama tünelden yine de hiçbir şey geçmedi. Bağlantı yavaşlatılıyor.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Şu anda bu ağ üzerinden geçecek bir yol bulunamadı. Daha sonra yeniden deneyin ya da mobil veri veya Wi-Fi gibi başka bir ağdan bağlanın.';
+
+  @override
   String get diagCheckInternet => 'İnternetinizi kontrol edin';
 
   @override

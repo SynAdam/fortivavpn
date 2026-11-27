@@ -385,6 +385,7 @@
   "diagVerdictServerUnreachable": "Bu sunucuya ağınızdan ulaşılamıyor. Ya burada engellenmiş ya da kapalı.",
   "diagVerdictBlockedTls": "Bu sunucuya bağlantı, kurulurken kesiliyor. Filtreleme tam olarak böyle görünür.",
   "diagVerdictThrottled": "Sunucu her kontrole yanıt verdi ama tünelden yine de hiçbir şey geçmedi. Bağlantı yavaşlatılıyor.",
+  "diagVerdictNoWayThrough": "Şu anda bu ağ üzerinden geçecek bir yol bulunamadı. Daha sonra yeniden deneyin ya da mobil veri veya Wi-Fi gibi başka bir ağdan bağlanın.",
   "diagCheckInternet": "İnternetinizi kontrol edin",
   "diagTryServer": "{server} ile yeni arama",
   "diagTryAnotherServer": "Başka bir sunucu deneyin",

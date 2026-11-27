@@ -1420,6 +1420,10 @@ class SKo extends S {
       '서버가 모든 확인에 응답했지만 VPN 터널로는 아무것도 전달되지 않았습니다. 연결 속도가 제한되고 있습니다.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      '지금 이 네트워크에서는 연결할 수 있는 경로를 찾지 못했습니다. 나중에 다시 시도하거나 모바일 데이터나 Wi-Fi 같은 다른 네트워크로 연결하세요.';
+
+  @override
   String get diagCheckInternet => '인터넷 확인하기';
 
   @override

@@ -135,9 +135,11 @@ class _Held extends ConnectFlow {
     this.on,
     this.rows = const [],
     this.running,
+    this.noWay = false,
   }) : super(vpn: vpn);
 
   final ConnectStage fixed;
+  final bool noWay;
   final Server? on;
   final List<PathCheck> rows;
   final RouteKind? running;
@@ -167,6 +169,9 @@ class _Held extends ConnectFlow {
   @override
   bool get tryingBackup =>
       fixed == ConnectStage.connecting && (on?.isPsiphon ?? false);
+
+  @override
+  bool get noWayThrough => noWay;
 }
 
 void main() {
@@ -199,6 +204,7 @@ void main() {
     ConnectStage stage, {
     Server? on,
     String locale = 'en',
+    bool noWay = false,
   }) async {
     await tester.pumpWidget(
       MultiProvider(
@@ -207,7 +213,7 @@ void main() {
           ChangeNotifierProvider<ServerState>.value(value: _Servers()),
           ChangeNotifierProvider<VpnService>.value(value: vpn),
           ChangeNotifierProvider<ConnectFlow>(
-            create: (_) => _Held(vpn, stage, on: on),
+            create: (_) => _Held(vpn, stage, on: on, noWay: noWay),
           ),
           ChangeNotifierProvider<LocaleState>(create: (_) => LocaleState()),
         ],
@@ -231,6 +237,38 @@ void main() {
   }
 
   group('the home screen', () {
+    testWidgets('says no way through was found when the backup network ran '
+        'out of time', (tester) async {
+      await pumpHome(
+        tester,
+        _Vpn(fixed: VpnStatus.disconnected, backup: false),
+        ConnectStage.nothingOpen,
+        noWay: true,
+      );
+      expect(
+        find.text(
+          'No way through was found on this network right now. Try again '
+          'later, or connect on another network, such as mobile data or '
+          'Wi-Fi.',
+        ),
+        findsOneWidget,
+      );
+      expectNoName();
+    });
+
+    testWidgets('keeps its usual line when every path was closed for another '
+        'reason', (tester) async {
+      await pumpHome(
+        tester,
+        _Vpn(fixed: VpnStatus.disconnected, backup: false),
+        ConnectStage.nothingOpen,
+      );
+      expect(
+        find.textContaining('No way through was found'),
+        findsNothing,
+      );
+    });
+
     testWidgets('says so while it dials the backup network', (tester) async {
       await pumpHome(
         tester,

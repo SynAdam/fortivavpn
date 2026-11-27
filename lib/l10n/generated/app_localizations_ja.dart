@@ -1421,6 +1421,10 @@ class SJa extends S {
       'サーバーはすべての確認に応答しましたが、トンネルには何も通りませんでした。接続速度が制限されています。';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      '現在、このネットワークでは通り抜けられる経路が見つかりませんでした。しばらくしてからもう一度お試しいただくか、モバイルデータや Wi-Fi など別のネットワークで接続してください。';
+
+  @override
   String get diagCheckInternet => 'インターネット接続を確認';
 
   @override

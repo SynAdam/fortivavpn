@@ -1475,6 +1475,10 @@ class SVi extends S {
       'Máy chủ đã phản hồi mọi kiểm tra nhưng đường hầm vẫn không truyền được gì. Kết nối đang bị làm chậm.';
 
   @override
+  String get diagVerdictNoWayThrough =>
+      'Hiện chưa tìm được đường đi qua mạng này. Hãy thử lại sau, hoặc kết nối bằng mạng khác, như dữ liệu di động hoặc Wi-Fi.';
+
+  @override
   String get diagCheckInternet => 'Kiểm tra Internet của bạn';
 
   @override
