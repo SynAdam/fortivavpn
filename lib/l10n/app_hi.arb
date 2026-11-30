@@ -41,6 +41,8 @@
   "connection": "कनेक्शन",
   "dnsConfiguration": "DNS कॉन्फ़िगरेशन",
   "customDns": "कस्टम DNS सर्वर",
+  "blockAdultTitle": "वयस्क सामग्री ब्लॉक करें",
+  "blockAdultSubtitle": "जब तक Fortiva कनेक्ट है, वयस्कों वाली ज्ञात साइटें नहीं खुलतीं। इसे बदलने पर Fortiva फिर से कनेक्ट होता है।",
   "about": "जानकारी",
   "privacyPolicy": "गोपनीयता नीति",
   "contactUs": "संपर्क करें",

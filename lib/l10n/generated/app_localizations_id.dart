@@ -142,6 +142,13 @@ class SId extends S {
   String get customDns => 'Gunakan server DNS Anda sendiri';
 
   @override
+  String get blockAdultTitle => 'Blokir konten dewasa';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Situs dewasa yang dikenal tidak terbuka selama Fortiva terhubung. Saat pilihan ini diubah, Fortiva terhubung ulang.';
+
+  @override
   String get about => 'Tentang';
 
   @override

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -185,6 +187,144 @@ func TestConnectVerifyAndDisconnect(t *testing.T) {
 	}
 	if e.TunnelStats() != nil {
 		t.Error("no stats without a tunnel")
+	}
+}
+
+// through fetches a page as a program on the PC does: from an address, with
+// the site's name only in what it sends (the HTTP Host header, or the TLS
+// hello's server name), through an inbound that sniffs as the TUN inbound
+// does. The address is the default resolver's, port 80 or 443, which no
+// routing list holds, so the connection is the door's to carry.
+func through(t *testing.T, e *Engine, name string, secure bool) (int, error) {
+	t.Helper()
+	inst, _ := e.running()
+	if inst == nil {
+		t.Fatal("no tunnel")
+	}
+	built, err := config.Build(context.Background(), config.Request{
+		Link: "vless://" + testUUID + "@127.0.0.1:1?type=tcp&security=none",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := freePort(t)
+	err = addInbound(inst, xray.Inbound{
+		Tag: "socks" + strconv.Itoa(port), Protocol: "socks", Listen: "127.0.0.1", Port: port,
+		Settings: xray.SocksSettings{Auth: "noauth"}, Sniffing: built.Tun.Sniffing,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy, _ := url.Parse("socks5://127.0.0.1:" + strconv.Itoa(port))
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		Proxy:             http.ProxyURL(proxy),
+		DisableKeepAlives: true,
+		TLSClientConfig:   &tls.Config{ServerName: name, InsecureSkipVerify: true},
+	}}
+	scheme := "http://"
+	if secure {
+		scheme = "https://"
+	}
+	req, err := http.NewRequest(http.MethodGet, scheme+config.DefaultDNS+"/generate_204", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = name
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
+// With the setting that blocks adult content on, a site of the list does
+// not load through the tunnel, over HTTP or HTTPS, through one door or a
+// group, while any other site does. Off, it loads as any other site.
+func TestAdultSitesDoNotLoadWithTheSettingOn(t *testing.T) {
+	var pages atomic.Int32
+	site := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	plain := httptest.NewServer(site)
+	defer plain.Close()
+	secure := httptest.NewTLSServer(site)
+	defer secure.Close()
+	plainDoor, closePlain := door(t, plain.Listener.Addr().String())
+	defer closePlain()
+	secureDoor, closeSecure := door(t, secure.Listener.Addr().String())
+	defer closeSecure()
+
+	for _, tls := range []bool{false, true} {
+		for _, on := range []bool{false, true} {
+			for _, group := range []bool{false, true} {
+				link, probe := plainDoor, "http://"+probeHost+"/generate_204"
+				if tls {
+					link, probe = secureDoor, "https://"+probeHost+"/generate_204"
+				}
+				what := fmt.Sprintf("tls %v, setting %v, group %v", tls, on, group)
+				e := New(Options{
+					VerifyURLs: []string{probe}, PingURL: probe,
+					Resolve: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no lookups") },
+				})
+				// Started without Connect, whose check of a door refuses the
+				// secure server's certificate.
+				req := config.Request{Link: link, BlockAdult: on}
+				if group {
+					req.Alternates = []string{link}
+				}
+				built, err := config.Build(context.Background(), req, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				inst, err := startInstance(built.Config)
+				if err != nil {
+					t.Fatalf("%s: %v", what, err)
+				}
+				e.inst, e.doors = inst, built.Doors
+
+				for _, name := range []string{"www.pornhub.com", "example.com"} {
+					before := pages.Load()
+					code, err := through(t, e, name, tls)
+					loaded := err == nil && code == http.StatusNoContent && pages.Load() > before
+					want := !on || name == "example.com"
+					if loaded != want {
+						t.Errorf("%s: %s loaded %v, want %v (HTTP %d, %v)", what, name, loaded, want, code, err)
+					}
+					if !want && pages.Load() != before {
+						t.Errorf("%s: %s reached its server", what, name)
+					}
+				}
+				e.Disconnect()
+			}
+		}
+	}
+}
+
+// When the core refuses the group of doors, the engine tries the chosen
+// door alone, and that tunnel must keep the setting.
+func TestTheChosenDoorAloneKeepsTheSetting(t *testing.T) {
+	url, addr, hits := web(t)
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	e := testEngine(url)
+	// A standby door that reads as a link and that the core refuses.
+	refused := "vless://" + testUUID + "@127.0.0.1:1?type=tcp&security=reality&sni=example.com&fp=chrome&pbk=bad&sid=00"
+	st, err := e.Connect(config.Request{Link: link, Alternates: []string{refused}, BlockAdult: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st = settle(t, e, st.Seq); st.State != Connected || st.Doors != 1 {
+		t.Fatalf("state %s with %d doors (%s: %s), want one door", st.State, st.Doors, st.Reason, st.Error)
+	}
+	defer e.Disconnect()
+	before := hits.Load()
+	if code, err := through(t, e, "www.pornhub.com", false); hits.Load() != before {
+		t.Errorf("the site loaded: HTTP %d, %v", code, err)
+	}
+	if code, err := through(t, e, "example.com", false); hits.Load() != before+1 {
+		t.Errorf("another site did not load: HTTP %d, %v", code, err)
 	}
 }
 

@@ -62,3 +62,8 @@ tokens cannot resolve and `AppDelegate` strips `routing` and `dns` from ping
 configs to work around it. `LibXrayCompat` sets `XRAY_LOCATION_ASSET` from the
 directory the callers already pass, so shipping the databases is the only
 remaining step. Android solved the same problem in #38.
+
+The switch that blocks adult content (#484) is not shown on iOS for the same
+reason: the tunnel has no list to refuse. The resolver half of it
+("Blocking adult content" in the root README) also needs the packet tunnel's
+DNS settings to follow the switch.

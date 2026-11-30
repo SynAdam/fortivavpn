@@ -2,10 +2,10 @@
 // under section 7 in LICENSING.md.
 
 // Command geotrim cuts the routing data down to the lists the tunnel's rules
-// name (config.routing): geoip "private" and "ir", geosite "private" and
-// "category-ir". The full files are 27 MB together and a router has a few
-// tens of megabytes of flash; the lists the rules use are a few hundred
-// kilobytes. It can also write one geosite list as JSON, which the browser
+// name (config.routing): geoip "private" and "ir", geosite "private",
+// "category-ir" and "category-porn", which the setting to block adult content
+// uses. The full files are 27 MB together and a router has a few tens of
+// megabytes of flash; the lists the rules use are a few hundred kilobytes. It can also write one geosite list as JSON, which the browser
 // extension builds its "go direct" list from.
 //
 //	geotrim -in DIR -out DIR                 trimmed geoip.dat and geosite.dat in DIR
@@ -26,11 +26,19 @@ import (
 	"github.com/xtls/xray-core/common/geodata"
 )
 
+// The lists every rule the tunnel can have names. router/build.sh runs geotrim
+// with these, and the test builds the tunnel's configuration on what they
+// keep.
+const (
+	defaultIPs   = "PRIVATE,IR"
+	defaultSites = "PRIVATE,CATEGORY-IR,CATEGORY-PORN"
+)
+
 func main() {
 	in := flag.String("in", "", "directory with the full geoip.dat and geosite.dat")
 	out := flag.String("out", "", "directory to write the trimmed files to")
-	ips := flag.String("ip", "PRIVATE,IR", "geoip lists to keep")
-	sites := flag.String("site", "PRIVATE,CATEGORY-IR", "geosite lists to keep")
+	ips := flag.String("ip", defaultIPs, "geoip lists to keep")
+	sites := flag.String("site", defaultSites, "geosite lists to keep")
 	domains := flag.String("domains", "", "write one geosite list's domains to this JSON file")
 	domainsCode := flag.String("domains-code", "CATEGORY-IR", "the geosite list -domains writes")
 	flag.Parse()

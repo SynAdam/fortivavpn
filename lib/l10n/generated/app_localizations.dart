@@ -387,6 +387,18 @@ abstract class S {
   /// **'Use your own DNS servers'**
   String get customDns;
 
+  /// Settings row with a switch, Connection section: refuses adult (pornographic) sites while the VPN is connected. Off until the user turns it on. Short. Use the plain words app stores use for adult content in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Block adult content'**
+  String get blockAdultTitle;
+
+  /// Under blockAdultTitle, two sentences. The first says known adult sites do not open while Fortiva is connected: keep 'known', because no list is complete. The second says a change while connected makes Fortiva connect again.
+  ///
+  /// In en, this message translates to:
+  /// **'Known adult sites do not open while Fortiva is connected. Changing this reconnects Fortiva.'**
+  String get blockAdultSubtitle;
+
   /// No description provided for @about.
   ///
   /// In en, this message translates to:

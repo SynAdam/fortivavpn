@@ -142,6 +142,13 @@ class SUr extends S {
   String get customDns => 'حسب ضرورت DNS سرورز';
 
   @override
+  String get blockAdultTitle => 'بالغوں کا مواد بلاک کریں';
+
+  @override
+  String get blockAdultSubtitle =>
+      'جب تک Fortiva متصل ہے، بالغوں کی معلوم سائٹس نہیں کھلتیں۔ اسے بدلنے پر Fortiva دوبارہ متصل ہوتا ہے۔';
+
+  @override
   String get about => 'کے بارے میں';
 
   @override

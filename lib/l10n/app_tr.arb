@@ -41,6 +41,8 @@
   "connection": "Bağlantı",
   "dnsConfiguration": "DNS Yapılandırması",
   "customDns": "Özel DNS sunucuları",
+  "blockAdultTitle": "Yetişkin içeriğini engelle",
+  "blockAdultSubtitle": "Fortiva bağlıyken bilinen yetişkin siteleri açılmaz. Bunu değiştirdiğinizde Fortiva yeniden bağlanır.",
   "about": "Hakkında",
   "privacyPolicy": "Gizlilik Politikası",
   "contactUs": "Bize Ulaşın",

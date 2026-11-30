@@ -41,6 +41,8 @@
   "connection": "Connexion",
   "dnsConfiguration": "Configuration DNS",
   "customDns": "Serveurs DNS personnalisés",
+  "blockAdultTitle": "Bloquer le contenu pour adultes",
+  "blockAdultSubtitle": "Les sites pour adultes connus ne s'ouvrent pas tant que Fortiva est connecté. Fortiva se reconnecte quand vous changez cette option.",
   "about": "À propos",
   "privacyPolicy": "Politique de confidentialité",
   "contactUs": "Nous contacter",

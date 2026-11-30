@@ -463,8 +463,17 @@ void main() {
       expect(billing.pendingUpsellEvents, hasLength(1));
       await tester.pumpWidget(_app(const SettingsScreen(), billing: billing));
       await tester.pumpAndSettle();
-      final share = find.byType(Switch);
+      // Not the one above it, which blocks adult content.
+      final share = find.descendant(
+        of: find.ancestor(
+          of: find.text('Share connection diagnostics'),
+          matching: find.byType(MergeSemantics),
+        ),
+        matching: find.byType(Switch),
+      );
       await _scrollTo(tester, share);
+      await tester.ensureVisible(share);
+      await tester.pumpAndSettle();
 
       await tester.tap(share);
       await tester.pumpAndSettle();

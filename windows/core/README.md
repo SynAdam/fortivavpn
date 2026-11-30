@@ -108,7 +108,7 @@ Where a call has a twin on the app's mobile channel
 | `hello` | | `{protocol, core, xray, os, arch}` |
 | `status` | | `{seq, state, reason?, error?, since, doors?}` |
 | `watch` | `{after, timeoutMs}` | the status once `seq` passes `after`, or the current one at the timeout (25 s at most) |
-| `connect` | `{link, alternates?, exits?, penalties?, dns?}` | the status, `connecting`; the outcome arrives through `watch` |
+| `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?}` | the status, `connecting`; the outcome arrives through `watch` |
 | `disconnect` | | the status |
 | `tunnelStats` | | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status`, `network`; `null` without a tunnel |
 | `realPing` | `{link}` | milliseconds, or -1 |
@@ -203,6 +203,9 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 
 ## Not done yet
 
+- Trying `blockAdult` (see "Blocking adult content" in the root README) on a
+  Windows PC. The Go tests refuse a listed site through a real door, with
+  the TUN inbound's sniffing but without the adapter.
 - Checking that the client of the pipe is the installed app, and that the
   server of the pipe is the service (pipe-name squatting). The pipe is open
   to every signed-in user, and its `logs` and `diagnostics` hold the core's

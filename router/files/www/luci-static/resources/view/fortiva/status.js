@@ -181,6 +181,11 @@ return view.extend({
 			return ok ? true : _('Enter IPv4 addresses separated by commas.');
 		};
 
+		o = s.option(form.Flag, 'block_adult', _('Block adult content'),
+			_('Known adult sites do not open on this network while Fortiva is connected. Changing this reconnects Fortiva.'));
+		o.default = '0';
+		o.rmempty = false;
+
 		o = s.option(form.Value, 'wan', _('Internet device'),
 			_('Leave empty to use the device of the default route. Set it only when the router has more than one way out.'));
 		o.optional = true;

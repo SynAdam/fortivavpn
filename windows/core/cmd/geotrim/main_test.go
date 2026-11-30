@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/xtls/xray-core/core"
@@ -24,7 +26,7 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 	}
 	out := t.TempDir()
 	domains := filepath.Join(out, "ir.json")
-	if err := run(full, out, codes("PRIVATE,IR"), codes("PRIVATE,CATEGORY-IR"), domains, "CATEGORY-IR"); err != nil {
+	if err := run(full, out, codes(defaultIPs), codes(defaultSites), domains, "CATEGORY-IR"); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"geoip.dat", "geosite.dat"} {
@@ -42,18 +44,51 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 	}
 
 	t.Setenv("XRAY_LOCATION_ASSET", out)
-	built, err := config.BuildWith(context.Background(), config.Request{
-		Link: "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
-	}, func(context.Context, string) ([]netip.Addr, error) { return nil, nil }, config.RouterAdapter)
-	if err != nil {
+	// With the setting to block adult content off, and on.
+	for _, blockAdult := range []bool{false, true} {
+		built, err := config.BuildWith(context.Background(), config.Request{
+			Link:       "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
+			BlockAdult: blockAdult,
+		}, func(context.Context, string) ([]netip.Addr, error) { return nil, nil }, config.RouterAdapter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(built.Config)
+		inst, err := core.StartInstance("json", raw)
+		if err != nil {
+			t.Fatalf("blockAdult %v: the core refused the router's rules on the trimmed data: %v", blockAdult, err)
+		}
+		_ = inst.Close()
+	}
+}
+
+// The list the setting to block adult content names is in the routing data
+// every client ships, and is the real one: it holds sites by name.
+func TestTheAdultListHoldsSites(t *testing.T) {
+	full, _ := filepath.Abs("../../.assets")
+	if _, err := os.Stat(filepath.Join(full, "geosite.dat")); err != nil {
+		t.Skip("run windows/core/stage.sh first")
+	}
+	code := strings.ToUpper(strings.TrimPrefix(config.AdultSites, "geosite:"))
+	if !codes(defaultSites)[code] {
+		t.Fatalf("geotrim does not keep %s, which a rule names", code)
+	}
+	out := filepath.Join(t.TempDir(), "adult.json")
+	if err := run(full, "", nil, nil, out, code); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(built.Config)
-	inst, err := core.StartInstance("json", raw)
-	if err != nil {
-		t.Fatalf("the core refused the router's rules on the trimmed data: %v", err)
+	var list struct {
+		Suffix []string `json:"suffix"`
 	}
-	_ = inst.Close()
+	data, _ := os.ReadFile(out)
+	if err := json.Unmarshal(data, &list); err != nil || len(list.Suffix) < 1000 {
+		t.Fatalf("the list has %d names: %v", len(list.Suffix), err)
+	}
+	for _, site := range []string{"pornhub.com", "xvideos.com", "xnxx.com"} {
+		if i := sort.SearchStrings(list.Suffix, site); i == len(list.Suffix) || list.Suffix[i] != site {
+			t.Errorf("%s is not on the list", site)
+		}
+	}
 }
 
 func TestAListTheRulesNeedCannotBeLeftOut(t *testing.T) {

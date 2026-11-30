@@ -142,6 +142,13 @@ class SFa extends S {
   String get customDns => 'استفاده از DNS دلخواه';
 
   @override
+  String get blockAdultTitle => 'مسدود کردن محتوای بزرگسالان';
+
+  @override
+  String get blockAdultSubtitle =>
+      'سایت‌های شناخته‌شدهٔ بزرگسالان تا وقتی فورتیوا وصل است باز نمی‌شوند. با تغییر این گزینه، فورتیوا دوباره وصل می‌شود.';
+
+  @override
   String get about => 'درباره';
 
   @override

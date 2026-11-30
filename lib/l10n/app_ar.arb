@@ -41,6 +41,8 @@
   "connection": "الاتصال",
   "dnsConfiguration": "إعدادات DNS",
   "customDns": "خوادم DNS مخصصة",
+  "blockAdultTitle": "حظر محتوى البالغين",
+  "blockAdultSubtitle": "لا تُفتح مواقع البالغين المعروفة ما دامت Fortiva متصلة. عند تغيير هذا الخيار تعيد Fortiva الاتصال.",
   "about": "حول",
   "privacyPolicy": "سياسة الخصوصية",
   "contactUs": "اتصل بنا",

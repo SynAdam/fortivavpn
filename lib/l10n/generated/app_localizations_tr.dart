@@ -142,6 +142,13 @@ class STr extends S {
   String get customDns => 'Özel DNS sunucuları';
 
   @override
+  String get blockAdultTitle => 'Yetişkin içeriğini engelle';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Fortiva bağlıyken bilinen yetişkin siteleri açılmaz. Bunu değiştirdiğinizde Fortiva yeniden bağlanır.';
+
+  @override
   String get about => 'Hakkında';
 
   @override

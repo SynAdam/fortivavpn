@@ -157,8 +157,8 @@ void main() {
     });
   }
 
-  testWidgets('in Settings it sits under the DNS row, and Settings keeps '
-      'one switch', (tester) async {
+  testWidgets('in Settings it sits under the DNS row, and is no switch '
+      'itself', (tester) async {
     tester.view.physicalSize = const Size(400, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -190,6 +190,12 @@ void main() {
     final row = tester.getTopLeft(find.text(s.killSwitchTitle)).dy;
     final peer = tester.getTopLeft(find.text(s.peerShareTitle)).dy;
     expect(dns < row && row < peer, isTrue);
-    expect(find.byType(Switch), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(KillSwitchStatus),
+        matching: find.byType(Switch),
+      ),
+      findsNothing,
+    );
   });
 }

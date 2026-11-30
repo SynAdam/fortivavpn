@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:win32_registry/win32_registry.dart';
 
+import 'block_adult.dart';
 import 'mac_daemon.dart';
 import 'tunnel_pipe.dart';
 
@@ -94,6 +95,7 @@ class DesktopTunnel {
                   'penalties': p,
                 if (_dnsList(args['dns']) case final d when d.isNotEmpty)
                   'dns': d,
+                if (args[BlockAdult.argument] == true) 'blockAdult': true,
               },
             ),
           );

@@ -43,6 +43,8 @@
   "connection": "Mạng",
   "dnsConfiguration": "DNS",
   "customDns": "Dùng máy chủ DNS của riêng bạn",
+  "blockAdultTitle": "Chặn nội dung người lớn",
+  "blockAdultSubtitle": "Các trang người lớn đã biết sẽ không mở khi Fortiva đang kết nối. Khi bạn đổi tùy chọn này, Fortiva sẽ kết nối lại.",
   "about": "Giới thiệu",
   "privacyPolicy": "Chính sách quyền riêng tư",
   "contactUs": "Liên hệ",

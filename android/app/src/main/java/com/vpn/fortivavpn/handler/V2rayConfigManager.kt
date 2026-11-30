@@ -717,6 +717,17 @@ object V2rayConfigManager {
      */
     private fun getRouting(v2rayConfig: V2rayConfig): Boolean {
         try {
+            // Before every rule that sends a site somewhere. Only getDns,
+            // getCustomLocalDns and psiphonDns put rules before it, and
+            // those are for lookups alone.
+            if (SettingsManager.blockAdult()) {
+                v2rayConfig.routing.rules.add(
+                    RulesBean(
+                        domain = arrayListOf(AppConfig.GEOSITE_ADULT),
+                        outboundTag = AppConfig.TAG_BLOCKED,
+                    ),
+                )
+            }
 
             v2rayConfig.routing.domainStrategy =
                 MmkvManager.decodeSettingsString(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY)
@@ -756,6 +767,10 @@ object V2rayConfigManager {
     /**
      * Removes every rule the core would need a geo database to understand,
      * but only when the databases are actually missing.
+     *
+     * The rule that blocks adult sites goes with them. The resolver that
+     * answers no adult name stays, and is what the setting does then
+     * (SettingsManager.blockAdult).
      *
      * @param v2rayConfig The configuration to sanitize in place, immediately
      * before it is serialized for the core.

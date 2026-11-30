@@ -142,6 +142,13 @@ class SKo extends S {
   String get customDns => '사용자 정의 DNS 서버';
 
   @override
+  String get blockAdultTitle => '성인 콘텐츠 차단';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Fortiva가 연결되어 있는 동안 알려진 성인 사이트가 열리지 않습니다. 이 설정을 바꾸면 Fortiva가 다시 연결됩니다.';
+
+  @override
   String get about => '소개';
 
   @override

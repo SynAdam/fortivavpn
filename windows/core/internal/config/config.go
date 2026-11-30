@@ -56,6 +56,19 @@ const MaxAlternates = 4
 // the tunnel, when the app sends none (AppConfig.DNS_PROXY on Android).
 const DefaultDNS = "1.1.1.1"
 
+// FamilyDNS takes DefaultDNS's place while Request.BlockAdult is on. The same
+// operator's resolver, which answers no adult name (0.0.0.0). It covers
+// what AdultSites cannot see: a site the list does not hold, and one whose
+// browser hides its name (ECH, which many sites behind Cloudflare offer).
+// AppConfig.DNS_FAMILY on Android.
+const FamilyDNS = "1.1.1.3"
+
+// AdultSites is the list of adult sites in geosite.dat that
+// Request.BlockAdult refuses. Every geosite.dat the core ships with must
+// hold it (cmd/geotrim): the core refuses a configuration that names a list
+// the file lacks.
+const AdultSites = "geosite:category-porn"
+
 // Probe URLs of the autoselect group, the same as Android's.
 const (
 	ProbeURL         = "https://www.gstatic.com/generate_204"
@@ -151,8 +164,13 @@ type Request struct {
 	// of a session, which the group's probes cannot see. 0 or less is none.
 	Penalties []int64 `json:"penalties,omitempty"`
 	// DNS is the resolvers the app's DNS screen chose, IPv4 only. Empty
-	// means DefaultDNS.
+	// means DefaultDNS, or FamilyDNS with BlockAdult.
 	DNS []string `json:"dns,omitempty"`
+	// BlockAdult is the app's setting to block adult content: connections to
+	// AdultSites are refused and the default resolver is FamilyDNS. Resolvers
+	// the person chose stay theirs. Off, the configuration is the one built
+	// without the setting.
+	BlockAdult bool `json:"blockAdult,omitempty"`
 }
 
 // Resolver looks a door's host name up before the tunnel exists. Android
@@ -188,7 +206,11 @@ func Build(ctx context.Context, req Request, resolve Resolver) (*Built, error) {
 
 // BuildWith is Build with the TUN interface of another platform.
 func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter AdapterSpec) (*Built, error) {
-	dns, err := dnsServers(req.DNS)
+	fallbackDNS := DefaultDNS
+	if req.BlockAdult {
+		fallbackDNS = FamilyDNS
+	}
+	dns, err := dnsServers(req.DNS, fallbackDNS)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +308,7 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 		// section holds the door hosts and a "domestic" resolver that is the
 		// same address, asked through the tunnel too.
 		Outbounds: outbounds,
-		Routing:   routing(dns, adapter),
+		Routing:   routing(dns, adapter, req.BlockAdult),
 	}
 
 	empty := ""
@@ -378,7 +400,7 @@ func pick(addrs []netip.Addr) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
-func dnsServers(requested []string) ([]string, error) {
+func dnsServers(requested []string, fallback string) ([]string, error) {
 	var out []string
 	for _, s := range requested {
 		s = strings.TrimSpace(s)
@@ -394,44 +416,48 @@ func dnsServers(requested []string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		out = []string{DefaultDNS}
+		out = []string{fallback}
 	}
 	return out, nil
 }
 
 // routing is Android's rules with its default "white_iran" preset, in its
 // order, and two rules of our own: what is sent to the adapter's own network
-// is refused, and so is IPv6, at the end.
-func routing(dns []string, adapter AdapterSpec) *xray.Routing {
-	return &xray.Routing{
-		DomainStrategy: "AsIs",
-		Rules: []xray.Rule{
-			// Windows sends every lookup to the adapter's resolvers, and
-			// those go through the tunnel.
-			{Type: "field", IP: dns, Port: "53", OutboundTag: ProxyTag},
-			// The system's own chatter on the adapter: NetBIOS to its
-			// broadcast address, multicast discovery. As "private" it would
-			// go direct, and a packet sent direct to the adapter's network
-			// comes back into the tunnel: on Windows that loop used up every
-			// socket buffer within seconds and stopped all traffic on the PC.
-			{Type: "field", IP: ownNetwork(adapter), OutboundTag: BlockTag},
-			// QUIC is refused, so browsers fall back to TCP, which the
-			// sniffer can read and the doors carry well.
-			{Type: "field", Network: "udp", Port: "443", OutboundTag: BlockTag},
-			{Type: "field", IP: []string{"geoip:private"}, OutboundTag: DirectTag},
-			{Type: "field", Domain: []string{"geosite:private"}, OutboundTag: DirectTag},
-			// Iranian sites go direct: they work without the tunnel, often
-			// refuse foreign addresses, and should not use the allowance.
-			{Type: "field", Domain: []string{"domain:ir", "geosite:category-ir"}, OutboundTag: DirectTag},
-			{Type: "field", IP: []string{"geoip:ir"}, OutboundTag: DirectTag},
-			// IPv6 that reaches the tunnel is refused rather than sent to a
-			// door: the servers have no IPv6 to send it out from. Windows
-			// prefers IPv4 while the tunnel is up, so this is only what an
-			// app forces, and refusing it at once is what makes the app fall
-			// back to IPv4 instead of waiting.
-			{Type: "field", IP: []string{"::/0"}, OutboundTag: BlockTag},
-		},
+// is refused, and so is IPv6, at the end. With blockAdult, adult sites are
+// refused before any rule that sends a site somewhere.
+func routing(dns []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
+	rules := []xray.Rule{
+		// Windows sends every lookup to the adapter's resolvers, and
+		// those go through the tunnel.
+		{Type: "field", IP: dns, Port: "53", OutboundTag: ProxyTag},
+		// The system's own chatter on the adapter: NetBIOS to its
+		// broadcast address, multicast discovery. As "private" it would
+		// go direct, and a packet sent direct to the adapter's network
+		// comes back into the tunnel: on Windows that loop used up every
+		// socket buffer within seconds and stopped all traffic on the PC.
+		{Type: "field", IP: ownNetwork(adapter), OutboundTag: BlockTag},
+		// QUIC is refused, so browsers fall back to TCP, which the
+		// sniffer can read and the doors carry well.
+		{Type: "field", Network: "udp", Port: "443", OutboundTag: BlockTag},
 	}
+	if blockAdult {
+		rules = append(rules, xray.Rule{Type: "field", Domain: []string{AdultSites}, OutboundTag: BlockTag})
+	}
+	rules = append(rules,
+		xray.Rule{Type: "field", IP: []string{"geoip:private"}, OutboundTag: DirectTag},
+		xray.Rule{Type: "field", Domain: []string{"geosite:private"}, OutboundTag: DirectTag},
+		// Iranian sites go direct: they work without the tunnel, often
+		// refuse foreign addresses, and should not use the allowance.
+		xray.Rule{Type: "field", Domain: []string{"domain:ir", "geosite:category-ir"}, OutboundTag: DirectTag},
+		xray.Rule{Type: "field", IP: []string{"geoip:ir"}, OutboundTag: DirectTag},
+		// IPv6 that reaches the tunnel is refused rather than sent to a
+		// door: the servers have no IPv6 to send it out from. Windows
+		// prefers IPv4 while the tunnel is up, so this is only what an
+		// app forces, and refusing it at once is what makes the app fall
+		// back to IPv4 instead of waiting.
+		xray.Rule{Type: "field", IP: []string{"::/0"}, OutboundTag: BlockTag},
+	)
+	return &xray.Routing{DomainStrategy: "AsIs", Rules: rules}
 }
 
 // ownNetwork is the adapter's own IPv4 networks, multicast and the limited

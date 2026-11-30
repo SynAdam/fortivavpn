@@ -142,6 +142,13 @@ class SVi extends S {
   String get customDns => 'Dùng máy chủ DNS của riêng bạn';
 
   @override
+  String get blockAdultTitle => 'Chặn nội dung người lớn';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Các trang người lớn đã biết sẽ không mở khi Fortiva đang kết nối. Khi bạn đổi tùy chọn này, Fortiva sẽ kết nối lại.';
+
+  @override
   String get about => 'Giới thiệu';
 
   @override

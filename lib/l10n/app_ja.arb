@@ -41,6 +41,8 @@
   "connection": "接続",
   "dnsConfiguration": "DNS設定",
   "customDns": "カスタムDNSサーバー",
+  "blockAdultTitle": "アダルトコンテンツをブロック",
+  "blockAdultSubtitle": "Fortiva の接続中は、既知のアダルトサイトが開かなくなります。この設定を変えると、Fortiva は再接続します。",
   "about": "アプリについて",
   "privacyPolicy": "プライバシーポリシー",
   "contactUs": "お問い合わせ",

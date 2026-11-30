@@ -141,6 +141,13 @@ class SZh extends S {
   String get customDns => '使用您自己的 DNS 服务器';
 
   @override
+  String get blockAdultTitle => '屏蔽成人内容';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Fortiva 连接期间，已知的成人网站无法打开。更改此选项后，Fortiva 会重新连接。';
+
+  @override
   String get about => '关于';
 
   @override

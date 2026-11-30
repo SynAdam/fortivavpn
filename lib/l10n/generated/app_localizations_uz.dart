@@ -142,6 +142,13 @@ class SUz extends S {
   String get customDns => 'Oʻz DNS serverlaringizdan foydalanish';
 
   @override
+  String get blockAdultTitle => 'Kattalar uchun kontentni bloklash';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Fortiva ulangan paytda kattalar uchun moʻljallangan maʼlum saytlar ochilmaydi. Bu sozlamani oʻzgartirsangiz, Fortiva qayta ulanadi.';
+
+  @override
   String get about => 'Ilova haqida';
 
   @override

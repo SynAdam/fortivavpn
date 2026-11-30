@@ -142,6 +142,13 @@ class SFr extends S {
   String get customDns => 'Serveurs DNS personnalisés';
 
   @override
+  String get blockAdultTitle => 'Bloquer le contenu pour adultes';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Les sites pour adultes connus ne s\'ouvrent pas tant que Fortiva est connecté. Fortiva se reconnecte quand vous changez cette option.';
+
+  @override
   String get about => 'À propos';
 
   @override

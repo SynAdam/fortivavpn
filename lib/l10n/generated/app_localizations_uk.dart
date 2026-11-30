@@ -142,6 +142,13 @@ class SUk extends S {
   String get customDns => 'Використовувати власні DNS-сервери';
 
   @override
+  String get blockAdultTitle => 'Блокувати контент для дорослих';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Відомі сайти для дорослих не відкриваються, доки є підключення через Fortiva. Після зміни цього налаштування Fortiva перепідключається.';
+
+  @override
   String get about => 'Про застосунок';
 
   @override

@@ -142,6 +142,13 @@ class SPt extends S {
   String get customDns => 'Servidores DNS personalizados';
 
   @override
+  String get blockAdultTitle => 'Bloquear conteúdo adulto';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Sites adultos conhecidos não abrem enquanto a Fortiva está conectada. Ao mudar esta opção, a Fortiva se reconecta.';
+
+  @override
   String get about => 'Sobre';
 
   @override

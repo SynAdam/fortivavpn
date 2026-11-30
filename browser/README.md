@@ -331,6 +331,13 @@ never asks for it and sends no rating asks):
   data a person's invites earn. The code sheet takes Premium keys and gift
   codes only (`/billing/redeem`).
 - Buying Premium. The extension takes a key bought elsewhere.
+- Blocking adult content, the app's switch in Settings. The proxy rules see
+  the name of every site, so they can refuse one by answering with a proxy
+  that leads nowhere (`pacScript`, `firefoxProxies`). It needs the list in
+  the package (geotrim writes it with `-domains FILE -domains-code
+  CATEGORY-PORN`, about 6,400 names and 110 KB, without the list's 136
+  regular expressions), a place for the switch in the popup, and both
+  browser tests.
 - Support: the app's support chat and its contact button.
 - The team's messages (the app's bell).
 - A way in while the backend is out of reach on a new install. The app has

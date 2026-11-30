@@ -297,7 +297,7 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 		// Android falls back to the chosen door alone when the core refuses
 		// the group, so a bad standby door cannot keep the user offline.
 		e.opts.Logs.Printf("[engine] door group refused, trying the chosen door alone: %v", err)
-		single := config.Request{Link: req.Link, DNS: req.DNS}
+		single := config.Request{Link: req.Link, DNS: req.DNS, BlockAdult: req.BlockAdult}
 		if built, err = config.BuildWith(ctx, single, e.opts.Resolve, adapter); err == nil {
 			inst, err = startInstance(built.Config)
 		}

@@ -361,10 +361,38 @@ object SettingsManager {
     }
 
     /**
-     * Get domestic DNS servers from preference.
+     * Whether the user blocks adult content. It works on two layers, in
+     * every tunnel the app starts (one door, several, the backup network):
+     *
+     * - Connections to the sites of [AppConfig.GEOSITE_ADULT] go to the
+     *   block outbound (V2rayConfigManager.getRouting). The core knows the
+     *   site by its name in the HTTP request or the TLS hello.
+     * - The tunnel's lookups go to [AppConfig.DNS_FAMILY], which answers no
+     *   adult name. This covers a site the list does not hold, and one
+     *   whose name the hello hides (ECH). It is also all that is left when
+     *   the geo databases are missing and the rule has to go
+     *   (V2rayConfigManager.stripGeoAssetRules), so the setting never does
+     *   nothing.
+     *
+     * An app that asks a resolver of its own over an encrypted connection,
+     * or a Private DNS provider the user set, is outside the second layer.
+     */
+    fun blockAdult(): Boolean = MmkvManager.decodeSettingsBool(AppConfig.PREF_BLOCK_ADULT, false)
+
+    /** Keeps the user's choice for the tunnel's process: see [blockAdult]. */
+    fun setBlockAdult(on: Boolean) {
+        MmkvManager.encodeSettings(AppConfig.PREF_BLOCK_ADULT, on)
+    }
+
+    /**
+     * Get domestic DNS servers from preference. With [blockAdult], the
+     * resolver that answers no adult name, as for the remote ones: a
+     * domestic server of its own would get a routing rule that sends its
+     * lookups around the tunnel.
      * @return A list of domestic DNS servers.
      */
     fun getDomesticDnsServers(): List<String> {
+        if (blockAdult()) return listOf(AppConfig.DNS_FAMILY)
         val domesticDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT
         val ret = domesticDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
@@ -375,10 +403,19 @@ object SettingsManager {
     }
 
     /**
-     * Get remote DNS servers from preference.
+     * Get remote DNS servers from preference, or the resolver that answers
+     * no adult name with [blockAdult].
      * @return A list of remote DNS servers.
      */
-    fun getRemoteDnsServers(): List<String> {
+    fun getRemoteDnsServers(): List<String> =
+        if (blockAdult()) listOf(AppConfig.DNS_FAMILY) else getChosenDnsServers()
+
+    /**
+     * The remote DNS servers without [blockAdult], which is what a
+     * connection report names (MainActivity): whether the user blocks
+     * adult content is theirs, and no report says it.
+     */
+    fun getChosenDnsServers(): List<String> {
         val remoteDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_REMOTE_DNS) ?: AppConfig.DNS_PROXY
         val ret = remoteDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
@@ -389,10 +426,12 @@ object SettingsManager {
     }
 
     /**
-     * Get VPN DNS servers from preference.
+     * Get VPN DNS servers from preference, or the resolver that answers no
+     * adult name with [blockAdult].
      * @return A list of VPN DNS servers.
      */
     fun getVpnDnsServers(): List<String> {
+        if (blockAdult()) return listOf(AppConfig.DNS_FAMILY)
         val vpnDns = MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_DNS) ?: AppConfig.DNS_VPN
         return vpnDns.split(",").filter { Utils.isPureIpAddress(it) }
     }

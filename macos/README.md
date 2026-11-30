@@ -171,6 +171,9 @@ where fortivavpn.com/macos serves the newest one, and the backend's
 
 ## Not done yet
 
+- **Trying the switch that blocks adult content on a Mac.** The Go tests
+  refuse a listed site through a real door, without the utun interface (see
+  "Blocking adult content" in the root README).
 - **A build in every release.** The disk image is built and attached by
   hand from a Mac (above); `tool/release.sh` does not do it yet.
 - **Translating the two macOS messages** (allow the daemon in System

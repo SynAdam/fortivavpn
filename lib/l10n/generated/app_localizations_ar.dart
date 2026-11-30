@@ -142,6 +142,13 @@ class SAr extends S {
   String get customDns => 'خوادم DNS مخصصة';
 
   @override
+  String get blockAdultTitle => 'حظر محتوى البالغين';
+
+  @override
+  String get blockAdultSubtitle =>
+      'لا تُفتح مواقع البالغين المعروفة ما دامت Fortiva متصلة. عند تغيير هذا الخيار تعيد Fortiva الاتصال.';
+
+  @override
   String get about => 'حول';
 
   @override

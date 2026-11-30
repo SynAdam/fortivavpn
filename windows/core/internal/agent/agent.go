@@ -39,6 +39,9 @@ type Options struct {
 	Language string
 	// DNS is the resolvers lookups go to through the tunnel.
 	DNS []string
+	// BlockAdult is the setting to block adult content
+	// (config.Request.BlockAdult).
+	BlockAdult bool
 	// Network names the WAN's kind ("ethernet", "mobile", "wifi").
 	Network func() string
 	// Liveness fetches a page through the tunnel every LivenessEvery, and a
@@ -445,6 +448,7 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 	for chosen >= 0 && ctx.Err() == nil && !a.paused() {
 		p := ordered[chosen]
 		req := Request(ordered, chosen, results, a.o.DNS)
+		req.BlockAdult = a.o.BlockAdult
 		a.o.Logf("[agent] connecting through %s on server %d with %d standby doors", p.Door, p.ServerID, len(req.Alternates))
 		st, err := a.o.Tunnel.Connect(req)
 		if err == nil {

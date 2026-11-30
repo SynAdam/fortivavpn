@@ -208,6 +208,71 @@ Future<void> stopConnecting({
   }
 }
 
+/// Counts the calls of [reconnect], so that the latest alone dials.
+int _reconnects = 0;
+
+/// Whether a [reconnect] has taken the tunnel down and not dialled yet.
+bool _reconnecting = false;
+
+/// Take the tunnel down and connect again, so that a setting the tunnel
+/// reads when it starts takes effect now. For the Settings switch that
+/// blocks adult content.
+///
+/// The same two steps as Reconnect on the forced update dialog: a stop, and
+/// then what a tap on the connect button does. The old tunnel goes first,
+/// and not once a new door was found, so a search that finds nothing never
+/// leaves the user on a tunnel without the setting they turned on.
+///
+/// Does nothing while no tunnel is up or being started: the next connect
+/// reads the setting by itself, and so does a search that has not dialled
+/// yet. A call made while an earlier one waits replaces it, so a switch
+/// turned on and off at once dials once, with the last choice.
+Future<void> reconnect({
+  required VpnService vpn,
+  required ConnectFlow flow,
+  required DedicatedState dedicated,
+  required ServerState servers,
+}) async {
+  final again = ++_reconnects;
+  final waiting = vpn.status == VpnStatus.disconnecting && _reconnecting;
+  if (!waiting && !vpn.isConnected && !vpn.isConnecting && !vpn.isVerifying) {
+    return;
+  }
+  _reconnecting = true;
+  await stopConnecting(vpn: vpn, flow: flow);
+  await downSettled(vpn);
+  if (again != _reconnects) return;
+  _reconnecting = false;
+  await connectFromButton(
+    activeServer(dedicated, servers),
+    vpn: vpn,
+    flow: flow,
+    dedicated: dedicated,
+    servers: servers,
+  );
+}
+
+/// Wait until the tunnel has finished coming down, so the next dial does
+/// not start while the old one is still being torn down. The service
+/// forces the status after 4 seconds when the platform does not report
+/// it, so the wait here is only a backstop.
+Future<void> downSettled(VpnService vpn) async {
+  if (vpn.status != VpnStatus.disconnecting) return;
+  final down = Completer<void>();
+  void listener() {
+    if (vpn.status != VpnStatus.disconnecting && !down.isCompleted) {
+      down.complete();
+    }
+  }
+
+  vpn.addListener(listener);
+  try {
+    await down.future.timeout(const Duration(seconds: 6), onTimeout: () {});
+  } finally {
+    vpn.removeListener(listener);
+  }
+}
+
 /// Dial [server] the way the connect button does.
 ///
 /// With servers of its own, the device goes through the connect flow:

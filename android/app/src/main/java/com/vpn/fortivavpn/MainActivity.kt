@@ -337,6 +337,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<Number>("session_stall_ms")?.toLong(),
                             call.argument<Number>("session_busy_bytes")?.toLong(),
                         )
+                        SettingsManager.setBlockAdult(call.argument<Boolean>("block_adult") == true)
                         // Our own doors held behind a community link, by
                         // their positions in the link and the alternates,
                         // and the backend's interval for checking them
@@ -368,6 +369,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<Number>("session_stall_ms")?.toLong(),
                             call.argument<Number>("session_busy_bytes")?.toLong(),
                         )
+                        SettingsManager.setBlockAdult(call.argument<Boolean>("block_adult") == true)
                         val timeoutMs = PsiphonSession.timeoutOf(call.argument<Number>("establish_timeout_ms")?.toLong())
                         // The network's server list the app keeps, by its
                         // path, when it has the one the backend names. The
@@ -378,6 +380,15 @@ class MainActivity : FlutterActivity() {
                     } else {
                         result.error("INVALID_ARGUMENT", "Config is not a JSON object", null)
                     }
+                }
+
+                "setBlockAdult" -> {
+                    // The app sends it with every connect too. Kept here at
+                    // once for a start without the app: the tile, the
+                    // widget, always-on. A tunnel that is up keeps what it
+                    // was started with until the app connects again.
+                    SettingsManager.setBlockAdult(call.argument<Boolean>("on") == true)
+                    result.success(null)
                 }
 
                 "forgetPsiphon" -> {
@@ -2135,8 +2146,11 @@ class MainActivity : FlutterActivity() {
             // the same call the config builder uses, so this reports the
             // default when nothing is configured rather than reporting
             // nothing. DNS-level interference looks like a transport block
-            // in a report that does not name the resolver.
-            out["resolver"] = SettingsManager.getRemoteDnsServers().joinToString(",")
+            // in a report that does not name the resolver. The one exception
+            // is the resolver that blocks adult content, which would say
+            // that the user blocks it: the report names the one it stands
+            // in for, from the same operator.
+            out["resolver"] = SettingsManager.getChosenDnsServers().joinToString(",")
         } catch (_: Exception) {}
         // Null when off or automatic. A name here means the phone asks that
         // provider instead of the tunnel's resolver.

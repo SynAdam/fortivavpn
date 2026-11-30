@@ -43,6 +43,8 @@
   "connection": "Tarmoq",
   "dnsConfiguration": "DNS",
   "customDns": "Oʻz DNS serverlaringizdan foydalanish",
+  "blockAdultTitle": "Kattalar uchun kontentni bloklash",
+  "blockAdultSubtitle": "Fortiva ulangan paytda kattalar uchun moʻljallangan maʼlum saytlar ochilmaydi. Bu sozlamani oʻzgartirsangiz, Fortiva qayta ulanadi.",
   "about": "Ilova haqida",
   "privacyPolicy": "Maxfiylik siyosati",
   "contactUs": "Biz bilan bogʻlanish",

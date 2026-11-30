@@ -142,6 +142,13 @@ class SHi extends S {
   String get customDns => 'कस्टम DNS सर्वर';
 
   @override
+  String get blockAdultTitle => 'वयस्क सामग्री ब्लॉक करें';
+
+  @override
+  String get blockAdultSubtitle =>
+      'जब तक Fortiva कनेक्ट है, वयस्कों वाली ज्ञात साइटें नहीं खुलतीं। इसे बदलने पर Fortiva फिर से कनेक्ट होता है।';
+
+  @override
   String get about => 'जानकारी';
 
   @override

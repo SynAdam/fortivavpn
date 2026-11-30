@@ -142,6 +142,13 @@ class SJa extends S {
   String get customDns => 'カスタムDNSサーバー';
 
   @override
+  String get blockAdultTitle => 'アダルトコンテンツをブロック';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Fortiva の接続中は、既知のアダルトサイトが開かなくなります。この設定を変えると、Fortiva は再接続します。';
+
+  @override
   String get about => 'アプリについて';
 
   @override

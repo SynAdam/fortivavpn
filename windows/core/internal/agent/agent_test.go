@@ -574,6 +574,45 @@ func TestTheRouterConnectsThroughTheFirstOpenDoorAndReports(t *testing.T) {
 	}
 }
 
+// recorder keeps the connect requests an agent makes of its tunnel.
+type recorder struct {
+	Tunnel
+	mu   sync.Mutex
+	reqs []config.Request
+}
+
+func (r *recorder) Connect(req config.Request) (engine.Status, error) {
+	r.mu.Lock()
+	r.reqs = append(r.reqs, req)
+	r.mu.Unlock()
+	return r.Tunnel.Connect(req)
+}
+
+// The router's setting to block adult content is in every connect it makes.
+func TestTheSettingToBlockAdultContentReachesTheTunnel(t *testing.T) {
+	probeURL, probeAddr := probe(t)
+	b := &backend{
+		paths: []Path{{ServerID: 1, InboundID: 1, Door: "tcp-reality", URI: door(t, probeAddr)}},
+		quota: Quota{LimitBytes: 1 << 30, RemainingBytes: 1 << 30},
+	}
+	for _, on := range []bool{false, true} {
+		rec := &recorder{}
+		ag, _ := testAgent(t, b, probeURL, t.TempDir(), func(o *Options) {
+			rec.Tunnel, o.Tunnel = o.Tunnel, rec
+			o.BlockAdult = on
+		})
+		start(t, ag)
+		waitFor(t, "the router is connected", func() bool { return ag.Status().State == StateConnected })
+		rec.mu.Lock()
+		for _, req := range rec.reqs {
+			if req.BlockAdult != on {
+				t.Errorf("setting %v: connected with blockAdult %v", on, req.BlockAdult)
+			}
+		}
+		rec.mu.Unlock()
+	}
+}
+
 func TestARouterThatCannotReachTheBackendUsesItsSavedDoors(t *testing.T) {
 	probeURL, probeAddr := probe(t)
 	open := door(t, probeAddr)

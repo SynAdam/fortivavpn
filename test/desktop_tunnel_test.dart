@@ -146,6 +146,22 @@ void main() {
     );
 
     test(
+      'connect carries the setting to block adult content only when it is on',
+      () async {
+        service = await FakeService.start((m, p) => {'seq': 1});
+        final tunnel = DesktopTunnel(pipe: UnixSocketPipe(service.path));
+        await tunnel.method.invokeMethod('connect', {
+          'link': 'vless://a',
+          'block_adult': true,
+        });
+        expect(service.requests.single['params'], {
+          'link': 'vless://a',
+          'blockAdult': true,
+        });
+      },
+    );
+
+    test(
       'a refused link is a PlatformException with the service\'s code',
       () async {
         service = await FakeService.start(

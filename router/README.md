@@ -58,8 +58,12 @@ fortiva uninstall       # take Fortiva off the router
 
 On or off survives a restart. Settings are in `/etc/config/fortiva`:
 `enabled` (start with the router), `dns_through_tunnel` and `dns` (where
-the network's lookups go while the tunnel is up), and `wan` (the internet
-device, when the default route's is not the right one). A test points the
+the network's lookups go while the tunnel is up), `block_adult` (off by
+default: known adult sites do not open on the network while Fortiva is
+connected; see "Blocking adult content" in the root README), and `wan` (the
+internet device, when the default route's is not the right one). With
+`block_adult` on and `dns` left at 1.1.1.1, lookups go to 1.1.1.3, which
+answers no adult name. A test points the
 router at another backend by writing its URL to `/etc/fortiva/api`, a file
 only root can write; the settings page and its ACL cannot reach it.
 
@@ -129,13 +133,16 @@ The package around it:
   so a zone added later gets its forwarding at the next start. No
   masquerading: the tunnel ends in the program, which answers for every
   address.
-- `/usr/share/fortiva/hook.sh` points dnsmasq at the resolvers in `dns`
+- `/usr/share/fortiva/hook.sh` points dnsmasq at the resolvers the program
+  names (`FORTIVA_DNS`: the ones in `dns`, or the one `block_adult` uses)
   while the tunnel is up, so the network's lookups go through it, and back
   to the WAN's when it stops. The program also runs it with `down` when it
   starts, and so does the service before it starts the program, so a crash
   or a kill cannot leave the lookups on a tunnel that is gone.
 - `/usr/share/fortiva/geoip.dat` and `geosite.dat` hold only the lists the
-  routing rules use (`cmd/geotrim`): 40 KB instead of 27 MB.
+  routing rules use (`cmd/geotrim`): 170 KB instead of 27 MB. 129 KB of it
+  is the list `block_adult` uses (43 KB in the packed download), and the
+  program holds about 1.3 MB more memory while that is on.
 - LuCI: `www/luci-static/resources/view/fortiva/status.js`, its menu entry
   and its rpcd ACL. The page reads `fortiva status`, so the page and the
   command line always agree.
@@ -222,6 +229,10 @@ them.
 
 ## Not done yet
 
+- Trying `block_adult` on a router. The Go tests load its rules on the
+  trimmed data with the real core, and refuse a listed site through a real
+  door. `test/e2e.sh` does not turn it on yet, and nobody has tried it on
+  OpenWrt.
 - The LuCI page is in English only. It can take all 18 languages through
   LuCI's own translation files.
 - Choosing which devices on the network use Fortiva. Today every device

@@ -1,13 +1,16 @@
 #!/bin/sh
 # Called by the Fortiva service with "up" when the tunnel starts carrying
 # traffic and "down" when it stops. While it is up, the router's resolver
-# (dnsmasq) asks the resolvers in fortiva.main.dns, whose packets go through
-# the tunnel, instead of the ones the WAN handed out. When it stops, dnsmasq
-# goes back to the WAN's resolvers, so the network keeps working without the
-# tunnel.
+# (dnsmasq) asks the resolvers the tunnel carries lookups to, instead of the
+# ones the WAN handed out. When it stops, dnsmasq goes back to the WAN's
+# resolvers, so the network keeps working without the tunnel.
+#
+# The service says which resolvers in FORTIVA_DNS: the ones in
+# fortiva.main.dns, or the one that blocks adult content.
 
 name=fortiva.conf
-dns=$(uci -q get fortiva.main.dns)
+dns=$FORTIVA_DNS
+[ -n "$dns" ] || dns=$(uci -q get fortiva.main.dns)
 [ -n "$dns" ] || dns=1.1.1.1
 
 # Every dnsmasq instance's own configuration directory: /tmp/dnsmasq.d on

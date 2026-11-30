@@ -90,6 +90,7 @@ func run(args []string) error {
 	assets := flags.String("assets", "", "directory holding geoip.dat and geosite.dat (default: next to the executable)")
 	wan := flags.String("wan", "", "WAN device to bind the tunnel's own connections to (default: the device of the default route)")
 	dns := flags.String("dns", config.DefaultDNS, "resolvers asked through the tunnel, comma separated IPv4 addresses")
+	blockAdult := flags.Bool("block-adult", false, "block adult content: refuse the sites of the list, and ask "+config.FamilyDNS+" when -dns is the default")
 	model := flags.String("model", "", "the router's model, for the backend")
 	osVersion := flags.String("os", "", "the firmware and its version, for the backend")
 	lang := flags.String("lang", "en", "the router's interface language")
@@ -110,6 +111,8 @@ func run(args []string) error {
 		logs.QuietCore()
 	}
 	xlog.RegisterHandler(logs)
+
+	resolvers := routerDNS(*dns, *blockAdult)
 
 	engine.RouterWAN = *wan
 	engine.RouterAdapterName = config.RouterAdapter.Name
@@ -157,14 +160,16 @@ func run(args []string) error {
 		Model:     *model,
 		OSVersion: *osVersion,
 		Language:  *lang,
-		DNS:       splitList(*dns),
+		DNS:       resolvers,
+
+		BlockAdult: *blockAdult,
 		Network: func() string {
 			if binder == nil {
 				return ""
 			}
 			return binder.Network()
 		},
-		Hook: runHook(*hook, *dnsTunnel, logs),
+		Hook: runHook(*hook, *dnsTunnel, resolvers, logs),
 		Logf: logs.Printf,
 	}
 	if *capture {
@@ -275,8 +280,10 @@ func liveness(ctx context.Context) error {
 
 // runHook runs the program at path with the event. Without up it runs only
 // for "down", so a router whose lookups no longer go through the tunnel
-// still removes what an earlier run left behind.
-func runHook(path string, up bool, logs *engine.LogSink) func(string) {
+// still removes what an earlier run left behind. The program at path is told
+// the resolvers the tunnel carries lookups to in FORTIVA_DNS, so the
+// network's lookups go to the same ones.
+func runHook(path string, up bool, dns []string, logs *engine.LogSink) func(string) {
 	if path == "" {
 		return nil
 	}
@@ -286,11 +293,23 @@ func runHook(path string, up bool, logs *engine.LogSink) func(string) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, path, event).CombinedOutput()
+		cmd := exec.CommandContext(ctx, path, event)
+		cmd.Env = append(os.Environ(), "FORTIVA_DNS="+strings.Join(dns, ","))
+		out, err := cmd.CombinedOutput()
 		if err != nil {
 			logs.Printf("[router] hook %s: %v %s", event, err, strings.TrimSpace(string(out)))
 		}
 	}
+}
+
+// routerDNS is the resolvers of -dns, with config.FamilyDNS in place of the
+// default one while adult content is blocked. Resolvers someone chose stay.
+func routerDNS(dns string, blockAdult bool) []string {
+	list := splitList(dns)
+	if blockAdult && (len(list) == 0 || len(list) == 1 && list[0] == config.DefaultDNS) {
+		return []string{config.FamilyDNS}
+	}
+	return list
 }
 
 // resolver looks door names up on the WAN, around a tunnel that may be up.

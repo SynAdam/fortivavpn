@@ -119,6 +119,14 @@ object AppConfig {
      * again.
      */
     const val PREF_PSIPHON_SESSION = "pref_psiphon_session"
+
+    /**
+     * Whether the user blocks adult content (SettingsManager.blockAdult).
+     * Written when they change the setting and on every connect, so the
+     * tile, the widget, always-on and Android's restart of the tunnel read
+     * it too. Absent is off.
+     */
+    const val PREF_BLOCK_ADULT = "pref_block_adult"
     const val PREF_FRAGMENT_PACKETS = "pref_fragment_packets"
     const val PREF_FRAGMENT_LENGTH = "pref_fragment_length"
     const val PREF_FRAGMENT_INTERVAL = "pref_fragment_interval"
@@ -184,8 +192,18 @@ object AppConfig {
     var DNS_PROXY = "1.1.1.1"
     var DNS_DIRECT = "1.1.1.1"
     var DNS_VPN = "1.1.1.1"
+
+    /**
+     * Takes the place of the three above while the user blocks adult
+     * content. The same operator's resolver, which answers no adult name
+     * (0.0.0.0).
+     */
+    const val DNS_FAMILY = "1.1.1.3"
     const val GEOSITE_PRIVATE = "geosite:private"
     const val GEOSITE_CN = "geosite:cn"
+
+    /** The adult sites of geosite.dat (SettingsManager.blockAdult). */
+    const val GEOSITE_ADULT = "geosite:category-porn"
     const val GEOIP_PRIVATE = "geoip:private"
     const val GEOIP_CN = "geoip:cn"
 

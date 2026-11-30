@@ -142,6 +142,13 @@ class SRu extends S {
   String get customDns => 'Пользовательские DNS-серверы';
 
   @override
+  String get blockAdultTitle => 'Блокировать контент для взрослых';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Известные сайты для взрослых не открываются, пока есть подключение через Fortiva. При изменении этой настройки Fortiva переподключается.';
+
+  @override
   String get about => 'О приложении';
 
   @override

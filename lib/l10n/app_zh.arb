@@ -43,6 +43,8 @@
   "connection": "网络",
   "dnsConfiguration": "DNS",
   "customDns": "使用您自己的 DNS 服务器",
+  "blockAdultTitle": "屏蔽成人内容",
+  "blockAdultSubtitle": "Fortiva 连接期间，已知的成人网站无法打开。更改此选项后，Fortiva 会重新连接。",
   "about": "关于",
   "privacyPolicy": "隐私政策",
   "contactUs": "联系我们",

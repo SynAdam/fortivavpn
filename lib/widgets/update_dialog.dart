@@ -570,7 +570,7 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
     _setWaiting(true);
     try {
       await vpn.disconnect();
-      await _downSettled(vpn);
+      await downSettled(vpn);
     } catch (e) {
       debugPrint('UpdateDialog: could not take the tunnel down ($e)');
     } finally {
@@ -588,27 +588,6 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
     vpn: context.read<VpnService>(),
     flow: context.read<ConnectFlow>(),
   );
-
-  /// Wait until the tunnel has finished coming down, so the next dial does
-  /// not start while the old one is still being torn down. The service
-  /// forces the status after 4 seconds when the platform does not report
-  /// it, so the wait here is only a backstop.
-  static Future<void> _downSettled(VpnService vpn) async {
-    if (vpn.status != VpnStatus.disconnecting) return;
-    final down = Completer<void>();
-    void listener() {
-      if (vpn.status != VpnStatus.disconnecting && !down.isCompleted) {
-        down.complete();
-      }
-    }
-
-    vpn.addListener(listener);
-    try {
-      await down.future.timeout(const Duration(seconds: 6), onTimeout: () {});
-    } finally {
-      vpn.removeListener(listener);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {

@@ -43,6 +43,8 @@
   "connection": "Jaringan",
   "dnsConfiguration": "DNS",
   "customDns": "Gunakan server DNS Anda sendiri",
+  "blockAdultTitle": "Blokir konten dewasa",
+  "blockAdultSubtitle": "Situs dewasa yang dikenal tidak terbuka selama Fortiva terhubung. Saat pilihan ini diubah, Fortiva terhubung ulang.",
   "about": "Tentang",
   "privacyPolicy": "Kebijakan Privasi",
   "contactUs": "Hubungi Kami",

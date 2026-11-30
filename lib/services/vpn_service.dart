@@ -21,6 +21,7 @@ export '../utils/link_source.dart' show LinkSource;
 import '../utils/standby_doors.dart';
 import '../utils/tls_fragment.dart';
 import '../utils/vless_link.dart';
+import 'block_adult.dart';
 import 'connect_diagnostics.dart';
 import 'failure_verdict.dart';
 import 'keeper.dart';
@@ -2891,6 +2892,7 @@ class VpnService extends ChangeNotifier {
 
       final prefs = await SharedPreferences.getInstance();
       final remoteDns = prefs.getString('pref_remote_dns');
+      final blockAdult = BlockAdult.isOn(prefs);
       // The network's server list, when the phone has the one the
       // settings name. Without it the network starts as it always has.
       final entries = psiphon == null ? null : await _psiphonEntries(psiphon);
@@ -2923,6 +2925,9 @@ class VpnService extends ChangeNotifier {
             'establish_timeout_ms': psiphon.establishTimeout.inMilliseconds,
             'server_entries_file': ?entries,
             'take_slot': takeSlot,
+            // Left out while it is off, which the platform reads as off, so
+            // such a connect is sent as before.
+            if (blockAdult) BlockAdult.argument: true,
             ...session,
           });
         } else {
@@ -2956,6 +2961,7 @@ class VpnService extends ChangeNotifier {
             // asks it to check them again every move_back_every_s.
             ..._moveBackArgs(server, standby),
             if (remoteDns != null && remoteDns.isNotEmpty) 'dns': remoteDns,
+            if (blockAdult) BlockAdult.argument: true,
             'take_slot': takeSlot,
             ...session,
           });
@@ -3015,6 +3021,22 @@ class VpnService extends ChangeNotifier {
       _isEnablingVpn = false;
       notifyListeners();
       rethrow;
+    }
+  }
+
+  /// Keeps the setting to block adult content, and tells the platform where
+  /// a start without the app reads it (Android: the tile, the widget,
+  /// always-on). A tunnel that is up keeps what it was started with: the
+  /// caller connects again (reconnect, in dial_server.dart).
+  Future<void> setBlockAdult(bool on) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(BlockAdult.prefKey, on);
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _methodChannel.invokeMethod('setBlockAdult', {'on': on});
+    } catch (e) {
+      // The next connect carries it.
+      debugPrint('VpnService: the platform was not told of the setting ($e)');
     }
   }
 

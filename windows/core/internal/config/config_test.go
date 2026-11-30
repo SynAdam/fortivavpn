@@ -319,6 +319,92 @@ func TestDNSFromTheApp(t *testing.T) {
 	}
 }
 
+// The setting that blocks adult content adds one rule, before every rule
+// that sends a site somewhere, and changes the default resolver. Nothing
+// else moves, so with the setting off the configuration is the one built
+// without it.
+func TestBlockAdult(t *testing.T) {
+	for name, adapter := range map[string]AdapterSpec{"windows": Adapter, "router": RouterAdapter, "macos": MacAdapter} {
+		build := func(req Request) *Built {
+			t.Helper()
+			req.Link, req.Alternates = wsTLS, []string{xhttpReality}
+			built, err := BuildWith(context.Background(), req, noLookups, adapter)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			loadStrict(t, built.Config)
+			return built
+		}
+		off, on := build(Request{}), build(Request{BlockAdult: true})
+
+		if got, want := on.Tun.Settings.(xray.TunSettings).DNS, []string{FamilyDNS}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: adapter DNS %v, want %v", name, got, want)
+		}
+		rules := on.Config.Routing.Rules
+		if got, want := rules[0].IP, []string{FamilyDNS}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: port-53 rule %v, want %v", name, got, want)
+		}
+		at := -1
+		for i, r := range rules {
+			if reflect.DeepEqual(r.Domain, []string{AdultSites}) {
+				if at >= 0 || r.OutboundTag != BlockTag {
+					t.Errorf("%s: rule %d is %+v", name, i, r)
+				}
+				at = i
+			}
+		}
+		if at < 0 {
+			t.Fatalf("%s: no rule for %s", name, AdultSites)
+		}
+		for i, r := range rules[:at] {
+			if len(r.Domain) > 0 || r.OutboundTag == DirectTag {
+				t.Errorf("%s: rule %d sends a site somewhere before the block: %+v", name, i, r)
+			}
+		}
+
+		// With the rule out and the resolver back, it is the other one.
+		rules = append(append([]xray.Rule{}, rules[:at]...), rules[at+1:]...)
+		rules[0].IP = []string{DefaultDNS}
+		on.Config.Routing.Rules = rules
+		tun := on.Tun.Settings.(xray.TunSettings)
+		tun.DNS = []string{DefaultDNS}
+		on.Tun.Settings = tun
+		for part, pair := range map[string][2]any{"config": {off.Config, on.Config}, "tun": {off.Tun, on.Tun}} {
+			want, _ := json.Marshal(pair[0])
+			got, _ := json.Marshal(pair[1])
+			if !bytes.Equal(got, want) {
+				t.Errorf("%s: the setting changed more of the %s than its rule and the resolver\n%s\n%s", name, part, got, want)
+			}
+		}
+	}
+}
+
+func TestBlockAdultKeepsTheResolversThePersonChose(t *testing.T) {
+	built, err := Build(context.Background(), Request{Link: wsTLS, DNS: []string{"9.9.9.9"}, BlockAdult: true}, noLookups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := built.Tun.Settings.(xray.TunSettings).DNS; !reflect.DeepEqual(got, []string{"9.9.9.9"}) {
+		t.Errorf("adapter DNS %v", got)
+	}
+	found := false
+	for _, r := range built.Config.Routing.Rules {
+		found = found || reflect.DeepEqual(r.Domain, []string{AdultSites})
+	}
+	if !found {
+		t.Error("the list's rule must not depend on the resolver")
+	}
+}
+
+// The app's connect call carries the setting under this name
+// (lib/services/desktop_tunnel.dart).
+func TestBlockAdultFromTheApp(t *testing.T) {
+	var req Request
+	if err := json.Unmarshal([]byte(`{"link":"x","blockAdult":true}`), &req); err != nil || !req.BlockAdult {
+		t.Fatalf("%+v %v", req, err)
+	}
+}
+
 func TestPingConfig(t *testing.T) {
 	cfg, err := Ping(wsTLS)
 	if err != nil {

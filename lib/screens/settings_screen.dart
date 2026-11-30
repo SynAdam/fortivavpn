@@ -11,18 +11,23 @@ import '../core/form_factor.dart';
 import '../core/haptics.dart';
 import '../core/state/app_config_state.dart';
 import '../core/state/billing_state.dart';
+import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/device_state.dart';
+import '../core/state/dial_server.dart';
 import '../core/state/locale_state.dart';
 import '../core/state/message_state.dart';
 import '../core/state/invite_events.dart';
 import '../core/state/referral_state.dart';
 import '../core/state/review_prompt.dart';
+import '../core/state/server_state.dart';
 import '../core/state/support_state.dart';
 import '../data/models/version_info.dart';
+import '../services/block_adult.dart';
 import '../services/notice_channel.dart';
 import '../services/session_tracker.dart';
 import '../services/vpn_event_reporter.dart';
+import '../services/vpn_service.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/number_localizer.dart';
 import '../utils/site_links.dart';
@@ -87,6 +92,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   String? _appVersion;
   bool _shareDiagnostics = true;
+  bool _blockAdult = false;
   bool _isDeletingAccount = false;
 
   @override
@@ -94,6 +100,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadVersion();
     _loadShareDiagnostics();
+    _loadBlockAdult();
   }
 
   void _showSourceOffer(BuildContext context, S l10n) {
@@ -126,6 +133,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(
       () => _shareDiagnostics = prefs.getBool('pref_share_diagnostics') ?? true,
+    );
+  }
+
+  Future<void> _loadBlockAdult() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _blockAdult = BlockAdult.isOn(prefs));
+  }
+
+  /// Keeps the choice, and connects again when a tunnel is up or being
+  /// started, so it takes effect now. The connect goes on when this screen
+  /// closes; the home screen shows it.
+  Future<void> _setBlockAdult(bool value) async {
+    AppHaptics.selection();
+    setState(() => _blockAdult = value);
+    // Read before the wait: the screen may be gone after it.
+    final vpn = context.read<VpnService>();
+    final flow = context.read<ConnectFlow>();
+    final dedicated = context.read<DedicatedState>();
+    final servers = context.read<ServerState>();
+    await vpn.setBlockAdult(value);
+    await reconnect(
+      vpn: vpn,
+      flow: flow,
+      dedicated: dedicated,
+      servers: servers,
     );
   }
 
@@ -209,6 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
+              if (BlockAdult.supported) _buildBlockAdultTile(l10n),
               // Android's own block of all internet while no VPN is
               // connected: the steps, and a way to Android's VPN settings.
               // Only while the backend turns it on (KillSwitchStatus).
@@ -767,6 +801,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: _setShareDiagnostics,
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// The switch that blocks adult content. A screen reader hears the title
+  /// and the line under it together with the switch, as one control.
+  Widget _buildBlockAdultTile(S l10n) {
+    return MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: SettingsScreen.rowMinHeight,
+        ),
+        child: Padding(
+          // The end inset of the diagnostics switch, for the same reason.
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            SettingsScreen._rowPaddingStart,
+            12,
+            12,
+            12,
+          ),
+          child: Row(
+            children: [
+              const _IconBox(icon: Icons.no_adult_content_outlined),
+              const SizedBox(width: SettingsScreen._iconGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.blockAdultTitle, style: _titleStyle()),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppDesign.space2),
+                      child: Text(
+                        l10n.blockAdultSubtitle,
+                        style: _subtitleStyle(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppDesign.space8),
+              Switch.adaptive(value: _blockAdult, onChanged: _setBlockAdult),
+            ],
+          ),
         ),
       ),
     );

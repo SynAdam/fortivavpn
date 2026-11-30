@@ -142,6 +142,13 @@ class SEn extends S {
   String get customDns => 'Use your own DNS servers';
 
   @override
+  String get blockAdultTitle => 'Block adult content';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Known adult sites do not open while Fortiva is connected. Changing this reconnects Fortiva.';
+
+  @override
   String get about => 'About';
 
   @override

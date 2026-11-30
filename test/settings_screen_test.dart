@@ -31,7 +31,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<S> pump(WidgetTester tester, {String locale = 'en'}) async {
-    tester.view.physicalSize = const Size(400, 3000);
+    tester.view.physicalSize = const Size(400, 3400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -94,16 +94,25 @@ void main() {
     tester,
   ) async {
     final s = await pump(tester);
-    expect(find.byType(Switch), findsOneWidget);
+    // The switch beside the disclosure; the one that blocks adult content
+    // has tests of its own (block_adult_test).
+    final share = find.descendant(
+      of: find.ancestor(
+        of: find.text(s.shareDiagnosticsTitle),
+        matching: find.byType(MergeSemantics),
+      ),
+      matching: find.byType(Switch),
+    );
+    expect(share, findsOneWidget);
     final handle = tester.ensureSemantics();
-    final node = tester.getSemantics(find.byType(Switch));
+    final node = tester.getSemantics(share);
     expect(node.label, contains(s.shareDiagnosticsTitle));
     expect(node.label, contains(s.shareDiagnosticsBody));
     handle.dispose();
 
     // The text sits beside the switch, on the same row.
     final body = tester.getRect(find.text(s.shareDiagnosticsBody));
-    final toggle = tester.getRect(find.byType(Switch));
+    final toggle = tester.getRect(share);
     expect(toggle.left, greaterThan(body.right));
     expect(toggle.center.dy, inInclusiveRange(body.top, body.bottom));
   });
@@ -244,7 +253,7 @@ void main() {
 
   group('the invite row', () {
     Future<void> pumpWith(WidgetTester tester, AppConfigState config) async {
-      tester.view.physicalSize = const Size(400, 3000);
+      tester.view.physicalSize = const Size(400, 3400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(

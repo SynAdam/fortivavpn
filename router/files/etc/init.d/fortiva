@@ -67,7 +67,7 @@ fortiva_dns_down() {
 }
 
 start_service() {
-	local enabled wan dns dns_tunnel api bin model os
+	local enabled wan dns dns_tunnel block_adult api bin model os
 	config_load fortiva
 	config_get_bool enabled main enabled 1
 	if [ "$enabled" != 1 ]; then
@@ -79,6 +79,7 @@ start_service() {
 	config_get wan main wan ""
 	config_get dns main dns "1.1.1.1"
 	config_get_bool dns_tunnel main dns_through_tunnel 1
+	config_get_bool block_adult main block_adult 0
 	# Another backend, for tests. A file only root can write, so neither
 	# the settings page nor its ACL can point the router elsewhere.
 	api=""
@@ -116,6 +117,7 @@ start_service() {
 	# dns_through_tunnel off it never sends them to the tunnel.
 	procd_append_param command -hook /usr/share/fortiva/hook.sh
 	[ "$dns_tunnel" = 1 ] || procd_append_param command -dns-tunnel=false
+	[ "$block_adult" = 1 ] && procd_append_param command -block-adult
 	procd_set_param env GOMEMLIMIT="$(fortiva_memory_limit)MiB" GOGC=50
 	procd_set_param respawn 3600 5 0
 	# On a stop the program takes the lookups back, then sends its last

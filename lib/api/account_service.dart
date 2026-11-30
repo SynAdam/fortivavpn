@@ -216,6 +216,9 @@ class AccountService {
     // describes their network, not their account.
     'pref_remote_dns',
     'pref_domestic_dns',
+    // Whether to block adult content. A choice about the app, not data about
+    // the account, and one that must not turn itself off.
+    'pref_block_adult',
     // Whether to send failure diagnostics. A choice about the app, not
     // data about the account.
     'pref_share_diagnostics',

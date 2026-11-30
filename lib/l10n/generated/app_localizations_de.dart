@@ -142,6 +142,13 @@ class SDe extends S {
   String get customDns => 'Benutzerdefinierte DNS-Server';
 
   @override
+  String get blockAdultTitle => 'Inhalte für Erwachsene blockieren';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Bekannte Seiten für Erwachsene öffnen sich nicht, solange Fortiva verbunden ist. Wenn du das änderst, verbindet sich Fortiva neu.';
+
+  @override
   String get about => 'Über';
 
   @override

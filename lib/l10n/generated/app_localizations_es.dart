@@ -142,6 +142,13 @@ class SEs extends S {
   String get customDns => 'Usar tus propios servidores DNS';
 
   @override
+  String get blockAdultTitle => 'Bloquear contenido para adultos';
+
+  @override
+  String get blockAdultSubtitle =>
+      'Los sitios para adultos conocidos no se abren mientras Fortiva está conectada. Al cambiar esta opción, Fortiva se reconecta.';
+
+  @override
   String get about => 'Acerca de';
 
   @override
