@@ -43,7 +43,7 @@
 AppId={{3056C354-A32A-4525-A7D6-FFA2E7A10C62}
 AppName=Fortiva VPN
 AppVersion={#AppVersion}
-AppPublisher=NimusAI
+AppPublisher=Fortiva
 AppPublisherURL=https://fortivavpn.com
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\Fortiva VPN

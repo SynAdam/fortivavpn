@@ -13,7 +13,7 @@ import os.log
 /// unified log on device, so the ping failures this file records were
 /// invisible exactly where they mattered. os_log with a `%{public}@`
 /// format is not redacted.
-private let fortivaLog = OSLog(subsystem: "com.vpn.fortivavpn", category: "app")
+private let fortivaLog = OSLog(subsystem: "com.example.fortivavpn", category: "app")
 
 func fortivaLogPublic(_ message: String) {
     os_log("%{public}@", log: fortivaLog, type: .default, message)
@@ -28,7 +28,7 @@ func fortivaLogPublic(_ message: String) {
     /// per call is unsatisfied until its first update lands, which reads
     /// as "no internet" on a working phone.
     private let pathMonitor = NWPathMonitor()
-    private let pathQueue = DispatchQueue(label: "com.vpn.fortivavpn.path")
+    private let pathQueue = DispatchQueue(label: "com.example.fortivavpn.path")
     
     override func application(
         _ application: UIApplication,
@@ -238,7 +238,7 @@ func fortivaLogPublic(_ message: String) {
     /// so what is here belongs to the session that failed.
     private static func tunnelLogTail(maxChars: Int = 6000) -> String? {
         guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.vpn.fortivavpn"
+            forSecurityApplicationGroupIdentifier: "group.com.example.fortivavpn"
         ) else { return nil }
         let path = container.appendingPathComponent("tunnel_debug.log")
         guard let text = try? String(contentsOf: path, encoding: .utf8), !text.isEmpty else {
@@ -423,7 +423,7 @@ func fortivaLogPublic(_ message: String) {
     
     /// Get the asset directory for LibXray geo files
     private func getAssetDirectory() -> String {
-        if let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.vpn.fortivavpn") {
+        if let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.fortivavpn") {
             return containerUrl.path
         }
         return NSTemporaryDirectory()

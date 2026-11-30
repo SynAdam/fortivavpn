@@ -1,5 +1,5 @@
-// Copyright (C) 2026 NimusAI. GPL-3.0-or-later, with the additional terms
-// under section 7 in LICENSING.md.
+// Copyright (C) 2026 The Fortiva Authors. GPL-3.0-or-later, with the
+// additional terms under section 7 in LICENSING.md.
 //
 // The WFP types and calls this file uses are WireGuard for Windows' (MIT),
 // in the other files of this package.

@@ -37,7 +37,7 @@ final class FortivaConnectionEngine {
     private var manager: NETunnelProviderManager?
     
     /// Bundle identifier for the secure network extension
-    private let extensionBundleId = "com.vpn.fortivavpn.tunnel-ext"
+    private let extensionBundleId = "com.example.fortivavpn.tunnel-ext"
     
     // Callback for status updates
     var onStatusChanged: ((FortivaConnectionStatus) -> Void)?
@@ -250,7 +250,7 @@ final class FortivaConnectionEngine {
     
     /// Path to Xray log file in shared App Group container
     func getXrayLogPath() -> String {
-        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.vpn.fortivavpn") {
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.fortivavpn") {
             return container.appendingPathComponent("xray.log").path
         }
         return (NSTemporaryDirectory() as NSString).appendingPathComponent("xray.log")
@@ -260,7 +260,7 @@ final class FortivaConnectionEngine {
     func readXrayLogs(lastLines: Int = 100) -> String {
         var output = ""
         
-        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.vpn.fortivavpn") {
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.fortivavpn") {
             // Read tunnel debug log
             let debugLogPath = container.appendingPathComponent("tunnel_debug.log").path
             if let debugContent = try? String(contentsOfFile: debugLogPath, encoding: .utf8) {

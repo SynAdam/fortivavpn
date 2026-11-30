@@ -1,6 +1,6 @@
-// Copyright (C) 2026 NimusAI. LICENSING.md says which licence this code is
-// under in each build, and gives the additional terms under GPL-3.0
-// section 7.
+// Copyright (C) 2026 The Fortiva Authors. LICENSING.md says which licence
+// this code is under in each build, and gives the additional terms under
+// GPL-3.0 section 7.
 
 import 'dart:async';
 

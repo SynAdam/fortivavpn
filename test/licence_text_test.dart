@@ -8,10 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// offer behind "Open source licence".
 ///
 /// The Android and Windows builds are both GPL-3.0 (LICENSING.md), and the
-/// footer shows in both, so its words must be true in both. NimusAI holds
-/// the copyright, so every language names NimusAI and nothing else. The
-/// offer names Xray-core, which both builds carry, and not v2rayNG, whose
-/// code only the Android build has.
+/// footer shows in both, so its words must be true in both. The Fortiva
+/// Authors hold the copyright. The footer names them in short as Fortiva in
+/// every language, and LICENSING.md names them in full. The offer names
+/// Xray-core, which both builds carry, and not v2rayNG, whose code only the
+/// Android build has.
 void main() {
   final files =
       Directory('lib/l10n')
@@ -31,9 +32,9 @@ void main() {
   for (final file in files) {
     final name = file.uri.pathSegments.last;
 
-    test('$name names NimusAI as the copyright holder', () {
+    test('$name names Fortiva as the copyright holder', () {
       final line = read(file)['copyright'] as String;
-      expect(line, matches(RegExp(r'^© [0-9۰-۹]{4} NimusAI$')));
+      expect(line, matches(RegExp(r'^© [0-9۰-۹]{4} Fortiva$')));
     });
 
     test('$name offers the source in words true on Android and Windows', () {
@@ -46,7 +47,7 @@ void main() {
 
   test('LICENSING.md names the same copyright holder', () {
     final licensing = File('LICENSING.md').readAsStringSync();
-    expect(licensing, contains('Copyright (C) 2026 NimusAI'));
+    expect(licensing, contains('Copyright (C) 2026 The Fortiva Authors'));
     expect(licensing, contains('| Windows | GPL-3.0-or-later'));
   });
 }

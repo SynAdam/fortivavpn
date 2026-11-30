@@ -7,7 +7,7 @@ import '../../services/vpn_service.dart';
 import 'connect_flow.dart';
 
 /// Looks for another way in when the tunnel stops carrying data, without a
-/// tap (NimusAI/fortiva-vpn-clients#289).
+/// tap (clients #289).
 ///
 /// [VpnService] finds the dead tunnel and files the drop ([StallWatch]).
 /// This then does what the user would have done: forgets the dead door as

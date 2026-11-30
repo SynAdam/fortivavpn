@@ -18,7 +18,7 @@ import 'bootstrap_file_test.dart'
     show fileOfRealSize, payload, pin, seal, sealKey, seed;
 
 /// Passing the fallback file from a phone that has it to one that cannot
-/// get it anywhere else (NimusAI/fortiva-vpn-clients#265).
+/// get it anywhere else (clients #265).
 ///
 /// The phone that has it shows it as QR codes, or sends or copies it; the
 /// other photographs the codes, opens the file or pastes it. Nothing about

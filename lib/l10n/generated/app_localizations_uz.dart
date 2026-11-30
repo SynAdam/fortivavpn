@@ -165,7 +165,7 @@ class SUz extends S {
   String get website => 'Veb-sayt';
 
   @override
-  String get copyright => '© 2026 NimusAI';
+  String get copyright => '© 2026 Fortiva';
 
   @override
   String get version => 'Versiya';

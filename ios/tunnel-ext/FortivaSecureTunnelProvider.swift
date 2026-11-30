@@ -12,7 +12,7 @@ import FortivaNetBridge
 
 class FortivaSecureTunnelProvider: NEPacketTunnelProvider {
     
-    private let log = OSLog(subsystem: "com.vpn.fortivavpn.tunnel-ext", category: "FortivaSecureTunnel")
+    private let log = OSLog(subsystem: "com.example.fortivavpn.tunnel-ext", category: "FortivaSecureTunnel")
     private let socksPort: Int = 10808
     
     // TUN interface configuration  
@@ -25,7 +25,7 @@ class FortivaSecureTunnelProvider: NEPacketTunnelProvider {
     
     // Debug log path in shared container
     private var debugLogPath: String {
-        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.vpn.fortivavpn") {
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.fortivavpn") {
             return container.appendingPathComponent("tunnel_debug.log").path
         }
         return (NSTemporaryDirectory() as NSString).appendingPathComponent("tunnel_debug.log")
@@ -478,7 +478,7 @@ class FortivaSecureTunnelProvider: NEPacketTunnelProvider {
     override func wake() {}
     
     private func getAssetDirectory() -> String {
-        if let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.vpn.fortivavpn") {
+        if let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.fortivavpn") {
             return containerUrl.path
         }
         return NSTemporaryDirectory()

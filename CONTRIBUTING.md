@@ -123,8 +123,8 @@ others.
 By opening a pull request, you agree that:
 
 - your change is under this repository's licence, [LICENSE](LICENSE);
-- the copyright holder, NimusAI, may also ship your change in its other
-  builds of the app under other terms.
+- the Fortiva authors may also ship your change in their other builds of
+  the app under other terms.
 
 The second point is needed because the same code goes into more than one
 build. The Android and Windows builds are GPL-3.0. The iOS build contains

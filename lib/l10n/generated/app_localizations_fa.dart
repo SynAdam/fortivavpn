@@ -164,7 +164,7 @@ class SFa extends S {
   String get website => 'وب‌سایت';
 
   @override
-  String get copyright => '© ۲۰۲۶ NimusAI';
+  String get copyright => '© ۲۰۲۶ Fortiva';
 
   @override
   String get version => 'نسخه';

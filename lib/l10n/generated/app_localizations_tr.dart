@@ -164,7 +164,7 @@ class STr extends S {
   String get website => 'Web Sitesi';
 
   @override
-  String get copyright => '© 2026 NimusAI';
+  String get copyright => '© 2026 Fortiva';
 
   @override
   String get version => 'Sürüm';

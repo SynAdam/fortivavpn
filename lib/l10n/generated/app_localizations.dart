@@ -432,7 +432,7 @@ abstract class S {
   /// No description provided for @copyright.
   ///
   /// In en, this message translates to:
-  /// **'© 2026 NimusAI'**
+  /// **'© 2026 Fortiva'**
   String get copyright;
 
   /// No description provided for @version.

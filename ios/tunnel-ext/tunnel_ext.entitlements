@@ -12,11 +12,11 @@
 	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.vpn.fortivavpn</string>
+		<string>group.com.example.fortivavpn</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)com.vpn.fortivavpn</string>
+		<string>$(AppIdentifierPrefix)com.example.fortivavpn</string>
 	</array>
 </dict>
 </plist>

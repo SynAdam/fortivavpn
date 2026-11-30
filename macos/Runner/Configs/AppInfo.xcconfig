@@ -8,4 +8,4 @@ PRODUCT_NAME = Fortiva VPN
 PRODUCT_BUNDLE_IDENTIFIER = com.vpn.fortivavpn
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 NimusAI. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Fortiva. All rights reserved.

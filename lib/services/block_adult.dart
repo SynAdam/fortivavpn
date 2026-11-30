@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The setting to block adult content (NimusAI/fortiva-vpn-clients#484).
+/// The setting to block adult content (clients #484).
 ///
 /// Off until the user turns it on, and kept on the phone alone: nothing
 /// reports it. While it is on, the tunnel refuses the sites of a list and

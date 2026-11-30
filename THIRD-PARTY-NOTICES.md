@@ -376,11 +376,11 @@ The **Android and Windows builds** are distributed under **GPL-3.0**. The
 Android native layer is a derivative of GPL-3.0 work (v2rayNG,
 shadowsocks-android), the Android VPN core links psiphon-tunnel-core, and
 the Windows tunnel service links sing and sing-shadowsocks. The **iOS
-build** contains no GPL code and is proprietary. NimusAI holds the
-copyright of its own code in the shared Dart layer, the first-party Swift
-and the first-party Go, and licenses the Dart layer under both. Outside
-contributions come under the terms in `CONTRIBUTING.md`, which let NimusAI
-ship them in every build. See `LICENSING.md`.
+build** contains no GPL code and is proprietary. The Fortiva authors hold
+the copyright of their own code in the shared Dart layer, the first-party
+Swift and the first-party Go, and license the Dart layer under both.
+Outside contributions come under the terms in `CONTRIBUTING.md`, which let
+the Fortiva authors ship them in every build. See `LICENSING.md`.
 
 ## The source of the Android and Windows builds
 

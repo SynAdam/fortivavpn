@@ -1,5 +1,5 @@
-// Copyright (C) 2026 NimusAI. GPL-3.0-or-later, with the additional terms
-// under section 7 in LICENSING.md.
+// Copyright (C) 2026 The Fortiva Authors. GPL-3.0-or-later, with the
+// additional terms under section 7 in LICENSING.md.
 
 // Command fortiva-router is Fortiva for routers: the Windows build's tunnel
 // (the same patched Xray-core and configuration), capturing on a Linux TUN

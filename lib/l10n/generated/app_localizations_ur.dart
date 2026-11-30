@@ -164,7 +164,7 @@ class SUr extends S {
   String get website => 'ویب سائٹ';
 
   @override
-  String get copyright => '© 2026 NimusAI';
+  String get copyright => '© 2026 Fortiva';
 
   @override
   String get version => 'ورژن';

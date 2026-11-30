@@ -1,6 +1,6 @@
 # Licensing
 
-Copyright (C) 2026 NimusAI
+Copyright (C) 2026 The Fortiva Authors
 
 [LICENSE](LICENSE) is the GNU General Public License, version 3. This file
 says which builds of Fortiva VPN it covers, which licence each folder is
@@ -63,7 +63,7 @@ years from the date you received that version.
 
 ### The iOS build
 
-Copyright (c) 2026 NimusAI. All rights reserved.
+Copyright (c) 2026 The Fortiva Authors. All rights reserved.
 
 The iOS application contains no GPL-licensed code. None of the Android
 native layer is compiled into it; the iOS tunnel is built from entirely
@@ -90,14 +90,15 @@ that conflict.
 
 ## The shared code in lib/
 
-`lib/` is compiled into every build. NimusAI holds the copyright of its own
-code in `lib/`, of the first-party Swift under `ios/` and of the first-party
-Go under `windows/core/`. It licenses `lib/` under GPL-3.0-or-later as part
-of the Android, Windows and macOS builds, and under the proprietary terms above as
-part of the iOS build. A copyright holder may license its own work in more
-than one way, and the two grants do not conflict. Outside contributions come
-under the terms in [CONTRIBUTING.md](CONTRIBUTING.md), which let NimusAI ship
-them in every build.
+`lib/` is compiled into every build. The Fortiva authors hold the copyright
+of their own code in `lib/`, of the first-party Swift under `ios/` and of
+the first-party Go under `windows/core/`. They license `lib/` under
+GPL-3.0-or-later as part of the Android, Windows and macOS builds, and under
+the proprietary terms above as part of the iOS build. A copyright holder may
+license its own work in more than one way, and the two grants do not
+conflict. Outside contributions come under the terms in
+[CONTRIBUTING.md](CONTRIBUTING.md), which let the Fortiva authors ship them
+in every build.
 
 ## Each folder
 
@@ -119,13 +120,13 @@ licence.
 
 ## Additional terms under GPL-3.0 section 7
 
-NimusAI adds these terms, under section 7 of the GNU General Public License,
-to the material it holds the copyright to. They do not apply to code from
+The Fortiva authors add these terms, under section 7 of the GNU General
+Public License, to the material they hold the copyright to. They do not apply to code from
 other projects.
 
 1. **No trademark rights, section 7(e).** This licence gives no right to use
    the names Fortiva and Fortiva VPN, or the Fortiva logo, as trademarks.
-   They identify NimusAI's apps.
+   They identify the Fortiva apps.
 2. **A modified version is marked as different, section 7(c).** If you
    publish a modified version, give it its own name, its own icon and its
    own application ID, and do not present it as ours. On Android the

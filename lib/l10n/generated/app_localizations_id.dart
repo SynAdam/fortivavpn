@@ -164,7 +164,7 @@ class SId extends S {
   String get website => 'Situs web';
 
   @override
-  String get copyright => '© 2026 NimusAI';
+  String get copyright => '© 2026 Fortiva';
 
   @override
   String get version => 'Versi';

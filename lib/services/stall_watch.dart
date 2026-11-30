@@ -47,7 +47,7 @@ class StallFinding {
 /// Tells a tunnel that is up but carries nothing from one that is idle.
 ///
 /// A tunnel can stay "connected" for a long time after its server stops
-/// answering (NimusAI/fortiva-vpn-clients#289). A phone on home Wi-Fi
+/// answering (clients #289). A phone on home Wi-Fi
 /// showed Connected for about 45 minutes with nothing coming back, until
 /// the user disconnected by hand. The app had the counters that said so,
 /// sent them in a heartbeat, and did nothing with them.

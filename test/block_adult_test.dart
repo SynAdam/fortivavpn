@@ -30,7 +30,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/app_theme.dart';
 
-/// The setting to block adult content (NimusAI/fortiva-vpn-clients#484): off
+/// The setting to block adult content (clients #484): off
 /// until the user turns it on, kept across restarts, in every connect the
 /// platform is asked for, and applied at once to a tunnel that is up. What
 /// the tunnel does with it is tested with the tunnels (BlockAdultTest.kt,

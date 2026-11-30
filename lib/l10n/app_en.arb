@@ -69,7 +69,7 @@
     "description": "Settings item that opens the app's Google Play page so the user can rate it. Shown only when the app was installed from Google Play."
   },
   "website": "Website",
-  "copyright": "© 2026 NimusAI",
+  "copyright": "© 2026 Fortiva",
   "version": "Version",
   "language": "Language",
   "languageSubtitle": "Interface language",

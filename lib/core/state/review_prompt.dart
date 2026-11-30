@@ -11,7 +11,7 @@ import '../../services/vpn_event_reporter.dart';
 import '../../services/tunnel_channels.dart';
 
 /// Asks people the app works for to rate it on Google Play, through Play's
-/// own in-app review card. See NimusAI/fortiva-vpn-clients#191.
+/// own in-app review card. See clients #191.
 ///
 /// Google's rules decide most of the shape. Nothing is shown before the
 /// card and nothing asks how the user feels about the app, because Google

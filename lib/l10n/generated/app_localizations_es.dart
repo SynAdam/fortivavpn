@@ -164,7 +164,7 @@ class SEs extends S {
   String get website => 'Sitio web';
 
   @override
-  String get copyright => '© 2026 NimusAI';
+  String get copyright => '© 2026 Fortiva';
 
   @override
   String get version => 'Versión';
