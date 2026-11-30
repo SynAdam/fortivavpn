@@ -15,6 +15,7 @@ import '../data/models/connection_data.dart';
 import 'log_privacy.dart';
 import 'network_history.dart';
 import 'network_keys.dart';
+import 'network_types.dart';
 import 'path_finder.dart';
 import 'report_queue.dart';
 import 'stored_from_background.dart';
@@ -444,7 +445,8 @@ class VpnEventReporter {
     }
   }
 
-  /// The transport in use, as connectivity_plus reports it.
+  /// The transport in use, as connectivity_plus's checkConnectivity reports
+  /// it ([NetworkTypes]).
   ///
   /// A live tunnel shows up as its own entry on some platforms and hides the
   /// transport underneath, so `vpn` is skipped rather than reported: the
@@ -452,7 +454,7 @@ class VpnEventReporter {
   /// while the tunnel is up is one the backend will not attribute anyway.
   static Future<String?> currentNetworkType() async {
     try {
-      final results = await Connectivity().checkConnectivity();
+      final results = await NetworkTypes.check();
       for (final r in results) {
         switch (r) {
           case ConnectivityResult.wifi:

@@ -17,6 +17,8 @@ import android.os.SystemClock
 import android.util.Log
 import com.tencent.mmkv.MMKV
 import com.vpn.fortivavpn.receiver.NoticeWakeReceiver
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
@@ -75,10 +77,32 @@ object NoticeJobs {
      * The periodic job and, while notifications can show, the alarm, unless
      * they are already set. The periodic job runs either way: it keeps the
      * Messages screen current.
+     *
+     * Returns at once and does the work on a thread of its own. Every caller
+     * is on a main thread: the app's start and resume, the tunnel, the tile
+     * and the widget. The work is several binder calls (JobScheduler,
+     * NotificationManager, AlarmManager), and on slow TVs one of them,
+     * getPendingJob, held the main thread past Android's 5 s limit while the
+     * app started. Google Play's ANR reports for 2.4.2 show it. Nothing waits
+     * for the result, and a run that finds everything set changes nothing.
      */
     fun ensureScheduled(context: Context) {
-        schedulePeriodic(context)
-        if (NoticeNotifier.allowed(context)) armAlarm(context, replace = false)
+        val app = context.applicationContext ?: context
+        scheduling.execute {
+            try {
+                schedulePeriodic(app)
+                if (NoticeNotifier.allowed(app)) armAlarm(app, replace = false)
+            } catch (e: Exception) {
+                Log.e(TAG, "could not set the checks", e)
+            }
+        }
+    }
+
+    /** One thread for [ensureScheduled], so its runs never overlap. */
+    private val scheduling: Executor by lazy {
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "fortiva-notice-jobs").apply { isDaemon = true }
+        }
     }
 
     /**

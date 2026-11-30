@@ -1010,8 +1010,12 @@ class VpnService extends ChangeNotifier {
       } else if (_status == VpnStatus.disconnected) {
         try {
           final result = await _methodChannel.invokeMethod<String>('getStatus');
-          if (result == 'connected') {
+          // getStatus is read off the main thread, behind other reads, and
+          // can answer seconds later. A connect the user started meanwhile
+          // owns the status then, and this older reading must not end it.
+          if (result == 'connected' && _status == VpnStatus.disconnected) {
             await _restoreConnectionInfo();
+            if (_status != VpnStatus.disconnected) return;
             _status = VpnStatus.connected;
             notifyListeners();
           }

@@ -12,6 +12,7 @@ import androidx.multidex.MultiDexApplication
 import com.tencent.mmkv.MMKV
 import com.vpn.fortivavpn.handler.SettingsManager
 import com.vpn.fortivavpn.service.NoticeJobs
+import com.vpn.fortivavpn.util.MainThreadWatch
 import io.flutter.embedding.android.FlutterActivity
 import kotlin.math.max
 
@@ -38,13 +39,16 @@ class AngApplication : MultiDexApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        // Debug and profile builds only: logs main-thread work of 100 ms or
+        // more, which on a slow TV becomes an ANR.
+        MainThreadWatch.start(this)
 
         MMKV.initialize(this)
 
         // The checks for messages from the Fortiva team, put back after a
         // reboot or a force stop the first time any part of the app starts:
-        // the app, the tunnel, the widget, the quick settings tile. Cheap
-        // when they are already set.
+        // the app, the tunnel, the widget, the quick settings tile. On a
+        // thread of its own: see NoticeJobs.ensureScheduled.
         NoticeJobs.ensureScheduled(this)
 
         SettingsManager.setNightMode()

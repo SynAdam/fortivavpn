@@ -13,9 +13,9 @@ import android.os.Looper
 import android.util.Log
 import com.vpn.fortivavpn.handler.TunnelProbe
 import com.vpn.fortivavpn.service.StatsPayload
-import com.vpn.fortivavpn.service.V2RayServiceManager
 import com.vpn.fortivavpn.service.VpnSlot
 import com.vpn.fortivavpn.util.MessageUtil
+import com.vpn.fortivavpn.util.OffMain
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -89,10 +89,20 @@ object AppEngine {
     private var eventSink: EventChannel.EventSink? = null
     private var receiverRegistered = false
 
+    // Goes up with every state sent on the status stream and every tunnel
+    // command from Dart (tunnelCommand). The first state, read off the main
+    // thread when Dart starts listening, is sent only if it has not changed
+    // while the state was read (see statusStream).
+    private var statusTurn = 0
+
     // A traffic query in flight. The counters live in the daemon process, so
     // the answer arrives as a broadcast rather than as a return value, and
     // the Flutter result waits here until it does or until it times out.
     private var pendingStats: MethodChannel.Result? = null
+
+    // The network facts read for that query (TunnelProbe.networkFacts),
+    // attached to its answer in deliverStats.
+    private var pendingFacts: Map<String, Any?> = emptyMap()
     private val main = Handler(Looper.getMainLooper())
     private val statsTimedOut = Runnable {
         pendingStats?.success(null)
@@ -104,28 +114,54 @@ object AppEngine {
         override fun onReceive(context: Context?, intent: Intent?) {
             val code = intent?.getIntExtra("key", 0)
             when (code) {
-                AppConfig.MSG_STATE_RUNNING -> eventSink?.success("connected")
-                AppConfig.MSG_STATE_NOT_RUNNING -> eventSink?.success("disconnected")
-                AppConfig.MSG_STATE_START -> eventSink?.success("connecting")
-                AppConfig.MSG_STATE_STOP -> eventSink?.success("disconnected")
-                AppConfig.MSG_STATE_START_SUCCESS -> eventSink?.success("connected")
+                AppConfig.MSG_STATE_RUNNING -> send("connected")
+                AppConfig.MSG_STATE_NOT_RUNNING -> send("disconnected")
+                AppConfig.MSG_STATE_START -> send("connecting")
+                AppConfig.MSG_STATE_STOP -> send("disconnected")
+                AppConfig.MSG_STATE_START_SUCCESS -> send("connected")
                 // "failed:slot_taken" when another VPN app holds the slot
                 // (VpnSlot.SLOT_TAKEN); any other failure says where and why
                 // ("failed:core:port_in_use", see StartFailure).
-                AppConfig.MSG_STATE_START_FAILURE -> eventSink?.success(withReason("failed", intent))
-                AppConfig.MSG_STATE_STOP_SUCCESS -> eventSink?.success(withReason("disconnected", intent))
+                AppConfig.MSG_STATE_START_FAILURE -> send(withReason("failed", intent))
+                AppConfig.MSG_STATE_STOP_SUCCESS -> send(withReason("disconnected", intent))
                 AppConfig.MSG_STATS_UPDATE -> deliverStats(intent.getStringExtra("content"))
             }
         }
+    }
+
+    private fun send(state: String) {
+        statusTurn++
+        eventSink?.success(state)
+    }
+
+    /**
+     * Dart asked to connect, to disconnect or to end the backup network.
+     * Call on the main thread before acting on it. A first state still being
+     * read (statusStream) is then dropped, so a "connected" read before the
+     * command cannot pass for the result of a connect the command starts.
+     */
+    fun tunnelCommand() {
+        statusTurn++
     }
 
     private val statusStream = object : EventChannel.StreamHandler {
         override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
             val context = app ?: return
             eventSink = events
-            // Use ConnectivityManager to detect VPN: survives app death
-            events?.success(if (vpnActive(context)) "connected" else "disconnected")
             register(context)
+            // The first state comes from ConnectivityManager, which knows the
+            // tunnel even after this process died and came back. That read is
+            // a binder call. Dart listens while the app starts, and on slow TVs
+            // the read held the main thread past Android's 5 s limit, so it is
+            // made off it (OffMain). A state the service sent in the meantime
+            // is newer, and a tunnel command Dart sent in the meantime makes
+            // it stale (tunnelCommand), so the read is then dropped.
+            val turn = statusTurn
+            OffMain.reads.run({ vpnActive(context) }) { up ->
+                if (eventSink === events && statusTurn == turn) {
+                    send(if (up.getOrDefault(false)) "connected" else "disconnected")
+                }
+            }
         }
 
         override fun onCancel(arguments: Any?) {
@@ -155,21 +191,23 @@ object AppEngine {
     }
 
     /** A status only the activity knows, such as "awaiting_permission". */
-    fun status(status: String) {
-        eventSink?.success(status)
-    }
+    fun status(status: String) = send(status)
 
-    /** Whether this app's tunnel is up. */
-    fun vpnActive(context: Context): Boolean {
-        // Check static flag (works when service is in same process)
-        if (V2RayServiceManager.isRunning()) return true
-
-        // This app's own VPN network (survives app death if service runs in
-        // separate process). Up to 2.2.0 any VPN counted, so the app opened
-        // while Psiphon was up showed Connected, and its check of that
-        // "tunnel" then searched for a door without a tap.
-        return VpnSlot.ownUp(context)
-    }
+    /**
+     * Whether this app's tunnel is up: whether this app's own VPN network
+     * exists. Up to 2.2.0 any VPN counted, so the app opened while Psiphon
+     * was up showed Connected, and its check of that "tunnel" then searched
+     * for a door without a tap.
+     *
+     * A binder call (VpnSlot): call it off the main thread.
+     *
+     * Up to 2.4.2 this asked V2RayServiceManager.isRunning first. The core
+     * runs only in the tunnel's process (:RunSoLibV2RayDaemon), so in this
+     * process the answer was always false, and the first ask loaded the 47 MB
+     * Go library and started the Go runtime on the main thread while the app
+     * started. Google Play's ANR reports for 2.4.2 show it on TVs.
+     */
+    fun vpnActive(context: Context): Boolean = VpnSlot.ownUp(context)
 
     /**
      * Bytes the tunnel has carried since this was last asked.
@@ -187,18 +225,34 @@ object AppEngine {
      * the whole point of the call.
      */
     fun tunnelStats(context: Context, result: MethodChannel.Result, beat: Boolean) {
-        if (!shown || !vpnActive(context)) {
+        if (!shown) {
             result.success(null)
             return
         }
-        // An earlier question that was never answered. Complete it so its
-        // Dart future resolves instead of hanging on a reply meant for this
-        // one; its counters were never read, so nothing was lost with it.
-        pendingStats?.success(null)
-        pendingStats = result
-        main.removeCallbacks(statsTimedOut)
-        main.postDelayed(statsTimedOut, STATS_TIMEOUT_MS)
-        MessageUtil.sendMsg2Service(context, AppConfig.MSG_MEASURE_TRAFFIC, if (beat) AppConfig.TRAFFIC_BEAT else "")
+        // Whether the tunnel is up, and the network facts the answer carries,
+        // are binder calls (VpnSlot.ownUp, TunnelProbe.networkFacts), which
+        // have taken longer than Android's 5 s limit on the main thread. So
+        // they are read off it, before the counters are read and reset, and
+        // the rest runs back on it (OffMain). Nothing then waits between the
+        // reset and the answer. The reads thread keeps the questions in order.
+        OffMain.reads.run({
+            if (vpnActive(context)) TunnelProbe.networkFacts(context) else null
+        }) { read ->
+            val facts = read.getOrNull()
+            if (!shown || facts == null) {
+                result.success(null)
+            } else {
+                // An earlier question that was never answered. Complete it so its
+                // Dart future resolves instead of hanging on a reply meant for this
+                // one; its counters were never read, so nothing was lost with it.
+                pendingStats?.success(null)
+                pendingStats = result
+                pendingFacts = facts
+                main.removeCallbacks(statsTimedOut)
+                main.postDelayed(statsTimedOut, STATS_TIMEOUT_MS)
+                MessageUtil.sendMsg2Service(context, AppConfig.MSG_MEASURE_TRAFFIC, if (beat) AppConfig.TRAFFIC_BEAT else "")
+            }
+        }
     }
 
     /**
@@ -218,7 +272,7 @@ object AppEngine {
 
     /**
      * Hands a traffic answer from the daemon process to the waiting caller,
-     * with the two facts only this process can read cheaply attached. See
+     * with the network facts read with the question attached. See
      * StatsPayload for what the answer holds.
      *
      * A malformed or missing payload resolves to null rather than to zero
@@ -229,13 +283,16 @@ object AppEngine {
         main.removeCallbacks(statsTimedOut)
         val result = pendingStats ?: return
         pendingStats = null
+        val facts = pendingFacts
+        pendingFacts = emptyMap()
         val stats = StatsPayload.parse(payload)
-        val context = app
-        if (stats == null || context == null) {
+        if (stats == null) {
             result.success(null)
             return
         }
-        result.success(stats + TunnelProbe.networkFacts(context))
+        // The facts were read with the question (tunnelStats), off the main
+        // thread, because they are binder calls.
+        result.success(stats + facts)
     }
 
     private fun register(context: Context) {

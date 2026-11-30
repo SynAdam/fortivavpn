@@ -35,6 +35,7 @@ import '../l10n/generated/app_localizations.dart';
 import '../services/candidate_prober.dart';
 import '../services/connect_trace.dart';
 import '../services/failure_verdict.dart';
+import '../services/network_types.dart';
 import '../services/notice_channel.dart';
 import '../services/peer_pick.dart';
 import '../services/test_point.dart';
@@ -409,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _checkNetwork() async {
     try {
-      final results = await Connectivity().checkConnectivity();
+      final results = await NetworkTypes.check();
       final none = results.every((r) => r == ConnectivityResult.none);
       if (mounted && none != _noNetwork) setState(() => _noNetwork = none);
     } catch (e) {

@@ -13,6 +13,7 @@ import '../../data/models/checklist_settings.dart';
 import '../../services/community_checks.dart';
 import '../../services/connect_diagnostics.dart';
 import '../../services/connect_trace.dart';
+import '../../services/network_types.dart';
 import '../../services/path_finder.dart';
 import '../../services/door_sweep.dart';
 import '../../services/door_pair.dart';
@@ -4696,7 +4697,7 @@ class ConnectFlow extends ChangeNotifier {
   static Future<String> _defaultNetworkKey() async {
     var transport = 'unknown';
     try {
-      final results = await Connectivity().checkConnectivity();
+      final results = await NetworkTypes.check();
       for (final r in results) {
         if (r == ConnectivityResult.vpn) continue;
         transport = switch (r) {

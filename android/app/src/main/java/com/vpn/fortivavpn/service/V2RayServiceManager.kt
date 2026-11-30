@@ -229,10 +229,11 @@ object V2RayServiceManager {
         }
 
         try {
+            // Only the app's own messages. Up to 2.4.2 it also took
+            // SCREEN_ON, SCREEN_OFF and USER_PRESENT, only to log them. Each
+            // one ran on this process's main thread, and Google Play shows
+            // ANRs of the tunnel's process on those broadcasts.
             val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_SERVICE)
-            mFilter.addAction(Intent.ACTION_SCREEN_ON)
-            mFilter.addAction(Intent.ACTION_SCREEN_OFF)
-            mFilter.addAction(Intent.ACTION_USER_PRESENT)
             ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
 
         } catch (e: Exception) {
@@ -754,7 +755,7 @@ object V2RayServiceManager {
     private class ReceiveMessageHandler : BroadcastReceiver() {
         /**
          * Handles received broadcast messages.
-         * Processes service control messages and screen state changes.
+         * Processes service control messages.
          * @param ctx The context in which the receiver is running.
          * @param intent The intent being received.
          */
@@ -805,16 +806,6 @@ object V2RayServiceManager {
                     if (coreController.isRunning) {
                         NotificationService.showNotification(serviceControl.getService(), currentConfig)
                     }
-                }
-            }
-
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    Log.i(AppConfig.TAG, "SCREEN_OFF")
-                }
-
-                Intent.ACTION_SCREEN_ON -> {
-                    Log.i(AppConfig.TAG, "SCREEN_ON")
                 }
             }
         }

@@ -41,6 +41,7 @@ import com.vpn.fortivavpn.handler.LogPrivacy
 import com.vpn.fortivavpn.handler.LocalSocks
 import com.vpn.fortivavpn.handler.MmkvManager
 import com.vpn.fortivavpn.handler.NetworkKey
+import com.vpn.fortivavpn.handler.NetworkTypes
 import com.vpn.fortivavpn.handler.PeerHandoff
 import com.vpn.fortivavpn.handler.SettingsManager
 import com.vpn.fortivavpn.handler.SpeedtestManager
@@ -56,6 +57,7 @@ import com.vpn.fortivavpn.service.SessionSettings
 import com.vpn.fortivavpn.service.V2RayServiceManager
 import com.vpn.fortivavpn.service.VpnSlot
 import com.vpn.fortivavpn.util.MessageUtil
+import com.vpn.fortivavpn.util.OffMain
 import com.vpn.fortivavpn.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -202,9 +204,6 @@ class MainActivity : FlutterActivity() {
         // Not when the system brings the activity back from its saved state:
         // the notification was tapped before, and its message was opened then.
         if (savedInstanceState == null) noteOpenedNotice(intent)
-        // The background checks for messages. A reboot drops them, and the
-        // next start of any part of the app puts them back.
-        NoticeJobs.ensureScheduled(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -216,8 +215,11 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         inFront = true
-        // Notifications may have been turned on in the system settings, which
-        // brings back the wake-up alarm. Cheap when nothing changed.
+        // The background checks for messages. A reboot drops them, and the
+        // next start of any part of the app puts them back (AngApplication
+        // does at process start). Notifications may also have been turned on
+        // in the system settings, which brings back the wake-up alarm. Runs
+        // on its own thread; onResume follows every onCreate.
         NoticeJobs.ensureScheduled(this)
         // The keeper's dead tunnel notification brought the user here or is
         // no longer needed: the app shows the tunnel's state and checks it
@@ -308,6 +310,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "connect" -> {
+                    // A first status still being read is stale now (AppEngine.tunnelCommand).
+                    AppEngine.tunnelCommand()
                     val link = call.argument<String>("link")
                     if (link != null) {
                         // Other doors to hold next to this one. Absent on an
@@ -351,6 +355,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "connectPsiphon" -> {
+                    AppEngine.tunnelCommand()
                     // The backup network, which the app starts only when a
                     // whole round of doors and community links ended
                     // without a tunnel. `config` is the network's config as
@@ -376,6 +381,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "forgetPsiphon" -> {
+                    AppEngine.tunnelCommand()
                     // Ends the backup network session when the app's
                     // decision no longer allows it. The session stays in
                     // MMKV after a disconnect, and the tile, the widget,
@@ -392,22 +398,35 @@ class MainActivity : FlutterActivity() {
                         Log.e(TAG, "Could not forget the backup network session: ${e.javaClass.simpleName}")
                         false
                     }
-                    if (selected) V2RayServiceManager.stopVService(this)
-                    result.success(selected)
+                    if (selected) {
+                        // After any start still on the service thread (OffMain.service).
+                        OffMain.service.answer(result) {
+                            V2RayServiceManager.stopVService(this)
+                            true
+                        }
+                    } else {
+                        result.success(false)
+                    }
                 }
 
                 "disconnect" -> {
-                    V2RayServiceManager.stopVService(this)
-                    result.success(null)
+                    AppEngine.tunnelCommand()
+                    // On the service thread, after any start the app asked
+                    // for before it (OffMain.service).
+                    OffMain.service.answer(result) {
+                        V2RayServiceManager.stopVService(this)
+                        null
+                    }
                 }
                 "otherVpn" -> {
                     // Whether another app's VPN is up now. Read without
                     // prepare(), which would take the slot from it (VpnSlot).
-                    result.success(VpnSlot.otherUp(this))
+                    // Binder calls, so off the main thread (OffMain).
+                    OffMain.reads.answer(result) { VpnSlot.otherUp(this) }
                 }
                 "otherVpnCount" -> {
                     // How many VPN networks are not this app's (VpnSlot).
-                    result.success(VpnSlot.othersCount(this))
+                    OffMain.reads.answer(result) { VpnSlot.othersCount(this) }
                 }
                 "takeSlot" -> {
                     // A tap made while another app's VPN carries this app's
@@ -416,11 +435,7 @@ class MainActivity : FlutterActivity() {
                     // VPN's. Only with the consent on record: without it
                     // prepare() asks, and the tap's first dial opens the
                     // dialog as it always has.
-                    if (VpnSlot.consentOnRecord(this) != true || !VpnSlot.otherUp(this)) {
-                        result.success(false)
-                    } else {
-                        takeSlotForTap(result)
-                    }
+                    takeSlotForTap(result)
                 }
                 "openVpnSettings" -> {
                     openVpnSettings(result)
@@ -466,13 +481,13 @@ class MainActivity : FlutterActivity() {
                 "getStatus" -> {
                      // While the consent dialog is up the attempt is waiting
                      // on the user, not stuck. The connect watchdog asks this
-                     // before it calls a start failed.
-                     val status = when {
-                         pendingResult != null -> "awaiting_permission"
-                         isVpnActive() -> "connected"
-                         else -> "disconnected"
+                     // before it calls a start failed. Whether the tunnel is
+                     // up is a binder call, so off the main thread (OffMain).
+                     if (pendingResult != null) {
+                         result.success("awaiting_permission")
+                     } else {
+                         OffMain.reads.answer(result) { if (isVpnActive()) "connected" else "disconnected" }
                      }
-                     result.success(status)
                 }
                 "testConnection" -> {
                     testConnectionViaSocks(result)
@@ -483,7 +498,9 @@ class MainActivity : FlutterActivity() {
                     // (LocalSocks). The app's own calls to the backend go
                     // through it when the phone's network drops them,
                     // because this app is left out of its own tunnel.
-                    result.success(if (isVpnActive()) LocalSocks.answer(SettingsManager.getSocksPort()) else null)
+                    OffMain.reads.answer(result) {
+                        if (isVpnActive()) LocalSocks.answer(SettingsManager.getSocksPort()) else null
+                    }
                 }
                 "installId" -> {
                     // Scoped to this app's signing key, this user and this
@@ -573,33 +590,43 @@ class MainActivity : FlutterActivity() {
                     // the session readings' interval in the daemon.
                     AppEngine.tunnelStats(this, result, call.argument<Boolean>("beat") == true)
                 }
+                // The system reads below make no network request, but each
+                // is a binder call into system_server, which can take
+                // seconds on a busy phone. So they run off the main thread
+                // (OffMain).
                 "place" -> {
                     // Where the phone is, for the backend to place it in a
-                    // country. System reads only, no network, so inline.
-                    result.success(placeFacts())
+                    // country.
+                    OffMain.reads.answer(result) { placeFacts() }
                 }
                 "networkKey" -> {
                     // The Wi-Fi network's keys, made from its link properties
-                    // and hashed here; nothing read leaves this call. System
-                    // reads only, so inline. Null off Wi-Fi. See NetworkKey.
-                    result.success(networkKey(call.argument<String>("salt"), call.argument<Number>("periodSeconds")))
+                    // and hashed here; nothing read leaves this call. Null
+                    // off Wi-Fi. See NetworkKey.
+                    val salt = call.argument<String>("salt")
+                    val period = call.argument<Number>("periodSeconds")
+                    OffMain.reads.answer(result) { networkKey(salt, period) }
                 }
                 "ipv6Route" -> {
-                    // A system read, no network, so inline. See Ipv6Reach.
-                    result.success(ipv6Route())
+                    // See Ipv6Reach.
+                    OffMain.reads.answer(result) { ipv6Route() }
                 }
                 "networkFacts" -> {
                     // The transport and the carrier alone, for the APN
                     // guide on the home screen, without the logcat read
-                    // that "diagnostics" adds. System reads, no network,
-                    // so inline. See ApnGuide on the Dart side.
-                    result.success(networkFacts())
+                    // that "diagnostics" adds. See ApnGuide on the Dart side.
+                    OffMain.reads.answer(result) { networkFacts() }
                 }
                 "linkFacts" -> {
                     // The MTU, Private DNS mode and transport of the line
-                    // under the tunnel, for the door checks. A system read,
-                    // no network, so inline. See LinkFacts.
-                    result.success(linkFacts())
+                    // under the tunnel, for the door checks. See LinkFacts.
+                    OffMain.reads.answer(result) { linkFacts() }
+                }
+                "networkTypes" -> {
+                    // connectivity_plus's checkConnectivity, read here
+                    // instead. See NetworkTypes, and network_types.dart on
+                    // the Dart side.
+                    OffMain.reads.answer(result) { networkTypes() }
                 }
                 "isTelevision" -> {
                     // Read once at launch. A system read, so inline.
@@ -662,7 +689,8 @@ class MainActivity : FlutterActivity() {
                         shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS),
                 )
                 "openSettings" -> openNotificationSettings(result)
-                "background" -> result.success(backgroundFacts())
+                // Binder calls, so off the main thread (OffMain).
+                "background" -> OffMain.reads.answer(result) { backgroundFacts() }
                 "openBackground" -> openBackgroundSettings(result)
                 else -> result.notImplemented()
             }
@@ -673,22 +701,28 @@ class MainActivity : FlutterActivity() {
     /**
      * Takes the VPN slot for a tap (the "takeSlot" call), and answers once
      * the other app's VPN no longer carries this app's traffic, or after
-     * [SLOT_TAKE_WAIT_MS]. True when the slot is this app's.
+     * [SLOT_TAKE_WAIT_MS]. True when the slot is this app's. False, with
+     * nothing taken, when the consent is not on record or no other app's
+     * VPN is up.
+     *
+     * All of it off the main thread: the checks and prepare() are binder
+     * calls (OffMain).
      */
     private fun takeSlotForTap(result: MethodChannel.Result) {
-        val asked = try { VpnService.prepare(this) } catch (e: Exception) { result.success(false); return }
-        // An intent: the consent is not on record after all, and nothing was taken.
-        if (asked != null) {
-            result.success(false)
-            return
-        }
         CoroutineScope(Dispatchers.IO).launch {
-            // Android takes the other app's network down a moment later.
-            val until = SystemClock.elapsedRealtime() + SLOT_TAKE_WAIT_MS
-            while (VpnSlot.otherUp(this@MainActivity) && SystemClock.elapsedRealtime() < until) {
-                delay(50)
+            val taken = VpnSlot.consentOnRecord(this@MainActivity) == true &&
+                VpnSlot.otherUp(this@MainActivity) &&
+                // An intent: the consent is not on record after all, and
+                // nothing was taken.
+                try { VpnService.prepare(this@MainActivity) == null } catch (e: Exception) { false }
+            if (taken) {
+                // Android takes the other app's network down a moment later.
+                val until = SystemClock.elapsedRealtime() + SLOT_TAKE_WAIT_MS
+                while (VpnSlot.otherUp(this@MainActivity) && SystemClock.elapsedRealtime() < until) {
+                    delay(50)
+                }
             }
-            runOnUiThread { result.success(true) }
+            runOnUiThread { result.success(taken) }
         }
     }
 
@@ -1118,10 +1152,7 @@ class MainActivity : FlutterActivity() {
                          // Start directly in VPN mode (no proxy-mode dance)
                          MmkvManager.encodeSettings(AppConfig.PREF_MODE, AppConfig.VPN)
                          
-                         launch(Dispatchers.Main) {
-                             V2RayServiceManager.startVService(this@MainActivity, takeSlot = takeSlot)
-                             result?.success(null)
-                         }
+                         startOffMain(takeSlot, result)
                      } else {
                          launch(Dispatchers.Main) {
                             result?.error("CONFIG_ERROR", "Imported config not found", null)
@@ -1168,10 +1199,7 @@ class MainActivity : FlutterActivity() {
                 writeDoorOutbounds(emptyList(), emptyList())
                 MmkvManager.setSelectServer(guid)
                 MmkvManager.encodeSettings(AppConfig.PREF_MODE, AppConfig.VPN)
-                launch(Dispatchers.Main) {
-                    V2RayServiceManager.startVService(this@MainActivity, takeSlot = takeSlot)
-                    result?.success(null)
-                }
+                startOffMain(takeSlot, result)
             } catch (e: Exception) {
                 Log.e(TAG, "Backup network connect error: ${e.javaClass.simpleName}")
                 launch(Dispatchers.Main) {
@@ -2214,6 +2242,42 @@ class MainActivity : FlutterActivity() {
             Log.w(TAG, "linkFacts: ${e.message}")
         }
         return out
+    }
+
+    /**
+     * Starts the service with the selected profile, on the service thread
+     * (OffMain.service): a start first waits 500 ms for the old service to
+     * stop (V2RayServiceManager.startContextService). Answers [result] once
+     * the start is sent.
+     */
+    private fun startOffMain(takeSlot: Boolean, result: MethodChannel.Result?) {
+        OffMain.service.run({ V2RayServiceManager.startVService(this, takeSlot = takeSlot) }) { outcome ->
+            outcome.fold(
+                onSuccess = { result?.success(null) },
+                onFailure = { result?.error("EXCEPTION", it.message, null) },
+            )
+        }
+    }
+
+    /**
+     * What connectivity_plus's checkConnectivity answers, for the active
+     * network: "none" without one or without internet, else its
+     * transports. See NetworkTypes.
+     */
+    private fun networkTypes(): List<String> {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        fun has(transport: Int) = caps?.hasTransport(transport) == true
+        return NetworkTypes.names(
+            internet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
+            wifi = has(NetworkCapabilities.TRANSPORT_WIFI) || has(NetworkCapabilities.TRANSPORT_WIFI_AWARE),
+            ethernet = has(NetworkCapabilities.TRANSPORT_ETHERNET),
+            vpn = has(NetworkCapabilities.TRANSPORT_VPN),
+            cellular = has(NetworkCapabilities.TRANSPORT_CELLULAR),
+            bluetooth = has(NetworkCapabilities.TRANSPORT_BLUETOOTH),
+            satellite = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                has(NetworkCapabilities.TRANSPORT_SATELLITE),
+        )
     }
 
     private fun isVpnActive(): Boolean = AppEngine.vpnActive(this)

@@ -762,8 +762,9 @@ void main() {
       // MainActivity.onActivityResult, after the consent dialog of a tap.
       'MainActivity.kt: (try { VpnService.prepare(this) } catch (e: Exception) { null }) == null',
       // MainActivity.takeSlotForTap, before the search of a tap made while
-      // another app's VPN is up.
-      'MainActivity.kt: val asked = try { VpnService.prepare(this) } catch (e: Exception) { result.success(false); return }',
+      // another app's VPN is up. Off the main thread, after the consent and
+      // the other VPN are checked.
+      'MainActivity.kt: try { VpnService.prepare(this@MainActivity) == null } catch (e: Exception) { false }',
       // V2RayVpnService.onStartCommand, for a start with EXTRA_TAKE_SLOT.
       'V2RayVpnService.kt: if (takeSlot && prepare(this) != null) {',
     ];
@@ -802,7 +803,7 @@ void main() {
         '"takeSlot" -> {',
       ],
       'AppEngine.kt': [
-        'AppConfig.MSG_STATE_START_FAILURE -> eventSink?.success(withReason("failed", intent))',
+        'AppConfig.MSG_STATE_START_FAILURE -> send(withReason("failed", intent))',
       ],
       'V2RayServiceManager.kt': [
         'intent.putExtra(VpnSlot.EXTRA_TAKE_SLOT, takeSlot)',
