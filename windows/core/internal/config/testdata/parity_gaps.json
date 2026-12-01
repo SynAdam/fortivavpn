@@ -1,0 +1,918 @@
+{
+  "about": [
+    "Differences between the Go config and Android's for the parity inputs. parity_test.go fails on a difference not listed here and on an entry that no longer matches one, so this list only shrinks.",
+    "intentional: differences that stay, because the platforms work differently on purpose. gaps: differences to close. load: inputs whose Go config the pinned core refuses. androidLoad: inputs whose Android config the same core refuses.",
+    "An entry covers its input, or every input for id \"*\", at its path and everything below it. A path segment \"*\" matches any one segment. testdata/README.md has the details."
+  ],
+  "intentional": [
+    {
+      "id": "*",
+      "path": "config.inbounds.*.protocol",
+      "category": "capture",
+      "reason": "Go captures with Xray's TUN inbound; Android runs a SOCKS inbound for tun2socks (design 2.11, windows/core/README.md). The sniffing settings are compared."
+    },
+    {
+      "id": "*",
+      "path": "config.inbounds.*.tag",
+      "category": "capture",
+      "reason": "Go captures with Xray's TUN inbound; Android runs a SOCKS inbound for tun2socks (design 2.11, windows/core/README.md). The sniffing settings are compared."
+    },
+    {
+      "id": "*",
+      "path": "config.inbounds.*.listen",
+      "category": "capture",
+      "reason": "Go captures with Xray's TUN inbound; Android runs a SOCKS inbound for tun2socks (design 2.11, windows/core/README.md). The sniffing settings are compared."
+    },
+    {
+      "id": "*",
+      "path": "config.inbounds.*.port",
+      "category": "capture",
+      "reason": "Go captures with Xray's TUN inbound; Android runs a SOCKS inbound for tun2socks (design 2.11, windows/core/README.md). The sniffing settings are compared."
+    },
+    {
+      "id": "*",
+      "path": "config.inbounds.*.settings",
+      "category": "capture",
+      "reason": "Go captures with Xray's TUN inbound; Android runs a SOCKS inbound for tun2socks (design 2.11, windows/core/README.md). The sniffing settings are compared."
+    },
+    {
+      "id": "*",
+      "path": "config.dns",
+      "category": "dns",
+      "reason": "Go writes no dns section: the system asks the tunnel's resolver and the first rule sends port 53 through the tunnel (config.go, Build). The resolvers are compared apart, under resolvers."
+    },
+    {
+      "id": "*",
+      "path": "config.log.access",
+      "category": "log",
+      "reason": "Go turns the access log off so no site names are logged (design 2.18); Android leaves it unset."
+    },
+    {
+      "id": "*",
+      "path": "config.log.loglevel",
+      "category": "log",
+      "reason": "Go logs at info (design 2.18); Android's door group config falls back to debug because phones never set PREF_LOGLEVEL."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.direct.settings.domainStrategy",
+      "category": "direct",
+      "reason": "Go's direct outbound has no domainStrategy: with route-only sniffing it is only given addresses (design 2.11)."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=10.10.14.0/30,224.0.0.0/4,255.255.255.255/32 -> block]",
+      "category": "routing",
+      "reason": "Go refuses traffic to the adapter's own network, multicast and broadcast, which looped into the tunnel on Windows (config.go, routing)."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=::/0 -> block]",
+      "category": "routing",
+      "reason": "Go captures IPv6 and refuses it; Android does not route IPv6 into its tunnel (design 2.9, windows/core/README.md)."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=1.1.1.1;port=53 -> direct]",
+      "category": "routing",
+      "reason": "Android's second port 53 rule sends the same resolver direct and is never reached, because the rule before it matches first."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=1.1.1.3;port=53 -> direct]",
+      "category": "routing",
+      "reason": "Android's second port 53 rule sends the same resolver direct and is never reached, because the rule before it matches first."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.split.via",
+      "category": "split",
+      "reason": "Go splits the hello with a finalmask fragment mask in the door's own stream; Android dials through a freedom fragment outbound (design 2.13)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.split.socket.network",
+      "category": "split",
+      "reason": "Android's splitter outbound names tcp, the default network; Go splits inside the door's own stream, which has no socket of its own (design 2.13)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.split.socket.sockopt.TcpNoDelay",
+      "category": "split",
+      "reason": "Android's splitter sets TcpNoDelay, which the pinned core has no field for and ignores; Go's TCP sockets send without delay by default."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.split.socket.sockopt.mark",
+      "category": "split",
+      "reason": "Android's splitter sets mark 255, which an app may not set: the core logs the refusal and dials on. darwin and Windows have no socket mark (design 2.14)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.sockopt.domainStrategy",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.tcpSettings.header.request.headers.User-Agent",
+      "category": "http-header",
+      "reason": "The tcp http header names the platform's browser: a phone's on Android, a PC's on the desktop (link.httpHeaderRequest); iOS should send a phone's."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.realitySettings.alpn",
+      "category": "same-meaning",
+      "reason": "Android writes alpn into realitySettings, which the core does not read; Go leaves it out."
+    },
+    {
+      "id": "edge.h2",
+      "path": "built",
+      "category": "refused-by-core",
+      "reason": "Go refuses the h2 transport per link because the pinned core removed it and refuses Android's whole config over it (design 2.11)."
+    },
+    {
+      "id": "edge.quic",
+      "path": "built",
+      "category": "refused-by-core",
+      "reason": "Go refuses the quic transport per link because the pinned core removed it and refuses Android's whole config over it (design 2.11)."
+    },
+    {
+      "id": "edge.ws-insecure",
+      "path": "built",
+      "category": "refused-by-core",
+      "reason": "Go refuses allowInsecure=1 per link because the pinned core refuses Android's whole config over it (windows/core/README.md)."
+    },
+    {
+      "id": "hysteria2.uri",
+      "path": "built",
+      "category": "not-carried",
+      "reason": "Android reads hysteria2 links but cannot carry them, so parity leaves them out (design, What parity means here)."
+    },
+    {
+      "id": "hysteria2.hy2-scheme",
+      "path": "built",
+      "category": "not-carried",
+      "reason": "Android reads hysteria2 links but cannot carry them, so parity leaves them out (design, What parity means here)."
+    },
+    {
+      "id": "wireguard.uri",
+      "path": "built",
+      "category": "not-carried",
+      "reason": "WireGuard reaches the app only as a backend outbound, never as a link (design 2.11)."
+    },
+    {
+      "id": "edge.extra-not-object",
+      "path": "built",
+      "category": "link-checks",
+      "reason": "Go refuses an xhttp extra that is not a JSON object; Android drops it and dials anyway (windows/core/README.md, extra and fm are checked)."
+    },
+    {
+      "id": "edge.fm-not-object",
+      "path": "built",
+      "category": "link-checks",
+      "reason": "Go refuses an fm value that is not a JSON object; Android ignores it and splits the hello instead (windows/core/README.md, extra and fm are checked)."
+    },
+    {
+      "id": "edge.ws-domain-host",
+      "path": "built",
+      "category": "door-address",
+      "reason": "Go needs a door's address before the tunnel starts and refuses a name that does not resolve; Android keeps the name (design 2.11)."
+    },
+    {
+      "id": "vless.domain-server-unresolved",
+      "path": "built",
+      "category": "door-address",
+      "reason": "Go needs a door's address before the tunnel starts and refuses a name that does not resolve; Android keeps the name (design 2.11)."
+    },
+    {
+      "id": "vless.domain-server-ws-tls",
+      "path": "config.outbounds.proxy.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "vless.domain-server-host",
+      "path": "config.outbounds.proxy.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "group.domain-doors",
+      "path": "config.outbounds.proxy@0.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "group.first-split-decides",
+      "path": "config.outbounds.proxy@1.streamSettings.split.length",
+      "category": "split",
+      "reason": "Go splits each door's hello with that door's own numbers; Android has one fragment outbound, so the first door's numbers apply to all."
+    },
+    {
+      "id": "group.exit-with-comma",
+      "path": "config.outbounds.proxy.settings.exits.proxy@0",
+      "category": "group",
+      "reason": "Android removes commas from exits because it passes them to its tunnel process as one comma-separated string; Go passes the list."
+    },
+    {
+      "id": "one.block-adult",
+      "path": "config.routing.rules[network=udp;port=443 -> block]",
+      "category": "routing",
+      "reason": "The QUIC rule and the adult-site rule both send to block, so their order does not matter; Android puts the adult rule first."
+    },
+    {
+      "id": "group.block-adult",
+      "path": "config.routing.rules[network=udp;port=443 -> block]",
+      "category": "routing",
+      "reason": "The QUIC rule and the adult-site rule both send to block, so their order does not matter; Android puts the adult rule first."
+    },
+    {
+      "id": "edge.empty-path",
+      "path": "config.outbounds.proxy.streamSettings.wsSettings.path",
+      "category": "same-meaning",
+      "reason": "An empty ws path and \"/\" request the same path: the core sends \"/\" for an empty one."
+    },
+    {
+      "id": "edge.raw-type",
+      "path": "config.outbounds.proxy.streamSettings.network",
+      "category": "same-meaning",
+      "reason": "raw is the core's newer name for tcp, and a header of type none is the default."
+    },
+    {
+      "id": "edge.raw-type",
+      "path": "config.outbounds.proxy.streamSettings.tcpSettings",
+      "category": "same-meaning",
+      "reason": "raw is the core's newer name for tcp, and a header of type none is the default."
+    },
+    {
+      "id": "edge.empty-encryption",
+      "path": "config.outbounds.proxy.settings.vnext[0].users[0].encryption",
+      "category": "core-refuses-android",
+      "reason": "Android writes the link's empty encryption and the core refuses that config; Go writes none, which loads."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@0.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "one.dns-block-adult",
+      "path": "config.routing.rules[network=udp;port=443 -> block]",
+      "category": "routing",
+      "reason": "The QUIC rule and the adult-site rule both send to block, so their order does not matter; Android puts the adult rule first."
+    }
+  ],
+  "gaps": [
+    {
+      "id": "edge.plus-and-bad-escape",
+      "path": "built",
+      "category": "link-reading",
+      "reason": "Go reads a link with a bad percent escape (%zz) that Android's java.net.URI refuses; Go should refuse it too."
+    },
+    {
+      "id": "group.own-doors",
+      "path": "built",
+      "category": "vmess",
+      "reason": "The chosen door is a vmess link, which Go cannot read yet (PR 4); this input also covers own doors and move-back (PR 8)."
+    },
+    {
+      "id": "group.own-doors-odd-positions",
+      "path": "built",
+      "category": "vmess",
+      "reason": "The chosen door is a vmess link, which Go cannot read yet (PR 4); this input also covers own doors and move-back (PR 8)."
+    },
+    {
+      "id": "group.own-doors-short-interval",
+      "path": "built",
+      "category": "vmess",
+      "reason": "The chosen door is a vmess link, which Go cannot read yet (PR 4); this input also covers own doors and move-back (PR 8)."
+    },
+    {
+      "id": "socks.userinfo",
+      "path": "built",
+      "category": "socks",
+      "reason": "Go has no socks reader; design 2.11 does not list socks links, so decide whether to read them or list them as intentional."
+    },
+    {
+      "id": "ss.grpc-reality",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.legacy",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.legacy-ipv6",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.obfs-http",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.obfs-http-path",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.other-plugin",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.sip002-2022",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.sip002-b64",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.sip002-domain",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.sip002-plain-userinfo",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.ws-tls",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.ws-tls-split",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "ss.xhttp-none",
+      "path": "built",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "trojan.allow-insecure",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5). The core refuses Android's config over allowInsecure (androidLoad), so once Go reads trojan this is the same difference as edge.ws-insecure."
+    },
+    {
+      "id": "trojan.grpc-reality",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.no-query",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.no-query-domain",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.security-none",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.tcp-no-security",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.tcp-tls",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.ws-tls",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.ws-tls-split",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "trojan.xhttp-tls-ech",
+      "path": "built",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "vmess.b64-domain-server",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-grpc-tls",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-httpupgrade-tls",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-kcp",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4). The core refuses Android's config over the kcp header (androidLoad)."
+    },
+    {
+      "id": "vmess.b64-reality",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4). The vmess JSON form carries no REALITY key, and the core refuses Android's config without one (androidLoad)."
+    },
+    {
+      "id": "vmess.b64-tcp-http",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-tcp-plain",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-urlsafe-unpadded",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-ws-tls",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.b64-xhttp-tls",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.uri-grpc-tls-split",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.uri-tcp-reality",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "vmess.uri-ws-tls",
+      "path": "built",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "ws-tls.bad-split",
+      "path": "config.outbounds.proxy.streamSettings.split",
+      "category": "split",
+      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "httpupgrade-tls.bad-split",
+      "path": "config.outbounds.proxy.streamSettings.split",
+      "category": "split",
+      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "grpc-tls.bad-split",
+      "path": "config.outbounds.proxy.streamSettings.split",
+      "category": "split",
+      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "xhttp-tls.bad-split",
+      "path": "config.outbounds.proxy.streamSettings.split",
+      "category": "split",
+      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "tcp-tls.bad-split",
+      "path": "config.outbounds.proxy.streamSettings.split",
+      "category": "split",
+      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "edge.split-zero-tail",
+      "path": "config.outbounds.proxy.streamSettings.split",
+      "category": "split",
+      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "edge.kcp",
+      "path": "config.outbounds.proxy.streamSettings.kcpSettings",
+      "category": "kcp",
+      "reason": "Android writes kcp tuning that Go leaves out: uplink 12 and downlink 100 (the core's defaults are 5 and 20), mtu 1350 and tti 50 (the defaults), and buffer sizes the pinned core no longer reads. The core refuses both configs over the header (load, androidLoad)."
+    },
+    {
+      "id": "edge.kcp-empty-header",
+      "path": "config.outbounds.proxy.streamSettings.kcpSettings",
+      "category": "kcp",
+      "reason": "Android writes kcp tuning that Go leaves out: uplink 12 and downlink 100 (the core's defaults are 5 and 20), mtu 1350 and tti 50 (the defaults), and buffer sizes the pinned core no longer reads. Go also writes header type none where Android leaves the empty header out. The core refuses both configs over the header (load, androidLoad)."
+    },
+    {
+      "id": "vless.kcp-plain",
+      "path": "config.outbounds.proxy.streamSettings.kcpSettings",
+      "category": "kcp",
+      "reason": "Android writes kcp tuning that Go leaves out: uplink 12 and downlink 100 (the core's defaults are 5 and 20), mtu 1350 and tti 50 (the defaults), and buffer sizes the pinned core no longer reads. The core refuses both configs over the header (load, androidLoad)."
+    },
+    {
+      "id": "group.door-outbound-helper-taken",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.door-outbounds",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-from-backend",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-keeps-resolution",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-no-helper",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-other-protocol",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.no-standby-read",
+      "path": "config.outbounds.proxy",
+      "category": "group",
+      "reason": "When no standby can be read Go still builds an autoselect group with one member; Android builds the single door."
+    },
+    {
+      "id": "group.no-standby-read",
+      "path": "config.outbounds.proxy@0",
+      "category": "group",
+      "reason": "When no standby can be read Go still builds an autoselect group with one member; Android builds the single door."
+    },
+    {
+      "id": "group.mixed-protocols",
+      "path": "grouped",
+      "category": "group",
+      "reason": "Only the vless door is read, so Go's group holds one member until the vmess, trojan and ss readers land (PRs 4 to 6)."
+    },
+    {
+      "id": "group.mixed-protocols",
+      "path": "config.outbounds.proxy.settings.outbounds",
+      "category": "group",
+      "reason": "Only the vless door is read, so Go's group holds one member until the vmess, trojan and ss readers land (PRs 4 to 6)."
+    },
+    {
+      "id": "group.mixed-protocols",
+      "path": "config.outbounds.proxy@1",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "group.mixed-protocols",
+      "path": "config.outbounds.proxy@2",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "group.mixed-protocols",
+      "path": "config.outbounds.proxy@3",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "group.domain-doors",
+      "path": "grouped",
+      "category": "trojan",
+      "reason": "The trojan standby is left out, so Go's group holds only the first door (trojan reader, PR 5)."
+    },
+    {
+      "id": "group.domain-doors",
+      "path": "config.outbounds.proxy.settings.outbounds",
+      "category": "trojan",
+      "reason": "The trojan standby is left out, so Go's group holds only the first door (trojan reader, PR 5)."
+    },
+    {
+      "id": "group.domain-doors",
+      "path": "config.outbounds.proxy.settings.exits",
+      "category": "trojan",
+      "reason": "The trojan standby is left out, so Go's group holds only the first door (trojan reader, PR 5)."
+    },
+    {
+      "id": "group.domain-doors",
+      "path": "config.outbounds.proxy@1",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "one.door-outbound",
+      "path": "config.outbounds.proxy",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-no-helper",
+      "path": "config.outbounds.proxy",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-other-protocol",
+      "path": "config.outbounds.proxy",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "one.door-outbound-keeps-resolution",
+      "path": "config.outbounds.proxy",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.door-outbounds",
+      "path": "config.outbounds.proxy@0",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.door-outbounds",
+      "path": "config.outbounds.proxy@1",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.door-outbounds",
+      "path": "config.outbounds.proxy@2",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.door-outbound-helper-taken",
+      "path": "config.outbounds.proxy@1",
+      "category": "door-outbounds",
+      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "grouped",
+      "category": "group",
+      "reason": "Go cannot read the vmess, trojan and ss standbys yet (PRs 4 to 6), so its group holds only the first door. Each standby dials a host name, which config.door handles for VLESS settings only today."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy.settings.outbounds",
+      "category": "group",
+      "reason": "Go cannot read the vmess, trojan and ss standbys yet (PRs 4 to 6), so its group holds only the first door. Each standby dials a host name, which config.door handles for VLESS settings only today."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy.settings.exits",
+      "category": "group",
+      "reason": "Go cannot read the vmess, trojan and ss standbys yet (PRs 4 to 6), so its group holds only the first door. Each standby dials a host name, which config.door handles for VLESS settings only today."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@1",
+      "category": "vmess",
+      "reason": "Go has no vmess reader yet (design PR 4)."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@2",
+      "category": "trojan",
+      "reason": "Go has no trojan reader yet (design PR 5)."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@3",
+      "category": "ss",
+      "reason": "Go has no ss reader yet (design PR 6)."
+    },
+    {
+      "id": "group.own-doors-vless-first",
+      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
+      "category": "own-doors",
+      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
+    },
+    {
+      "id": "group.own-doors-vless-first",
+      "path": "moveBack",
+      "category": "own-doors",
+      "reason": "Android keeps the own doors' positions and the 120 s interval for the move back to them; Go has no move-back yet (design PR 8)."
+    },
+    {
+      "id": "one.dns",
+      "path": "resolvers",
+      "category": "dns",
+      "reason": "Android ignores the resolvers the app sends and asks 1.1.1.1; the desktop asks the ones the person chose. Decision 4 of the design picks one rule for every platform."
+    },
+    {
+      "id": "one.dns",
+      "path": "config.routing.rules[ip=192.0.2.53,198.51.100.53;port=53 -> proxy]",
+      "category": "dns",
+      "reason": "Android ignores the resolvers the app sends and asks 1.1.1.1; the desktop asks the ones the person chose. Decision 4 of the design picks one rule for every platform."
+    },
+    {
+      "id": "one.dns",
+      "path": "config.routing.rules[ip=1.1.1.1;port=53 -> proxy]",
+      "category": "dns",
+      "reason": "Android ignores the resolvers the app sends and asks 1.1.1.1; the desktop asks the ones the person chose. Decision 4 of the design picks one rule for every platform."
+    },
+    {
+      "id": "one.dns-block-adult",
+      "path": "resolvers",
+      "category": "dns",
+      "reason": "With block adult on, Android asks 1.1.1.3 and ignores the resolvers the app sends; the desktop keeps the person's. Decision 4 of the design picks one rule for every platform."
+    },
+    {
+      "id": "one.dns-block-adult",
+      "path": "config.routing.rules[ip=192.0.2.53;port=53 -> proxy]",
+      "category": "dns",
+      "reason": "With block adult on, Android asks 1.1.1.3 and ignores the resolvers the app sends; the desktop keeps the person's. Decision 4 of the design picks one rule for every platform."
+    },
+    {
+      "id": "one.dns-block-adult",
+      "path": "config.routing.rules[ip=1.1.1.3;port=53 -> proxy]",
+      "category": "dns",
+      "reason": "With block adult on, Android asks 1.1.1.3 and ignores the resolvers the app sends; the desktop keeps the person's. Decision 4 of the design picks one rule for every platform."
+    }
+  ],
+  "load": [
+    {
+      "id": "ws-tls.bad-split",
+      "category": "split",
+      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "httpupgrade-tls.bad-split",
+      "category": "split",
+      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "grpc-tls.bad-split",
+      "category": "split",
+      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "xhttp-tls.bad-split",
+      "category": "split",
+      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "tcp-tls.bad-split",
+      "category": "split",
+      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "edge.split-zero-tail",
+      "category": "split",
+      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
+    },
+    {
+      "id": "edge.kcp",
+      "category": "kcp",
+      "reason": "The pinned core removed the mkcp header and seed and refuses any header object; Android's kcp config is refused the same way."
+    },
+    {
+      "id": "edge.kcp-empty-header",
+      "category": "kcp",
+      "reason": "The pinned core removed the mkcp header and seed and refuses any header object; Android's kcp config is refused the same way."
+    },
+    {
+      "id": "vless.kcp-plain",
+      "category": "kcp",
+      "reason": "The pinned core removed the mkcp header and seed and refuses any header object; Android's kcp config is refused the same way."
+    },
+    {
+      "id": "vless.encryption-value",
+      "category": "input",
+      "reason": "The input's encryption value is made up and the core accepts only real ones; Android passes it on and is refused the same way."
+    }
+  ],
+  "androidLoad": [
+    {
+      "id": "edge.ws-insecure",
+      "category": "refused-by-core",
+      "reason": "allowInsecure: the pinned core removed it and refuses the whole config over it."
+    },
+    {
+      "id": "trojan.allow-insecure",
+      "category": "refused-by-core",
+      "reason": "allowInsecure: the pinned core removed it and refuses the whole config over it."
+    },
+    {
+      "id": "edge.h2",
+      "category": "refused-by-core",
+      "reason": "The h2 (HTTP) transport: the pinned core removed it and refuses the whole config over it."
+    },
+    {
+      "id": "edge.quic",
+      "category": "refused-by-core",
+      "reason": "The quic transport: the pinned core removed it and refuses the whole config over it."
+    },
+    {
+      "id": "edge.kcp",
+      "category": "kcp",
+      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object."
+    },
+    {
+      "id": "edge.kcp-empty-header",
+      "category": "kcp",
+      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object."
+    },
+    {
+      "id": "vless.kcp-plain",
+      "category": "kcp",
+      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object, a header of type none included."
+    },
+    {
+      "id": "vmess.b64-kcp",
+      "category": "kcp",
+      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object."
+    },
+    {
+      "id": "edge.empty-encryption",
+      "category": "core-refuses-android",
+      "reason": "Android writes the link's empty VLESS encryption, and the core asks for none."
+    },
+    {
+      "id": "vless.encryption-value",
+      "category": "input",
+      "reason": "The input's encryption value is made up and the core accepts only real ones."
+    },
+    {
+      "id": "vmess.b64-reality",
+      "category": "core-refuses-android",
+      "reason": "The vmess JSON form carries no REALITY key, and the core refuses REALITY without one."
+    }
+  ]
+}

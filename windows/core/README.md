@@ -129,7 +129,16 @@ the service stopped ends as `disconnected` with reason `killed`.
 go test ./...       # runs on any platform; the engine tests run real doors in-process
 ./build.sh          # dist/windows-amd64/, with checksums.txt
 ./build.sh arm64    # Windows on ARM
+./check_ios_build.sh  # builds the tunnel's packages for iOS and lists each module's licence
 ```
+
+`internal/config/parity_test.go` compares the configuration built here with
+Android's for the same inputs, and lists every difference with its reason
+([`internal/config/testdata/README.md`](internal/config/testdata/README.md)).
+`check_ios_build.sh` compiles `internal/link`, `internal/config`,
+`internal/xray`, `internal/engine`, `internal/control` and the pinned core for
+the iPhone and the iOS simulator, links them into a test C archive, and fails
+while a GPL module is in that build, naming the imports that bring it in.
 
 `build.sh` refuses to emit a core that is not a Windows executable for the
 architecture asked for, was not built from `android/core/.src/xray-core`, or
