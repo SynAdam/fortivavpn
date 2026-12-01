@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../api/billing_service.dart';
 import '../core/design_system.dart';
 import '../core/state/billing_state.dart';
+import '../core/store_rules.dart';
 import '../data/models/billing.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/invite_code.dart';
@@ -28,11 +29,16 @@ import 'quota_card.dart';
 /// refreshes it, so the quota card shows Unlimited at once. The dialog
 /// closes and says what the code did. Returns the result, or null when the
 /// user closed the dialog.
-Future<RedeemResult?> showRedeemCodeDialog(BuildContext context) =>
-    showDialog<RedeemResult>(
-      context: context,
-      builder: (_) => const _RedeemCodeDialog(),
-    );
+///
+/// Never opens where this platform may not take a code for Premium
+/// (StoreRules.sellsPremium), and returns null there.
+Future<RedeemResult?> showRedeemCodeDialog(BuildContext context) async {
+  if (!StoreRules.sellsPremium) return null;
+  return showDialog<RedeemResult>(
+    context: context,
+    builder: (_) => const _RedeemCodeDialog(),
+  );
+}
 
 /// The fewest letters and digits worth sending.
 const _shortestCode = 4;

@@ -333,6 +333,10 @@ class SZh extends S {
       '发送连接报告、您的运营商和国家/地区、手机型号和 Android 版本、Google Play 显示的您发现本应用的来源、您是否看过或点击过我们的消息、高级版优惠和邀请卡片，以及本应用何时通过 Google Play 请求评分。开启期间，应用还会在后台测试服务器，其中包括他人共享的公共服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      '发送连接报告、您的运营商和国家/地区、设备型号和系统版本，以及您是否看过或点击过我们的消息和邀请卡片。开启期间，应用还会在后台测试服务器，其中包括他人共享的公共服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
+
+  @override
   String get security => '合规';
 
   @override
@@ -1395,6 +1399,10 @@ class SZh extends S {
       'Fortiva 没有运行 VPN 的权限，或者其他 VPN 应用被设为始终开启。';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva 没有运行 VPN 的权限。请重试，并在系统询问时允许。';
+
+  @override
   String get diagVerdictServerUnreachable => '无法从您的网络访问此服务器。它要么在此处被屏蔽，要么已停机。';
 
   @override
@@ -1659,12 +1667,6 @@ class SZh extends S {
   String get premiumSourceKey => '已通过密钥激活';
 
   @override
-  String get premiumSourceCrypto => '已通过加密货币支付';
-
-  @override
-  String get premiumSourceStars => '已通过 Telegram Stars 支付';
-
-  @override
   String get premiumSourceGooglePlay => '已通过 Google Play 支付';
 
   @override
@@ -1835,100 +1837,6 @@ class SZh extends S {
 
   @override
   String get premiumRetry => '重试';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars 个 Telegram Stars';
-  }
-
-  @override
-  String get premiumPayCrypto => '使用加密货币支付';
-
-  @override
-  String get premiumTelegramTitle => '在 Telegram 中支付';
-
-  @override
-  String get premiumTelegramBody =>
-      '在我们的机器人中使用 Telegram Stars 支付。您会收到密钥，高级版会立即在此手机上开启。';
-
-  @override
-  String get premiumTelegramButton => '在 Telegram 中购买';
-
-  @override
-  String get premiumTelegramFailed => '无法打开 Telegram。请重试。';
-
-  @override
-  String get checkoutTitle => '使用加密货币支付';
-
-  @override
-  String get checkoutChooseNetwork => '选择您将用来转账的网络';
-
-  @override
-  String get checkoutContinue => '继续';
-
-  @override
-  String get checkoutSendExactly => '请准确发送';
-
-  @override
-  String get checkoutNetwork => '网络';
-
-  @override
-  String get checkoutAddress => '至此地址';
-
-  @override
-  String get checkoutMemo => '附带此备注';
-
-  @override
-  String get checkoutMemoWarning => '请在转账中填写此备注，否则我们无法将付款与您匹配。';
-
-  @override
-  String get checkoutExactWarning => '请发送准确的金额，且仅使用此网络。不同的金额或网络可能无法到达我们这里。';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return '剩余时间：$time';
-  }
-
-  @override
-  String get checkoutWaiting => '正在等待您的付款。此页面会自动更新。';
-
-  @override
-  String get checkoutPaidTitle => '已收到付款';
-
-  @override
-  String get checkoutPaidKeyOnly => '您的密钥已准备好。请在需要开启高级版的手机上输入。';
-
-  @override
-  String get checkoutDone => '完成';
-
-  @override
-  String get checkoutExpired => '此订单已过期。如果您已付款，请联系客服。';
-
-  @override
-  String get checkoutUnderpaid => '我们收到的金额不足。请联系客服并提供此订单号：';
-
-  @override
-  String get checkoutCanceled => '此订单已取消。';
-
-  @override
-  String get checkoutStartAgain => '重新开始';
-
-  @override
-  String get checkoutUnavailable => '加密货币支付目前不可用。';
-
-  @override
-  String get checkoutTooManyOpen => '您有太多未付款的订单。请支付其中之一，或等待它们过期。';
-
-  @override
-  String get checkoutUnknownPlan => '此套餐已停售。请返回并选择其他套餐。';
-
-  @override
-  String get checkoutFailed => '无法开始付款。请检查网络连接后重试。';
 
   @override
   String get redeemTitle => '输入代码';

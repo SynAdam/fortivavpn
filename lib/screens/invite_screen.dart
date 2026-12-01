@@ -11,6 +11,7 @@ import '../core/state/invite_events.dart';
 import '../core/state/invite_prompt.dart';
 import '../core/state/invite_tree_intro.dart';
 import '../core/state/referral_state.dart';
+import '../core/store_rules.dart';
 import '../utils/number_localizer.dart';
 import '../widgets/invite_code_dialog.dart';
 import '../widgets/invite_send.dart';
@@ -991,12 +992,15 @@ class _HowItWorksCard extends StatelessWidget {
 /// Reward B: Premium days per confirmed friend and the most invites give,
 /// as the backend says. Nothing while it is off. Under the tree rule
 /// ([tree]) the rows say what invites add, never that the user earns it.
+/// Nothing on a platform that may not offer Premium (StoreRules.sellsPremium),
+/// as on iOS, where the app names no Premium it does not sell.
 List<(IconData, String)> _premiumRows(
   BuildContext context,
   int? premiumDays,
   int? premiumMax, {
   required bool tree,
 }) {
+  if (!StoreRules.sellsPremium) return const [];
   final l10n = S.of(context)!;
   return [
     if (premiumDays case final days?)

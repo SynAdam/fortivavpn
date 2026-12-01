@@ -335,6 +335,10 @@ class SAr extends S {
       'تُرسَل تقارير الاتصال، وشركة الاتصالات والبلد، وطراز الهاتف وإصدار أندرويد، ومن أين وجدت التطبيق بحسب Google Play، وما إذا كنت قد رأيت رسائلنا وعروض بريميوم وبطاقة الدعوة أو نقرت عليها، ومتى طلب التطبيق تقييمًا عبر Google Play. وما دام هذا الخيار مفعّلًا، يختبر التطبيق أيضًا الخوادم في الخلفية، ومنها خوادم عامة يشاركها آخرون. وإيقافه يوقف هذه الاختبارات. لا نرى أبدًا الصفحات التي تفتحها ولا ما ترسله.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'تُرسَل تقارير الاتصال، وشركة الاتصالات والبلد، وطراز الجهاز وإصدار النظام، وما إذا كنت قد رأيت رسائلنا وبطاقة الدعوة أو نقرت عليها. وما دام هذا الخيار مفعّلًا، يختبر التطبيق أيضًا الخوادم في الخلفية، ومنها خوادم عامة يشاركها آخرون. وإيقافه يوقف هذه الاختبارات. لا نرى أبدًا الصفحات التي تفتحها ولا ما ترسله.';
+
+  @override
   String get security => 'الأمان';
 
   @override
@@ -1524,6 +1528,10 @@ class SAr extends S {
       'ليس لدى Fortiva إذن بتشغيل VPN، أو هناك تطبيق VPN آخر مضبوط على وضع دائم التشغيل.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'ليس لدى Fortiva إذن بتشغيل VPN. أعد المحاولة، واسمح بذلك عندما يُطلب منك.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'لا يمكن الوصول إلى هذا الخادم من شبكتك. إما أنه محجوب هنا أو متوقف.';
 
@@ -1804,12 +1812,6 @@ class SAr extends S {
   String get premiumSourceKey => 'مفعّل بمفتاح';
 
   @override
-  String get premiumSourceCrypto => 'مدفوع بالعملات الرقمية';
-
-  @override
-  String get premiumSourceStars => 'مدفوع بنجوم تيليجرام';
-
-  @override
   String get premiumSourceGooglePlay => 'مدفوع عبر Google Play';
 
   @override
@@ -2003,108 +2005,6 @@ class SAr extends S {
 
   @override
   String get premiumRetry => 'حاول مرة أخرى';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return 'نجوم تيليجرام: $stars';
-  }
-
-  @override
-  String get premiumPayCrypto => 'الدفع بالعملات الرقمية';
-
-  @override
-  String get premiumTelegramTitle => 'الدفع في تيليجرام';
-
-  @override
-  String get premiumTelegramBody =>
-      'ادفع بنجوم تيليجرام في البوت الخاص بنا. تحصل على مفتاح، ويبدأ بريميوم على هذا الهاتف فورًا.';
-
-  @override
-  String get premiumTelegramButton => 'اشترِ في تيليجرام';
-
-  @override
-  String get premiumTelegramFailed => 'تعذّر فتح تيليجرام. حاول مرة أخرى.';
-
-  @override
-  String get checkoutTitle => 'الدفع بالعملات الرقمية';
-
-  @override
-  String get checkoutChooseNetwork => 'اختر الشبكة التي سترسل منها';
-
-  @override
-  String get checkoutContinue => 'متابعة';
-
-  @override
-  String get checkoutSendExactly => 'أرسل هذا المبلغ بالضبط';
-
-  @override
-  String get checkoutNetwork => 'الشبكة';
-
-  @override
-  String get checkoutAddress => 'إلى هذا العنوان';
-
-  @override
-  String get checkoutMemo => 'مع هذه المذكرة';
-
-  @override
-  String get checkoutMemoWarning =>
-      'ضع هذه المذكرة في التحويل، وإلا فلن نتمكن من ربط الدفعة بك.';
-
-  @override
-  String get checkoutExactWarning =>
-      'أرسل المبلغ بالضبط وعلى هذه الشبكة فقط. قد لا يصلنا مبلغ مختلف أو شبكة أخرى.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'الوقت المتبقي: $time';
-  }
-
-  @override
-  String get checkoutWaiting => 'بانتظار دفعتك. تتحدث هذه الصفحة تلقائيًا.';
-
-  @override
-  String get checkoutPaidTitle => 'تم استلام الدفعة';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'مفتاحك جاهز. أدخله على الهاتف الذي تريد تفعيل بريميوم عليه.';
-
-  @override
-  String get checkoutDone => 'تم';
-
-  @override
-  String get checkoutExpired =>
-      'انتهت صلاحية هذا الطلب. إذا كنت قد دفعت، فتواصل مع الدعم.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'استلمنا أقل من المبلغ الكامل. تواصل مع الدعم وأعطهم رقم الطلب هذا:';
-
-  @override
-  String get checkoutCanceled => 'أُلغي هذا الطلب.';
-
-  @override
-  String get checkoutStartAgain => 'البدء من جديد';
-
-  @override
-  String get checkoutUnavailable => 'الدفع بالعملات الرقمية غير متاح الآن.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'لديك طلبات غير مدفوعة كثيرة. ادفع أحدها أو انتظر حتى تنتهي صلاحيتها.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'لم تعد هذه الخطة معروضة للبيع. ارجع واختر خطة أخرى.';
-
-  @override
-  String get checkoutFailed =>
-      'تعذّر بدء الدفع. تحقق من اتصالك وحاول مرة أخرى.';
 
   @override
   String get redeemTitle => 'إدخال رمز';

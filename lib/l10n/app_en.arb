@@ -147,6 +147,10 @@
   "@shareDiagnosticsBody": {
     "description": "Under the Share connection diagnostics switch in Settings. The first sentence names what the switch sends, and is Google Play's disclosure: keep it as it is. The next two say that the switch also lets the app test servers in the background, public servers shared by others among them, and that turning it off stops those tests. Change it whenever the switch starts or stops sending or testing something."
   },
+  "shareDiagnosticsBodyIos": "Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.",
+  "@shareDiagnosticsBodyIos": {
+    "description": "shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it. Change it whenever the iOS switch starts or stops sending or testing something."
+  },
   "security": "Compliance",
   "privacyDashboard": "Endpoint Analysis",
   "privacyDashboardSubtitle": "IP transparency & leak monitoring",
@@ -1185,6 +1189,10 @@
   "diagVerdictNoInternet": "Your phone has no internet connection. Fortiva cannot connect until that is back.",
   "diagVerdictCutOff": "Your network cannot reach the international internet right now. Try again in a few minutes.",
   "diagVerdictNeedsPermission": "Fortiva does not have permission to run a VPN, or another VPN app is set to always on.",
+  "diagVerdictNeedsPermissionIos": "Fortiva does not have permission to run a VPN. Try again, and allow it when asked.",
+  "@diagVerdictNeedsPermissionIos": {
+    "description": "diagVerdictNeedsPermission as the iOS app shows it, in its place, with Try again as the error bar's button. iOS asks the user to allow the app's VPN configuration. Names no Android setting such as always-on VPN."
+  },
   "diagVerdictServerUnreachable": "This server cannot be reached from your network. It is either blocked here or down.",
   "diagVerdictBlockedTls": "The connection to this server is being cut while it is being set up. That is what filtering looks like.",
   "diagVerdictThrottled": "The server answered every check and the tunnel still carried nothing. The connection is being slowed.",
@@ -1524,8 +1532,6 @@
   "@premiumSourceKey": {
     "description": "How Premium was paid: an access key typed into the app."
   },
-  "premiumSourceCrypto": "Paid with crypto",
-  "premiumSourceStars": "Paid with Telegram Stars",
   "premiumSourceGooglePlay": "Paid through Google Play",
   "premiumSourceManual": "A gift from the Fortiva team",
   "@premiumSourceManual": {
@@ -1649,65 +1655,6 @@
   "premiumOff": "Premium is not on sale right now.",
   "premiumLoadFailed": "Could not load Premium. Check your connection and try again.",
   "premiumRetry": "Try again",
-  "premiumPriceUsdt": "{price} USDT",
-  "@premiumPriceUsdt": {
-    "description": "A plan's price in the USDT stablecoin. {price} is the amount the backend sends, such as a decimal number.",
-    "placeholders": {
-      "price": {
-        "type": "String"
-      }
-    }
-  },
-  "premiumPriceStars": "{stars} Telegram Stars",
-  "@premiumPriceStars": {
-    "description": "A plan's price in Telegram Stars, the in-app currency of Telegram. {stars} is the amount the backend sends.",
-    "placeholders": {
-      "stars": {
-        "type": "String"
-      }
-    }
-  },
-  "premiumPayCrypto": "Pay with crypto",
-  "premiumTelegramTitle": "Pay in Telegram",
-  "premiumTelegramBody": "Pay with Telegram Stars in our bot. You get a key, and Premium starts on this phone right away.",
-  "premiumTelegramButton": "Buy in Telegram",
-  "premiumTelegramFailed": "Could not open Telegram. Try again.",
-  "checkoutTitle": "Pay with crypto",
-  "checkoutChooseNetwork": "Choose the network you will send from",
-  "checkoutContinue": "Continue",
-  "checkoutSendExactly": "Send exactly",
-  "checkoutNetwork": "Network",
-  "checkoutAddress": "To this address",
-  "checkoutMemo": "With this memo",
-  "@checkoutMemo": {
-    "description": "Label above the memo (a short text some networks need with a transfer so it can be matched to the order)."
-  },
-  "checkoutMemoWarning": "Put this memo in your transfer, or we cannot match the payment to you.",
-  "checkoutExactWarning": "Send the exact amount, on this network only. A different amount or network may not reach us.",
-  "checkoutTimeLeft": "Time left: {time}",
-  "@checkoutTimeLeft": {
-    "description": "Countdown until the crypto order expires. {time} is minutes and seconds, such as a clock reading.",
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "checkoutWaiting": "Waiting for your payment. This page updates by itself.",
-  "checkoutPaidTitle": "Payment received",
-  "checkoutPaidKeyOnly": "Your key is ready. Enter it on the phone that should get Premium.",
-  "checkoutDone": "Done",
-  "checkoutExpired": "This order has expired. If you already paid, contact support.",
-  "checkoutUnderpaid": "We received less than the full amount. Contact support and give them this order number:",
-  "@checkoutUnderpaid": {
-    "description": "The order number is shown under this text, with a Copy button."
-  },
-  "checkoutCanceled": "This order was canceled.",
-  "checkoutStartAgain": "Start again",
-  "checkoutUnavailable": "Crypto payments are not available right now.",
-  "checkoutTooManyOpen": "You have too many unpaid orders. Pay one of them or wait until they expire.",
-  "checkoutUnknownPlan": "This plan is no longer on sale. Go back and choose another.",
-  "checkoutFailed": "Could not start the payment. Check your connection and try again.",
   "redeemTitle": "Enter a code",
   "redeemSubtitle": "A Premium key or a gift code",
   "@redeemSubtitle": {

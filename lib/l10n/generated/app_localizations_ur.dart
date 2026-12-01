@@ -335,6 +335,10 @@ class SUr extends S {
       'کنکشن رپورٹس، آپ کا آپریٹر اور ملک، فون کا ماڈل اور اینڈرائیڈ ورژن، Google Play کے مطابق آپ کو ایپ کہاں سے ملی، یہ کہ آپ نے ہمارے پیغامات، پریمیم آفرز اور دعوتی کارڈ دیکھے یا ان پر ٹیپ کیا، اور یہ کہ ایپ نے Google Play سے ریٹنگ کی درخواست کب کی، بھیجے جاتے ہیں۔ جب تک یہ آن ہے، ایپ پس منظر میں سرورز بھی جانچتی ہے، جن میں دوسروں کے شیئر کیے ہوئے عوامی سرورز بھی شامل ہیں۔ اسے بند کرنے سے یہ جانچ رک جاتی ہے۔ آپ جو صفحات کھولتے ہیں یا جو کچھ بھیجتے ہیں، وہ ہم کبھی نہیں دیکھتے۔';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'کنکشن رپورٹس، آپ کا آپریٹر اور ملک، ڈیوائس کا ماڈل اور سسٹم ورژن، اور یہ کہ آپ نے ہمارے پیغامات اور دعوتی کارڈ دیکھے یا ان پر ٹیپ کیا، بھیجے جاتے ہیں۔ جب تک یہ آن ہے، ایپ پس منظر میں سرورز بھی جانچتی ہے، جن میں دوسروں کے شیئر کیے ہوئے عوامی سرورز بھی شامل ہیں۔ اسے بند کرنے سے یہ جانچ رک جاتی ہے۔ آپ جو صفحات کھولتے ہیں یا جو کچھ بھیجتے ہیں، وہ ہم کبھی نہیں دیکھتے۔';
+
+  @override
   String get security => 'سیکیورٹی';
 
   @override
@@ -1489,6 +1493,10 @@ class SUr extends S {
       'Fortiva کو VPN چلانے کی اجازت نہیں ہے، یا کوئی دوسری VPN ایپ ہمیشہ آن پر سیٹ ہے۔';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva کو VPN چلانے کی اجازت نہیں ہے۔ دوبارہ کوشش کریں، اور پوچھے جانے پر اجازت دیں۔';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'آپ کے نیٹ ورک سے اس سرور تک رسائی نہیں ہو سکتی۔ یا تو یہ یہاں بلاک ہے یا بند ہے۔';
 
@@ -1774,12 +1782,6 @@ class SUr extends S {
   String get premiumSourceKey => 'کلید سے فعال کیا گیا';
 
   @override
-  String get premiumSourceCrypto => 'کرپٹو سے ادائیگی';
-
-  @override
-  String get premiumSourceStars => 'ٹیلیگرام اسٹارز سے ادائیگی';
-
-  @override
   String get premiumSourceGooglePlay => 'Google Play کے ذریعے ادائیگی';
 
   @override
@@ -1949,110 +1951,6 @@ class SUr extends S {
 
   @override
   String get premiumRetry => 'دوبارہ کوشش کریں';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars ٹیلیگرام اسٹارز';
-  }
-
-  @override
-  String get premiumPayCrypto => 'کرپٹو سے ادائیگی کریں';
-
-  @override
-  String get premiumTelegramTitle => 'ٹیلیگرام میں ادائیگی';
-
-  @override
-  String get premiumTelegramBody =>
-      'ہمارے بوٹ میں ٹیلیگرام اسٹارز سے ادائیگی کریں۔ آپ کو کلید ملے گی اور پریمیم اسی وقت اس فون پر شروع ہو جائے گا۔';
-
-  @override
-  String get premiumTelegramButton => 'ٹیلیگرام میں خریدیں';
-
-  @override
-  String get premiumTelegramFailed =>
-      'ٹیلیگرام نہیں کھل سکا۔ دوبارہ کوشش کریں۔';
-
-  @override
-  String get checkoutTitle => 'کرپٹو سے ادائیگی';
-
-  @override
-  String get checkoutChooseNetwork => 'وہ نیٹ ورک چنیں جس سے آپ بھیجیں گے';
-
-  @override
-  String get checkoutContinue => 'جاری رکھیں';
-
-  @override
-  String get checkoutSendExactly => 'بالکل یہی رقم بھیجیں';
-
-  @override
-  String get checkoutNetwork => 'نیٹ ورک';
-
-  @override
-  String get checkoutAddress => 'اس پتے پر';
-
-  @override
-  String get checkoutMemo => 'اس میمو کے ساتھ';
-
-  @override
-  String get checkoutMemoWarning =>
-      'یہ میمو اپنی ٹرانسفر میں ضرور شامل کریں، ورنہ ہم ادائیگی کو آپ سے نہیں جوڑ سکیں گے۔';
-
-  @override
-  String get checkoutExactWarning =>
-      'بالکل یہی رقم اور صرف اسی نیٹ ورک پر بھیجیں۔ مختلف رقم یا نیٹ ورک ہم تک نہیں پہنچ سکتا۔';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'باقی وقت: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'آپ کی ادائیگی کا انتظار ہے۔ یہ صفحہ خود اپ ڈیٹ ہوتا ہے۔';
-
-  @override
-  String get checkoutPaidTitle => 'ادائیگی موصول ہو گئی';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'آپ کی کلید تیار ہے۔ اسے اس فون پر درج کریں جسے پریمیم ملنا چاہیے۔';
-
-  @override
-  String get checkoutDone => 'ہو گیا';
-
-  @override
-  String get checkoutExpired =>
-      'اس آرڈر کی مدت ختم ہو گئی۔ اگر آپ ادائیگی کر چکے ہیں تو سپورٹ سے رابطہ کریں۔';
-
-  @override
-  String get checkoutUnderpaid =>
-      'ہمیں پوری رقم سے کم ملا۔ سپورٹ سے رابطہ کریں اور انہیں یہ آرڈر نمبر دیں:';
-
-  @override
-  String get checkoutCanceled => 'یہ آرڈر منسوخ ہو گیا۔';
-
-  @override
-  String get checkoutStartAgain => 'دوبارہ شروع کریں';
-
-  @override
-  String get checkoutUnavailable => 'کرپٹو ادائیگی ابھی دستیاب نہیں۔';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'آپ کے بہت سے آرڈر بغیر ادائیگی کے ہیں۔ ان میں سے کسی کی ادائیگی کریں یا ان کے ختم ہونے کا انتظار کریں۔';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'یہ پلان اب فروخت میں نہیں۔ واپس جائیں اور کوئی اور پلان چنیں۔';
-
-  @override
-  String get checkoutFailed =>
-      'ادائیگی شروع نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 
   @override
   String get redeemTitle => 'کوڈ درج کریں';

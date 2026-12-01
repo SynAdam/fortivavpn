@@ -11,6 +11,7 @@ void main() {
     'communityTabExplainer',
     'communityServerCaption',
     'shareDiagnosticsBody',
+    'shareDiagnosticsBodyIos',
     'killSwitchTitle',
     'killSwitchSubtitle',
     'killSwitchSteps',
@@ -111,6 +112,20 @@ void main() {
     expect(fa, contains('پس‌زمینه'));
     expect(fa, contains('سرورهای عمومی'));
     expect(fa, contains('درخواست امتیاز'));
+
+    // The iOS text says the same about the background tests, and names
+    // only what iOS sends.
+    final ios = en['shareDiagnosticsBodyIos'] as String;
+    expect(ios, startsWith('Sends connection reports'));
+    expect(ios, contains('in the background'));
+    expect(ios, contains('Turning it off stops these tests'));
+    for (final word in ['Android', 'Google Play', 'rating', 'Premium']) {
+      expect(ios, isNot(contains(word)), reason: word);
+    }
+    final faIos = read('fa')['shareDiagnosticsBodyIos'] as String;
+    expect(faIos, contains('پس‌زمینه'));
+    expect(faIos, contains('سرورهای عمومی'));
+    expect(faIos, isNot(contains('اندروید')));
   });
 
   test('the steps name the app as Android\'s VPN list shows it', () {

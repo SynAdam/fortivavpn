@@ -13,6 +13,7 @@ import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
 import '../core/state/server_state.dart';
+import '../core/store_rules.dart';
 import '../core/update_check.dart';
 import '../data/models/app_config.dart';
 import '../data/models/version_info.dart';
@@ -916,6 +917,10 @@ class _ConnectLine extends StatelessWidget {
         ],
       );
     }
+    // The hint names Google Play, which the App Store keeps out of the iOS
+    // app (StoreRules.namesAndroid). There the Update button opens the
+    // App Store.
+    if (!StoreRules.namesAndroid) return const SizedBox.shrink();
     return Text(s.updateConnectHint);
   }
 }

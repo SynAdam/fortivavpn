@@ -8,6 +8,7 @@ import '../core/design_system.dart';
 import '../core/form_factor.dart';
 import '../core/page_transitions.dart';
 import '../core/state/referral_state.dart';
+import '../core/store_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/number_localizer.dart';
 import '../widgets/invite_slots.dart';
@@ -84,7 +85,11 @@ List<InviteTreeQuestion> inviteTreeQuestions(
       status.pairs.isNotEmpty &&
       status.pairs.every((p) => !p.slots.contains(TreeSlot.empty));
   final keptLine = kept == null ? null : l10n.inviteTreeKept(amount(kept));
-  final premiumDays = status.earns ? status.rewardPremiumDays : null;
+  // Reward B's question, as the invite screen's rows have it, and never on
+  // a platform that may not offer Premium (StoreRules.sellsPremium).
+  final premiumDays = status.earns && StoreRules.sellsPremium
+      ? status.rewardPremiumDays
+      : null;
   final premiumMax = status.premiumDaysMax;
 
   return [
@@ -112,7 +117,7 @@ List<InviteTreeQuestion> inviteTreeQuestions(
         inviteTreeJoinQualifyText(context, status.confirmActiveDays),
         l10n.inviteTreeQaCountDay,
         l10n.inviteTreeIntroJoinWaiting,
-        l10n.inviteTreeIntroJoinPlay,
+        if (StoreRules.namesAndroid) l10n.inviteTreeIntroJoinPlay,
         l10n.inviteTreeQaCountOther,
       ],
     ),

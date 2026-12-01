@@ -14,6 +14,7 @@ import '../core/state/invite_events.dart';
 import '../core/state/invite_prompt.dart';
 import '../core/state/invite_tree_intro.dart';
 import '../core/state/referral_state.dart';
+import '../core/store_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/number_localizer.dart';
 import '../widgets/invite_send.dart';
@@ -1664,12 +1665,15 @@ class _JoinPage extends StatelessWidget {
         inviteTreeJoinCodeText(context, status.claimWindowHours),
         inviteTreeJoinQualifyText(context, status.confirmActiveDays),
       ],
+      // Names Google Play, which the App Store keeps out of the iOS app
+      // (StoreRules.namesAndroid).
       notes: [
-        (
-          Icons.shop_outlined,
-          l10n.inviteTreeIntroJoinPlay,
-          const Key('invite-tree-intro-note-play'),
-        ),
+        if (StoreRules.namesAndroid)
+          (
+            Icons.shop_outlined,
+            l10n.inviteTreeIntroJoinPlay,
+            const Key('invite-tree-intro-note-play'),
+          ),
       ],
     );
   }

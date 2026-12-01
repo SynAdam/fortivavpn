@@ -337,6 +337,10 @@ class SFa extends S {
       'گزارش اتصال‌ها، اپراتور و کشور شما، مدل گوشی و نسخه اندروید، اینکه به گفتهٔ گوگل پلی برنامه را از کجا پیدا کرده‌اید، اینکه پیام‌ها، پیشنهادهای پریمیوم و کارت دعوت ما را دیده‌اید یا روی آن‌ها زده‌اید، و اینکه برنامه چه زمانی از گوگل پلی درخواست امتیاز کرده است فرستاده می‌شود. تا وقتی این گزینه روشن است، برنامه در پس‌زمینه سرورها را هم آزمایش می‌کند، از جمله سرورهای عمومی که دیگران به اشتراک گذاشته‌اند. با خاموش کردنش این آزمایش‌ها متوقف می‌شوند. ما هرگز صفحه‌هایی را که باز می‌کنید یا چیزی را که می‌فرستید نمی‌بینیم.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'گزارش اتصال‌ها، اپراتور و کشور شما، مدل دستگاه و نسخه سیستم‌عامل، و اینکه پیام‌ها و کارت دعوت ما را دیده‌اید یا روی آن‌ها زده‌اید فرستاده می‌شود. تا وقتی این گزینه روشن است، برنامه در پس‌زمینه سرورها را هم آزمایش می‌کند، از جمله سرورهای عمومی که دیگران به اشتراک گذاشته‌اند. با خاموش کردنش این آزمایش‌ها متوقف می‌شوند. ما هرگز صفحه‌هایی را که باز می‌کنید یا چیزی را که می‌فرستید نمی‌بینیم.';
+
+  @override
   String get security => 'امنیت';
 
   @override
@@ -1459,6 +1463,10 @@ class SFa extends S {
       'فورتیوا اجازه اجرای VPN را ندارد، یا یک برنامه VPN دیگر روی حالت همیشه روشن است.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'فورتیوا اجازه اجرای VPN را ندارد. دوباره تلاش کنید و وقتی از شما پرسیده شد، اجازه دهید.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'این سرور از شبکه شما در دسترس نیست. یا اینجا مسدود است یا خودش خاموش است.';
 
@@ -1742,12 +1750,6 @@ class SFa extends S {
   String get premiumSourceKey => 'با کلید فعال شده';
 
   @override
-  String get premiumSourceCrypto => 'پرداخت با ارز دیجیتال';
-
-  @override
-  String get premiumSourceStars => 'پرداخت با استارز تلگرام';
-
-  @override
   String get premiumSourceGooglePlay => 'پرداخت از طریق گوگل پلی';
 
   @override
@@ -1916,110 +1918,6 @@ class SFa extends S {
 
   @override
   String get premiumRetry => 'دوباره امتحان کنید';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price تتر';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars استارز تلگرام';
-  }
-
-  @override
-  String get premiumPayCrypto => 'پرداخت با ارز دیجیتال';
-
-  @override
-  String get premiumTelegramTitle => 'پرداخت در تلگرام';
-
-  @override
-  String get premiumTelegramBody =>
-      'در ربات ما با استارز تلگرام پرداخت کنید. کلید پریمیوم را می‌گیرید و پریمیوم همان لحظه روی این گوشی فعال می‌شود.';
-
-  @override
-  String get premiumTelegramButton => 'خرید در تلگرام';
-
-  @override
-  String get premiumTelegramFailed => 'تلگرام باز نشد. دوباره امتحان کنید.';
-
-  @override
-  String get checkoutTitle => 'پرداخت با ارز دیجیتال';
-
-  @override
-  String get checkoutChooseNetwork =>
-      'شبکه‌ای را که از آن واریز می‌کنید انتخاب کنید';
-
-  @override
-  String get checkoutContinue => 'ادامه';
-
-  @override
-  String get checkoutSendExactly => 'دقیقاً این مبلغ را بفرستید';
-
-  @override
-  String get checkoutNetwork => 'شبکه';
-
-  @override
-  String get checkoutAddress => 'به این آدرس';
-
-  @override
-  String get checkoutMemo => 'با این ممو';
-
-  @override
-  String get checkoutMemoWarning =>
-      'حتماً این ممو را در انتقال وارد کنید، وگرنه نمی‌توانیم پرداخت را به شما نسبت بدهیم.';
-
-  @override
-  String get checkoutExactWarning =>
-      'دقیقاً همین مبلغ را و فقط روی همین شبکه بفرستید. مبلغ یا شبکه‌ی دیگر ممکن است به دست ما نرسد.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'زمان باقی‌مانده: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'منتظر پرداخت شما هستیم. این صفحه خودش به‌روز می‌شود.';
-
-  @override
-  String get checkoutPaidTitle => 'پرداخت دریافت شد';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'کلید شما آماده است. آن را در گوشی‌ای وارد کنید که قرار است پریمیوم بگیرد.';
-
-  @override
-  String get checkoutDone => 'تمام';
-
-  @override
-  String get checkoutExpired =>
-      'مهلت این سفارش تمام شده است. اگر پرداخت کرده‌اید، با پشتیبانی تماس بگیرید.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'مبلغی که رسید کمتر از مبلغ کامل است. با پشتیبانی تماس بگیرید و این شماره سفارش را به آن‌ها بدهید:';
-
-  @override
-  String get checkoutCanceled => 'این سفارش لغو شد.';
-
-  @override
-  String get checkoutStartAgain => 'شروع دوباره';
-
-  @override
-  String get checkoutUnavailable => 'پرداخت با ارز دیجیتال الان در دسترس نیست.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'سفارش‌های پرداخت‌نشده‌ی زیادی دارید. یکی از آن‌ها را پرداخت کنید یا صبر کنید تا مهلتشان تمام شود.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'این طرح دیگر فروخته نمی‌شود. برگردید و طرح دیگری انتخاب کنید.';
-
-  @override
-  String get checkoutFailed =>
-      'پرداخت شروع نشد. اتصالتان را بررسی کنید و دوباره امتحان کنید.';
 
   @override
   String get redeemTitle => 'وارد کردن کد';

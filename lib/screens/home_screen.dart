@@ -15,6 +15,7 @@ import '../core/design_system.dart';
 import '../core/form_factor.dart';
 import '../core/haptics.dart';
 import '../core/page_transitions.dart';
+import '../core/store_rules.dart';
 import '../core/update_check.dart';
 import '../core/state/apn_guide.dart';
 import '../core/state/app_config_state.dart';
@@ -1334,13 +1335,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // The platform's own permission signal outranks the diagnosis: it is
     // set from the error the platform returned, not inferred from probes.
-    final action = permission != null
+    final advised = permission != null
         ? permission.action
         : vpn.errorNeedsVpnSettings
         ? FailureAction.openVpnSettings
         : verdict == null
         ? FailureAction.none
         : actionFor(verdict);
+    // Where no app can open the VPN settings (iOS), a new try asks for the
+    // VPN again instead.
+    final action =
+        advised == FailureAction.openVpnSettings &&
+            !VpnService.offersVpnSettings
+        ? FailureAction.tryAgain
+        : advised;
 
     final alternative = _alternativeServer(dedicated, servers, flow);
     return _ErrorBar(
@@ -1376,7 +1384,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String _verdictSentence(S l10n, FailureVerdict verdict) => switch (verdict) {
     FailureVerdict.noInternet => l10n.diagVerdictNoInternet,
     FailureVerdict.cutOff => l10n.diagVerdictCutOff,
-    FailureVerdict.needsPermission => l10n.diagVerdictNeedsPermission,
+    // The iOS sentence names no always-on VPN, which only Android has.
+    FailureVerdict.needsPermission =>
+      StoreRules.namesAndroid
+          ? l10n.diagVerdictNeedsPermission
+          : l10n.diagVerdictNeedsPermissionIos,
     FailureVerdict.serverUnreachable => l10n.diagVerdictServerUnreachable,
     FailureVerdict.blockedTls => l10n.diagVerdictBlockedTls,
     FailureVerdict.throttled => l10n.diagVerdictThrottled,
@@ -1988,14 +2000,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   serverCard,
                   footer,
                 )
-              : _narrow(
-                  topBar,
-                  face,
-                  button,
-                  checklist,
-                  notices,
-                  serverCard,
-                  footer,
+              // One column, centred at a readable width on a screen wider
+              // than a phone held upright, such as an iPad in portrait.
+              : ReadableWidth(
+                  child: _narrow(
+                    topBar,
+                    face,
+                    button,
+                    checklist,
+                    notices,
+                    serverCard,
+                    footer,
+                  ),
                 ),
         ),
       ),

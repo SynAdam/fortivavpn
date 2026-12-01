@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/referral_service.dart';
@@ -246,6 +247,41 @@ void main() {
       expect(find.text('Friends add to your daily data'), findsOneWidget);
       expect(find.text('Earn extra daily data'), findsNothing);
     });
+
+    // The reward is Premium days, and the iOS app names no Premium it does
+    // not sell (StoreRules.sellsPremium, App Store guideline 3.1.1). At the
+    // cap the row with the most shows elsewhere, and not on iOS either.
+    testWidgets(
+      'no Premium rows on iOS, even at the cap',
+      (tester) async {
+        final ios = defaultTargetPlatform == TargetPlatform.iOS;
+        for (final (earns, rows) in [(true, 2), (false, 1)]) {
+          final json = treeAnswer()
+            ..['earns'] = earns
+            ..['reward_premium_days'] = 3
+            ..['premium_days_max'] = 30;
+          await tester.pumpWidget(const SizedBox());
+          await pumpInviteScreen(tester, ReferralStatus.fromJson(json));
+          expect(
+            textsOnScreen(tester).where((t) => t.contains('Premium')),
+            hasLength(ios ? 0 : rows),
+            reason: 'earns: $earns',
+          );
+          // The rest of How it works stays.
+          expect(
+            find.text(
+              'A pair adds more data when both people in it are '
+              'active.',
+            ),
+            findsOneWidget,
+          );
+        }
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
 
     testWidgets('the Premium rows say what invites add, never earn', (
       tester,

@@ -753,6 +753,12 @@ abstract class S {
   /// **'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, whether you saw or tapped our messages, Premium offers and invite card, and when the app asked Google Play for a rating. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
   String get shareDiagnosticsBody;
 
+  /// shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it. Change it whenever the iOS switch starts or stops sending or testing something.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
+  String get shareDiagnosticsBodyIos;
+
   /// No description provided for @security.
   ///
   /// In en, this message translates to:
@@ -2433,6 +2439,12 @@ abstract class S {
   /// **'Fortiva does not have permission to run a VPN, or another VPN app is set to always on.'**
   String get diagVerdictNeedsPermission;
 
+  /// diagVerdictNeedsPermission as the iOS app shows it, in its place, with Try again as the error bar's button. iOS asks the user to allow the app's VPN configuration. Names no Android setting such as always-on VPN.
+  ///
+  /// In en, this message translates to:
+  /// **'Fortiva does not have permission to run a VPN. Try again, and allow it when asked.'**
+  String get diagVerdictNeedsPermissionIos;
+
   /// No description provided for @diagVerdictServerUnreachable.
   ///
   /// In en, this message translates to:
@@ -2919,18 +2931,6 @@ abstract class S {
   /// **'Activated with a key'**
   String get premiumSourceKey;
 
-  /// No description provided for @premiumSourceCrypto.
-  ///
-  /// In en, this message translates to:
-  /// **'Paid with crypto'**
-  String get premiumSourceCrypto;
-
-  /// No description provided for @premiumSourceStars.
-  ///
-  /// In en, this message translates to:
-  /// **'Paid with Telegram Stars'**
-  String get premiumSourceStars;
-
   /// No description provided for @premiumSourceGooglePlay.
   ///
   /// In en, this message translates to:
@@ -3164,180 +3164,6 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Try again'**
   String get premiumRetry;
-
-  /// A plan's price in the USDT stablecoin. {price} is the amount the backend sends, such as a decimal number.
-  ///
-  /// In en, this message translates to:
-  /// **'{price} USDT'**
-  String premiumPriceUsdt(String price);
-
-  /// A plan's price in Telegram Stars, the in-app currency of Telegram. {stars} is the amount the backend sends.
-  ///
-  /// In en, this message translates to:
-  /// **'{stars} Telegram Stars'**
-  String premiumPriceStars(String stars);
-
-  /// No description provided for @premiumPayCrypto.
-  ///
-  /// In en, this message translates to:
-  /// **'Pay with crypto'**
-  String get premiumPayCrypto;
-
-  /// No description provided for @premiumTelegramTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pay in Telegram'**
-  String get premiumTelegramTitle;
-
-  /// No description provided for @premiumTelegramBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Pay with Telegram Stars in our bot. You get a key, and Premium starts on this phone right away.'**
-  String get premiumTelegramBody;
-
-  /// No description provided for @premiumTelegramButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Buy in Telegram'**
-  String get premiumTelegramButton;
-
-  /// No description provided for @premiumTelegramFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not open Telegram. Try again.'**
-  String get premiumTelegramFailed;
-
-  /// No description provided for @checkoutTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pay with crypto'**
-  String get checkoutTitle;
-
-  /// No description provided for @checkoutChooseNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the network you will send from'**
-  String get checkoutChooseNetwork;
-
-  /// No description provided for @checkoutContinue.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue'**
-  String get checkoutContinue;
-
-  /// No description provided for @checkoutSendExactly.
-  ///
-  /// In en, this message translates to:
-  /// **'Send exactly'**
-  String get checkoutSendExactly;
-
-  /// No description provided for @checkoutNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'Network'**
-  String get checkoutNetwork;
-
-  /// No description provided for @checkoutAddress.
-  ///
-  /// In en, this message translates to:
-  /// **'To this address'**
-  String get checkoutAddress;
-
-  /// Label above the memo (a short text some networks need with a transfer so it can be matched to the order).
-  ///
-  /// In en, this message translates to:
-  /// **'With this memo'**
-  String get checkoutMemo;
-
-  /// No description provided for @checkoutMemoWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Put this memo in your transfer, or we cannot match the payment to you.'**
-  String get checkoutMemoWarning;
-
-  /// No description provided for @checkoutExactWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Send the exact amount, on this network only. A different amount or network may not reach us.'**
-  String get checkoutExactWarning;
-
-  /// Countdown until the crypto order expires. {time} is minutes and seconds, such as a clock reading.
-  ///
-  /// In en, this message translates to:
-  /// **'Time left: {time}'**
-  String checkoutTimeLeft(String time);
-
-  /// No description provided for @checkoutWaiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for your payment. This page updates by itself.'**
-  String get checkoutWaiting;
-
-  /// No description provided for @checkoutPaidTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Payment received'**
-  String get checkoutPaidTitle;
-
-  /// No description provided for @checkoutPaidKeyOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Your key is ready. Enter it on the phone that should get Premium.'**
-  String get checkoutPaidKeyOnly;
-
-  /// No description provided for @checkoutDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get checkoutDone;
-
-  /// No description provided for @checkoutExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'This order has expired. If you already paid, contact support.'**
-  String get checkoutExpired;
-
-  /// The order number is shown under this text, with a Copy button.
-  ///
-  /// In en, this message translates to:
-  /// **'We received less than the full amount. Contact support and give them this order number:'**
-  String get checkoutUnderpaid;
-
-  /// No description provided for @checkoutCanceled.
-  ///
-  /// In en, this message translates to:
-  /// **'This order was canceled.'**
-  String get checkoutCanceled;
-
-  /// No description provided for @checkoutStartAgain.
-  ///
-  /// In en, this message translates to:
-  /// **'Start again'**
-  String get checkoutStartAgain;
-
-  /// No description provided for @checkoutUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Crypto payments are not available right now.'**
-  String get checkoutUnavailable;
-
-  /// No description provided for @checkoutTooManyOpen.
-  ///
-  /// In en, this message translates to:
-  /// **'You have too many unpaid orders. Pay one of them or wait until they expire.'**
-  String get checkoutTooManyOpen;
-
-  /// No description provided for @checkoutUnknownPlan.
-  ///
-  /// In en, this message translates to:
-  /// **'This plan is no longer on sale. Go back and choose another.'**
-  String get checkoutUnknownPlan;
-
-  /// No description provided for @checkoutFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not start the payment. Check your connection and try again.'**
-  String get checkoutFailed;
 
   /// No description provided for @redeemTitle.
   ///

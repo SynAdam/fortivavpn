@@ -13,6 +13,7 @@ import 'package:fortiva_vpn/screens/home_screen.dart';
 import 'package:fortiva_vpn/services/failure_verdict.dart';
 import 'package:fortiva_vpn/services/permission_failure.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
+import 'package:fortiva_vpn/widgets/readable_width.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -360,6 +361,64 @@ void main() {
     await tester.pump();
     expect(vpn.settingsOpened, 1);
   });
+
+  // iOS does not keep an iPad to the portrait lock, and the one column
+  // stretched across all of it. It is centred at a readable width, as the
+  // other screens are.
+  testWidgets('on a tablet held upright the column is centred, not '
+      'stretched', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    // The sentence of the error bar, a long one that runs the width of the
+    // column, on a screen [width] wide.
+    Future<Rect> sentenceAt(double width) async {
+      tester.view.physicalSize = Size(width, 1180);
+      await pumpHome(
+        tester,
+        _FailedVpn(
+          diag: const {'control': 'ok', 'vpn_permission': false},
+          reason: 'VPN permission is required',
+        ),
+      );
+      return tester.getRect(find.textContaining('does not have permission'));
+    }
+
+    final column = await sentenceAt(ReadableWidth.maxWidth);
+    final tablet = await sentenceAt(820);
+    expect(tablet.width, column.width);
+    expect(tablet.left, column.left + (820 - ReadableWidth.maxWidth) / 2);
+  });
+
+  // iOS has no VPN settings page an app can open, and no always-on VPN
+  // like Android's. A button that does nothing is a reason for App Review
+  // to reject the app (guideline 2.1).
+  testWidgets(
+    'on iOS a permission failure offers Try again and names no always-on '
+    'VPN',
+    (tester) async {
+      final en = lookupS(const Locale('en'));
+      final vpn = _FailedVpn(
+        diag: const {'control': 'ok', 'vpn_permission': false},
+        reason: 'Could not start the VPN',
+      );
+      final servers = _Servers(shared: const [_shared])..selectServer(_shared);
+      await pumpHome(tester, vpn, servers: servers);
+
+      expect(find.text(en.diagVerdictNeedsPermissionIos), findsOneWidget);
+      expect(find.text(en.diagVerdictNeedsPermission), findsNothing);
+      expect(find.textContaining('always on'), findsNothing);
+      expect(find.text(en.openVpnSettings), findsNothing);
+
+      await tester.tap(find.text(en.vpnPermissionTryAgain));
+      await tester.pump();
+      // The pick's check answers first.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(vpn.connects.single.id, _shared.id);
+      expect(vpn.settingsOpened, 0);
+      await tester.pump(const Duration(seconds: 30));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   group('a VPN permission stop', () {
     final en = lookupS(const Locale('en'));

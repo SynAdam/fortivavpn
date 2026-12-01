@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -33,6 +34,13 @@ class PeerShareScreen extends StatefulWidget {
 
   /// The name of the file [_send] shares.
   static const fileName = 'fortiva.txt';
+
+  /// Whether Settings offers this screen. Not on iOS: the codes are drawn
+  /// by Android's encoder (QrModules.of), which iOS does not have yet, and
+  /// the steps on this screen promise codes. A screen that cannot do what
+  /// it says is a reason for App Review to reject the app (guideline 2.1).
+  /// ios/README.md lists it under "Not done yet".
+  static bool get offered => defaultTargetPlatform != TargetPlatform.iOS;
 
   static Future<void> open(BuildContext context) => Navigator.push(
     context,

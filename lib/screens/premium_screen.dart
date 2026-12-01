@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../core/design_system.dart';
 import '../core/state/billing_state.dart';
+import '../core/store_rules.dart';
 import '../data/models/billing.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/play_billing.dart';
@@ -63,19 +64,24 @@ class PremiumScreen extends StatefulWidget {
   /// The city of the locked location it was opened from, or null.
   final String? place;
 
-  /// Open the screen from [source].
+  /// Open the screen from [source]. Does nothing where this platform may
+  /// not sell Premium (StoreRules.sellsPremium). Every way in is hidden
+  /// there already, and this keeps a new one from opening it by mistake.
   static Future<void> open(
     BuildContext context, {
     PremiumSource source = PremiumSource.settings,
     String? place,
-  }) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) => ReadableWidth(
-        child: PremiumScreen(source: source, place: place),
+  }) async {
+    if (!StoreRules.sellsPremium) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ReadableWidth(
+          child: PremiumScreen(source: source, place: place),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   State<PremiumScreen> createState() => _PremiumScreenState();

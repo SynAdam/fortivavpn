@@ -334,6 +334,10 @@ class SJa extends S {
       '接続レポート、通信事業者と国、スマートフォンの機種と Android のバージョン、Google Play によるとアプリをどこで見つけたか、メッセージ、プレミアムのご案内、招待カードを見たか、タップしたか、そしてアプリがいつ Google Play に評価を依頼したかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。ほかの人が共有している公開サーバーも含まれます。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      '接続レポート、通信事業者と国、デバイスの機種とシステムのバージョン、そしてメッセージや招待カードを見たか、タップしたかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。ほかの人が共有している公開サーバーも含まれます。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
+
+  @override
   String get security => 'セキュリティ';
 
   @override
@@ -1416,6 +1420,10 @@ class SJa extends S {
       'Fortiva に VPN を実行する権限がないか、別の VPN アプリが常時接続に設定されています。';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva に VPN を実行する権限がありません。もう一度試して、確認されたら許可してください。';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'このサーバーにはお使いのネットワークから到達できません。ここでブロックされているか、停止しています。';
 
@@ -1685,12 +1693,6 @@ class SJa extends S {
   String get premiumSourceKey => 'キーで有効化';
 
   @override
-  String get premiumSourceCrypto => '暗号資産で支払い済み';
-
-  @override
-  String get premiumSourceStars => 'Telegram Stars で支払い済み';
-
-  @override
   String get premiumSourceGooglePlay => 'Google Play で支払い済み';
 
   @override
@@ -1848,101 +1850,6 @@ class SJa extends S {
 
   @override
   String get premiumRetry => '再試行';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Telegram Stars';
-  }
-
-  @override
-  String get premiumPayCrypto => '暗号資産で支払う';
-
-  @override
-  String get premiumTelegramTitle => 'Telegram で支払う';
-
-  @override
-  String get premiumTelegramBody =>
-      '当社のボットで Telegram Stars を使って支払えます。キーが届き、このスマホですぐにプレミアムが始まります。';
-
-  @override
-  String get premiumTelegramButton => 'Telegram で購入';
-
-  @override
-  String get premiumTelegramFailed => 'Telegram を開けませんでした。もう一度お試しください。';
-
-  @override
-  String get checkoutTitle => '暗号資産で支払う';
-
-  @override
-  String get checkoutChooseNetwork => '送金に使うネットワークを選んでください';
-
-  @override
-  String get checkoutContinue => '続ける';
-
-  @override
-  String get checkoutSendExactly => 'この金額をそのまま送金してください';
-
-  @override
-  String get checkoutNetwork => 'ネットワーク';
-
-  @override
-  String get checkoutAddress => '送金先アドレス';
-
-  @override
-  String get checkoutMemo => 'メモ';
-
-  @override
-  String get checkoutMemoWarning => 'このメモを必ず送金に含めてください。含めないと、お支払いを照合できません。';
-
-  @override
-  String get checkoutExactWarning =>
-      '正確な金額を、このネットワークでのみ送金してください。異なる金額やネットワークでは届かない場合があります。';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return '残り時間: $time';
-  }
-
-  @override
-  String get checkoutWaiting => 'お支払いを待っています。このページは自動で更新されます。';
-
-  @override
-  String get checkoutPaidTitle => 'お支払いを受け取りました';
-
-  @override
-  String get checkoutPaidKeyOnly => 'キーの準備ができました。プレミアムを使うスマホで入力してください。';
-
-  @override
-  String get checkoutDone => '完了';
-
-  @override
-  String get checkoutExpired => 'この注文は期限切れです。すでにお支払い済みの場合はサポートにご連絡ください。';
-
-  @override
-  String get checkoutUnderpaid => '受け取った金額が全額に足りません。サポートに連絡し、この注文番号をお伝えください:';
-
-  @override
-  String get checkoutCanceled => 'この注文はキャンセルされました。';
-
-  @override
-  String get checkoutStartAgain => '最初からやり直す';
-
-  @override
-  String get checkoutUnavailable => '暗号資産での支払いは現在利用できません。';
-
-  @override
-  String get checkoutTooManyOpen => '未払いの注文が多すぎます。いずれかを支払うか、期限切れになるまでお待ちください。';
-
-  @override
-  String get checkoutUnknownPlan => 'このプランは販売を終了しました。戻って別のプランを選んでください。';
-
-  @override
-  String get checkoutFailed => '支払いを開始できませんでした。接続を確認してもう一度お試しください。';
 
   @override
   String get redeemTitle => 'コードを入力';

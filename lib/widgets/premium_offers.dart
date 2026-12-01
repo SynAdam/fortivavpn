@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/design_system.dart';
 import '../core/form_factor.dart';
+import '../core/store_rules.dart';
 import '../core/state/billing_state.dart';
 import '../data/models/billing.dart';
 import '../data/models/server.dart';
@@ -56,7 +57,9 @@ class _UpsellShownState extends State<UpsellShown> {
 /// The Premium-on pill is status, not an offer, so it follows Premium
 /// itself (Premium.active) and nothing else: the backend sends no upsell
 /// block to a Premium device, so the block cannot be what turns it on. It
-/// names no price and opens the Premium screen.
+/// names no price and opens the Premium screen. Neither pill shows where
+/// this platform may not sell Premium (StoreRules.sellsPremium), because
+/// the Premium screen does not open there.
 class PremiumTopChip extends StatelessWidget {
   const PremiumTopChip({super.key, required this.calm});
 
@@ -65,7 +68,9 @@ class PremiumTopChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final billing = context.watch<BillingState?>();
-    if (billing == null || FormFactor.isTv) return const SizedBox.shrink();
+    if (billing == null || FormFactor.isTv || !StoreRules.sellsPremium) {
+      return const SizedBox.shrink();
+    }
     final l10n = S.of(context)!;
     if (billing.premium.active) {
       return _Pill(

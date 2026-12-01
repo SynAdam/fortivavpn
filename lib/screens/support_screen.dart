@@ -10,6 +10,7 @@ import '../core/haptics.dart';
 import '../core/state/app_config_state.dart';
 import '../core/state/billing_state.dart';
 import '../core/state/support_state.dart';
+import '../core/store_rules.dart';
 import '../data/models/support_chat.dart';
 import '../data/models/version_info.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -181,7 +182,8 @@ class SupportScreen extends StatefulWidget {
   /// as a phone that cannot connect: 6 of the 13 answers rated down. So a
   /// connected phone is offered its speed and whether Fortiva is busy now,
   /// and one that is not connected is offered connecting and Premium.
-  /// Premium is left out while the phone has it.
+  /// Premium is left out while the phone has it, and where this platform
+  /// may not sell it (StoreRules.sellsPremium).
   static List<String> suggestions(
     S l10n, {
     bool connected = false,
@@ -195,7 +197,7 @@ class SupportScreen extends StatefulWidget {
       : [
           l10n.supportSuggestConnect,
           l10n.supportSuggestData,
-          if (!premium) l10n.supportSuggestPremium,
+          if (!premium && StoreRules.sellsPremium) l10n.supportSuggestPremium,
         ];
 
   /// Whether this phone has Premium now, or false when that cannot be read.

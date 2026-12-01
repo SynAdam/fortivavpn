@@ -336,6 +336,10 @@ class SUk extends S {
       'Надсилаються звіти про підключення, оператор і країна, модель телефону та версія Android, де ви знайшли застосунок за даними Google Play, чи бачили ви наші повідомлення, пропозиції Преміуму й картку запрошення та чи натискали на них, а також коли застосунок запитував оцінку через Google Play. Поки цей параметр увімкнено, застосунок також перевіряє сервери у фоновому режимі, зокрема публічні сервери, якими діляться інші. Якщо його вимкнути, ці перевірки припиняться. Ми ніколи не бачимо сторінок, які ви відкриваєте, і того, що ви надсилаєте.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'Надсилаються звіти про підключення, оператор і країна, модель пристрою та версія системи, а також чи бачили ви наші повідомлення й картку запрошення та чи натискали на них. Поки цей параметр увімкнено, застосунок також перевіряє сервери у фоновому режимі, зокрема публічні сервери, якими діляться інші. Якщо його вимкнути, ці перевірки припиняться. Ми ніколи не бачимо сторінок, які ви відкриваєте, і того, що ви надсилаєте.';
+
+  @override
   String get security => 'Відповідність';
 
   @override
@@ -1544,6 +1548,10 @@ class SUk extends S {
       'Fortiva не має дозволу запускати VPN, або інший VPN-застосунок налаштовано як завжди ввімкнений.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva не має дозволу запускати VPN. Спробуйте ще раз і дозвольте, коли з\'явиться запит.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'Цей сервер недоступний з вашої мережі. Він або заблокований тут, або не працює.';
 
@@ -1829,12 +1837,6 @@ class SUk extends S {
   String get premiumSourceKey => 'Активовано ключем';
 
   @override
-  String get premiumSourceCrypto => 'Оплачено криптовалютою';
-
-  @override
-  String get premiumSourceStars => 'Оплачено через Telegram Stars';
-
-  @override
   String get premiumSourceGooglePlay => 'Оплачено через Google Play';
 
   @override
@@ -2050,111 +2052,6 @@ class SUk extends S {
 
   @override
   String get premiumRetry => 'Спробувати ще раз';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return 'Telegram Stars: $stars';
-  }
-
-  @override
-  String get premiumPayCrypto => 'Оплатити криптовалютою';
-
-  @override
-  String get premiumTelegramTitle => 'Оплата в Telegram';
-
-  @override
-  String get premiumTelegramBody =>
-      'Оплатіть через Telegram Stars у нашому боті. Ви отримаєте ключ, і Преміум одразу ввімкнеться на цьому телефоні.';
-
-  @override
-  String get premiumTelegramButton => 'Купити в Telegram';
-
-  @override
-  String get premiumTelegramFailed =>
-      'Не вдалося відкрити Telegram. Спробуйте ще раз.';
-
-  @override
-  String get checkoutTitle => 'Оплата криптовалютою';
-
-  @override
-  String get checkoutChooseNetwork =>
-      'Виберіть мережу, з якої будете надсилати';
-
-  @override
-  String get checkoutContinue => 'Продовжити';
-
-  @override
-  String get checkoutSendExactly => 'Надішліть рівно';
-
-  @override
-  String get checkoutNetwork => 'Мережа';
-
-  @override
-  String get checkoutAddress => 'На цю адресу';
-
-  @override
-  String get checkoutMemo => 'З цим мемо';
-
-  @override
-  String get checkoutMemoWarning =>
-      'Вкажіть це мемо в переказі, інакше ми не зможемо зіставити платіж з вами.';
-
-  @override
-  String get checkoutExactWarning =>
-      'Надішліть точну суму і лише в цій мережі. Інша сума або мережа можуть до нас не дійти.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'Залишилося часу: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'Очікуємо ваш платіж. Ця сторінка оновлюється сама.';
-
-  @override
-  String get checkoutPaidTitle => 'Платіж отримано';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'Ваш ключ готовий. Введіть його на телефоні, який має отримати Преміум.';
-
-  @override
-  String get checkoutDone => 'Готово';
-
-  @override
-  String get checkoutExpired =>
-      'Термін цього замовлення минув. Якщо ви вже заплатили, зверніться до підтримки.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'Ми отримали менше за повну суму. Зверніться до підтримки і вкажіть цей номер замовлення:';
-
-  @override
-  String get checkoutCanceled => 'Це замовлення скасовано.';
-
-  @override
-  String get checkoutStartAgain => 'Почати заново';
-
-  @override
-  String get checkoutUnavailable => 'Оплата криптовалютою зараз недоступна.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'У вас забагато неоплачених замовлень. Оплатіть одне з них або зачекайте, поки їхній термін мине.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'Цей план більше не продається. Поверніться і виберіть інший.';
-
-  @override
-  String get checkoutFailed =>
-      'Не вдалося почати оплату. Перевірте з\'єднання і спробуйте ще раз.';
 
   @override
   String get redeemTitle => 'Ввести код';

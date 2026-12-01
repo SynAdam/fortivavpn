@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,7 +53,7 @@ void main() {
                           context,
                           with_ ?? rules,
                         ),
-                        onTarget: (_) {},
+                        onTarget: (_, _) {},
                         onClose: () {},
                       ),
                     ),
@@ -112,6 +113,41 @@ void main() {
         findsOneWidget,
       );
     });
+
+    // The reward is Premium days, and the iOS app names no Premium it does
+    // not sell (StoreRules.sellsPremium, App Store guideline 3.1.1). The
+    // card still asks, without the line.
+    testWidgets(
+      'is there on every platform but iOS',
+      (tester) async {
+        final ios = defaultTargetPlatform == TargetPlatform.iOS;
+        final context = await pumpCard(tester);
+        expect(
+          InviteCard.rewardLineFor(context, rules),
+          ios ? isNull : isNotNull,
+        );
+        expect(
+          find.textContaining('Premium'),
+          ios ? findsNothing : findsOneWidget,
+        );
+        expect(find.textContaining('Send the install link'), findsOneWidget);
+        await pumpCard(
+          tester,
+          with_: InvitePromptRules.fromJson({
+            ...inviteRulesJson,
+            'reward_premium_days': null,
+          }),
+        );
+        expect(
+          find.textContaining('Premium'),
+          ios ? findsNothing : findsOneWidget,
+        );
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
 
     testWidgets('one day reads as one', (tester) async {
       await pumpCard(
@@ -286,6 +322,39 @@ void main() {
         expect(find.textContaining(name), findsNothing);
       }
     });
+  });
+
+  // A share sheet on an iPad opens as a popover that must point at
+  // something. Without a place it has nothing to anchor to.
+  testWidgets('a tap says where the tapped button is', (tester) async {
+    final taps = <(InviteTarget, Rect?)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: S.localizationsDelegates,
+        supportedLocales: S.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => InviteCard(
+              title: 'Invite',
+              body: 'Body',
+              onTarget: (target, origin) => taps.add((target, origin)),
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (final target in InviteTarget.values) {
+      final button = find.byKey(Key('invite-card-${target.name}'));
+      await tester.tap(button);
+      await tester.pump();
+      final (tapped, origin) = taps.last;
+      expect(tapped, target);
+      expect(origin, tester.getRect(button));
+    }
+    expect(taps, hasLength(InviteTarget.values.length));
   });
 
   test('the card never opens a state messenger', () {

@@ -336,6 +336,10 @@ class STr extends S {
       'Bağlantı raporları, operatörünüz ve ülkeniz, telefon modeli ve Android sürümü, Google Play\'e göre uygulamayı nereden bulduğunuz, mesajlarımızı, Premium tekliflerimizi ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız, ayrıca uygulamanın Google Play üzerinden ne zaman değerlendirme istediği gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'Bağlantı raporları, operatörünüz ve ülkeniz, cihaz modeli ve sistem sürümü, ayrıca mesajlarımızı ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
+
+  @override
   String get security => 'Güvenlik';
 
   @override
@@ -1474,6 +1478,10 @@ class STr extends S {
       'Fortiva\'nın VPN çalıştırma izni yok ya da başka bir VPN uygulaması her zaman açık olarak ayarlanmış.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva\'nın VPN çalıştırma izni yok. Yeniden deneyin ve sorulduğunda izin verin.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'Bu sunucuya ağınızdan ulaşılamıyor. Ya burada engellenmiş ya da kapalı.';
 
@@ -1758,12 +1766,6 @@ class STr extends S {
   String get premiumSourceKey => 'Anahtarla etkinleştirildi';
 
   @override
-  String get premiumSourceCrypto => 'Kriptoyla ödendi';
-
-  @override
-  String get premiumSourceStars => 'Telegram Yıldızlarıyla ödendi';
-
-  @override
   String get premiumSourceGooglePlay => 'Google Play üzerinden ödendi';
 
   @override
@@ -1938,109 +1940,6 @@ class STr extends S {
 
   @override
   String get premiumRetry => 'Tekrar deneyin';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Telegram Yıldızı';
-  }
-
-  @override
-  String get premiumPayCrypto => 'Kriptoyla öde';
-
-  @override
-  String get premiumTelegramTitle => 'Telegram\'da ödeyin';
-
-  @override
-  String get premiumTelegramBody =>
-      'Botumuzda Telegram Yıldızlarıyla ödeyin. Bir anahtar alırsınız ve Premium bu telefonda hemen başlar.';
-
-  @override
-  String get premiumTelegramButton => 'Telegram\'da satın al';
-
-  @override
-  String get premiumTelegramFailed => 'Telegram açılamadı. Tekrar deneyin.';
-
-  @override
-  String get checkoutTitle => 'Kriptoyla öde';
-
-  @override
-  String get checkoutChooseNetwork => 'Göndereceğiniz ağı seçin';
-
-  @override
-  String get checkoutContinue => 'Devam';
-
-  @override
-  String get checkoutSendExactly => 'Tam olarak bu tutarı gönderin';
-
-  @override
-  String get checkoutNetwork => 'Ağ';
-
-  @override
-  String get checkoutAddress => 'Bu adrese';
-
-  @override
-  String get checkoutMemo => 'Bu memo ile';
-
-  @override
-  String get checkoutMemoWarning =>
-      'Bu memoyu transferinize mutlaka ekleyin, yoksa ödemeyi sizinle eşleştiremeyiz.';
-
-  @override
-  String get checkoutExactWarning =>
-      'Tutarın aynısını ve yalnızca bu ağda gönderin. Farklı bir tutar ya da ağ bize ulaşmayabilir.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'Kalan süre: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'Ödemeniz bekleniyor. Bu sayfa kendiliğinden güncellenir.';
-
-  @override
-  String get checkoutPaidTitle => 'Ödeme alındı';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'Anahtarınız hazır. Premium alması gereken telefona girin.';
-
-  @override
-  String get checkoutDone => 'Tamam';
-
-  @override
-  String get checkoutExpired =>
-      'Bu siparişin süresi doldu. Zaten ödediyseniz destekle iletişime geçin.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'Tutarın tamamından daha azını aldık. Destekle iletişime geçin ve bu sipariş numarasını verin:';
-
-  @override
-  String get checkoutCanceled => 'Bu sipariş iptal edildi.';
-
-  @override
-  String get checkoutStartAgain => 'Yeniden başlat';
-
-  @override
-  String get checkoutUnavailable => 'Kriptoyla ödeme şu anda kullanılamıyor.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'Ödenmemiş çok fazla siparişiniz var. Birini ödeyin ya da süreleri dolana kadar bekleyin.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'Bu plan artık satışta değil. Geri dönüp başka bir plan seçin.';
-
-  @override
-  String get checkoutFailed =>
-      'Ödeme başlatılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
 
   @override
   String get redeemTitle => 'Kod girin';

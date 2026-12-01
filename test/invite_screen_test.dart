@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -299,6 +300,30 @@ void main() {
         findsOneWidget,
       );
     });
+
+    // The reward is Premium days, and the iOS app names no Premium it does
+    // not sell (StoreRules.sellsPremium, App Store guideline 3.1.1). At the
+    // cap the row with the most shows elsewhere, and not on iOS either.
+    testWidgets(
+      'nothing about Premium days on iOS, even at the cap',
+      (tester) async {
+        final ios = defaultTargetPlatform == TargetPlatform.iOS;
+        for (final (earns, rows) in [(true, 2), (false, 1)]) {
+          await tester.pumpWidget(const SizedBox());
+          await pump(tester, _status(earns: earns, rewardDays: 3, maxDays: 30));
+          expect(
+            find.textContaining('of Premium'),
+            ios ? findsNothing : findsNWidgets(rows),
+            reason: 'earns: $earns',
+          );
+        }
+        events.dispose();
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
 
     testScreen('nothing about Premium days while reward B is off', (
       tester,

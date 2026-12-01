@@ -337,6 +337,10 @@ class SId extends S {
       'Mengirim laporan koneksi, operator dan negara Anda, model ponsel dan versi Android, dari mana Anda menemukan aplikasi ini menurut Google Play, apakah Anda melihat atau mengetuk pesan, penawaran Premium, dan kartu undangan kami, serta kapan aplikasi meminta penilaian melalui Google Play. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'Mengirim laporan koneksi, operator dan negara Anda, model perangkat dan versi sistem, serta apakah Anda melihat atau mengetuk pesan dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
+
+  @override
   String get security => 'Kepatuhan';
 
   @override
@@ -1475,6 +1479,10 @@ class SId extends S {
       'Fortiva tidak punya izin untuk menjalankan VPN, atau aplikasi VPN lain disetel selalu aktif.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva tidak punya izin untuk menjalankan VPN. Coba lagi, lalu izinkan saat diminta.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'Server ini tidak bisa dijangkau dari jaringan Anda. Server ini diblokir di sini atau sedang mati.';
 
@@ -1761,12 +1769,6 @@ class SId extends S {
   String get premiumSourceKey => 'Diaktifkan dengan kunci';
 
   @override
-  String get premiumSourceCrypto => 'Dibayar dengan kripto';
-
-  @override
-  String get premiumSourceStars => 'Dibayar dengan Bintang Telegram';
-
-  @override
   String get premiumSourceGooglePlay => 'Dibayar lewat Google Play';
 
   @override
@@ -1957,111 +1959,6 @@ class SId extends S {
 
   @override
   String get premiumRetry => 'Coba lagi';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Bintang Telegram';
-  }
-
-  @override
-  String get premiumPayCrypto => 'Bayar dengan kripto';
-
-  @override
-  String get premiumTelegramTitle => 'Bayar di Telegram';
-
-  @override
-  String get premiumTelegramBody =>
-      'Bayar dengan Bintang Telegram di bot kami. Anda mendapat kunci, dan Premium langsung aktif di ponsel ini.';
-
-  @override
-  String get premiumTelegramButton => 'Beli di Telegram';
-
-  @override
-  String get premiumTelegramFailed =>
-      'Tidak dapat membuka Telegram. Coba lagi.';
-
-  @override
-  String get checkoutTitle => 'Bayar dengan kripto';
-
-  @override
-  String get checkoutChooseNetwork =>
-      'Pilih jaringan yang akan Anda pakai untuk mengirim';
-
-  @override
-  String get checkoutContinue => 'Lanjutkan';
-
-  @override
-  String get checkoutSendExactly => 'Kirim persis sebesar';
-
-  @override
-  String get checkoutNetwork => 'Jaringan';
-
-  @override
-  String get checkoutAddress => 'Ke alamat ini';
-
-  @override
-  String get checkoutMemo => 'Dengan memo ini';
-
-  @override
-  String get checkoutMemoWarning =>
-      'Sertakan memo ini dalam transfer Anda, atau kami tidak bisa mencocokkan pembayaran dengan Anda.';
-
-  @override
-  String get checkoutExactWarning =>
-      'Kirim jumlah yang tepat, hanya di jaringan ini. Jumlah atau jaringan yang berbeda mungkin tidak sampai ke kami.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'Sisa waktu: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'Menunggu pembayaran Anda. Halaman ini diperbarui sendiri.';
-
-  @override
-  String get checkoutPaidTitle => 'Pembayaran diterima';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'Kunci Anda sudah siap. Masukkan di ponsel yang akan mendapat Premium.';
-
-  @override
-  String get checkoutDone => 'Selesai';
-
-  @override
-  String get checkoutExpired =>
-      'Pesanan ini sudah kedaluwarsa. Jika Anda sudah membayar, hubungi dukungan.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'Kami menerima kurang dari jumlah seharusnya. Hubungi dukungan dan berikan nomor pesanan ini:';
-
-  @override
-  String get checkoutCanceled => 'Pesanan ini dibatalkan.';
-
-  @override
-  String get checkoutStartAgain => 'Mulai lagi';
-
-  @override
-  String get checkoutUnavailable => 'Pembayaran kripto sedang tidak tersedia.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'Anda punya terlalu banyak pesanan yang belum dibayar. Bayar salah satunya atau tunggu sampai kedaluwarsa.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'Paket ini tidak dijual lagi. Kembali dan pilih paket lain.';
-
-  @override
-  String get checkoutFailed =>
-      'Tidak dapat memulai pembayaran. Periksa koneksi Anda dan coba lagi.';
 
   @override
   String get redeemTitle => 'Masukkan kode';

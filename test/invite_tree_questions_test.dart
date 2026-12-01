@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/referral_service.dart';
@@ -136,6 +137,33 @@ void main() {
     });
   });
 
+  // The reward is Premium days, and the iOS app names no Premium it does
+  // not sell (StoreRules.sellsPremium, App Store guideline 3.1.1). Every
+  // other question stays.
+  testWidgets(
+    'no question about Premium days on iOS',
+    (tester) async {
+      await pumpQuestions(tester, status(claimedWithPremium()));
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      expect(
+        ids(tester),
+        ios ? [...everyQuestion.where((id) => id != 'premium')] : everyQuestion,
+      );
+      expect(
+        find.textContaining('Premium'),
+        ios ? findsNothing : findsOneWidget,
+      );
+      for (final id in ids(tester)) {
+        await open(tester, id);
+      }
+      expect(find.textContaining('Premium'), ios ? findsNothing : findsWidgets);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   group('the answers', () {
     testWidgets('start closed, open and close, and several stay open', (
       tester,
@@ -168,6 +196,31 @@ void main() {
       expect(find.text(en.inviteTreeQaDownLater), findsOneWidget);
       handle.dispose();
     });
+
+    // Only a Google Play install enters the code by itself, and the App
+    // Store keeps Google Play's name out of the iOS app (guideline 2.3.10).
+    testWidgets(
+      'name Google Play everywhere but iOS',
+      (tester) async {
+        await pumpQuestions(tester, status(claimedWithPremium()));
+        await open(tester, 'count');
+        final ios = defaultTargetPlatform == TargetPlatform.iOS;
+        expect(
+          answer(tester, 'count'),
+          ios
+              ? isNot(contains(en.inviteTreeIntroJoinPlay))
+              : contains(en.inviteTreeIntroJoinPlay),
+        );
+        expect(
+          find.textContaining('Google Play'),
+          ios ? findsNothing : findsOneWidget,
+        );
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
 
     testWidgets('say the backend\'s numbers', (tester) async {
       await pumpQuestions(tester, status(claimedWithPremium()));

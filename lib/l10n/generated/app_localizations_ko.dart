@@ -334,6 +334,10 @@ class SKo extends S {
       '연결 보고서, 통신사와 국가, 휴대폰 모델과 Android 버전, Google Play 기준으로 앱을 어디에서 찾았는지, 메시지, 프리미엄 안내, 초대 카드를 보거나 탭했는지 여부, 그리고 앱이 언제 Google Play에 평가를 요청했는지를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트하며, 여기에는 다른 사람들이 공유하는 공개 서버도 포함됩니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      '연결 보고서, 통신사와 국가, 기기 모델과 시스템 버전, 그리고 메시지와 초대 카드를 보거나 탭했는지 여부를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트하며, 여기에는 다른 사람들이 공유하는 공개 서버도 포함됩니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
+
+  @override
   String get security => '보안';
 
   @override
@@ -1415,6 +1419,10 @@ class SKo extends S {
       'Fortiva에 VPN 실행 권한이 없거나, 다른 VPN 앱이 항상 켜짐으로 설정되어 있습니다.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva에 VPN 실행 권한이 없습니다. 다시 시도하고, 확인을 요청하면 허용하세요.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       '이 서버는 현재 네트워크에서 접근할 수 없습니다. 여기서 차단되었거나 서버가 꺼져 있습니다.';
 
@@ -1685,12 +1693,6 @@ class SKo extends S {
   String get premiumSourceKey => '키로 활성화됨';
 
   @override
-  String get premiumSourceCrypto => '암호화폐로 결제됨';
-
-  @override
-  String get premiumSourceStars => 'Telegram Stars로 결제됨';
-
-  @override
   String get premiumSourceGooglePlay => 'Google Play로 결제됨';
 
   @override
@@ -1850,105 +1852,6 @@ class SKo extends S {
 
   @override
   String get premiumRetry => '다시 시도';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Telegram Stars';
-  }
-
-  @override
-  String get premiumPayCrypto => '암호화폐로 결제';
-
-  @override
-  String get premiumTelegramTitle => 'Telegram에서 결제';
-
-  @override
-  String get premiumTelegramBody =>
-      '저희 봇에서 Telegram Stars로 결제하세요. 키를 받게 되며, 이 휴대폰에서 바로 프리미엄이 시작됩니다.';
-
-  @override
-  String get premiumTelegramButton => 'Telegram에서 구매';
-
-  @override
-  String get premiumTelegramFailed => 'Telegram을 열지 못했습니다. 다시 시도하세요.';
-
-  @override
-  String get checkoutTitle => '암호화폐로 결제';
-
-  @override
-  String get checkoutChooseNetwork => '송금할 네트워크를 선택하세요';
-
-  @override
-  String get checkoutContinue => '계속';
-
-  @override
-  String get checkoutSendExactly => '정확히 이 금액을 보내세요';
-
-  @override
-  String get checkoutNetwork => '네트워크';
-
-  @override
-  String get checkoutAddress => '받는 주소';
-
-  @override
-  String get checkoutMemo => '메모';
-
-  @override
-  String get checkoutMemoWarning =>
-      '송금할 때 이 메모를 꼭 넣으세요. 넣지 않으면 결제를 확인할 수 없습니다.';
-
-  @override
-  String get checkoutExactWarning =>
-      '정확한 금액을 이 네트워크로만 보내세요. 다른 금액이나 네트워크로 보내면 도착하지 않을 수 있습니다.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return '남은 시간: $time';
-  }
-
-  @override
-  String get checkoutWaiting => '결제를 기다리는 중입니다. 이 화면은 자동으로 업데이트됩니다.';
-
-  @override
-  String get checkoutPaidTitle => '결제 완료';
-
-  @override
-  String get checkoutPaidKeyOnly => '키가 준비되었습니다. 프리미엄을 쓸 휴대폰에서 입력하세요.';
-
-  @override
-  String get checkoutDone => '완료';
-
-  @override
-  String get checkoutExpired => '이 주문은 만료되었습니다. 이미 결제했다면 고객 지원에 문의하세요.';
-
-  @override
-  String get checkoutUnderpaid =>
-      '받은 금액이 전체 금액보다 적습니다. 고객 지원에 문의하고 이 주문 번호를 알려 주세요:';
-
-  @override
-  String get checkoutCanceled => '이 주문은 취소되었습니다.';
-
-  @override
-  String get checkoutStartAgain => '다시 시작';
-
-  @override
-  String get checkoutUnavailable => '지금은 암호화폐 결제를 사용할 수 없습니다.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      '결제하지 않은 주문이 너무 많습니다. 그중 하나를 결제하거나 만료될 때까지 기다리세요.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      '이 요금제는 더 이상 판매하지 않습니다. 돌아가서 다른 요금제를 선택하세요.';
-
-  @override
-  String get checkoutFailed => '결제를 시작하지 못했습니다. 연결을 확인하고 다시 시도하세요.';
 
   @override
   String get redeemTitle => '코드 입력';

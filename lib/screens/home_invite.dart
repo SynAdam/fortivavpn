@@ -562,8 +562,14 @@ class _HomeInviteCard {
   /// A tap on one of the card's buttons. The referral status, which mints
   /// the code, loads on the first tap, with a spinner on that button. No
   /// share target opens without both the code and the link. A share or a
-  /// copy ends the card for good. Never throws.
-  Future<void> tap(BuildContext context, InviteTarget target) async {
+  /// copy ends the card for good. [origin] is where the tapped button is,
+  /// which a share sheet on a tablet points at: without it the iPad sheet
+  /// has nothing to anchor to. Never throws.
+  Future<void> tap(
+    BuildContext context,
+    InviteTarget target, {
+    Rect? origin,
+  }) async {
     if (busy != null || !showing || !armed) return;
     try {
       final referrals = context.read<ReferralState?>();
@@ -596,6 +602,7 @@ class _HomeInviteCard {
           target: target,
           exclude: status.shareExcludePackages,
           title: l10n.inviteTitle,
+          origin: origin,
         );
         if (opened == InviteShareOutcome.none) return;
       }
@@ -689,7 +696,8 @@ class _InviteCardView extends StatelessWidget {
           ? null
           : InviteCard.rewardLineFor(context, rules),
       busyTarget: owner.busy,
-      onTarget: (target) => unawaited(owner.tap(context, target)),
+      onTarget: (target, origin) =>
+          unawaited(owner.tap(context, target, origin: origin)),
       onClose: owner.close,
     );
     if (owner.trial) {

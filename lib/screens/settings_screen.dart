@@ -22,6 +22,7 @@ import '../core/state/referral_state.dart';
 import '../core/state/review_prompt.dart';
 import '../core/state/server_state.dart';
 import '../core/state/support_state.dart';
+import '../core/store_rules.dart';
 import '../data/models/version_info.dart';
 import '../services/block_adult.dart';
 import '../services/notice_channel.dart';
@@ -259,13 +260,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               // Passing the fallback file between two phones, with no
               // network between them. See PeerShareScreen.
-              _buildTile(
-                context,
-                icon: Icons.qr_code_2_rounded,
-                title: l10n.peerShareTitle,
-                subtitle: l10n.peerShareSubtitle,
-                onTap: () => PeerShareScreen.open(context),
-              ),
+              if (PeerShareScreen.offered)
+                _buildTile(
+                  context,
+                  icon: Icons.qr_code_2_rounded,
+                  title: l10n.peerShareTitle,
+                  subtitle: l10n.peerShareSubtitle,
+                  onTap: () => PeerShareScreen.open(context),
+                ),
               // A TV has no camera, and seldom a friend's file to open.
               if (!FormFactor.isTv)
                 _buildTile(
@@ -782,8 +784,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         Padding(
                           padding: const EdgeInsets.only(top: AppDesign.space2),
+                          // The iOS text names no Android or Google Play,
+                          // and only what iOS sends.
                           child: Text(
-                            l10n.shareDiagnosticsBody,
+                            StoreRules.namesAndroid
+                                ? l10n.shareDiagnosticsBody
+                                : l10n.shareDiagnosticsBodyIos,
                             style: AppDesign.textTheme.bodyMedium?.copyWith(
                               color: AppDesign.textSecondary,
                             ),

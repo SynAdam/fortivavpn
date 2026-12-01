@@ -337,6 +337,10 @@ class SVi extends S {
       'Gửi báo cáo kết nối, nhà mạng và quốc gia của bạn, mẫu điện thoại và phiên bản Android, nơi bạn tìm thấy ứng dụng theo Google Play, việc bạn đã xem hay nhấn vào tin nhắn, ưu đãi Premium và thẻ mời của chúng tôi, và thời điểm ứng dụng gửi yêu cầu đánh giá qua Google Play. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền, kể cả máy chủ công cộng do người khác chia sẻ. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'Gửi báo cáo kết nối, nhà mạng và quốc gia của bạn, mẫu thiết bị và phiên bản hệ điều hành, và việc bạn đã xem hay nhấn vào tin nhắn và thẻ mời của chúng tôi. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền, kể cả máy chủ công cộng do người khác chia sẻ. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
+
+  @override
   String get security => 'Tuân thủ';
 
   @override
@@ -1470,6 +1474,10 @@ class SVi extends S {
       'Fortiva không có quyền chạy VPN, hoặc một ứng dụng VPN khác đang được đặt luôn bật.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva không có quyền chạy VPN. Hãy thử lại và cho phép khi được hỏi.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'Không thể truy cập máy chủ này từ mạng của bạn. Máy chủ bị chặn ở đây hoặc đang ngừng hoạt động.';
 
@@ -1757,12 +1765,6 @@ class SVi extends S {
   String get premiumSourceKey => 'Kích hoạt bằng khóa';
 
   @override
-  String get premiumSourceCrypto => 'Thanh toán bằng tiền mã hóa';
-
-  @override
-  String get premiumSourceStars => 'Thanh toán bằng Sao Telegram';
-
-  @override
   String get premiumSourceGooglePlay => 'Thanh toán qua Google Play';
 
   @override
@@ -1948,110 +1950,6 @@ class SVi extends S {
 
   @override
   String get premiumRetry => 'Thử lại';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Sao Telegram';
-  }
-
-  @override
-  String get premiumPayCrypto => 'Thanh toán bằng tiền mã hóa';
-
-  @override
-  String get premiumTelegramTitle => 'Thanh toán trên Telegram';
-
-  @override
-  String get premiumTelegramBody =>
-      'Thanh toán bằng Sao Telegram trong bot của chúng tôi. Bạn sẽ nhận được khóa, và Premium bắt đầu ngay trên điện thoại này.';
-
-  @override
-  String get premiumTelegramButton => 'Mua trên Telegram';
-
-  @override
-  String get premiumTelegramFailed => 'Không mở được Telegram. Hãy thử lại.';
-
-  @override
-  String get checkoutTitle => 'Thanh toán bằng tiền mã hóa';
-
-  @override
-  String get checkoutChooseNetwork => 'Chọn mạng bạn sẽ dùng để gửi';
-
-  @override
-  String get checkoutContinue => 'Tiếp tục';
-
-  @override
-  String get checkoutSendExactly => 'Gửi chính xác';
-
-  @override
-  String get checkoutNetwork => 'Mạng';
-
-  @override
-  String get checkoutAddress => 'Đến địa chỉ này';
-
-  @override
-  String get checkoutMemo => 'Kèm memo này';
-
-  @override
-  String get checkoutMemoWarning =>
-      'Hãy ghi memo này vào giao dịch chuyển, nếu không chúng tôi không thể khớp thanh toán với bạn.';
-
-  @override
-  String get checkoutExactWarning =>
-      'Hãy gửi đúng số tiền, chỉ trên mạng này. Số tiền hoặc mạng khác có thể không đến được chúng tôi.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'Thời gian còn lại: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'Đang chờ thanh toán của bạn. Trang này tự cập nhật.';
-
-  @override
-  String get checkoutPaidTitle => 'Đã nhận thanh toán';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'Khóa của bạn đã sẵn sàng. Nhập khóa trên điện thoại cần nhận Premium.';
-
-  @override
-  String get checkoutDone => 'Xong';
-
-  @override
-  String get checkoutExpired =>
-      'Đơn hàng này đã hết hạn. Nếu bạn đã thanh toán, hãy liên hệ bộ phận hỗ trợ.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'Chúng tôi nhận được ít hơn số tiền đầy đủ. Hãy liên hệ bộ phận hỗ trợ và cung cấp mã đơn hàng này:';
-
-  @override
-  String get checkoutCanceled => 'Đơn hàng này đã bị hủy.';
-
-  @override
-  String get checkoutStartAgain => 'Bắt đầu lại';
-
-  @override
-  String get checkoutUnavailable =>
-      'Thanh toán bằng tiền mã hóa hiện không khả dụng.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'Bạn có quá nhiều đơn hàng chưa thanh toán. Hãy thanh toán một đơn hoặc chờ chúng hết hạn.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'Gói này không còn mở bán. Hãy quay lại và chọn gói khác.';
-
-  @override
-  String get checkoutFailed =>
-      'Không thể bắt đầu thanh toán. Hãy kiểm tra kết nối và thử lại.';
 
   @override
   String get redeemTitle => 'Nhập mã';

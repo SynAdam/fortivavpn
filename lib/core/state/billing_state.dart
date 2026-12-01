@@ -13,6 +13,7 @@ import '../../services/play_billing.dart';
 import '../../services/play_signature.dart';
 import '../../services/vpn_event_reporter.dart';
 import '../form_factor.dart';
+import '../store_rules.dart';
 import 'dedicated_state.dart';
 
 /// Where a Google Play purchase stands, for the line under the plans.
@@ -253,8 +254,10 @@ class BillingState extends ChangeNotifier {
   /// Play's prices are not waited for, only its answer that it can sell
   /// here. The Premium screen says so when Play then has no price for a
   /// plan. A copy that cannot buy through Play, such as the channel APK,
-  /// is offered nothing, wherever it is opened.
+  /// is offered nothing, wherever it is opened. Nor is a platform whose
+  /// store does not let it sell Premium (StoreRules.sellsPremium).
   bool get canBuy =>
+      StoreRules.sellsPremium &&
       enabled &&
       playBilling &&
       rails.googlePlay &&
@@ -280,8 +283,10 @@ class BillingState extends ChangeNotifier {
   Upsell? get upsell => _info.upsell;
 
   /// The reminder before Premium ends and the note after it ended, or null
-  /// while the backend sends neither.
-  Renewal? get renewal => _info.renewal;
+  /// while the backend sends neither. Always null where this platform may
+  /// not sell Premium (StoreRules.sellsPremium): Premium that does not renew
+  /// by itself is renewed with a key bought outside the app.
+  Renewal? get renewal => StoreRules.sellsPremium ? _info.renewal : null;
 
   /// Whether the backend has turned [s] on for this device. Never on a TV,
   /// where the home screen is laid out for a remote and nothing new may
@@ -290,7 +295,9 @@ class BillingState extends ChangeNotifier {
   /// it opens for every phone (FeatureFlags.limitSheet), and only its
   /// Premium row asks [upsellOn].
   bool upsellListed(UpsellSurface s) =>
-      !FormFactor.isTv && (_info.upsell?.surfaces.contains(s) ?? false);
+      StoreRules.sellsPremium &&
+      !FormFactor.isTv &&
+      (_info.upsell?.surfaces.contains(s) ?? false);
 
   /// Whether [s] may offer Premium now: the backend turned it on for this
   /// device, there is something to buy here and the device does not have
@@ -322,7 +329,12 @@ class BillingState extends ChangeNotifier {
   /// offered Premium ([offersAllowed]). Otherwise, for example with no
   /// `upsell` block, it gets "Enter a code" when codes are taken, and no
   /// tile otherwise.
+  ///
+  /// No tile at all where this platform may not sell Premium or take a
+  /// code for it (StoreRules.sellsPremium), even on a device that has
+  /// Premium: the Premium screen shows the key and how to move it.
   PremiumTile get tile {
+    if (!StoreRules.sellsPremium) return PremiumTile.hidden;
     if (premium.active || offersAllowed) return PremiumTile.premium;
     if (enabled && rails.codes) return PremiumTile.enterCode;
     return PremiumTile.hidden;

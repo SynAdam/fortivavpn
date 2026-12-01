@@ -45,11 +45,6 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.vpn.fortivavpn.refresh</string>
-		<string>com.vpn.fortivavpn.connectivity-check</string>
-	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>FortivaVPNBuildIdentifier</key>

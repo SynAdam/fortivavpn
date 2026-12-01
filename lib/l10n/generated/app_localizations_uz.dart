@@ -338,6 +338,10 @@ class SUz extends S {
       'Ulanish hisobotlari, operatoringiz va mamlakatingiz, telefon modeli va Android versiyasi, Google Play maʼlumotiga koʻra ilovani qayerdan topganingiz, xabarlarimiz, Premium takliflarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz, shuningdek, ilova Google Play orqali qachon baho soʻragani yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi, jumladan boshqalar ulashgan ochiq serverlarni. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'Ulanish hisobotlari, operatoringiz va mamlakatingiz, qurilma modeli va tizim versiyasi, shuningdek, xabarlarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi, jumladan boshqalar ulashgan ochiq serverlarni. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
+
+  @override
   String get security => 'Muvofiqlik';
 
   @override
@@ -1495,6 +1499,10 @@ class SUz extends S {
       'Fortiva ilovasida VPN ishga tushirish uchun ruxsat yoʻq yoki boshqa VPN ilovasi doim yoniq qilib sozlangan.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva ilovasida VPN ishga tushirish uchun ruxsat yoʻq. Qayta urinib koʻring va soʻralganda ruxsat bering.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'Bu serverga tarmogʻingizdan ulanib boʻlmaydi. U bu yerda bloklangan yoki ishlamayapti.';
 
@@ -1782,12 +1790,6 @@ class SUz extends S {
   String get premiumSourceKey => 'Kalit bilan faollashtirilgan';
 
   @override
-  String get premiumSourceCrypto => 'Kripto bilan toʻlangan';
-
-  @override
-  String get premiumSourceStars => 'Telegram yulduzlari bilan toʻlangan';
-
-  @override
   String get premiumSourceGooglePlay => 'Google Play orqali toʻlangan';
 
   @override
@@ -1981,110 +1983,6 @@ class SUz extends S {
 
   @override
   String get premiumRetry => 'Qayta urinish';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Telegram yulduzi';
-  }
-
-  @override
-  String get premiumPayCrypto => 'Kripto bilan toʻlash';
-
-  @override
-  String get premiumTelegramTitle => 'Telegram orqali toʻlash';
-
-  @override
-  String get premiumTelegramBody =>
-      'Botimizda Telegram yulduzlari bilan toʻlang. Siz kalit olasiz va Premium bu telefonda darhol boshlanadi.';
-
-  @override
-  String get premiumTelegramButton => 'Telegram orqali sotib olish';
-
-  @override
-  String get premiumTelegramFailed =>
-      'Telegram ochilmadi. Qayta urinib koʻring.';
-
-  @override
-  String get checkoutTitle => 'Kripto bilan toʻlash';
-
-  @override
-  String get checkoutChooseNetwork => 'Qaysi tarmoqdan yuborishingizni tanlang';
-
-  @override
-  String get checkoutContinue => 'Davom etish';
-
-  @override
-  String get checkoutSendExactly => 'Aynan shu summani yuboring';
-
-  @override
-  String get checkoutNetwork => 'Tarmoq';
-
-  @override
-  String get checkoutAddress => 'Bu manzilga';
-
-  @override
-  String get checkoutMemo => 'Bu memo bilan';
-
-  @override
-  String get checkoutMemoWarning =>
-      'Bu memoni oʻtkazmangizga qoʻshing, aks holda toʻlovni sizga bogʻlay olmaymiz.';
-
-  @override
-  String get checkoutExactWarning =>
-      'Aynan shu summani va faqat shu tarmoq orqali yuboring. Boshqa summa yoki tarmoq bizga yetib kelmasligi mumkin.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'Qolgan vaqt: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'Toʻlovingiz kutilmoqda. Bu sahifa oʻzi yangilanadi.';
-
-  @override
-  String get checkoutPaidTitle => 'Toʻlov qabul qilindi';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'Kalitingiz tayyor. Uni Premium olishi kerak boʻlgan telefonda kiriting.';
-
-  @override
-  String get checkoutDone => 'Tayyor';
-
-  @override
-  String get checkoutExpired =>
-      'Bu buyurtma muddati tugagan. Agar allaqachon toʻlagan boʻlsangiz, qoʻllab-quvvatlash xizmatiga murojaat qiling.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'Biz toʻliq summadan kamroq oldik. Qoʻllab-quvvatlash xizmatiga murojaat qiling va ularga bu buyurtma raqamini bering:';
-
-  @override
-  String get checkoutCanceled => 'Bu buyurtma bekor qilindi.';
-
-  @override
-  String get checkoutStartAgain => 'Qaytadan boshlash';
-
-  @override
-  String get checkoutUnavailable => 'Kripto toʻlovlari hozir mavjud emas.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'Sizda toʻlanmagan buyurtmalar juda koʻp. Ulardan birini toʻlang yoki muddati tugashini kuting.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'Bu tarif endi sotuvda emas. Orqaga qaytib, boshqasini tanlang.';
-
-  @override
-  String get checkoutFailed =>
-      'Toʻlovni boshlab boʻlmadi. Ulanishni tekshirib, qayta urinib koʻring.';
 
   @override
   String get redeemTitle => 'Kod kiritish';

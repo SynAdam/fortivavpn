@@ -3099,6 +3099,13 @@ class VpnService extends ChangeNotifier {
   /// screen to open, so the caller can leave the message as the only guidance.
   Future<bool> openVpnSettings() => openSystemVpnSettings();
 
+  /// Whether the error bar may offer [openVpnSettings]. Not on iOS, where
+  /// an app cannot open the VPN page of the Settings app, so the button
+  /// would do nothing. There the bar offers Try again, which asks iOS for
+  /// the VPN configuration again.
+  static bool get offersVpnSettings =>
+      defaultTargetPlatform != TargetPlatform.iOS;
+
   /// [openVpnSettings] with no service, for the Settings row about Android's
   /// own block of connections without a VPN (KillSwitchStatus).
   static Future<bool> openSystemVpnSettings() async {

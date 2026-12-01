@@ -337,6 +337,10 @@ class SDe extends S {
       'Sendet Verbindungsberichte, deinen Netzbetreiber und dein Land, das Handymodell, die Android-Version, wo du die App laut Google Play gefunden hast, ob du unsere Nachrichten, Premium-Angebote und die Einladungskarte gesehen oder angetippt hast, und wann die App Google Play um eine Bewertung gebeten hat. Solange die Option an ist, testet die App im Hintergrund auch Server, darunter öffentliche Server, die andere teilen. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'Sendet Verbindungsberichte, deinen Netzbetreiber und dein Land, das Gerätemodell, die Systemversion und ob du unsere Nachrichten und die Einladungskarte gesehen oder angetippt hast. Solange die Option an ist, testet die App im Hintergrund auch Server, darunter öffentliche Server, die andere teilen. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
+
+  @override
   String get security => 'Sicherheit';
 
   @override
@@ -1511,6 +1515,10 @@ class SDe extends S {
       'Fortiva hat keine Berechtigung, ein VPN auszuführen, oder eine andere VPN-App ist als durchgehend aktiv eingestellt.';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva hat keine Berechtigung, ein VPN auszuführen. Versuche es erneut und erlaube es, wenn du gefragt wirst.';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'Dieser Server ist aus deinem Netzwerk nicht erreichbar. Er ist entweder hier blockiert oder ausgefallen.';
 
@@ -1799,12 +1807,6 @@ class SDe extends S {
   String get premiumSourceKey => 'Mit einem Schlüssel aktiviert';
 
   @override
-  String get premiumSourceCrypto => 'Mit Krypto bezahlt';
-
-  @override
-  String get premiumSourceStars => 'Mit Telegram Stars bezahlt';
-
-  @override
   String get premiumSourceGooglePlay => 'Über Google Play bezahlt';
 
   @override
@@ -1994,111 +1996,6 @@ class SDe extends S {
 
   @override
   String get premiumRetry => 'Erneut versuchen';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Telegram Stars';
-  }
-
-  @override
-  String get premiumPayCrypto => 'Mit Krypto zahlen';
-
-  @override
-  String get premiumTelegramTitle => 'In Telegram bezahlen';
-
-  @override
-  String get premiumTelegramBody =>
-      'Bezahle mit Telegram Stars in unserem Bot. Du bekommst einen Schlüssel, und Premium startet sofort auf diesem Handy.';
-
-  @override
-  String get premiumTelegramButton => 'In Telegram kaufen';
-
-  @override
-  String get premiumTelegramFailed =>
-      'Telegram ließ sich nicht öffnen. Versuche es noch einmal.';
-
-  @override
-  String get checkoutTitle => 'Mit Krypto zahlen';
-
-  @override
-  String get checkoutChooseNetwork => 'Wähle das Netzwerk, von dem du sendest';
-
-  @override
-  String get checkoutContinue => 'Weiter';
-
-  @override
-  String get checkoutSendExactly => 'Sende genau diesen Betrag';
-
-  @override
-  String get checkoutNetwork => 'Netzwerk';
-
-  @override
-  String get checkoutAddress => 'An diese Adresse';
-
-  @override
-  String get checkoutMemo => 'Mit diesem Memo';
-
-  @override
-  String get checkoutMemoWarning =>
-      'Gib dieses Memo bei der Überweisung unbedingt an, sonst können wir die Zahlung dir nicht zuordnen.';
-
-  @override
-  String get checkoutExactWarning =>
-      'Sende genau diesen Betrag und nur über dieses Netzwerk. Ein anderer Betrag oder ein anderes Netzwerk kommt eventuell nicht bei uns an.';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'Verbleibende Zeit: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'Wir warten auf deine Zahlung. Diese Seite aktualisiert sich von selbst.';
-
-  @override
-  String get checkoutPaidTitle => 'Zahlung erhalten';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'Dein Schlüssel ist bereit. Gib ihn auf dem Handy ein, das Premium bekommen soll.';
-
-  @override
-  String get checkoutDone => 'Fertig';
-
-  @override
-  String get checkoutExpired =>
-      'Diese Bestellung ist abgelaufen. Falls du schon bezahlt hast, wende dich an den Support.';
-
-  @override
-  String get checkoutUnderpaid =>
-      'Bei uns ist weniger als der volle Betrag angekommen. Wende dich an den Support und nenne diese Bestellnummer:';
-
-  @override
-  String get checkoutCanceled => 'Diese Bestellung wurde storniert.';
-
-  @override
-  String get checkoutStartAgain => 'Neu starten';
-
-  @override
-  String get checkoutUnavailable =>
-      'Zahlungen mit Krypto sind gerade nicht verfügbar.';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'Du hast zu viele unbezahlte Bestellungen. Bezahle eine davon oder warte, bis sie ablaufen.';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'Dieser Tarif ist nicht mehr im Verkauf. Geh zurück und wähle einen anderen.';
-
-  @override
-  String get checkoutFailed =>
-      'Die Zahlung konnte nicht gestartet werden. Prüfe deine Verbindung und versuche es erneut.';
 
   @override
   String get redeemTitle => 'Code eingeben';

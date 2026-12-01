@@ -335,6 +335,10 @@ class SHi extends S {
       'कनेक्शन रिपोर्ट, आपका ऑपरेटर और देश, फ़ोन का मॉडल और Android संस्करण, Google Play के अनुसार आपको ऐप कहाँ मिला, यह कि आपने हमारे संदेश, प्रीमियम ऑफ़र और आमंत्रण कार्ड देखे या उन पर टैप किया, और यह कि ऐप ने Google Play से रेटिंग का अनुरोध कब किया, भेजे जाते हैं। जब तक यह चालू है, ऐप बैकग्राउंड में सर्वर भी जाँचता है, जिनमें दूसरों के साझा किए गए सार्वजनिक सर्वर भी शामिल हैं। इसे बंद करने से ये जाँचें रुक जाती हैं। आप जो पेज खोलते हैं या जो कुछ भेजते हैं, उसे हम कभी नहीं देखते।';
 
   @override
+  String get shareDiagnosticsBodyIos =>
+      'कनेक्शन रिपोर्ट, आपका ऑपरेटर और देश, डिवाइस का मॉडल और सिस्टम संस्करण, और यह कि आपने हमारे संदेश और आमंत्रण कार्ड देखे या उन पर टैप किया, भेजे जाते हैं। जब तक यह चालू है, ऐप बैकग्राउंड में सर्वर भी जाँचता है, जिनमें दूसरों के साझा किए गए सार्वजनिक सर्वर भी शामिल हैं। इसे बंद करने से ये जाँचें रुक जाती हैं। आप जो पेज खोलते हैं या जो कुछ भेजते हैं, उसे हम कभी नहीं देखते।';
+
+  @override
   String get security => 'सुरक्षा';
 
   @override
@@ -1495,6 +1499,10 @@ class SHi extends S {
       'Fortiva को VPN चलाने की अनुमति नहीं है, या कोई दूसरा VPN ऐप हमेशा चालू पर सेट है।';
 
   @override
+  String get diagVerdictNeedsPermissionIos =>
+      'Fortiva को VPN चलाने की अनुमति नहीं है। फिर से कोशिश करें, और पूछे जाने पर अनुमति दें।';
+
+  @override
   String get diagVerdictServerUnreachable =>
       'आपके नेटवर्क से इस सर्वर तक नहीं पहुँचा जा सकता। या तो यह यहाँ ब्लॉक है या बंद है।';
 
@@ -1780,12 +1788,6 @@ class SHi extends S {
   String get premiumSourceKey => 'कुंजी से चालू किया गया';
 
   @override
-  String get premiumSourceCrypto => 'क्रिप्टो से भुगतान किया गया';
-
-  @override
-  String get premiumSourceStars => 'Telegram Stars से भुगतान किया गया';
-
-  @override
   String get premiumSourceGooglePlay => 'Google Play से भुगतान किया गया';
 
   @override
@@ -1967,109 +1969,6 @@ class SHi extends S {
 
   @override
   String get premiumRetry => 'फिर से कोशिश करें';
-
-  @override
-  String premiumPriceUsdt(String price) {
-    return '$price USDT';
-  }
-
-  @override
-  String premiumPriceStars(String stars) {
-    return '$stars Telegram Stars';
-  }
-
-  @override
-  String get premiumPayCrypto => 'क्रिप्टो से भुगतान करें';
-
-  @override
-  String get premiumTelegramTitle => 'Telegram में भुगतान करें';
-
-  @override
-  String get premiumTelegramBody =>
-      'हमारे बॉट में Telegram Stars से भुगतान करें। आपको कुंजी मिलेगी और प्रीमियम इस फ़ोन पर तुरंत शुरू हो जाएगा।';
-
-  @override
-  String get premiumTelegramButton => 'Telegram में खरीदें';
-
-  @override
-  String get premiumTelegramFailed => 'Telegram नहीं खुल सका। फिर कोशिश करें।';
-
-  @override
-  String get checkoutTitle => 'क्रिप्टो से भुगतान';
-
-  @override
-  String get checkoutChooseNetwork => 'वह नेटवर्क चुनें जिससे आप भेजेंगे';
-
-  @override
-  String get checkoutContinue => 'जारी रखें';
-
-  @override
-  String get checkoutSendExactly => 'ठीक यही राशि भेजें';
-
-  @override
-  String get checkoutNetwork => 'नेटवर्क';
-
-  @override
-  String get checkoutAddress => 'इस पते पर';
-
-  @override
-  String get checkoutMemo => 'इस मेमो के साथ';
-
-  @override
-  String get checkoutMemoWarning =>
-      'यह मेमो अपने ट्रांसफ़र में ज़रूर डालें, वरना हम भुगतान को आपसे नहीं जोड़ पाएँगे।';
-
-  @override
-  String get checkoutExactWarning =>
-      'ठीक यही राशि और केवल इसी नेटवर्क पर भेजें। अलग राशि या अलग नेटवर्क हम तक शायद न पहुँचे।';
-
-  @override
-  String checkoutTimeLeft(String time) {
-    return 'बचा समय: $time';
-  }
-
-  @override
-  String get checkoutWaiting =>
-      'आपके भुगतान का इंतज़ार है। यह पेज अपने आप अपडेट होता है।';
-
-  @override
-  String get checkoutPaidTitle => 'भुगतान मिल गया';
-
-  @override
-  String get checkoutPaidKeyOnly =>
-      'आपकी कुंजी तैयार है। इसे उस फ़ोन पर डालें जिसे प्रीमियम मिलना चाहिए।';
-
-  @override
-  String get checkoutDone => 'हो गया';
-
-  @override
-  String get checkoutExpired =>
-      'इस ऑर्डर का समय खत्म हो गया। अगर आप भुगतान कर चुके हैं, तो सपोर्ट से संपर्क करें।';
-
-  @override
-  String get checkoutUnderpaid =>
-      'हमें पूरी राशि से कम मिला। सपोर्ट से संपर्क करें और यह ऑर्डर नंबर बताएँ:';
-
-  @override
-  String get checkoutCanceled => 'यह ऑर्डर रद्द कर दिया गया।';
-
-  @override
-  String get checkoutStartAgain => 'फिर से शुरू करें';
-
-  @override
-  String get checkoutUnavailable => 'क्रिप्टो भुगतान अभी उपलब्ध नहीं है।';
-
-  @override
-  String get checkoutTooManyOpen =>
-      'आपके बहुत सारे ऑर्डर बिना भुगतान के हैं। उनमें से किसी का भुगतान करें या उनके खत्म होने तक रुकें।';
-
-  @override
-  String get checkoutUnknownPlan =>
-      'यह प्लान अब बिक्री पर नहीं है। वापस जाकर कोई दूसरा प्लान चुनें।';
-
-  @override
-  String get checkoutFailed =>
-      'भुगतान शुरू नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।';
 
   @override
   String get redeemTitle => 'कोड डालें';

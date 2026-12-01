@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/design_system.dart';
+import '../core/store_rules.dart';
 import '../data/models/invite_prompt_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/invite_share.dart';
@@ -40,15 +41,21 @@ class InviteCard extends StatelessWidget {
 
   /// The button waiting for the referral status, drawn with a spinner.
   final InviteTarget? busyTarget;
-  final ValueChanged<InviteTarget> onTarget;
+
+  /// A tap on a button: its target, and where the button is on the screen.
+  /// A share sheet on a tablet opens as a popover that points at that
+  /// place (InviteShare.send's origin). Null when the button has no size.
+  final void Function(InviteTarget target, Rect? origin) onTarget;
   final VoidCallback onClose;
   final EdgeInsetsGeometry margin;
 
   /// The reward line for [rules]: the days when the backend names them, a
   /// line with no number when it does not, and none when the device earns
-  /// nothing more (at the cap).
+  /// nothing more (at the cap). None on a platform that may not offer
+  /// Premium (StoreRules.sellsPremium): the reward is Premium days, and on
+  /// iOS the app names no Premium it does not sell.
   static String? rewardLineFor(BuildContext context, InvitePromptRules rules) {
-    if (!rules.earns) return null;
+    if (!rules.earns || !StoreRules.sellsPremium) return null;
     final l10n = S.of(context)!;
     final days = rules.rewardPremiumDays;
     if (days == null) return l10n.inviteCardRewardNoAmount;
@@ -198,7 +205,7 @@ class InviteCard extends StatelessWidget {
                         stacked: stacked,
                         lines: lines,
                         busy: busyTarget == b.$1,
-                        onTap: () => onTarget(b.$1),
+                        onTap: (origin) => onTarget(b.$1, origin),
                       );
                       if (lines != null) {
                         // With a label on two lines the four buttons stand
@@ -340,7 +347,16 @@ class _TargetButton extends StatelessWidget {
   /// The most lines the label of a stacked button takes.
   final int lines;
   final bool busy;
-  final VoidCallback onTap;
+
+  /// Called with where this button is on the screen.
+  final ValueChanged<Rect?> onTap;
+
+  /// This button's place on the screen, or null before it has a size.
+  static Rect? _placeOf(BuildContext context) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +396,7 @@ class _TargetButton extends StatelessWidget {
         // Never disabled while it waits: a disabled button loses a TV
         // remote's focus. The tap is ignored instead.
         onTap: () {
-          if (!busy) onTap();
+          if (!busy) onTap(_placeOf(context));
         },
         borderRadius: AppDesign.borderRadiusMedium,
         child: Padding(
