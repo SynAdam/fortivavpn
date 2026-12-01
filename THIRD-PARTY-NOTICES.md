@@ -3,10 +3,12 @@
 Fortiva VPN is built on existing open-source work. Each component below
 keeps its own licence, and those licences apply to the distributed app.
 
-**The platforms differ.** The Android and Windows builds contain GPL-3.0
-code and are GPL-3.0 as a whole. The iOS build contains none of it: its
-tunnel is a different stack, all of it permissively licensed. See
-`LICENSING.md` for what that means for each build.
+**The platforms differ.** The Android, Windows and macOS builds contain
+GPL-3.0 code and are GPL-3.0 as a whole. The iOS build is not GPL, so it may
+contain none. The iOS builds made so far did: their LibXray core
+carries sing and sing-shadowsocks (see iOS below). FortivaCore, the iOS
+tunnel core that replaces it, leaves them out. See `LICENSING.md` for what
+that means for each build.
 
 ---
 
@@ -219,29 +221,107 @@ open source under the Apache License 2.0:
 
 # iOS
 
-No GPL-licensed code reaches the iOS build. The Android native layer is not
-compiled into it at all.
+The iOS build is not GPL, so it may contain no GPL-licensed code
+(`LICENSING.md`, "The iOS build"). The Android native layer is not compiled
+into it, and neither is Psiphon.
 
-## LibXray / Xray-core: MPL-2.0
+## FortivaCore: the tunnel core from windows/core
 
-`ios/Frameworks/LibXray.xcframework` (Git LFS) is the iOS tunnel core.
+`ios/core/build.sh` builds `FortivaCore.xcframework` from source: the iOS
+binding in `windows/core/apple` and the `windows/core` packages it runs
+(`LICENSING.md`, "The shared code"), with Xray-core and the Go modules
+below. The app moves to it from LibXray in a later change.
 
-- Xray-core: Mozilla Public License 2.0, https://github.com/XTLS/Xray-core
+### Xray-core: MPL-2.0
+
+The same pinned commit and the same `android/core/patches` as the Android
+core (see above), and four patches of the iOS build in
+`ios/core/patches/`. All four are Mozilla Public License 2.0 and were
+written for Fortiva:
+
+- `xray-nogpl-ss2022.patch` builds Shadowsocks 2022 only without the
+  `fortiva_nogpl` tag, which the iOS build sets, so that sing and
+  sing-shadowsocks are not in it. It changes `infra/conf/shadowsocks.go` and
+  `main/commands/all/api/inbound_user_add.go`, and adds
+  `infra/conf/shadowsocks_2022.go` (code moved unchanged out of
+  `shadowsocks.go`), `infra/conf/shadowsocks_2022_nogpl.go`,
+  `infra/conf/shadowsocks_2022_nogpl_test.go`,
+  `main/commands/all/api/inbound_user_add_ss2022.go` and
+  `main/commands/all/api/inbound_user_add_nogpl.go`.
+- `xray-tun-refuse-ipv6.patch` makes the TUN inbound answer an IPv6
+  connection with a reset. It changes `proxy/tun/stack_gvisor.go`.
+- `xray-tun-fd-close.patch` makes the TUN inbound close the copy of the
+  tunnel's descriptor it is given. It changes `proxy/tun/tun_darwin.go`.
+- `xray-tun-tcp-memory.patch` gives the TUN inbound's TCP connections
+  smaller buffers and takes at most 512 of them at once. It changes
+  `proxy/tun/stack_gvisor.go` and adds `proxy/tun/stack_gvisor_memory_test.go`.
+
+The patch files are the source of every Xray-core file we change, and they
+are published with this repository.
+
+### Go modules
+
+Pinned in `windows/core/go.mod` and `windows/core/go.sum`. Each keeps its
+own licence: MIT, BSD-2-Clause, BSD-3-Clause or Apache-2.0, apart from the
+ones below. `windows/core/check_ios_build.sh` lists every module of the
+iOS build with its licence, and fails when one is GPL or AGPL.
+
+- **REALITY** (`github.com/xtls/reality`), which Xray-core's REALITY
+  transport uses. Mozilla Public License 2.0, Copyright (c) 2023 RPRX. Its
+  files that come from Go's `crypto/tls` keep Go's licence, BSD-3-Clause,
+  Copyright (c) 2009 The Go Authors (its `LICENSE-Go` file). We ship it
+  unmodified; its source is at https://github.com/XTLS/REALITY.
+- **juju/ratelimit** v1.0.2, which REALITY uses. Copyright (C) 2015
+  Canonical Ltd. GNU Lesser General Public License, version 3, with a
+  special exception: a work that links it, statically or dynamically, may
+  be conveyed without the Minimal Corresponding Source and Minimal
+  Application Code of section 4(d) and without the installation
+  information of section 4(e). The other terms of the LGPL-3.0 still
+  apply, so this notice and the texts of the LGPL-3.0 and the GPL-3.0 must
+  travel with the app. https://github.com/juju/ratelimit
+- **gRPC** (`google.golang.org/grpc`), Apache License 2.0. Its NOTICE file
+  reads: "Copyright 2014 gRPC authors. Licensed under the Apache License,
+  Version 2.0".
+- **yaml.v2** (`gopkg.in/yaml.v2`), Apache License 2.0, with parts under
+  the MIT licence. Its NOTICE file reads: "Copyright 2011-2016 Canonical
+  Ltd. Licensed under the Apache License, Version 2.0".
+- **gVisor** (`gvisor.dev/gvisor`), the network stack of Xray-core's TUN
+  inbound, Apache License 2.0. It has no NOTICE file.
+
+### Routing data
+
+`geoip.dat` and `geosite.dat`, which the other builds ship (see "Routing
+data" under Android), are GPL-3.0, so they are not in FortivaCore and the
+iOS app may not ship them. The lists the iOS extension will carry, from
+permissively licensed sources, are not chosen yet.
+
+## LibXray / Xray-core, in the iOS builds made so far
+
+`ios/Frameworks/LibXray.xcframework` (Git LFS) is the tunnel core of the
+iOS builds made so far. `ios/core/libxray/build.sh` builds it from stock
+upstream libXray v26.7.28, which pins the same Xray-core commit Android
+pins, without Fortiva's patches.
+
+- Xray-core: Mozilla Public License 2.0, https://github.com/XTLS/Xray-core.
+  We ship its files unmodified in LibXray.
 - libXray binding: https://github.com/XTLS/libXray
-
-Unlike Android's, this artifact is a **local fork**: unpinned, not reproducible
-from source, and outside the update policy in `CORE-MAINTENANCE.md`. Tracked
-separately; it is a maintenance problem, not a licensing one.
-
-MPL-2.0 is file-level copyleft. Modifications to MPL-licensed files must be
-published; linking from other code is permitted. We ship these unmodified.
+- sing v0.5.1 and sing-shadowsocks v0.2.7, which Xray-core's Shadowsocks
+  2022 support uses: GNU General Public License v3.0, or (at your option)
+  any later version. Copyright (C) 2022 nekohasekai.
+  https://github.com/SagerNet/sing and
+  https://github.com/SagerNet/sing-shadowsocks. We found these versions in
+  the iPhone binary of each LibXray this repository has held, committed on
+  2026-02-01, 2026-02-19 and 2026-08-24. These are GPL code in an iOS
+  build, which `LICENSING.md` does not allow. LibXray goes when the app
+  moves to FortivaCore.
 
 ## FortivaNetBridge / Tun2SocksKit: MIT
 
 `ios/FortivaNetBridge/` is a vendored fork of **Tun2SocksKit**, a Swift
 packaging of **hev-socks5-tunnel**. It bridges the TUN device to the local
 SOCKS5 inbound that Xray-core serves, the role `libtun2socks.so` plays on
-Android.
+Android. It goes with LibXray, because FortivaCore's TUN inbound takes the
+packets itself.
 
 - Tun2SocksKit: MIT, https://github.com/EbrahimTahernejad/Tun2SocksKit
 - hev-socks5-tunnel: MIT, https://github.com/heiher/hev-socks5-tunnel
@@ -376,9 +456,11 @@ The **Android and Windows builds** are distributed under **GPL-3.0**. The
 Android native layer is a derivative of GPL-3.0 work (v2rayNG,
 shadowsocks-android), the Android VPN core links psiphon-tunnel-core, and
 the Windows tunnel service links sing and sing-shadowsocks. The **iOS
-build** contains no GPL code and is proprietary. The Fortiva authors hold
-the copyright of their own code in the shared Dart layer, the first-party
-Swift and the first-party Go, and license the Dart layer under both.
+build** is proprietary and may contain no GPL code. The iOS builds made so
+far contain sing and sing-shadowsocks through LibXray; FortivaCore, which
+replaces it, leaves them out (see iOS above). The Fortiva authors hold the
+copyright of their own code in the shared Dart layer, the first-party Swift
+and the first-party Go, and license the Dart layer under both.
 Outside contributions come under the terms in `CONTRIBUTING.md`, which let
 the Fortiva authors ship them in every build. See `LICENSING.md`.
 

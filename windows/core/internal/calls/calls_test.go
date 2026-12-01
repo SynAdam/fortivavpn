@@ -1,0 +1,81 @@
+package calls
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	_ "github.com/xtls/xray-core/main/distro/all"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
+)
+
+func handler(ios bool) control.Handler {
+	logs := engine.NewLogSink(nil, false)
+	return Handler(Options{
+		Engine:  engine.New(engine.Options{Logs: logs}),
+		Logs:    logs,
+		Version: "test",
+		Place:   func() map[string]any { return map[string]any{"time_zone": "UTC"} },
+		IOS:     ios,
+	})
+}
+
+func code(err error) string {
+	var coded *control.Error
+	if errors.As(err, &coded) {
+		return coded.Code
+	}
+	return ""
+}
+
+func TestEachPlatformHasItsOwnCalls(t *testing.T) {
+	ctx := context.Background()
+	desktop, ios := handler(false), handler(true)
+	for _, m := range []string{"prepare", "stop", "networkChanged"} {
+		if _, err := desktop(ctx, m, nil); code(err) != control.CodeUnknownMethod {
+			t.Errorf("desktop %s: %v, want %s", m, err, control.CodeUnknownMethod)
+		}
+	}
+	for _, m := range []string{"connect", "watch", "disconnect", "place"} {
+		if _, err := ios(ctx, m, nil); code(err) != control.CodeUnknownMethod {
+			t.Errorf("iOS %s: %v, want %s", m, err, control.CodeUnknownMethod)
+		}
+	}
+	for _, h := range []control.Handler{desktop, ios} {
+		for _, m := range []string{"hello", "status", "tunnelStats", "diagnostics", "logs"} {
+			if _, err := h(ctx, m, nil); err != nil {
+				t.Errorf("%s: %v", m, err)
+			}
+		}
+	}
+	if got, err := desktop(ctx, "place", nil); err != nil || got.(map[string]any)["time_zone"] != "UTC" {
+		t.Errorf("desktop place: %v %v", got, err)
+	}
+}
+
+func TestIOSCalls(t *testing.T) {
+	ctx := context.Background()
+	ios := handler(true)
+
+	_, err := ios(ctx, "prepare", json.RawMessage(`{"link":"not a link"}`))
+	if code(err) != control.CodeInvalidLink {
+		t.Fatalf("prepare with a bad link: %v, want %s", err, control.CodeInvalidLink)
+	}
+	_, err = ios(ctx, "prepare", json.RawMessage(`{"link":"vless://x","speling":1}`))
+	if code(err) != control.CodeBadRequest {
+		t.Fatalf("prepare with an unknown field: %v, want %s", err, control.CodeBadRequest)
+	}
+	got, err := ios(ctx, "stop", nil)
+	if err != nil || got.(engine.Status).State != engine.Disconnected {
+		t.Fatalf("stop: %v %v", got, err)
+	}
+	if got, err := ios(ctx, "networkChanged", nil); got != nil || err != nil {
+		t.Fatalf("networkChanged: %v %v", got, err)
+	}
+	if got, err := ios(ctx, "realPing", json.RawMessage(`{"link":"not a link"}`)); err != nil || got.(int64) != -1 {
+		t.Fatalf("realPing with a bad link: %v %v, want -1", got, err)
+	}
+}

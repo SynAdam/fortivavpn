@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"os"
 	"regexp"
 	"strconv"
@@ -96,8 +97,13 @@ func (e *Engine) ping(ctx context.Context, raw string) (int64, error) {
 
 // tcpReach opens a plain TCP connection to the door's address and closes it
 // at once. While a tunnel is up it is bound to the physical network like
-// the core's own connections, so it says what that network does.
+// the core's own connections, so it says what that network does. An IPv4
+// address goes to its NAT64 address while one is set, as the core's own
+// connections do (nat64.go).
 func (e *Engine) tcpReach(ctx context.Context, host string, port int) (string, time.Duration) {
+	if a, err := netip.ParseAddr(host); err == nil {
+		host = nat64Addr(a.Unmap()).String()
+	}
 	dialer := net.Dialer{Timeout: tcpTimeout}
 	if e.opts.Binder != nil {
 		dialer.Control = e.opts.Binder.Control

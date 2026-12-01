@@ -1,0 +1,12 @@
+# The routing data the iOS app may ship, read by ios/core/check_geo.sh.
+#
+# One line per file: its SHA-256, its name, where it was built from and
+# that source's licence. Only data built from permissively licensed
+# sources goes here, never the GPL-3.0 Loyalsoldier files the other
+# builds ship (THIRD-PARTY-NOTICES.md, "Routing data"). Each source also
+# needs its notice in the iOS section of THIRD-PARTY-NOTICES.md.
+#
+# Example of the form:
+#   <sha256>  geosite.dat  v2fly/domain-list-community at <commit>  MIT
+#
+# None yet: the iOS lists are not built.

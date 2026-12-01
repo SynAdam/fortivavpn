@@ -251,13 +251,12 @@ func parseShadowsocks(rest string) (*Link, error) {
 
 // ssMethods are the ciphers the pinned core's Shadowsocks outbound takes
 // (infra/conf/shadowsocks.go). It refuses the whole configuration over any
-// other, so such a door is refused here instead.
+// other, so such a door is refused here instead. ss2022.go adds the
+// Shadowsocks 2022 methods in every build but the iOS one.
 var ssMethods = map[string]bool{
 	"aes-128-gcm": true, "aes-256-gcm": true,
 	"chacha20-poly1305": true, "chacha20-ietf-poly1305": true,
 	"xchacha20-poly1305": true, "xchacha20-ietf-poly1305": true,
-	"2022-blake3-aes-128-gcm": true, "2022-blake3-aes-256-gcm": true,
-	"2022-blake3-chacha20-poly1305": true,
 }
 
 // applyPlugin turns the simple-obfs plugin in http mode into the tcp http

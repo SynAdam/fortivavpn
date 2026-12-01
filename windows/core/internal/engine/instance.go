@@ -75,21 +75,31 @@ func stripLogApp(c *core.Config) {
 // addInbound adds an inbound to a running instance. For the TUN inbound this
 // is the moment the adapter appears and the routes move to it.
 func addInbound(inst *core.Instance, in xray.Inbound) error {
-	raw, err := json.Marshal(in)
+	built, err := inboundConfig(in)
 	if err != nil {
 		return err
+	}
+	return core.AddInboundHandler(inst, built)
+}
+
+// inboundConfig builds in the way the core's own loader does, refusing any
+// field it does not know.
+func inboundConfig(in xray.Inbound) (*core.InboundHandlerConfig, error) {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
 	}
 	var detour conf.InboundDetourConfig
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&detour); err != nil {
-		return fmt.Errorf("inbound: %w", err)
+		return nil, fmt.Errorf("inbound: %w", err)
 	}
 	built, err := detour.Build()
 	if err != nil {
-		return fmt.Errorf("inbound: %w", err)
+		return nil, fmt.Errorf("inbound: %w", err)
 	}
-	return core.AddInboundHandler(inst, built)
+	return built, nil
 }
 
 // httpThrough returns a client whose every connection goes through inst's

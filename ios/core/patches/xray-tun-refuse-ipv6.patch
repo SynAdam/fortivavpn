@@ -1,0 +1,38 @@
+Xray-core: the TUN inbound refuses IPv6 with a reset
+
+Every configuration the Fortiva iOS app runs sends IPv6 to a blackhole,
+because its servers have no IPv6 to send it out from. The TUN inbound
+finishes a TCP handshake before the connection is routed, so an app's IPv6
+connection opened and then went nowhere, and nothing made the app try
+IPv4. A dual-stack site could hang. On Windows the same problem broke
+Google, Yahoo and Bing in 2.3.0 (windows/core/README.md, "Filters").
+
+The gVisor forwarder now answers an IPv6 SYN with a reset, before the
+handshake, so the app falls back to IPv4 at once. UDP over IPv6 is left
+to the routing rule.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh): the desktop
+keeps IPv6 out of its tunnel in other ways. The test is
+windows/core/internal/engine/tunfd_darwin_test.go, on the iOS core.
+Written for Fortiva. Mozilla Public License 2.0, as the file it changes.
+
+--- a/proxy/tun/stack_gvisor.go
++++ b/proxy/tun/stack_gvisor.go
+@@ -67,6 +67,17 @@
+ 	}
+ 
+ 	tcpForwarder := tcp.NewForwarder(ipStack, 0, 65535, func(r *tcp.ForwarderRequest) {
++		// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): every
++		// configuration the iOS app runs refuses IPv6, because its servers
++		// have no IPv6 to send it out from. Answer the SYN with a reset
++		// before the handshake, so an app falls back to IPv4 at once.
++		// Completing the handshake first, as below, gives the app a
++		// connection that opens and then fails, and nothing makes it try
++		// IPv4.
++		if r.ID().LocalAddress.Len() == header.IPv6AddressSize {
++			r.Complete(true)
++			return
++		}
+ 		go func(r *tcp.ForwarderRequest) {
+ 			var wq waiter.Queue
+ 			id := r.ID()

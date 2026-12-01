@@ -1,39 +1,43 @@
 #!/usr/bin/env bash
 #
-# Checks the Go code the iOS tunnel would ship: that it builds for iOS, and
-# that no GPL module is in that build. It only reports. It adds no build tag
-# and no patch; the iOS build itself comes later (tunnel-parity-design.md,
-# PR 9).
+# Checks the Go code the iOS tunnel ships: that it builds for iOS, that it
+# links into C archives Xcode accepts, and that no GPL module is in that
+# build. It checks the iOS copy of the core (ios/core/stage.sh: Android's
+# patched Xray-core with ios/core/patches on top), through
+# ios/core/.src/go.ios.mod.
 #
-# The packages are the ones the design runs in the iOS extension:
-# internal/link, internal/config, internal/xray, internal/engine and
-# internal/control, with every package they import, plus Xray-core as pinned
-# (main/distro/all, which registers every protocol, as cmd/fortiva-core does).
+# The packages are the ones FortivaCore.framework is built from: the
+# binding (apple, internal/binding) and everything it runs:
+# internal/calls, internal/link, internal/config, internal/xray,
+# internal/engine, internal/control and internal/nat64, with every package
+# they import, plus Xray-core as pinned (main/distro/all, which registers
+# every protocol, as cmd/fortiva-core does).
 #
 # Steps:
-#   1. Stage the patched Xray-core (android/core/stage-xray.sh). go.mod
-#      replaces xray-core with it.
+#   1. Stage the iOS copy of the core (ios/core/stage.sh).
 #   2. Compile the packages for GOOS=ios GOARCH=arm64 three times: with cgo
-#      off, with cgo and the iPhone SDK, and with cgo and the simulator SDK.
-#      Each package that does not compile is listed with the compiler's
-#      errors.
-#   3. Link them into a throwaway C archive for the device and for the
+#      off (the binding, which is cgo, left out), with cgo and the iPhone
+#      SDK, and with cgo and the simulator SDK. Each package that does not
+#      compile is listed with the compiler's errors.
+#   3. Link the binding into a C archive for the device and for the
 #      simulator, and print the platform each object in it is marked with
 #      (2 is iOS, 7 is the iOS simulator). Xcode refuses an archive whose
 #      objects are marked for different platforms.
-#   4. List the files of our own packages that are built for iOS only
-#      because GOOS=ios also matches the darwin build tag (macOS code, design
-#      section 2.2 item 7).
+#   4. Fail when a file of our own packages is built for iOS only because
+#      GOOS=ios also matches the darwin build tag: macOS code, which must
+#      be marked darwin && !ios (design section 2.2 item 7). A file meant
+#      for both names ios in its constraint: ios || darwin.
 #   5. List every module in the iOS build graph with its licence, and fail
 #      when a GPL or AGPL module is in it, with the chain of imports that
 #      pulls it in.
 #
-#   ./check_ios_build.sh
+#   GOFLAGS=-tags=fortiva_nogpl ./check_ios_build.sh   the build the framework is made from
+#   ./check_ios_build.sh                               fails: lists the GPL code the tag leaves out
 #
-# Exits 1 when a package does not compile or link, or a GPL module is in the
-# build. Steps 2 (with cgo) and 3 need Xcode, and are skipped without it.
-# GOFLAGS is passed through, so the same check can run with a build tag
-# later, for example GOFLAGS=-tags=fortiva_nogpl.
+# Exits 1 when a package does not compile or link, a macOS file reaches the
+# iOS build, or a GPL module is in the build. Steps 2 (with cgo) and 3 need
+# Xcode, and are skipped without it. GOFLAGS is passed through, with
+# -modfile added.
 #
 set -euo pipefail
 
@@ -51,12 +55,18 @@ if [[ -z "${GOTOOLCHAIN:-}" ]]; then
 fi
 
 readonly MIN_IOS="15.0"
+# The binding is cgo, so it is listed apart: a build with cgo off has no
+# file of it.
+readonly BINDING=./apple
 readonly PKGS=(
+  ./internal/binding
+  ./internal/calls
   ./internal/link
   ./internal/config
   ./internal/xray
   ./internal/engine
   ./internal/control
+  ./internal/nat64
   github.com/xtls/xray-core/main/distro/all
 )
 
@@ -66,8 +76,10 @@ ok() { printf '  ok   %s\n' "$*"; }
 skip() { printf '  skip %s\n' "$*"; }
 
 # --- 1. the core --------------------------------------------------------------
-log "staging the patched xray-core"
-../../android/core/stage-xray.sh
+log "staging the iOS copy of the patched xray-core"
+../../ios/core/stage.sh
+export GOFLAGS="${GOFLAGS:+$GOFLAGS }-modfile=$PWD/../../ios/core/.src/go.ios.mod"
+printf '  GOFLAGS=%s\n' "$GOFLAGS"
 
 export GOOS=ios GOARCH=arm64
 
@@ -126,36 +138,27 @@ for name in cgo-off device simulator; do
     skip "$name: Xcode's iPhone SDK not found"
     continue
   fi
-  if out=$(with_env "$name" go build "${PKGS[@]}" 2>&1); then
+  pkgs=("${PKGS[@]}")
+  [[ "$name" == "cgo-off" ]] || pkgs+=("$BINDING")
+  if out=$(with_env "$name" go build "${pkgs[@]}" 2>&1); then
     ok "$name"
   else
     fail "$name"
     report_build "$out"
   fi
 done
-cgo=$(CGO_ENABLED=1 go list -deps -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' "${PKGS[@]}" | sort -u | tr '\n' ' ')
+cgo=$(CGO_ENABLED=1 go list -deps -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' "${PKGS[@]}" "$BINDING" | sort -u | tr '\n' ' ')
 printf '  packages with cgo files: %s\n' "${cgo:-none}"
 
 # --- 3. link ------------------------------------------------------------------
-log "linking a throwaway C archive (-buildmode=c-archive)"
+log "linking the binding into a C archive (-buildmode=c-archive)"
 if [[ $xcode == 0 ]]; then
   skip "Xcode's iPhone SDK not found"
 else
-  # Inside the module, so it may import internal packages; .assets is
-  # ignored by git, so nothing is left behind if this is interrupted.
-  probe=".assets/ios-link-check"
   work=$(mktemp -d)
-  trap 'rm -rf "$probe" "$work"' EXIT
-  mkdir -p "$probe"
-  {
-    printf 'package main\n\nimport "C"\n\nimport (\n'
-    for p in "${PKGS[@]}"; do
-      printf '\t_ "%s"\n' "$(go list "$p")"
-    done
-    printf ')\n\n//export FortivaLinkCheck\nfunc FortivaLinkCheck() {}\n\nfunc main() {}\n'
-  } >"$probe/main.go"
+  trap 'rm -rf "$work"' EXIT
   for name in device simulator; do
-    if out=$(with_env "$name" go build -buildmode=c-archive -trimpath -o "$work/$name.a" "./$probe" 2>&1); then
+    if out=$(with_env "$name" go build -buildmode=c-archive -trimpath -o "$work/$name.a" "$BINDING" 2>&1); then
       mkdir -p "$work/$name"
       (cd "$work/$name" && ar -x "../$name.a")
       platforms=$(for o in "$work/$name"/*.o; do
@@ -172,18 +175,24 @@ fi
 main_module=$(go list -m)
 
 # --- 4. macOS code in the iOS build ------------------------------------------
-log "our files built for iOS because ios matches the darwin build tag"
+log "our files built for iOS only because ios matches the darwin build tag"
 mac_files=0
 while read -r dir files; do
   for f in $files; do
+    # A file meant for iOS names ios in its constraint (ios || darwin).
+    grep -qE '^//go:build.*\<ios\>' "$dir/$f" && continue
     if [[ "$f" == *_darwin.go || "$f" == *_darwin_*.go ]] || grep -q '^//go:build.*darwin' "$dir/$f"; then
       printf '  %s\n' "${dir#"$PWD"/}/$f"
       mac_files=$((mac_files + 1))
     fi
   done
-done < <(CGO_ENABLED=0 go list -deps \
-  -f "{{if .Module}}{{if eq .Module.Path \"$main_module\"}}{{.Dir}} {{join .GoFiles \" \"}}{{end}}{{end}}" "${PKGS[@]}")
-[[ $mac_files -gt 0 ]] || printf '  none\n'
+done < <(CGO_ENABLED=1 go list -deps \
+  -f "{{if .Module}}{{if eq .Module.Path \"$main_module\"}}{{.Dir}} {{join .GoFiles \" \"}} {{join .CgoFiles \" \"}}{{end}}{{end}}" "${PKGS[@]}" "$BINDING")
+if [[ $mac_files -gt 0 ]]; then
+  fail "$mac_files macOS file(s) reach the iOS build; mark them darwin && !ios"
+else
+  printf '  none\n'
+fi
 
 # --- 5. licences --------------------------------------------------------------
 # licence_of DIR: the licences of the licence files at the top of DIR,
@@ -235,7 +244,7 @@ while IFS='|' read -r path version dir; do
   [[ "$lic" != *unrecognised* && "$lic" != "no licence file" ]] || unknown=1
 done < <(CGO_ENABLED=0 go list -deps -f '{{with .Module}}{{.Path}}|{{.Version}}|{{if .Replace}}{{.Replace.Dir}}{{else}}{{.Dir}}{{end}}{{end}}' "${PKGS[@]}" | sort -u)
 printf '  plus the Go standard library (BSD-3-Clause) and this repository (%s), whose\n' "$main_module"
-printf '  terms for the iOS build are in LICENSING.md (design section 2.20, PR 1)\n'
+printf '  terms for the iOS build are in LICENSING.md, "The shared code"\n'
 if [[ $unknown == 1 ]]; then
   fail "a module's licence was not recognised; read its licence file and extend licence_of"
 fi

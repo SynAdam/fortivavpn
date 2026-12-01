@@ -109,6 +109,26 @@ func Parse(raw string) (*Link, error) {
 // whatever form the link had, or "" when the link does not set it.
 func (l *Link) Param(key string) string { return l.params[key] }
 
+// Security is the link's security layer: "tls", "reality", or "" for none.
+func (l *Link) Security() string {
+	switch l.security {
+	case "tls", "reality":
+		return l.security
+	}
+	return ""
+}
+
+// Network is the link's transport by the name the core gives it ("tcp"
+// when the link names none, "ws" for "websocket"), or the link's own word
+// for one the builder refuses.
+func (l *Link) Network() string {
+	t := l.params["type"]
+	if kind, ok := transports[t]; ok {
+		return kind.network
+	}
+	return t
+}
+
 // IsIP reports whether the link dials an address rather than a name.
 func (l *Link) IsIP() bool {
 	_, err := netip.ParseAddr(l.Address)

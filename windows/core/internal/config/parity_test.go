@@ -116,6 +116,9 @@ type parityData struct {
 	inputs  []parityInput
 	goldens map[string]androidGolden
 	results map[string]goResult
+	// iosLeftOut are the inputs the build leaves out (parity_nogpl_test.go).
+	// No other test compares them.
+	iosLeftOut []parityInput
 }
 
 var (
@@ -198,10 +201,17 @@ func readParity() (parityData, error) {
 	}
 
 	d.results = map[string]goResult{}
+	var kept []parityInput
 	for _, in := range d.inputs {
+		if leftOutOfThisBuild(in) {
+			d.iosLeftOut = append(d.iosLeftOut, in)
+			continue
+		}
+		kept = append(kept, in)
 		built, err := buildLikeTheService(in)
 		d.results[in.ID] = goResult{built: built, err: err}
 	}
+	d.inputs = kept
 	return d, nil
 }
 

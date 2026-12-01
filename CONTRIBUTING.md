@@ -127,16 +127,24 @@ By opening a pull request, you agree that:
   the app under other terms.
 
 The second point is needed because the same code goes into more than one
-build. The Android and Windows builds are GPL-3.0. The iOS build contains
-no GPL code and is not GPL, and the code in `lib/` goes into all of them.
-[LICENSING.md](LICENSING.md) says which build is under which terms, and
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every component.
+build. The Android, Windows and macOS builds are GPL-3.0. The iOS build is
+not GPL and may contain no GPL code, and the code in `lib/` goes into all of
+them. [LICENSING.md](LICENSING.md) says which build is under which terms,
+and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every component.
 
-Code in `lib/` goes into every build, and code in `ios/` goes into the iOS
-build. Code you send for these folders must be your own work, or under a
-licence that allows it in a build that is not GPL, such as MIT or BSD.
-GPL-3.0 code can go only into `android/` and `windows/`, which are part of
-the Android and Windows builds alone.
+These folders go into the iOS build:
+
+- `lib/`, which goes into every build;
+- `ios/`;
+- `windows/core/apple/` and `windows/core/internal/`, the tunnel core,
+  which the iOS app runs as well as the Windows and macOS apps.
+
+Code you send for these folders must be your own work, or under a licence
+that allows it in a build that is not GPL, such as MIT or BSD. Do not copy
+code from a GPL project into them, and do not translate such code into
+another language for them. GPL-3.0 code can go only into the rest of
+`android/` and `windows/`, which are part of the Android, Windows and macOS
+builds alone.
 
 ## Code of conduct
 

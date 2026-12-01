@@ -73,6 +73,10 @@ android/core/.src/
 # Pinned inputs staged by windows/core/stage.sh, and its build output
 windows/core/.assets/
 windows/core/dist/
+# The iOS copy of the core staged by ios/core/stage.sh, and what
+# ios/core/build.sh makes
+ios/core/.src/
+ios/core/dist/
 # What router/build.sh makes
 router/dist/
 # The installer, when iscc runs without /DOutDir

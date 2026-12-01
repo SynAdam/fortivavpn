@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && !ios
 
 // Package service runs fortiva-core under the system's service manager. On
 // macOS that is launchd: the app registers the daemon its bundle carries

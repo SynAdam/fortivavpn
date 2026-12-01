@@ -6,7 +6,8 @@ orders from the app over a named pipe. The app itself never runs elevated.
 
 The same executable is the macOS client's tunnel, run by launchd on a utun
 interface ([`macos/README.md`](../../macos/README.md)), and the router
-build's (below).
+build's (below). The same packages, built as a framework, are the iOS
+app's tunnel core ("The iOS build", below).
 
 | | |
 |---|---|
@@ -45,7 +46,8 @@ build's (below).
 trojan and ss (SIP002 and the older all-base64 form) links, from their public
 formats, and builds each one's outbound. socks, WireGuard and hysteria2
 links are not read. An error about a link never quotes the link, its id or
-its password.
+its password. The iOS build refuses Shadowsocks 2022 methods, because its
+core leaves that code out (`ss2022.go`).
 
 ## What differs from Android, and why
 
@@ -198,10 +200,22 @@ go test ./...       # runs on any platform; the engine tests run real doors in-p
 `internal/config/parity_test.go` compares the configuration built here with
 Android's for the same inputs, and lists every difference with its reason
 ([`internal/config/testdata/README.md`](internal/config/testdata/README.md)).
-`check_ios_build.sh` compiles `internal/link`, `internal/config`,
-`internal/xray`, `internal/engine`, `internal/control` and the pinned core for
-the iPhone and the iOS simulator, links them into a test C archive, and fails
-while a GPL module is in that build, naming the imports that bring it in.
+
+For the iOS build ("The iOS build", below):
+
+```bash
+../../ios/core/stage.sh                                              # the iOS copy of the core
+go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl ./...   # every test, on the iOS core
+GOFLAGS=-tags=fortiva_nogpl ./check_ios_build.sh                     # builds and links the binding for iOS, exits 0
+../../ios/core/build.sh                                              # the framework itself
+```
+
+`check_ios_build.sh` compiles the binding and every package it runs for the
+iPhone and the iOS simulator, with the iOS copy of the core, links the
+binding into a C archive for each, fails when a macOS file reaches the iOS
+build, and fails while a GPL module is in that build, naming the imports
+that bring it in. Without the tag it fails on sing and sing-shadowsocks,
+which the tag leaves out.
 
 `build.sh` refuses to emit a core that is not a Windows executable for the
 architecture asked for, was not built from `android/core/.src/xray-core`, or
@@ -258,6 +272,202 @@ that sites work with Wi-Fi and with Ethernet, that switching between the two
 keeps the tunnel, that `tunnelStats` reports the network, and what a DNS leak
 test shows.
 
+## The iOS build
+
+The iOS app's packet tunnel extension runs this core, built as
+`FortivaCore.framework` by [`ios/core/build.sh`](../../ios/core/build.sh)
+([`ios/core/README.md`](../../ios/core/README.md)). Swift keeps only what
+needs Apple's NetworkExtension: the start and stop, the routes, the DNS
+settings and the status. The app checks doors with the same framework.
+
+- **The binding.** [`apple`](apple) exports four C functions, all JSON in
+  and out: `FortivaInit`, `FortivaCall` (the pipe's framing and calls, from
+  [`internal/calls`](internal/calls)), `FortivaAttachTun` and
+  `FortivaFree`. [`internal/binding`](internal/binding) holds what they do,
+  so it is tested on any platform. It lives here because Go lets only code
+  inside `windows/core` import its `internal` packages.
+- **A start in two steps.** `Engine.Prepare` builds the configuration,
+  starts the doors with nothing captured and fetches through them, then
+  holds the tunnel. `Engine.Attach` adds the TUN inbound on the utun
+  descriptor NetworkExtension made, and reports the tunnel connected. The
+  inbound gets a copy of the descriptor (dup) through `xray.tun.fd`, set
+  from Go. `Connect` runs both steps, so the desktop and the router start
+  as before. A panic inside an attempt fails it with reason `config`.
+- **The interface.** `config.IOSAdapter`: the desktop's addresses and no
+  routes, because the extension sets the routes itself. IPv6 is captured
+  and refused.
+- **NAT64.** On an IPv6-only network with NAT64, as App Review tests on,
+  the extension passes the network's prefix with the call `setNat64`.
+  `engine.SetNAT64` then sends every connection the core dials to a public
+  IPv4 address to that address's NAT64 address ([`internal/nat64`](internal/nat64),
+  RFC 6052): the doors, the backend's outbounds, the door checks, and the
+  TCP connections of direct traffic. Door names are then looked up to their
+  IPv6 addresses. The binding puts the translating dialer in place once, at
+  `FortivaInit`, before anything dials; `setNat64` then changes only the
+  prefix. Direct UDP is not translated (see "Not done yet").
+- **No macOS code.** `GOOS=ios` matches the `darwin` build tag, so the
+  macOS host files are `darwin && !ios`. A file meant for both names `ios`
+  in its constraint (`ios || darwin`), and `check_ios_build.sh` fails on
+  any other darwin file in the iOS build.
+- **No GPL code.** The build sets the `fortiva_nogpl` tag and uses the iOS
+  copy of the core (`ios/core/.src/go.ios.mod`), whose patches leave
+  Shadowsocks 2022 out (sing and sing-shadowsocks are GPL-3.0), answer an
+  IPv6 SYN with a reset, and close the descriptor copy when the tunnel
+  closes. With the tag, the parity test sets the two Shadowsocks 2022
+  inputs aside and checks that the iOS build refuses both.
+
+The packet path runs on a Mac without a phone:
+`internal/engine/tunfd_darwin_test.go` gives `Attach` one end of a Unix
+datagram socket pair, which carries packets as a utun does, and runs a
+client network stack on the other end. It checks lookups over TCP and UDP
+through the door, that QUIC is refused, and that a TLS connection to an
+address of Iran's sinkhole reaches its name through the door. On the iOS
+core it also checks that IPv6 is refused at once and a dual-stack name then
+loads over IPv4, that a closed tunnel closes its copy, that a panic after
+the inbound is in closes the tunnel, and that five starts on one descriptor
+each carry traffic. Two cases need addresses a test may not name and are
+left to the device tests: a lookup to a resolver the app did not set, and
+an Iranian address going direct. `tunfd_root_darwin_test.go`
+does the same on a real utun, as root:
+`sudo FORTIVA_UTUN_TEST=1 go test ./internal/engine -run Utun` (with the
+`-modfile` and `-tags` above for the iOS core).
+
+The core's memory on a Mac: `footprint_darwin_test.go` runs the core in a
+process of its own, with the extension's memory limit, five doors and the
+packet socket pair, and reads its `phys_footprint` after each step of a
+load (200 open connections, large downloads and an upload) with
+`footprint(1)`. It only measures, so it runs only with
+`FORTIVA_FOOTPRINT=1` (`ios/core/README.md` has the numbers).
+
+## Trying doors with doorsweep
+
+[`cmd/doorsweep`](cmd/doorsweep) dials doors through the iOS code path
+without a phone. For each door it first runs the extension's start up to
+the utun, on an engine set up as the binding sets one up
+(`config.IOSAdapter`): `Prepare` builds the configuration, starts the door
+with nothing captured and fetches the test URL through it, and the tunnel
+then stops. No utun is attached. It then runs the app's door check
+(`realPingDetail`). It never prints a link, a key, an address, a host name
+or an id.
+
+### The doors file
+
+The file holds one door per line: a share link, or
+`{"label": ..., "link": ..., "doorOutbound": ...}`. `doorOutbound` is the
+backend's outbound for the door as the app gets it,
+`{"outbound": ..., "helper_outbounds": [...]}`, written as text or as an
+object. Blank lines and lines starting with `#` are skipped. Each door is
+known by its line number.
+
+Real links are credentials. The file must be `chmod 600` and outside every
+git repository, and doorsweep refuses it otherwise. The label is the only
+text doorsweep copies from the file into its results, after scrubbing the
+names and addresses it can see, so a label should not name a door's address
+or host.
+
+### Options
+
+- `-timeout 5s`: how long each fetch through a door may take on the start
+  path. The door check keeps the app's 3 seconds.
+- `-url URL`: the test URL for both paths. It must answer HTTP 204 or 200.
+  Without it, the start fetches the app's two probe URLs and the check the
+  first one.
+- `-nat64 PREFIX`: dial every public IPv4 address through this NAT64 prefix
+  and look door names up to their IPv6 addresses only, as the extension does
+  on a network without IPv4. Use it on an IPv6-only network with NAT64,
+  usually with `64:ff9b::/96`. A Mac can join one that another Mac makes
+  with Internet Sharing's "Create NAT64 Network" option.
+- `-parallel 1`: how many doors to dial at once, up to 32. The results still
+  come out in the file's order. Keep 1 for timings that go into a report,
+  because doors dialled at once share the network.
+- `-table`: a table for people instead of JSON.
+- `-assets DIR`: the folder with `geoip.dat` and `geosite.dat`, which
+  `Prepare` needs. Without it doorsweep uses `.assets` when run from
+  `windows/core`, or the program's own folder.
+
+### What it writes
+
+One JSON object per door, in the file's order:
+
+```json
+{"index":3,"label":"ws over TLS","core":"ios","scheme":"vless","transport":"ws","security":"tls","split":true,"ok":false,"ms":5012,"error":"timeout","start":{"ok":false,"ms":5012,"error":"timeout","detail":"...","reason":"verify"},"check":{"ok":true,"ms":412}}
+```
+
+- `index` is the door's line number, and `label` its label, scrubbed.
+- `core` is `ios` for a build with the `fortiva_nogpl` tag, and `full`
+  otherwise.
+- `scheme`, `transport` and `security` say how the start dialled the door:
+  from the backend's outbound when it was used, from the link otherwise.
+  `split` says whether the door's TLS hello is cut, by the link's
+  `fragment` or `fm`, or by the backend's splitter.
+- `doorOutbound` is `used`; `unused` when the app's checks refused the
+  outbound and the link was dialled; `refused` when the core would not start
+  with it and the start went on from the link. It is absent for a door
+  without one. The door check always dials the link.
+- `ok` is true when both paths passed. `ms` is the start's time. `error` is
+  the class of the start's failure, or of the check's when only the check
+  failed.
+- `start` and `check` give each path's `ok`, `ms`, `error`, and `detail`,
+  the core's words with link values, ids, addresses and names taken out.
+  The start adds `reason` (`config`, `start` or `verify`). The check adds
+  `tcp` and `tcpMs`: how a plain TCP connection to the door's address went.
+
+The classes are `link`, `config`, `start`, `dns`, `refused`, `reset`,
+`unreachable`, `tls`, `timeout`, `eof`, `http` and `other`. When the plain
+TCP connection fails, its outcome is the class of the check, and also of a
+start that dialled the link, because the core's HTTP client then sees only
+a connection that closed or stayed silent.
+
+### On a Mac
+
+Build it with the iOS core and tag, so it dials with the code the framework
+has. Without them it has Shadowsocks 2022, which the iOS app does not, and
+each result says `"core":"full"`.
+
+```bash
+cd windows/core
+./stage.sh && ../../ios/core/stage.sh
+dir=$(mktemp -d)
+go build -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl -o "$dir/doorsweep" ./cmd/doorsweep
+"$dir/doorsweep" ~/fortiva-doors.txt > "$dir/results.jsonl"
+"$dir/doorsweep" -table ~/fortiva-doors.txt
+"$dir/doorsweep" -nat64 64:ff9b::/96 ~/fortiva-doors.txt   # on an IPv6-only network with NAT64
+```
+
+A Mac's network has given false failures before. Run a door that fails
+only from the Mac again from a server before anyone acts on the result.
+
+### On a Linux server
+
+Build for the server's processor: `uname -m` prints `x86_64` for
+`GOARCH=amd64` and `aarch64` for `GOARCH=arm64`. Copy the program, the
+routing data and the doors file into a new folder there, run the program
+with a memory cap, and delete the folder. Run only the program on the
+server, never a test suite.
+
+```bash
+# $server is the server's ssh destination, and $dir the folder from the Mac steps.
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -modfile=../../ios/core/.src/go.ios.mod \
+  -tags fortiva_nogpl -o "$dir/doorsweep-linux" ./cmd/doorsweep
+remote=$(ssh "$server" mktemp -d)
+scp "$dir/doorsweep-linux" .assets/geoip.dat .assets/geosite.dat "$server:$remote/"
+scp ~/fortiva-doors.txt "$server:$remote/doors.txt"
+ssh "$server" "chmod 600 $remote/doors.txt && systemd-run --scope --quiet -p MemoryMax=512M \
+  $remote/doorsweep-linux $remote/doors.txt" > "$dir/results.jsonl"
+ssh "$server" rm -rf "$remote"
+```
+
+`systemd-run --scope` with `MemoryMax` needs root, or `--user` on a server
+whose user sessions may set memory limits.
+
+### Where the results go
+
+Results go in `research/`: the JSON lines, or a table made from them, with
+the date, the core, where the run was made (the Mac or a server, and
+whether with `-nat64`) and the options. The links and the doors file never
+go there, nor into any other file in the repository. Keep the doors file in
+its private folder and delete every copy on a server after the run.
+
 ## The router build
 
 This module also builds Fortiva for OpenWrt routers
@@ -293,8 +503,16 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - The build option that dials a backend helper through `dialerProxy` inside
   the iOS extension (see "iOS will dial the helper through `dialerProxy`"
   above).
+- The iOS app does not use the binding yet; the extension and the app move
+  to it in a later change. `realPing` and `realPingDetail` take only the
+  link, not Android's `splitter`, `timeoutMs` and `doorOutbound`.
 - The router's agent (`internal/agent`) sends no door outbounds, own doors
   or session settings yet.
+- On iOS with a NAT64 prefix set, direct UDP to a public IPv4 address (the
+  `geoip:ir` and `domain:ir` rules) is not translated and fails. The TUN
+  inbound gives each UDP packet its destination, and the freedom outbound
+  sends it there with `WriteTo`, past the system dialer. Lookups and UDP
+  through the doors are not affected, and UDP 443 is refused anyway.
 - A network change re-measures a group of doors only. A single door keeps
   its connections pinned to the old interface until they time out.
 - The app's reach checks while the tunnel looks stalled run inside the

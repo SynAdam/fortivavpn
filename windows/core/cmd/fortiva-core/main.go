@@ -34,6 +34,7 @@ import (
 	"github.com/xtls/xray-core/core"
 	_ "github.com/xtls/xray-core/main/distro/all"
 
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/calls"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/service"
@@ -65,7 +66,7 @@ func main() {
 	case "uninstall":
 		err = service.Uninstall()
 	case "version":
-		out, _ := json.MarshalIndent(hello(), "", "  ")
+		out, _ := json.MarshalIndent(calls.Hello(version), "", "  ")
 		fmt.Println(string(out))
 	case "call":
 		err = call(os.Args[2:])
@@ -149,7 +150,10 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string) error {
 	defer stop()
 	go watchReplaced(ctx, stop, eng, logs.Printf)
 
-	srv := &control.Server{Handler: newHandler(eng, logs, binder), Logf: logs.Printf}
+	srv := &control.Server{
+		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place}),
+		Logf:    logs.Printf,
+	}
 	err = srv.Serve(ctx, l)
 	eng.Close()
 	return err
@@ -186,16 +190,6 @@ func setAssetLocation(dir string) error {
 
 func resolve(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-}
-
-func hello() map[string]any {
-	return map[string]any{
-		"protocol": control.ProtocolVersion,
-		"core":     version,
-		"xray":     core.Version(),
-		"os":       runtime.GOOS,
-		"arch":     runtime.GOARCH,
-	}
 }
 
 func call(args []string) error {

@@ -154,6 +154,25 @@ var MacAdapter = AdapterSpec{
 	Routes:  Adapter.Routes,
 }.WithoutIPv6()
 
+// IOSAdapter is the utun interface of the iOS packet tunnel extension.
+// NetworkExtension makes the interface and gives the extension its file
+// descriptor, which the engine hands to the TUN inbound (Engine.Attach).
+// The extension sets the interface's addresses, routes and resolvers with
+// NEPacketTunnelNetworkSettings, so the inbound adds no routes here.
+//
+// The addresses are the desktop's. The extension must give the interface
+// addresses inside these two networks, so that the routing rule that
+// refuses the interface's own network matches what the extension sets.
+// IPv6 is captured and refused, because the servers have no IPv6 to send
+// it out from. The name only appears in the core's log: with a
+// descriptor, the inbound never opens an interface by name, and without
+// one it refuses this name rather than make a utun of its own.
+var IOSAdapter = AdapterSpec{
+	Name:    "utun",
+	MTU:     1500,
+	Address: Adapter.Address,
+}
+
 // WithoutIPv6 is a with only its IPv4 addresses and routes. A Linux kernel
 // refuses an IPv6 address on an interface that has IPv6 turned off, and the
 // TUN inbound then fails to start.

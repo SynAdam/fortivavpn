@@ -11,6 +11,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
+	"runtime/debug"
 	"sync"
 	"syscall"
 	"time"
@@ -140,6 +142,13 @@ type Engine struct {
 	back    *moveBack
 	// release takes away what the Guard put around inst.
 	release func()
+	// held is a tunnel Prepare started, waiting for Attach.
+	held *prepared
+	// closesCopy is whether the core of the running tunnel took the copy
+	// of the descriptor Attach gave it, to close it itself; tunCopy is the
+	// copy's number, or -1. The tests read them.
+	closesCopy bool
+	tunCopy    int
 	// done closes when the latest attempt's goroutine has finished.
 	done    chan struct{}
 	attempt uint64
@@ -232,29 +241,158 @@ func (e *Engine) setLocked(state State, reason, errText string) {
 // Connect starts a tunnel through req's doors, replacing any running one.
 // It returns once the attempt has started; the outcome arrives as a status
 // change. A link that cannot be read is refused at once.
+//
+// Connect is Prepare and Attach in one attempt: the doors start and are
+// checked, then, when the engine captures, the TUN inbound goes in and
+// makes its own adapter. The iOS extension calls the two steps itself,
+// because there the interface belongs to NetworkExtension and the
+// extension sets it up between the two.
 func (e *Engine) Connect(req config.Request) (Status, error) {
+	st, _, _, err := e.begin(req, true)
+	return st, err
+}
+
+// Prepare is the first half of Connect: it starts req's doors with nothing
+// captured and fetches through them, replacing any running tunnel. It
+// waits for that to end and returns the status of its own attempt.
+// Connecting means the doors answered and Attach finishes the start.
+// Failed carries the reason. When a disconnect or another connect came in
+// meanwhile, the attempt is gone, and Prepare returns CodeNotConnected
+// rather than the status of whatever replaced it. The attempt's own limits
+// bound the wait: 8 seconds of lookups, then one fetch for each verify URL.
+func (e *Engine) Prepare(req config.Request) (Status, error) {
+	_, id, done, err := e.begin(req, false)
+	if err != nil {
+		return e.Status(), err
+	}
+	<-done
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.attempt != id {
+		return e.status, control.Errorf(control.CodeNotConnected, "this start was stopped or replaced before its doors were ready")
+	}
+	return e.status, nil
+}
+
+// Attach is the second half of Connect, after Prepare: the TUN inbound goes
+// in on fd, the file descriptor of the utun interface that
+// NetworkExtension made, and the tunnel is reported connected.
+//
+// The inbound gets a copy of fd (dup) and closes the copy when the tunnel
+// closes, which ends its read loop (ios/core/patches). fd itself stays the
+// caller's. Without the copy, a closed tunnel would leave the descriptor
+// in a Go file whose finalizer closes it later, when NetworkExtension may
+// have given the same number to the next tunnel.
+//
+// It returns an error when no prepared tunnel is waiting, or when the
+// inbound did not start, which also leaves the tunnel Failed with
+// ReasonAdapter. An engine that does not capture adds no inbound and only
+// reports the tunnel connected. A panic on the way is an error too, and
+// what the start had made is closed (cleanUp).
+func (e *Engine) Attach(fd int) (st Status, err error) {
+	if fd < 0 {
+		return e.Status(), control.Errorf(control.CodeBadRequest, "no file descriptor")
+	}
+	e.mu.Lock()
+	p := e.held
+	e.held = nil
+	e.mu.Unlock()
+	if p == nil {
+		return e.Status(), control.Errorf(control.CodeNotConnected, "no tunnel is waiting for its interface")
+	}
+	run := &attemptRun{id: p.id, p: p, reason: ReasonAdapter}
+	defer func() {
+		if r := recover(); r != nil {
+			e.cleanUp(run, r)
+			st, err = e.Status(), control.Errorf(control.CodeStartFailed, "internal error: %v", r)
+		}
+	}()
+	if err := e.attach(run, fd); err != nil {
+		return e.Status(), control.Errorf(control.CodeStartFailed, "%v", err)
+	}
+	return e.Status(), nil
+}
+
+// errStopped is an attempt that a disconnect or another connect replaced.
+var errStopped = errors.New("the start was stopped or replaced")
+
+// prepared is a tunnel whose doors answered, before anything is captured.
+type prepared struct {
+	// id is the attempt that started it, and ctx ends with that attempt.
+	id    uint64
+	ctx   context.Context
+	inst  *core.Instance
+	built *config.Built
+	sess  *session
+	// adapter is the TUN interface built was made for.
+	adapter config.AdapterSpec
+	// closesCopy and tunCopy: see Engine.
+	closesCopy bool
+	tunCopy    int
+}
+
+// close stops the readings and closes the instance. A nil p does nothing,
+// and so does a second close.
+func (p *prepared) close() {
+	if p == nil {
+		return
+	}
+	p.sess.close()
+	p.sess = nil
+	if p.inst != nil {
+		_ = p.inst.Close()
+		p.inst = nil
+	}
+}
+
+// attemptRun is what one attempt has started and not yet handed on, so
+// that cleanUp can close it after a panic. Each step records what it
+// starts, and clears what it hands to the engine (hold, commit) or closes
+// itself.
+type attemptRun struct {
+	id uint64
+	// p is the doors' instance and readings, from the moment the instance
+	// starts.
+	p *prepared
+	// release takes away what the Guard put around the tunnel.
+	release func()
+	// reason is the step the attempt is in, for the failure a panic
+	// reports: ReasonConfig while the doors start, ReasonAdapter from the
+	// TUN inbound on.
+	reason string
+}
+
+// begin starts an attempt, replacing whatever runs or is starting. With
+// attach the attempt goes on to Attach's step by itself, with an adapter
+// the inbound makes; without it, the prepared tunnel is held for Attach.
+// id is the attempt's number, and done closes when its goroutine has
+// finished.
+func (e *Engine) begin(req config.Request, attach bool) (st Status, id uint64, done chan struct{}, err error) {
 	if _, err := config.Ping(req.Link); err != nil {
-		return e.Status(), control.Errorf(control.CodeInvalidLink, "%v", err)
+		return e.Status(), 0, nil, control.Errorf(control.CodeInvalidLink, "%v", err)
 	}
 
 	e.mu.Lock()
 	if e.cancel != nil {
 		e.cancel()
 	}
-	old, oldRelease, oldExtras := e.inst, e.release, e.takeExtrasLocked()
-	e.inst, e.doors, e.release = nil, nil, nil
-	prev, done := e.done, make(chan struct{})
+	old, oldRelease, oldExtras, oldHeld := e.inst, e.release, e.takeExtrasLocked(), e.held
+	e.inst, e.doors, e.release, e.held = nil, nil, nil, nil
+	prev := e.done
+	done = make(chan struct{})
 	e.done = done
 	e.attempt++
-	id := e.attempt
+	id = e.attempt
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	e.setLocked(Connecting, "", "")
-	st := e.status
+	st = e.status
 	e.mu.Unlock()
 
 	go func() {
+		run := &attemptRun{id: id, reason: ReasonConfig}
 		defer close(done)
+		defer e.recoverAttempt(run)
 		// An attempt still starting goes first, then the old tunnel: both
 		// may hold the adapter's name, and the new one is created with the
 		// same name. A cancelled attempt ends within its current step.
@@ -262,29 +400,97 @@ func (e *Engine) Connect(req config.Request) (Status, error) {
 			<-prev
 		}
 		oldExtras()
+		oldHeld.close()
 		if old != nil {
 			_ = old.Close()
 		}
 		if oldRelease != nil {
 			oldRelease()
 		}
-		e.run(ctx, id, req)
+		if !e.prepare(ctx, req, run) {
+			return
+		}
+		if attach {
+			_ = e.attach(run, -1)
+		} else {
+			e.hold(run)
+		}
 	}()
-	return st, nil
+	return st, id, done, nil
 }
 
-func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
-	fail := func(reason string, err error) {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		if e.attempt == id {
-			// A connect that replaced a running tunnel leaves what its Host.Up
-			// did; with no tunnel now, that goes too.
-			e.hostDownLocked()
-			e.setLocked(Failed, reason, err.Error())
+// testHookPrepared runs once an attempt's doors have started, before they
+// are checked. Only tests set it, to make an attempt panic there.
+var testHookPrepared func(p *prepared)
+
+// recoverAttempt turns a panic in an attempt into a failed start, so that
+// a bug in the configuration builder costs the attempt and not the
+// process. On iOS the process is the whole extension, and on Windows the
+// service. It must be deferred in the attempt's goroutine.
+func (e *Engine) recoverAttempt(run *attemptRun) {
+	if r := recover(); r != nil {
+		e.cleanUp(run, r)
+	}
+}
+
+// cleanUp closes what run had started when a panic r stopped it, and
+// reports the attempt failed. Before the panic was recovered, the service
+// or the extension ended, and the process going took everything with it.
+// Now the process stays, so nothing the attempt made may keep running:
+// not the doors' instance, not the TUN inbound in it (which closes the
+// adapter, or on iOS the copy of the descriptor), and not the Guard's
+// filters. A tunnel the attempt had already made the running one is taken
+// back too, and failAttempt undoes Host.Up, so that a tunnel reported
+// failed does not still capture the system's traffic.
+func (e *Engine) cleanUp(run *attemptRun, r any) {
+	e.opts.Logs.Printf("[engine] the connect stopped on a bug: %v\n%s", r, debug.Stack())
+	e.mu.Lock()
+	var inst *core.Instance
+	var release func()
+	extras := func() {}
+	var held *prepared
+	if e.attempt == run.id {
+		inst, release, extras = e.inst, e.release, e.takeExtrasLocked()
+		e.inst, e.doors, e.release = nil, nil, nil
+		if e.held != nil && e.held.id == run.id {
+			held, e.held = e.held, nil
 		}
 	}
+	e.mu.Unlock()
 
+	extras()
+	held.close()
+	run.p.close()
+	if inst != nil {
+		_ = inst.Close()
+	}
+	for _, f := range []func(){run.release, release} {
+		if f != nil {
+			f()
+		}
+	}
+	run.p, run.release = nil, nil
+	e.failAttempt(run.id, run.reason, fmt.Errorf("internal error: %v", r))
+}
+
+// failAttempt reports attempt id as failed, unless a newer one replaced it.
+func (e *Engine) failAttempt(id uint64, reason string, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.attempt == id {
+		// A connect that replaced a running tunnel leaves what its Host.Up
+		// did; with no tunnel now, that goes too.
+		e.hostDownLocked()
+		e.setLocked(Failed, reason, err.Error())
+	}
+}
+
+// prepare builds req's configuration, starts its doors with nothing
+// captured and fetches through them, leaving the started tunnel in run.p.
+// It returns false when the attempt failed, which it has reported, or was
+// replaced.
+func (e *Engine) prepare(ctx context.Context, req config.Request, run *attemptRun) bool {
+	id := run.id
 	adapter := e.adapter()
 	build := func(req config.Request) (*config.Built, error) {
 		resolveCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -293,8 +499,8 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 	}
 	built, err := build(req)
 	if err != nil {
-		fail(ReasonConfig, err)
-		return
+		e.failAttempt(id, ReasonConfig, err)
+		return false
 	}
 	for i, why := range built.Skipped {
 		e.opts.Logs.Printf("[engine] door %d left out: %s", i, why)
@@ -330,61 +536,106 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 		}
 	}
 	if err != nil {
-		fail(ReasonStart, err)
-		return
+		e.failAttempt(id, ReasonStart, err)
+		return false
 	}
+	p := &prepared{id: id, ctx: ctx, inst: inst, built: built, adapter: adapter, tunCopy: -1}
+	run.p = p
 	// The readings start with the core, as on Android, so the first byte
 	// down is timed from the start.
-	sess := startSession(inst, sessionSettingsOf(req))
+	p.sess = startSession(inst, sessionSettingsOf(req))
+	if testHookPrepared != nil {
+		testHookPrepared(p)
+	}
 
 	took, err := verify(ctx, inst, e.opts.VerifyURLs, e.opts.VerifyTimeout)
 	if err != nil {
-		sess.close()
-		_ = inst.Close()
-		fail(ReasonVerify, err)
-		return
+		p.close()
+		run.p = nil
+		e.failAttempt(id, ReasonVerify, err)
+		return false
 	}
 	e.opts.Logs.Printf("[engine] doors answered in %v", took.Round(time.Millisecond))
+	return true
+}
 
-	var release func()
+// hold keeps run's tunnel for Attach, unless its attempt was replaced
+// meanwhile.
+func (e *Engine) hold(run *attemptRun) {
+	p := run.p
+	run.p = nil
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.attempt != p.id {
+		p.close()
+		return
+	}
+	e.held = p
+	e.opts.Logs.Printf("[engine] doors ready; waiting for the tunnel interface")
+}
+
+// attach adds the TUN inbound to run's tunnel when the engine captures, on
+// the descriptor fd, or with fd < 0 on an adapter the inbound makes
+// itself, and then reports the tunnel connected. It owns run's tunnel: on
+// a failure it is closed, and a failure to add the inbound is reported as
+// ReasonAdapter.
+func (e *Engine) attach(run *attemptRun, fd int) error {
+	p := run.p
+	run.reason = ReasonAdapter
 	if e.opts.Capture {
-		if ctx.Err() != nil {
+		if p.ctx.Err() != nil {
 			// Replaced or disconnected while the doors were checked: no
 			// adapter for an attempt nobody waits for.
-			sess.close()
-			_ = inst.Close()
-			return
+			p.close()
+			run.p = nil
+			return errStopped
 		}
-		if err := addInbound(inst, built.Tun); err != nil {
-			sess.close()
-			_ = inst.Close()
-			fail(ReasonAdapter, err)
-			return
+		var err error
+		if fd >= 0 {
+			if p.tunCopy, p.closesCopy, err = addTunInbound(p.inst, p.built.Tun, fd); err == nil && !p.closesCopy {
+				e.opts.Logs.Printf("[engine] this core does not close its copy of the tunnel's descriptor; build it with ios/core/build.sh")
+			}
+		} else {
+			err = addInbound(p.inst, p.built.Tun)
+		}
+		if err != nil {
+			p.close()
+			run.p = nil
+			e.failAttempt(p.id, ReasonAdapter, err)
+			return err
 		}
 		if e.opts.Guard != nil {
-			if release, err = e.opts.Guard(adapter); err != nil {
+			release, err := e.opts.Guard(p.adapter)
+			if err != nil {
 				release = nil
 				e.opts.Logs.Printf("[engine] the tunnel runs without its filters: %v", err)
 			}
+			run.release = release
 		}
 	}
+	return e.commit(run)
+}
 
+// commit makes run's tunnel the running one and reports it connected,
+// unless its attempt was replaced meanwhile.
+func (e *Engine) commit(run *attemptRun) error {
+	p, release := run.p, run.release
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.attempt != id {
+	if e.attempt != p.id {
 		// Disconnected or replaced while starting.
-		sess.close()
-		_ = inst.Close()
+		run.p, run.release = nil, nil
+		p.close()
 		if release != nil {
 			release()
 		}
-		return
+		return errStopped
 	}
 	// Under the lock, so a disconnect cannot run its Host.Down before this
 	// Up and leave the system pointed at a tunnel that is gone.
 	if e.opts.Capture && e.opts.Host != nil {
 		var dns []string
-		if tun, ok := built.Tun.Settings.(xray.TunSettings); ok {
+		if tun, ok := p.built.Tun.Settings.(xray.TunSettings); ok {
 			dns = tun.DNS
 		}
 		// A tunnel without them still carries traffic, so this is no
@@ -394,12 +645,16 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 		}
 		e.dns = dns
 	}
-	e.inst, e.doors, e.release = inst, built.Doors, release
-	e.session = sess
-	if len(built.Doors) > 1 {
-		e.back = startMoveBack(built.MoveBack, e.opts.Logs)
+	// The engine owns the tunnel from here: cleanUp takes it back from
+	// e.inst, not from run.
+	e.inst, e.doors, e.release = p.inst, p.built.Doors, release
+	e.session, e.closesCopy, e.tunCopy = p.sess, p.closesCopy, p.tunCopy
+	run.p, run.release = nil, nil
+	if len(p.built.Doors) > 1 {
+		e.back = startMoveBack(p.built.MoveBack, e.opts.Logs)
 	}
 	e.setLocked(Connected, "", "")
+	return nil
 }
 
 // takeExtrasLocked hands over what runs beside the tunnel's instance, the
@@ -444,9 +699,9 @@ func (e *Engine) stop(reason string) Status {
 		e.cancel = nil
 	}
 	e.attempt++
-	inst, release, extras := e.inst, e.release, e.takeExtrasLocked()
+	inst, release, extras, held := e.inst, e.release, e.takeExtrasLocked(), e.held
 	wasUp := inst != nil
-	e.inst, e.doors, e.release = nil, nil, nil
+	e.inst, e.doors, e.release, e.held = nil, nil, nil, nil
 	if inst != nil {
 		e.setLocked(Disconnecting, "", "")
 	}
@@ -455,6 +710,7 @@ func (e *Engine) stop(reason string) Status {
 	// The filters go after the adapter, so nothing is sent around the
 	// tunnel while it is still there.
 	extras()
+	held.close()
 	if inst != nil {
 		_ = inst.Close()
 	}

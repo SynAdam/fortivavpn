@@ -1,0 +1,205 @@
+// Package calls answers the app's calls to the tunnel. The desktop
+// service's pipe (cmd/fortiva-core) and the iOS binding (windows/core/apple)
+// take the same requests and give the same answers, so a change to a call
+// reaches every platform at once.
+//
+// Where a call has a twin on the app's mobile channel
+// (com.vpn.fortivavpn/tunnel) it has that name and answers in that shape,
+// so the app passes it through.
+package calls
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/xtls/xray-core/core"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
+)
+
+// Options says what the calls run against.
+type Options struct {
+	Engine *engine.Engine
+	Logs   *engine.LogSink
+	// Binder names the network in tunnelStats and diagnostics. Nil leaves
+	// "network" out, as on iOS, where the app reads it from the system.
+	Binder engine.Binder
+	// Version is the app's version the core was built for.
+	Version string
+	// Place answers "place". Nil leaves the call out.
+	Place func() map[string]any
+	// IOS selects the iOS extension's calls: "prepare" and "stop" in place
+	// of "connect", "watch" and "disconnect", and "networkChanged". The
+	// extension starts a tunnel in two steps, and the second step takes a
+	// file descriptor, so it is a function of the binding of its own
+	// (FortivaAttachTun) rather than a call.
+	IOS bool
+}
+
+// Hello is the answer to "hello": the protocol, the versions and the
+// platform.
+func Hello(version string) map[string]any {
+	return map[string]any{
+		"protocol": control.ProtocolVersion,
+		"core":     version,
+		"xray":     core.Version(),
+		"os":       runtime.GOOS,
+		"arch":     runtime.GOARCH,
+	}
+}
+
+// Handler maps the calls to the engine.
+func Handler(o Options) control.Handler {
+	eng, logs := o.Engine, o.Logs
+	return func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+		switch method {
+		case "hello":
+			return Hello(o.Version), nil
+
+		case "status":
+			return eng.Status(), nil
+
+		case "tunnelStats":
+			// beat: the app's heartbeat asks, and the answer carries the
+			// session block when the backend turned the readings on.
+			var p struct {
+				Beat bool `json:"beat"`
+			}
+			if err := Decode(params, &p); err != nil {
+				return nil, err
+			}
+			return eng.Stats(p.Beat), nil
+
+		case "realPing", "realPingDetail":
+			var p struct {
+				Link string `json:"link"`
+			}
+			if err := Decode(params, &p); err != nil {
+				return nil, err
+			}
+			if method == "realPing" {
+				return eng.RealPing(ctx, p.Link), nil
+			}
+			return eng.RealPingDetail(ctx, p.Link), nil
+
+		case "diagnostics":
+			st := eng.Status()
+			d := map[string]any{
+				"core":     o.Version,
+				"xray":     core.Version(),
+				"state":    string(st.State),
+				"core_log": strings.Join(logs.Tail(80), "\n"),
+			}
+			if st.Reason != "" {
+				d["failure"] = st.Reason
+				d["failure_error"] = st.Error
+			}
+			if o.Binder != nil {
+				if network := o.Binder.Network(); network != "" {
+					d["network"] = network
+				}
+			}
+			return d, nil
+
+		case "logs":
+			var p struct {
+				Lines int `json:"lines"`
+			}
+			if err := Decode(params, &p); err != nil {
+				return nil, err
+			}
+			return logs.Tail(p.Lines), nil
+		}
+
+		if o.IOS {
+			return iosCall(eng, method, params)
+		}
+		return desktopCall(ctx, o, method, params)
+	}
+}
+
+// desktopCall answers the calls only the desktop service has.
+func desktopCall(ctx context.Context, o Options, method string, params json.RawMessage) (any, error) {
+	eng := o.Engine
+	switch method {
+	case "watch":
+		// Blocks until the status is newer than "after", so the app hears
+		// of a change at once without polling. Bounded under the server's
+		// call timeout; the app just asks again.
+		var p struct {
+			After     uint64 `json:"after"`
+			TimeoutMs int    `json:"timeoutMs"`
+		}
+		if err := Decode(params, &p); err != nil {
+			return nil, err
+		}
+		wait := time.Duration(p.TimeoutMs) * time.Millisecond
+		if wait <= 0 || wait > 25*time.Second {
+			wait = 25 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		return eng.Watch(ctx, p.After), nil
+
+	case "connect":
+		var req config.Request
+		if err := Decode(params, &req); err != nil {
+			return nil, err
+		}
+		return eng.Connect(req)
+
+	case "disconnect":
+		return eng.Disconnect(), nil
+
+	case "place":
+		if o.Place != nil {
+			return o.Place(), nil
+		}
+	}
+	return nil, control.Errorf(control.CodeUnknownMethod, "%s", method)
+}
+
+// iosCall answers the calls only the iOS extension has.
+func iosCall(eng *engine.Engine, method string, params json.RawMessage) (any, error) {
+	switch method {
+	case "prepare":
+		// The first half of a start: it returns once the doors answered,
+		// with the state "connecting", or failed, with the state "failed"
+		// and a reason. The extension then sets the interface up and
+		// attaches it. A start that a stop or another prepare replaced
+		// meanwhile answers NOT_CONNECTED.
+		var req config.Request
+		if err := Decode(params, &req); err != nil {
+			return nil, err
+		}
+		return eng.Prepare(req)
+
+	case "stop":
+		return eng.Disconnect(), nil
+
+	case "networkChanged":
+		eng.NetworkChanged()
+		return nil, nil
+	}
+	return nil, control.Errorf(control.CodeUnknownMethod, "%s", method)
+}
+
+// Decode reads a call's parameters, refusing fields the call does not have:
+// a misspelt field from the app should fail loudly, not be ignored.
+func Decode(params json.RawMessage, v any) error {
+	if len(params) == 0 || string(params) == "null" {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(params))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return control.Errorf(control.CodeBadRequest, "params: %v", err)
+	}
+	return nil
+}

@@ -192,7 +192,6 @@ func TestShadowsocks(t *testing.T) {
 		{"ss://" + b64 + "@192.0.2.40:8388#s", "192.0.2.40", 8388, "aes-256-gcm", "pass-1"},
 		{"ss://" + b64 + "@192.0.2.40:8388/?plugin=v2ray-plugin%3Bmode%3Dwebsocket#s", "192.0.2.40", 8388, "aes-256-gcm", "pass-1"},
 		{"ss://chacha20-ietf-poly1305:pass-2@ss.example.net:8388#s", "ss.example.net", 8388, "chacha20-ietf-poly1305", "pass-2"},
-		{"ss://2022-blake3-aes-128-gcm:MDEyMzQ1Njc4OWFiY2RlZg%3D%3D@192.0.2.42:8388", "192.0.2.42", 8388, "2022-blake3-aes-128-gcm", "MDEyMzQ1Njc4OWFiY2RlZg=="},
 		{"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pa@ss-3@192.0.2.43:8388")) + "#legacy", "192.0.2.43", 8388, "aes-256-gcm", "pa@ss-3"},
 		{"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pass-4@[2001:db8::43]:8388")), "2001:db8::43", 8388, "aes-128-gcm", "pass-4"},
 	}
@@ -552,6 +551,23 @@ func TestErrorsHoldNoCredential(t *testing.T) {
 		}
 		if msg := err.Error(); strings.Contains(msg, secret) || strings.Contains(msg, "192.0.2") {
 			t.Errorf("the error quotes the link: %s", msg)
+		}
+	}
+}
+
+func TestSecurityAndNetwork(t *testing.T) {
+	for raw, want := range map[string][2]string{
+		"vless://" + testID + "@192.0.2.1:443?type=tcp&security=reality&pbk=cHVibGljLWtleQ": {"reality", "tcp"},
+		"vless://" + testID + "@192.0.2.1:443?type=websocket&security=tls":                  {"tls", "ws"},
+		"vless://" + testID + "@192.0.2.1:443?security=none":                                {"", "tcp"},
+		"trojan://made-up-password@192.0.2.31:443?type=grpc&serviceName=s":                  {"tls", "grpc"},
+	} {
+		l, err := Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]string{l.Security(), l.Network()}; got != want {
+			t.Errorf("%s: got %v, want %v", raw, got, want)
 		}
 	}
 }

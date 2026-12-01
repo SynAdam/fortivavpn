@@ -1,90 +1,246 @@
 #!/usr/bin/env bash
 #
-# Rebuild ios/Frameworks/LibXray.xcframework from pinned upstream sources.
+# Builds FortivaCore.xcframework, the tunnel core of the iOS app, from
+# source: the binding in windows/core/apple, with the iOS copy of the
+# patched Xray-core (stage.sh). Output, in ios/core/dist/ (ignored by git):
 #
-# Mirrors android/core/build.sh. Before this existed the framework was a
-# Fortiva fork nobody had the source for, six months stale, and outside the
-# policy in CORE-MAINTENANCE.md. See issue #30.
+#   FortivaCore.xcframework   a dynamic framework for the iPhone (ios-arm64)
+#                             and for the simulator (ios-arm64-simulator),
+#                             each with its dSYM, made before the binary is
+#                             stripped
+#   checksums.txt             what it was built from, and the SHA-256 of each
+#                             binary, to compare with a second build
 #
-# Usage:
-#   ios/core/build.sh              # build at the pinned tag and verify
-#   LIBXRAY_TAG=v26.8.1 ios/core/build.sh
+#   ios/core/build.sh
 #
-# Requires: go, Xcode, and gomobile (installed automatically if missing).
-
+# The framework is not committed: the public copy refuses Git LFS files and
+# files larger than GitHub takes, and the build needs only this repository,
+# Go and Xcode. The Mac that builds an iOS release runs this first.
+#
+# It refuses a framework that holds GPL code (sagernet/sing), a path of the
+# machine that built it, or a slice for the wrong platform, or that lacks
+# REALITY, Vision, the autoselect outbound, the TUN inbound, the finalmask
+# fragment or one of the four functions. It also runs windows/core's Go
+# tests and the patches' own tests on the iOS copy of the core, calls each
+# function through the C interface on this Mac, and links a test program
+# against both slices. Last, check_geo.sh refuses routing data under ios/
+# or in the framework that the iOS app may not ship (the GPL-3.0 geoip.dat
+# and geosite.dat of the other builds, or any without a recorded
+# permissive source).
+#
 set -euo pipefail
 
-# Pin. Upstream at this tag builds Xray-core
-# v1.260327.1-0.20260728075948-5ca6f4b7d4dc, which is the same commit
-# android/core pins, so both platforms run one core version.
-LIBXRAY_TAG="${LIBXRAY_TAG:-v26.7.28}"
+cd "$(dirname "$0")"
+readonly HERE="$PWD"
+readonly CORE="$HERE/../../windows/core"
+readonly MODFILE="$HERE/.src/go.ios.mod"
+readonly TAGS="fortiva_nogpl"
+readonly MIN_IOS="15.0"
+readonly NAME="FortivaCore"
+readonly BUNDLE_ID="com.vpn.fortivavpn.FortivaCore"
+readonly OUT="$HERE/dist"
+readonly EXPORTS=(_FortivaInit _FortivaCall _FortivaAttachTun _FortivaFree)
 
-# Only what a phone app needs. Upstream's own script also builds macos and
-# maccatalyst, which is where the 516 MB of the previous framework came from.
-# The simulator slice stays because the app has to link for simulator builds.
-TARGETS="ios,iossimulator"
-IOS_VERSION="15.0"
+log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-DEST="$REPO_ROOT/ios/Frameworks/LibXray.xcframework"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/libxray-build.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+command -v go >/dev/null || die "go not found"
+command -v xcrun >/dev/null || die "Xcode not found"
+xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || die "Xcode has no iPhone SDK"
+for tool in xcodebuild plutil shasum strings otool nm ar; do
+  command -v "$tool" >/dev/null || die "$tool not found"
+done
 
-command -v go >/dev/null || { echo "go is required" >&2; exit 1; }
-xcodebuild -version >/dev/null 2>&1 || { echo "Xcode is required" >&2; exit 1; }
-
-export PATH="$PATH:$(go env GOPATH)/bin"
-if ! command -v gomobile >/dev/null; then
-  echo "Installing gomobile..."
-  go install golang.org/x/mobile/cmd/gomobile@latest
+# The toolchain windows/core/go.mod pins, so the build does not depend on
+# the Go installed.
+if [[ -z "${GOTOOLCHAIN:-}" ]]; then
+  export GOTOOLCHAIN="$(awk '$1=="toolchain"{print $2}' "$CORE/go.mod")"
 fi
+# Only what this script passes.
+export GOFLAGS=""
 
-echo "Cloning XTLS/libXray at $LIBXRAY_TAG..."
-git clone --depth 1 --branch "$LIBXRAY_TAG" https://github.com/XTLS/libXray.git "$WORK/libXray" 2>/dev/null
+sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+size() { du -sh "$1" | cut -f1 | tr -d ' '; }
 
-cd "$WORK/libXray"
-echo "Xray-core pinned by this tag:"
-grep -E 'xtls/xray-core' go.mod | sed 's/^/  /'
+version=$(awk '$1=="version:"{print $2; exit}' ../../pubspec.yaml)
+[[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$ ]] || die "pubspec.yaml version $version is not X.Y.Z+N"
+readonly SHORT_VERSION="${BASH_REMATCH[1]}" BUILD_NUMBER="${BASH_REMATCH[2]}"
 
-gomobile init
-echo "Building for $TARGETS (this takes a few minutes)..."
-gomobile bind -target "$TARGETS" -iosversion "$IOS_VERSION" -o LibXray.xcframework .
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
-BIN="LibXray.xcframework/ios-arm64/LibXray.framework/LibXray"
+# --- 1. the core ---------------------------------------------------------------
+./stage.sh
 
-# The whole point of rebuilding from source: no fork symbols, and the current
-# single-dispatcher API rather than the fork's seven flat functions.
-if nm -a "$BIN" 2>/dev/null | grep -qi fortiva; then
-  echo "FAIL: fork symbols present in a build from upstream source" >&2
-  exit 1
-fi
-if ! nm -a "$BIN" 2>/dev/null | grep -q 'LibXrayInvoke'; then
-  echo "FAIL: LibXrayInvoke missing; ios/Runner/LibXrayCompat.swift needs it" >&2
-  exit 1
-fi
+# --- 2. tests ------------------------------------------------------------------
+log "testing windows/core on the iOS core"
+(cd "$CORE" && ./stage.sh >/dev/null && go test -modfile="$MODFILE" -tags "$TAGS" -count=1 ./... | grep -v 'no test files') \
+  || die "windows/core's tests fail on the iOS core"
+# The Shadowsocks tests of infra/conf, the patch's own among them, and the
+# TUN inbound's tests. The rest of infra/conf's tests need upstream's test
+# data, which the module does not carry.
+log "testing the patched packages in the iOS core"
+(cd .src/xray-core && go test -tags "$TAGS" -count=1 -run Shadowsocks ./infra/conf && go test -tags "$TAGS" -count=1 ./proxy/tun) \
+  || die "the iOS core's own tests fail"
 
-echo "Installing to $DEST"
-rm -rf "$DEST"
-cp -R LibXray.xcframework "$DEST"
+# --- 3. the C interface on this Mac -------------------------------------------
+log "calling each function through the C interface on this Mac"
+(cd "$CORE" && CGO_ENABLED=1 go build -modfile="$MODFILE" -tags "$TAGS" -trimpath \
+  -buildmode=c-archive -o "$work/mac/libfortivacore.a" ./apple) || die "the binding does not build for macOS"
+xcrun clang -I "$CORE/apple" abi_check.c "$work/mac/libfortivacore.a" \
+  -framework CoreFoundation -framework Security -lresolv -o "$work/mac/abi_check" \
+  || die "abi_check does not link with the binding"
+mkdir -p "$work/mac/state"
+"$work/mac/abi_check" "$work/mac/state" || die "the C interface does not answer as it should"
 
-cd "$REPO_ROOT"
-{
-  echo "# Generated by ios/core/build.sh - do not edit by hand."
-  echo "#"
-  echo "# libXray:    $LIBXRAY_TAG"
-  echo "# Xray-core:  $(grep -oE 'v1\.[0-9a-z.-]+' "$WORK/libXray/go.mod" | head -1)"
-  echo "# Built with: $(go version | awk '{print $3}'), $(xcodebuild -version | head -1 | tr ' ' '-'), gomobile bind -target $TARGETS -iosversion $IOS_VERSION"
-  echo "#"
-  echo "# Xray-core is the same commit android/core pins, so both platforms run one"
-  echo "# auditable core version with one upstream to watch."
-  echo
-  for slice in ios-arm64 ios-arm64_x86_64-simulator; do
-    printf '%s  %s\n' \
-      "$(shasum -a 256 "$DEST/$slice/LibXray.framework/LibXray" | cut -d' ' -f1)" \
-      "$slice/LibXray.framework/LibXray"
+# --- 4. the slices -------------------------------------------------------------
+# slice NAME: the SDK and clang target of the iPhone slice or the simulator
+# slice.
+sdk_of() { [[ "$1" == "ios-arm64" ]] && echo iphoneos || echo iphonesimulator; }
+target_of() { [[ "$1" == "ios-arm64" ]] && echo "arm64-apple-ios$MIN_IOS" || echo "arm64-apple-ios$MIN_IOS-simulator"; }
+platform_of() { [[ "$1" == "ios-arm64" ]] && echo 2 || echo 7; }
+plist_platform_of() { [[ "$1" == "ios-arm64" ]] && echo iPhoneOS || echo iPhoneSimulator; }
+
+printf '%s\n' "${EXPORTS[@]}" > "$work/exports"
+rm -rf "$OUT"
+mkdir -p "$OUT" "$work/dSYMs"
+
+for slice in ios-arm64 ios-arm64-simulator; do
+  sdk=$(xcrun --sdk "$(sdk_of "$slice")" --show-sdk-path)
+  clang=$(xcrun --sdk "$(sdk_of "$slice")" --find clang)
+  flags="-isysroot $sdk -target $(target_of "$slice")"
+  dir="$work/$slice"
+  mkdir -p "$dir"
+
+  log "building the $slice archive"
+  # Debug information stays in for the dSYM; the binary is stripped after.
+  (cd "$CORE" && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 CC="$clang $flags" CGO_CFLAGS="$flags" CGO_LDFLAGS="$flags" \
+    go build -modfile="$MODFILE" -tags "$TAGS" -trimpath -buildmode=c-archive -ldflags="-buildid=" \
+    -o "$dir/libfortivacore.a" ./apple) || die "the $slice archive does not build"
+  grep -q "FortivaAttachTun" "$dir/libfortivacore.h" || die "cgo's header lacks the binding's functions"
+
+  # Every object of the archive must be marked for this slice's platform:
+  # Xcode refuses an archive of mixed platforms.
+  mkdir -p "$dir/objects"
+  (cd "$dir/objects" && ar -x ../libfortivacore.a)
+  want=$(platform_of "$slice")
+  for o in "$dir/objects"/*.o; do
+    got=$(otool -l "$o" | awk '/cmd LC_BUILD_VERSION/ {f = 1} f && $1 == "platform" {print $2; exit}')
+    [[ "$got" == "$want" ]] || die "$slice: $(basename "$o") is for platform ${got:-none}, not $want"
   done
-} > ios/core/checksums.txt
 
-echo
-echo "Done. $(du -sh "$DEST" | cut -f1) in $DEST"
-cat ios/core/checksums.txt
+  log "linking $NAME.framework for $slice"
+  fw="$dir/$NAME.framework"
+  mkdir -p "$fw/Headers" "$fw/Modules"
+  $clang $flags -dynamiclib \
+    -install_name "@rpath/$NAME.framework/$NAME" \
+    -compatibility_version 1 -current_version "$SHORT_VERSION" \
+    -Wl,-exported_symbols_list,"$work/exports" \
+    -Wl,-all_load "$dir/libfortivacore.a" \
+    -framework CoreFoundation -framework Security -lresolv \
+    -o "$fw/$NAME" || die "$slice: the framework does not link"
+  # The dSYM is made from the archive's debug information before the strip.
+  dsymutil "$fw/$NAME" -o "$work/dSYMs/$slice/$NAME.framework.dSYM" || die "$slice: dsymutil failed"
+  strip -x "$fw/$NAME" || die "$slice: strip failed"
+
+  cp "$CORE/apple/FortivaCore.h" "$fw/Headers/"
+  cat > "$fw/Modules/module.modulemap" <<EOF
+framework module $NAME {
+  umbrella header "FortivaCore.h"
+  export *
+}
+EOF
+  cp PrivacyInfo.xcprivacy "$fw/"
+  plist="$fw/Info.plist"
+  plutil -create xml1 "$plist"
+  plutil -insert CFBundleDevelopmentRegion -string en "$plist"
+  plutil -insert CFBundleExecutable -string "$NAME" "$plist"
+  plutil -insert CFBundleIdentifier -string "$BUNDLE_ID" "$plist"
+  plutil -insert CFBundleInfoDictionaryVersion -string 6.0 "$plist"
+  plutil -insert CFBundleName -string "$NAME" "$plist"
+  plutil -insert CFBundlePackageType -string FMWK "$plist"
+  plutil -insert CFBundleShortVersionString -string "$SHORT_VERSION" "$plist"
+  plutil -insert CFBundleVersion -string "$BUILD_NUMBER" "$plist"
+  plutil -insert CFBundleSupportedPlatforms -array "$plist"
+  plutil -insert CFBundleSupportedPlatforms -string "$(plist_platform_of "$slice")" -append "$plist"
+  plutil -insert MinimumOSVersion -string "$MIN_IOS" "$plist"
+
+  log "checking $NAME.framework for $slice"
+  bin="$fw/$NAME"
+  otool -D "$bin" | grep -q "^@rpath/$NAME.framework/$NAME$" || die "$slice: the install name is not @rpath"
+  build=$(otool -l "$bin" | awk '/cmd LC_BUILD_VERSION/ {f = 1} f && ($1 == "platform" || $1 == "minos") {printf "%s ", $2} f && $1 == "minos" {exit}')
+  [[ "$build" == "$want $MIN_IOS " ]] || die "$slice: built for platform and minimum '$build', want '$want $MIN_IOS'"
+  exported=$(nm -gU "$bin" | awk '{print $3}' | sort | tr '\n' ' ')
+  [[ "$exported" == "$(printf '%s\n' "${EXPORTS[@]}" | sort | tr '\n' ' ')" ]] || die "$slice: exports $exported"
+  strings -a "$dir/libfortivacore.a" > "$dir/strings"
+  strings -a "$bin" >> "$dir/strings"
+  # sing and sing-shadowsocks are GPL-3.0 (ios/core/patches/xray-nogpl-ss2022.patch).
+  if grep -q "sagernet/sing" "$dir/strings"; then
+    die "$slice: the framework holds GPL code: sagernet/sing"
+  fi
+  grep -qF "Shadowsocks 2022 is not in this build" "$dir/strings" || \
+    die "$slice: built without the iOS core's patches (no fortiva_nogpl Shadowsocks)"
+  for feature in realitySettings xtls-rprx-vision xray.proxy.autoselect xray.proxy.tun \
+                 xray.transport.internet.finalmask.fragment FortivaAttachTun; do
+    grep -qF -- "$feature" "$dir/strings" || die "$slice: the core has no '$feature'"
+  done
+  if strings -a "$bin" | grep -q -e "/Users/" -e "$HOME"; then
+    die "$slice: the framework holds a path of this machine"
+  fi
+
+  # A program that calls the four functions links against the framework.
+  $clang $flags -F "$dir" -framework "$NAME" -I "$fw/Headers" \
+    -Wl,-rpath,@executable_path/Frameworks abi_check.c -o "$dir/abi_check" \
+    || die "$slice: a program does not link against the framework"
+done
+
+# --- 5. the XCFramework ----------------------------------------------------------
+log "making $NAME.xcframework"
+xcodebuild -create-xcframework \
+  -framework "$work/ios-arm64/$NAME.framework" \
+  -debug-symbols "$work/dSYMs/ios-arm64/$NAME.framework.dSYM" \
+  -framework "$work/ios-arm64-simulator/$NAME.framework" \
+  -debug-symbols "$work/dSYMs/ios-arm64-simulator/$NAME.framework.dSYM" \
+  -output "$OUT/$NAME.xcframework" >/dev/null || die "xcodebuild could not make the XCFramework"
+
+# --- 6. routing data -------------------------------------------------------------
+# The GPL-3.0 geoip.dat and geosite.dat of the other builds must never reach
+# the iOS app. First the guard itself: it must refuse the file stage.sh
+# staged for the desktop (step 2).
+log "checking the routing data under ios/ and in the framework"
+mkdir -p "$work/geo"
+cp "$CORE/.assets/geosite.dat" "$work/geo/" || die "windows/core/stage.sh staged no geosite.dat to check the guard with"
+if ./check_geo.sh "$work/geo" >/dev/null 2>&1; then
+  die "check_geo.sh let the GPL-3.0 geosite.dat through"
+fi
+./check_geo.sh ../../ios "$OUT" || die "routing data the iOS app may not ship (check_geo.sh)"
+
+# --- 7. record -------------------------------------------------------------------
+{
+  echo "# Generated by ios/core/build.sh. Not committed: compare it with a second build."
+  echo "#"
+  echo "# $NAME:   $version (ios-arm64, ios-arm64-simulator), minimum iOS $MIN_IOS"
+  echo "# Xray-core:     $(awk '$1=="github.com/xtls/xray-core" && $2 ~ /^v/ {print $2; exit}' "$CORE/go.mod")"
+  for p in ../../android/core/patches/xray-*.patch; do
+    echo "# Patch:         ${p#../../} sha256 $(sha256 "$p")"
+  done
+  for p in patches/*.patch; do
+    echo "# Patch:         ios/core/$p sha256 $(sha256 "$p")"
+  done
+  echo "# Tags:          $TAGS"
+  echo "# Built with:    $(go version | awk '{print $3}'), $(xcodebuild -version | head -1)"
+  echo
+  for slice in ios-arm64 ios-arm64-simulator; do
+    echo "$(sha256 "$OUT/$NAME.xcframework/$slice/$NAME.framework/$NAME")  $slice/$NAME.framework/$NAME"
+  done
+} > "$OUT/checksums.txt"
+
+log "built ios/core/dist"
+for slice in ios-arm64 ios-arm64-simulator; do
+  printf '  %-22s archive %s, framework binary %s (stripped), dSYM %s\n' "$slice" \
+    "$(size "$work/$slice/libfortivacore.a")" \
+    "$(size "$OUT/$NAME.xcframework/$slice/$NAME.framework/$NAME")" \
+    "$(size "$OUT/$NAME.xcframework/$slice/dSYMs")"
+done
+printf '  %-22s %s\n' "$NAME.xcframework" "$(size "$OUT/$NAME.xcframework")"
+cat "$OUT/checksums.txt"

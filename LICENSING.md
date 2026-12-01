@@ -65,21 +65,52 @@ years from the date you received that version.
 
 Copyright (c) 2026 The Fortiva Authors. All rights reserved.
 
-The iOS application contains no GPL-licensed code. None of the Android
-native layer is compiled into it; the iOS tunnel is built from entirely
-different components:
+The iOS app is not under the GPL, so it may hold no GPL-licensed code.
+
+**A correction.** This section used to say that the iOS app held no GPL
+code. That was wrong for the iOS builds made so far. They link LibXray
+(`ios/Frameworks/LibXray.xcframework`), and LibXray includes the
+Shadowsocks 2022 support of Xray-core, which is built on sing and
+sing-shadowsocks (GPL-3.0-or-later).
+
+**The fix.** The iOS tunnel moves to FortivaCore, which `ios/core/build.sh`
+builds from source with the `fortiva_nogpl` build tag. The tag leaves
+Shadowsocks 2022 out of Xray-core
+(`ios/core/patches/xray-nogpl-ss2022.patch`), so sing and sing-shadowsocks
+are not in the build, and the iOS app cannot use Shadowsocks 2022 links.
+`ios/core/build.sh` and `windows/core/check_ios_build.sh` refuse a build
+that contains them. An iOS release with FortivaCore holds these components:
 
 ```text
-  Xray-core, via LibXray            Mozilla Public License 2.0
-  hev-socks5-tunnel, via
-    FortivaNetBridge (Tun2SocksKit) MIT
-  Flutter packages                  MIT / BSD / Apache-2.0
+  The Fortiva authors' Go code from windows/core   see "The shared code"
+  Xray-core, with Fortiva's patches                Mozilla Public License 2.0
+  REALITY (github.com/xtls/reality)                Mozilla Public License 2.0; its
+                                                   files from Go's crypto/tls under
+                                                   BSD-3-Clause
+  The other Go modules Xray-core uses              MIT, BSD and Apache-2.0;
+                                                   juju/ratelimit under LGPL-3.0
+                                                   with a linking exception
+  The Go standard library                          BSD-3-Clause
+  Flutter packages                                 MIT / BSD / Apache-2.0
 ```
 
-MPL-2.0 is file-level copyleft: modifications to MPL-licensed files must be
-published, but linking from other code is permitted, and we ship those files
-unmodified. None of the above obliges the surrounding application to be free
-software.
+`windows/core/check_ios_build.sh` lists every Go module of the iOS build
+with its licence.
+
+Psiphon is not in the iOS build. Its tunnel library is GPL-3.0, so the iOS
+app has no Psiphon backup network. The routing data the Android, Windows
+and macOS builds ship (`geoip.dat` and `geosite.dat`) is GPL-3.0 too, so the
+iOS build may not ship it.
+
+MPL-2.0 is file-level copyleft: the source of every MPL-licensed file we
+ship must be available, and linking from other code is permitted. We
+change Xray-core only with the patches in `android/core/patches/` and
+`ios/core/patches/`. The patch files are the source of every file they
+change, and both folders are published with this repository. REALITY,
+and every file of Xray-core the patches do not change, are shipped
+unmodified, and their source is at https://github.com/XTLS/REALITY and
+https://github.com/XTLS/Xray-core. None of the above obliges the
+surrounding application to be free software.
 
 This distinction is not cosmetic. GPL-3.0 and the Apple App Store are widely
 held to be incompatible, because Apple's terms of service impose usage
@@ -88,7 +119,7 @@ GNU Go were both removed from the App Store on those grounds. Shipping the
 iOS app under a repository-wide GPL-3.0 grant would have asserted exactly
 that conflict.
 
-## The shared code in lib/
+## The shared code
 
 `lib/` is compiled into every build. The Fortiva authors hold the copyright
 of their own code in `lib/`, of the first-party Swift under `ios/` and of
@@ -100,6 +131,13 @@ conflict. Outside contributions come under the terms in
 [CONTRIBUTING.md](CONTRIBUTING.md), which let the Fortiva authors ship them
 in every build.
 
+FortivaCore, the tunnel core the iOS app moves to, is built from these
+parts of `windows/core/`: `apple`, `internal/binding`, `internal/calls`,
+`internal/config`, `internal/control`, `internal/engine`, `internal/link`,
+`internal/nat64` and `internal/xray`. They are not under the iOS terms
+yet, so no iOS release includes FortivaCore yet. When they are, this
+section will name each of them.
+
 ## Each folder
 
 | Folder | What it holds | Licence |
@@ -109,7 +147,7 @@ in every build.
 | `android/` | The Android app: its native layer, its core and its store text | GPL-3.0-or-later. Files from other projects keep their own licence, such as the Xray-core patches in `android/core/patches/` (MPL-2.0). |
 | `windows/` | The Windows app: its runner, its tunnel service (`windows/core/`) and its installer | GPL-3.0-or-later. Wintun keeps its own licence. |
 | `macos/` | The macOS app: its runner, the launchd daemon that runs the tunnel service from `windows/core/`, and its release script | GPL-3.0-or-later |
-| `ios/` | The iOS app | The iOS terms. Components from other projects keep their own licence. |
+| `ios/` | The iOS app, and the build of its tunnel core (`ios/core/`) | The iOS terms. Components from other projects keep their own licence, such as the Xray-core patches in `ios/core/patches/` (MPL-2.0). |
 | `assets/` | Fonts, images and the app icon | The fonts keep their own licence, the SIL Open Font License 1.1. The rest is GPL-3.0-or-later, and the logo also falls under the additional terms below. |
 | `web/` | Flutter's web files. No web build is released. | GPL-3.0-or-later |
 | `tool/`, `scripts/` | Scripts that draw store images, and a device test | GPL-3.0-or-later |

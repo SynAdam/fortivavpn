@@ -1,69 +1,176 @@
-# iOS VPN core
+# iOS tunnel core (FortivaCore)
 
-`ios/Frameworks/LibXray.xcframework` is built from pinned upstream sources by
-`build.sh` in this directory. Run that rather than editing the framework.
+`FortivaCore.xcframework` is the tunnel core of the iOS app: the shared Go
+core in [`windows/core`](../../windows/core), the same one Windows, macOS and
+the router run, built for iOS with the same patched Xray-core Android ships.
+The packet tunnel extension runs the tunnel with it, and the app checks doors
+with it. It replaces LibXray and hev-socks5-tunnel
+(`tunnel-parity-design.md`, iOS readiness notes, option B).
 
+```bash
+ios/core/build.sh      # builds ios/core/dist/FortivaCore.xcframework, about a minute
 ```
-ios/core/build.sh                    # rebuild at the pinned tag
-LIBXRAY_TAG=v26.8.1 ios/core/build.sh   # bump
-```
 
-## What is pinned
+The app does not link it yet. The extension and the app move to it in a later
+change (design PR 11). Until then the app links LibXray, which
+[`libxray/build.sh`](libxray/build.sh) rebuilds.
+
+## What it is built from
 
 | | |
 |---|---|
-| Upstream | [XTLS/libXray](https://github.com/XTLS/libXray) |
-| Tag | `v26.7.28` |
-| Xray-core | `v1.260327.1-0.20260728075948-5ca6f4b7d4dc` |
+| Binding | [`windows/core/apple`](../../windows/core/apple) (C functions) and [`windows/core/internal/binding`](../../windows/core/internal/binding) (what they do) |
+| Core | Xray-core at the commit `android/core/stage-xray.sh` pins, with [`android/core/patches`](../../android/core/patches), then [`patches`](patches) on top |
+| Build tag | `fortiva_nogpl` |
+| Go | the toolchain `windows/core/go.mod` pins |
+| Xcode | 27.1 or later, with the iPhone and simulator SDKs |
+| Slices | `ios-arm64` (iPhone and iPad) and `ios-arm64-simulator`, minimum iOS 15.0 |
 
-That Xray-core commit is the same one `android/core` pins. Both platforms run
-one core version, with one upstream to watch, which is what
-`CORE-MAINTENANCE.md` asks for and what iOS was previously exempt from.
+[`stage.sh`](stage.sh) copies Android's patched core to `ios/core/.src/xray-core`
+and applies this folder's patches there, so Android's staged source and its
+`.aar` stay as they are. It also writes `ios/core/.src/go.ios.mod`, a copy of
+`windows/core/go.mod` whose `replace` points at the iOS copy. Every Go command
+for the iOS build runs from `windows/core` with
+`-modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl`.
 
-## What changed, and why the Swift shim exists
+## The iOS patches
 
-The framework used to be a fork nobody had the source for. It exported
-`LibXrayFortivaGetBuildInfo` and `LibXrayFortivaGetEngineVersion`, which exist
-in no upstream release and which nothing in this repo ever called, plus seven
-flat entry points that upstream has since replaced with a single dispatcher:
+Each patch says why at its top. They are MPL-2.0, like the files they change,
+and published with the rest of this folder.
 
-```objc
-NSString *LibXrayInvoke(NSString *requestJSON);
-```
+| Patch | What it does |
+|---|---|
+| `xray-nogpl-ss2022.patch` | Shadowsocks 2022 is built only without the `fortiva_nogpl` tag. Its code uses sing and sing-shadowsocks, which are GPL-3.0, and the iOS app may hold no GPL code ([`LICENSING.md`](../../LICENSING.md)). The iOS app therefore cannot dial Shadowsocks 2022 links; the link reader refuses them up front. |
+| `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. The servers have no IPv6 to send traffic out from. |
+| `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
+| `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 512 connections at once (upstream: 65,535). iOS ends an extension over 50 MiB. The numbers are a starting point for the memory test on a phone. |
 
-`ios/Runner/LibXrayCompat.swift` re-implements the old seven names on top of
-`Invoke`, so the call sites in `AppDelegate.swift` and
-`FortivaSecureTunnelProvider.swift` did not have to change. Delete that file
-once the call sites speak `Invoke` directly.
+## What build.sh checks
 
-## Slices
+It refuses to finish when:
 
-Only `ios-arm64` and `ios-arm64_x86_64-simulator` are built. Upstream's own
-script also builds `macos` and `maccatalyst`, which is where most of the
-previous 516 MB went. The simulator slice is kept because the app has to link
-for simulator builds even though the tunnel itself cannot run there:
-`NEPacketTunnelProvider` is device-only.
+- `windows/core`'s Go tests fail on the iOS core, or the patched packages'
+  tests fail;
+- a call through the C interface does not answer as it should
+  ([`abi_check.c`](abi_check.c), run on this Mac against a macOS build of
+  the same binding);
+- an object of a slice is marked for another platform, or a slice is not
+  for iOS 15.0;
+- the framework holds `sagernet/sing`, a path of the machine that built it,
+  or exports anything but the four functions;
+- it lacks REALITY, Vision, the autoselect outbound, the TUN inbound or the
+  finalmask fragment, or was built without the iOS patches;
+- a program that calls the four functions does not link against each slice;
+- a `.dat` file under `ios/` or in the framework is not on the record of
+  permissively licensed routing data ([`check_geo.sh`](check_geo.sh),
+  [`geo-sources.txt`](geo-sources.txt)), or is the GPL-3.0 `geoip.dat` or
+  `geosite.dat` of the other builds.
 
-## Verifying a build
+Each framework has an `Info.plist` with `MinimumOSVersion` 15.0, a privacy
+manifest ([`PrivacyInfo.xcprivacy`](PrivacyInfo.xcprivacy): the Go runtime
+reads file timestamps and the time since boot), an `@rpath` install name, and
+its dSYM, made before the binary is stripped.
 
-`build.sh` fails if the result contains fork symbols or is missing
-`LibXrayInvoke`, and writes `checksums.txt`. To check the committed framework
-matches what the script produced:
+## Why the framework is not committed
 
-```
-shasum -a 256 -c <(grep -v '^#' ios/core/checksums.txt | \
-  sed 's|  |  ios/Frameworks/LibXray.xcframework/|')
-```
+The public copy refuses Git LFS pointers and files larger than GitHub takes,
+and the build needs only this repository, Go and Xcode. The Mac that builds
+an iOS release runs `build.sh` first. `dist/checksums.txt` records the SHA-256
+of each slice: two builds of the same commit with the same Go and Xcode give
+the same binaries, so a second Mac can check a release build.
 
-## Still to do
+## The C interface
 
-The app bundles no `geoip.dat` or `geosite.dat`, so `geoip:` and `geosite:`
-tokens cannot resolve and `AppDelegate` strips `routing` and `dns` from ping
-configs to work around it. `LibXrayCompat` sets `XRAY_LOCATION_ASSET` from the
-directory the callers already pass, so shipping the databases is the only
-remaining step. Android solved the same problem in #38.
+[`FortivaCore.h`](../../windows/core/apple/FortivaCore.h) declares four
+functions. Each takes and returns JSON, and the caller frees each returned
+string with `FortivaFree`. The answer is the desktop pipe's:
+`{"ok":true,"result":...}` or `{"ok":false,"error":{"code":...,"message":...}}`.
 
-The switch that blocks adult content (#484) is not shown on iOS for the same
-reason: the tunnel has no list to refuse. The resolver half of it
-("Blocking adult content" in the root README) also needs the packet tunnel's
-DNS settings to follow the switch.
+| Function | Does |
+|---|---|
+| `FortivaInit(params)` | Starts afresh: stops a tunnel an earlier init left in this process, clears the process-wide state, and applies `{process, stateDir, assetDir, memoryLimitMiB, gcPercent, debug, version}`. Answers `{core, xray, assets, lastCrash}`. It checks every parameter before it changes anything. |
+| `FortivaCall(request)` | One call, `{"v":1,"method":...,"params":{...}}`. |
+| `FortivaAttachTun(fd)` | Attaches the utun descriptor to the tunnel `prepare` started. The core keeps a copy and closes it itself; `fd` stays the extension's. |
+| `FortivaFree(text)` | Frees a returned string. |
+
+The calls: `hello`, `status`, `prepare` (the connect arguments of the app's
+channel; answers once the doors answered, with the state `connecting`, or
+failed, with the state `failed` and a reason, or `NOT_CONNECTED` when a
+`stop` or another `prepare` replaced it meanwhile), `stop`, `tunnelStats`,
+`realPing`, `realPingDetail`, `setNat64` (`{prefixes, ipv4}`, from the
+system's path), `networkChanged`, `diagnostics` and `logs`.
+
+A start in the extension: `FortivaInit` with `"process": "extension"`, the
+app group's folder and a memory limit of 30 MiB, `prepare`,
+`setTunnelNetworkSettings`, then `FortivaAttachTun` with the utun's
+descriptor. On an IPv6-only network with NAT64, `setNat64` first, so IPv4
+door addresses are dialled through the network's prefix.
+
+### Rules for the app and the extension
+
+These go on the checklists of the change that moves the app to FortivaCore
+(design PR 11) and of the change that binds the app's door checks to the
+physical interface (design PR 13).
+
+- **Never on the main thread.** `FortivaInit`, `FortivaCall` and
+  `FortivaAttachTun` block until they answer. `prepare` can take more than
+  8 seconds and a door check up to its timeout. A blocked main thread
+  freezes the app, and iOS's watchdog can end it. Run them on a background
+  queue and reply to Flutter on the main thread.
+- **One process name each.** The extension passes `"process": "extension"`
+  and the app `"process": "app"`. The crash files in `stateDir` carry the
+  name (`core-crash-extension.txt`, `core-crash-extension-last.txt`), so the
+  two can share the app group's folder.
+- **`setNat64` in the app.** The prefix applies to every dial in the
+  process, the app's door checks included. While our tunnel is up, the
+  app's sockets go through the tunnel, which refuses IPv6. Until the
+  checks are bound to the physical interface (PR 13), the app sends
+  `"ipv4": true` while connected; otherwise every check of an IPv4 door is
+  translated to IPv6 and refused. The extension's own sockets do not enter
+  its tunnel, so it sends what its path says.
+
+## Not done yet
+
+- The extension and the app do not use FortivaCore yet (design PR 11).
+- No iOS release may include FortivaCore until the `windows/core` packages
+  it is built from are under the iOS terms ([`LICENSING.md`](../../LICENSING.md),
+  "The shared code").
+- The app must carry the iOS section of
+  [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) inside it, with the
+  texts of the MPL-2.0, the Apache License 2.0 and the LGPL-3.0 and GPL-3.0
+  that juju/ratelimit's licence asks for (design PR 11).
+- The memory of the TUN inbound inside the extension's 50 MiB has not been
+  measured on a phone. On a Mac, `footprint_darwin_test.go` in
+  `windows/core/internal/engine` runs the core in a process of its own with
+  the extension's memory settings and reads its `phys_footprint` with
+  `footprint(1)`:
+  `FORTIVA_FOOTPRINT=1 go test ./internal/engine -run '^TestFootprint$' -count=1 -v`
+  (with the `-modfile` and `-tags` of the iOS build). On 2026-11-30, with
+  the iOS core and five doors: 11.9 MiB at start (3.5 MiB of it the load
+  fixups of `__DATA_CONST`), 14.3 MiB with the doors up, 30.2 MiB with 200
+  connections open (about 7 goroutines and 80 KiB per connection), and a
+  peak of 31.9 MiB during eight 16 MiB downloads at once, against 38.6 MiB
+  for the same load on the desktop core. The extension's Swift and the
+  system libraries come on top. A phone decides.
+- The core registers every protocol (`main/distro/all`). A build with only
+  the protocols Fortiva dials would load less type data and fewer fixups.
+- Apple's own validation of the framework has not been run, because it sends
+  the build to Apple.
+- The routing data the extension will carry. The `geoip.dat` and
+  `geosite.dat` the other platforms ship are GPL-3.0 (THIRD-PARTY-NOTICES.md),
+  so the iOS app needs lists built from permissively licensed sources. Each
+  one goes on [`geo-sources.txt`](geo-sources.txt) with its source and
+  licence; until then [`check_geo.sh`](check_geo.sh) refuses every `.dat`
+  file. The Xcode build that bundles the lists (design PR 11) must run
+  `ios/core/check_geo.sh` on the built app, the extension included, and
+  fail with it.
+- `tunfd_root_darwin_test.go` in `windows/core/internal/engine` runs the
+  packet path on a real utun, as root; it has not been run yet. Run
+  `sudo FORTIVA_UTUN_TEST=1 go test ./internal/engine -run Utun -count=1`
+  on both cores before the app moves to FortivaCore. It is the only test of
+  two things on a real utun: that closing the core's copy of the descriptor
+  wakes the read loop, and that setting the copy non-blocking (which also
+  sets the extension's own descriptor, as upstream already does) is safe.
+- No test has run on an IPv6-only network with NAT64. With a NAT64 prefix
+  set, direct UDP to a public IPv4 address is not translated
+  (`windows/core/README.md`, "Not done yet").

@@ -1,0 +1,126 @@
+Xray-core: small TCP buffers in the TUN inbound, for the iOS extension
+
+iOS ends a packet tunnel extension that uses more than 50 MiB. The TUN
+inbound's gVisor stack gave each TCP connection a 1 MiB receive and send
+buffer by default, let the receive buffer grow to 8 MiB on its own, and
+allowed 6 MiB of send buffer. One fast download through a slower door
+could hold several MiB in one connection, and its forwarder took 65,535
+connections at once. The Go runtime's memory limit cannot shrink memory
+the stack holds; it only makes the collector run more often.
+
+The TUN inbound now gives each connection 64 KiB each way by default and
+256 KiB at most, does not grow the receive buffer by itself, and takes at
+most 512 connections at once (a request ends when its connection ends,
+so the forwarder's in-flight limit counts open connections). The
+connections run between the phone's apps and this stack, inside the
+phone, so a small window costs them almost no speed.
+
+These numbers are a starting point. The memory test on a phone measures
+them and the settings around them (tunnel-parity-design.md, section
+2.19), and they change with what it shows.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh). The test is
+proxy/tun/stack_gvisor_memory_test.go, added here. Written for Fortiva.
+Mozilla Public License 2.0, as the file it changes.
+
+--- a/proxy/tun/stack_gvisor.go
++++ b/proxy/tun/stack_gvisor.go
+@@ -23,13 +23,26 @@
+ const (
+ 	defaultNIC tcpip.NICID = 1
+ 
++	// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): iOS ends
++	// a packet tunnel extension that uses more than 50 MiB, and every
++	// byte these buffers hold counts. The connections run between the
++	// phone's apps and this stack, inside the phone, so a small window
++	// costs them almost no speed. Upstream allows 1 MiB by default and 8
++	// and 6 MiB at most, per connection.
+ 	tcpRXBufMinSize = tcp.MinBufferSize
+-	tcpRXBufDefSize = tcp.DefaultSendBufferSize
+-	tcpRXBufMaxSize = 8 << 20 // 8MiB
++	tcpRXBufDefSize = 64 << 10  // 64 KiB
++	tcpRXBufMaxSize = 256 << 10 // 256 KiB
+ 
+ 	tcpTXBufMinSize = tcp.MinBufferSize
+-	tcpTXBufDefSize = tcp.DefaultReceiveBufferSize
+-	tcpTXBufMaxSize = 6 << 20 // 6MiB
++	tcpTXBufDefSize = 64 << 10  // 64 KiB
++	tcpTXBufMaxSize = 256 << 10 // 256 KiB
++
++	// tcpMaxInFlight bounds the forwarder's requests. A request here ends
++	// (Complete) when its connection ends, so this is the number of TCP
++	// connections open through the tunnel at once, each with a goroutine
++	// and its buffers. A SYN over it is dropped, and the app sends it
++	// again a second later. Upstream allows 65,535.
++	tcpMaxInFlight = 512
+ )
+ 
+ // stackGVisor is ip stack implemented by gVisor package
+@@ -66,7 +79,7 @@
+ 		return err
+ 	}
+ 
+-	tcpForwarder := tcp.NewForwarder(ipStack, 0, 65535, func(r *tcp.ForwarderRequest) {
++	tcpForwarder := tcp.NewForwarder(ipStack, 0, tcpMaxInFlight, func(r *tcp.ForwarderRequest) {
+ 		// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): every
+ 		// configuration the iOS app runs refuses IPv6, because its servers
+ 		// have no IPv6 to send it out from. Answer the SYN with a reset
+@@ -247,7 +260,9 @@
+ 	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &cOpt)
+ 	sOpt := tcpip.TCPSACKEnabled(true)
+ 	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &sOpt)
+-	mOpt := tcpip.TCPModerateReceiveBufferOption(true)
++	// Fortiva iOS: no receive buffer that grows by itself toward the
++	// maximum (xray-tun-tcp-memory.patch).
++	mOpt := tcpip.TCPModerateReceiveBufferOption(false)
+ 	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &mOpt)
+ 
+ 	// Disable RACK/TLP loss recovery to fix connection stalls under high load
+--- /dev/null
++++ b/proxy/tun/stack_gvisor_memory_test.go
+@@ -0,0 +1,45 @@
++package tun
++
++// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): the TCP stack
++// of the TUN inbound holds small buffers and does not grow them.
++
++import (
++	"testing"
++
++	"gvisor.dev/gvisor/pkg/tcpip"
++	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
++	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
++)
++
++func TestFortivaTCPMemoryLimits(t *testing.T) {
++	s, err := createStack(channel.New(16, 1500, ""))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer s.Close()
++
++	var rx tcpip.TCPReceiveBufferSizeRangeOption
++	if err := s.TransportProtocolOption(tcp.ProtocolNumber, &rx); err != nil {
++		t.Fatal(err)
++	}
++	if rx.Default != 64<<10 || rx.Max != 256<<10 {
++		t.Errorf("receive buffer %+v, want 64 KiB by default and 256 KiB at most", rx)
++	}
++	var tx tcpip.TCPSendBufferSizeRangeOption
++	if err := s.TransportProtocolOption(tcp.ProtocolNumber, &tx); err != nil {
++		t.Fatal(err)
++	}
++	if tx.Default != 64<<10 || tx.Max != 256<<10 {
++		t.Errorf("send buffer %+v, want 64 KiB by default and 256 KiB at most", tx)
++	}
++	var moderate tcpip.TCPModerateReceiveBufferOption
++	if err := s.TransportProtocolOption(tcp.ProtocolNumber, &moderate); err != nil {
++		t.Fatal(err)
++	}
++	if moderate {
++		t.Error("the receive buffer grows by itself")
++	}
++	if tcpMaxInFlight != 512 {
++		t.Errorf("the forwarder takes %d connections, want 512", tcpMaxInFlight)
++	}
++}
