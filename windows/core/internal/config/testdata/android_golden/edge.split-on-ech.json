@@ -72,7 +72,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "cdn.example.net",
             "show": false,
             "echConfigList": "ech.example.net+udp://192.0.2.53"

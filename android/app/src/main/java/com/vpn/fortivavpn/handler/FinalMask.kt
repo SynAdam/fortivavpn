@@ -30,4 +30,26 @@ object FinalMask {
             null
         }
     }
+
+    /**
+     * [link]'s mask added to [own], the mask the transport already wrote
+     * (a kcp link's framing, see [KcpMask]). The transport's own UDP masks
+     * stay first, so they stay the innermost. Either may be null.
+     */
+    fun merge(own: JsonObject?, link: JsonObject?): JsonObject? {
+        if (own == null) return link
+        if (link == null) return own
+        val merged = link.deepCopy()
+        for ((key, value) in own.entrySet()) {
+            val theirs = merged.get(key)
+            if (value.isJsonArray && theirs != null && theirs.isJsonArray) {
+                val both = value.asJsonArray.deepCopy()
+                both.addAll(theirs.asJsonArray)
+                merged.add(key, both)
+            } else if (theirs == null) {
+                merged.add(key, value.deepCopy())
+            }
+        }
+        return merged
+    }
 }

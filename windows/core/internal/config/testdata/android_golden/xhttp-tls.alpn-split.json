@@ -71,7 +71,6 @@
             "mode": "auto"
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "cdn.example.net",
             "alpn": [
               "h2",

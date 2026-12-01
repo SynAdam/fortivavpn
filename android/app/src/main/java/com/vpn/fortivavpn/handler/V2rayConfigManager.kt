@@ -1109,7 +1109,8 @@ object V2rayConfigManager {
         updateOutboundFragment(v2rayConfig)
         // A fragment the link asked for. The global setting, when on, has
         // already added its own and wins. A link with a finalmask already
-        // cuts its hello, and is not split twice. A door with the backend's
+        // cuts its hello, and is not split twice. A kcp link always has one
+        // (KcpMask) and runs over UDP, so it is never split. A door with the backend's
         // outbound has its helpers instead (DoorOutbounds).
         if (door != null && swaps != null) {
             DoorOutbounds.stage(door, outbound.tag, v2rayConfig.outbounds, swaps)
@@ -1593,19 +1594,10 @@ object V2rayConfigManager {
             }
 
             NetworkType.KCP.type -> {
-                val kcpsetting = StreamSettingsBean.KcpSettingsBean()
-                kcpsetting.header.type = headerType ?: "none"
-                if (seed.isNullOrEmpty()) {
-                    kcpsetting.seed = null
-                } else {
-                    kcpsetting.seed = seed
-                }
-                if (host.isNullOrEmpty()) {
-                    kcpsetting.header.domain = null
-                } else {
-                    kcpsetting.header.domain = host
-                }
-                streamSettings.kcpSettings = kcpsetting
+                // The core refuses a header or seed in kcpSettings; the
+                // framing they named is a finalmask now (KcpMask).
+                streamSettings.kcpSettings = StreamSettingsBean.KcpSettingsBean()
+                streamSettings.finalmask = KcpMask.finalmask(headerType, seed, host)
             }
 
             NetworkType.WS.type -> {
@@ -1676,7 +1668,9 @@ object V2rayConfigManager {
      */
     fun populateTlsSettings(streamSettings: StreamSettingsBean, profileItem: ProfileItem, sniExt: String?) {
         val streamSecurity = profileItem.security.orEmpty()
-        val allowInsecure = profileItem.insecure == true
+        // A link's allowInsecure is not passed on: the core removed it and
+        // refuses the whole config over it. Such a door is dialled with the
+        // certificate checked, which works whenever the certificate is valid.
         val sni = if (profileItem.sni.isNullOrEmpty()) {
             when {
                 sniExt.isNotNullEmpty() && Utils.isDomainName(sniExt) -> sniExt
@@ -1705,7 +1699,6 @@ object V2rayConfigManager {
         }
         
         val tlsSetting = StreamSettingsBean.TlsSettingsBean(
-            allowInsecure = allowInsecure,
             serverName = if (sni.isNullOrEmpty()) null else sni,
             fingerprint = if (fingerprint.isNullOrEmpty()) null else fingerprint,
             alpn = effectiveAlpn,
@@ -1721,7 +1714,8 @@ object V2rayConfigManager {
             // hello into TLS records, with Go's own TLS (fingerprint
             // "unsafe") offering these cipher suites.
             tlsSetting.cipherSuites = profileItem.cipherSuites?.takeIf { it.isNotBlank() }
-            streamSettings.finalmask = FinalMask.parse(profileItem.finalMask)
+            // Added to a kcp link's own masks, not in their place.
+            streamSettings.finalmask = FinalMask.merge(streamSettings.finalmask, FinalMask.parse(profileItem.finalMask))
             streamSettings.tlsSettings = tlsSetting
             streamSettings.realitySettings = null
         } else if (streamSettings.security == AppConfig.REALITY) {

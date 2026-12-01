@@ -126,24 +126,6 @@
       "reason": "Android writes alpn into realitySettings, which the core does not read; Go leaves it out."
     },
     {
-      "id": "edge.h2",
-      "path": "built",
-      "category": "refused-by-core",
-      "reason": "Go refuses the h2 transport per link because the pinned core removed it and refuses Android's whole config over it (design 2.11)."
-    },
-    {
-      "id": "edge.quic",
-      "path": "built",
-      "category": "refused-by-core",
-      "reason": "Go refuses the quic transport per link because the pinned core removed it and refuses Android's whole config over it (design 2.11)."
-    },
-    {
-      "id": "edge.ws-insecure",
-      "path": "built",
-      "category": "refused-by-core",
-      "reason": "Go refuses allowInsecure=1 per link because the pinned core refuses Android's whole config over it (windows/core/README.md)."
-    },
-    {
       "id": "hysteria2.uri",
       "path": "built",
       "category": "not-carried",
@@ -244,12 +226,6 @@
       "path": "config.outbounds.proxy.streamSettings.tcpSettings",
       "category": "same-meaning",
       "reason": "raw is the core's newer name for tcp, and a header of type none is the default."
-    },
-    {
-      "id": "edge.empty-encryption",
-      "path": "config.outbounds.proxy.settings.vnext[0].users[0].encryption",
-      "category": "core-refuses-android",
-      "reason": "Android writes the link's empty encryption and the core refuses that config; Go writes none, which loads."
     },
     {
       "id": "group.domain-doors-every-scheme",
@@ -377,7 +353,7 @@
       "id": "trojan.allow-insecure",
       "path": "built",
       "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5). The core refuses Android's config over allowInsecure (androidLoad), so once Go reads trojan this is the same difference as edge.ws-insecure."
+      "reason": "Go has no trojan reader yet (design PR 5). Once it reads trojan, both sides dial this link without allowInsecure, as they do edge.ws-insecure."
     },
     {
       "id": "trojan.grpc-reality",
@@ -455,13 +431,7 @@
       "id": "vmess.b64-kcp",
       "path": "built",
       "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4). The core refuses Android's config over the kcp header (androidLoad)."
-    },
-    {
-      "id": "vmess.b64-reality",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4). The vmess JSON form carries no REALITY key, and the core refuses Android's config without one (androidLoad)."
+      "reason": "Go has no vmess reader yet (design PR 4)."
     },
     {
       "id": "vmess.b64-tcp-http",
@@ -546,24 +516,6 @@
       "path": "config.outbounds.proxy.streamSettings.split",
       "category": "split",
       "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "edge.kcp",
-      "path": "config.outbounds.proxy.streamSettings.kcpSettings",
-      "category": "kcp",
-      "reason": "Android writes kcp tuning that Go leaves out: uplink 12 and downlink 100 (the core's defaults are 5 and 20), mtu 1350 and tti 50 (the defaults), and buffer sizes the pinned core no longer reads. The core refuses both configs over the header (load, androidLoad)."
-    },
-    {
-      "id": "edge.kcp-empty-header",
-      "path": "config.outbounds.proxy.streamSettings.kcpSettings",
-      "category": "kcp",
-      "reason": "Android writes kcp tuning that Go leaves out: uplink 12 and downlink 100 (the core's defaults are 5 and 20), mtu 1350 and tti 50 (the defaults), and buffer sizes the pinned core no longer reads. Go also writes header type none where Android leaves the empty header out. The core refuses both configs over the header (load, androidLoad)."
-    },
-    {
-      "id": "vless.kcp-plain",
-      "path": "config.outbounds.proxy.streamSettings.kcpSettings",
-      "category": "kcp",
-      "reason": "Android writes kcp tuning that Go leaves out: uplink 12 and downlink 100 (the core's defaults are 5 and 20), mtu 1350 and tti 50 (the defaults), and buffer sizes the pinned core no longer reads. The core refuses both configs over the header (load, androidLoad)."
     },
     {
       "id": "group.door-outbound-helper-taken",
@@ -838,21 +790,6 @@
       "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
     },
     {
-      "id": "edge.kcp",
-      "category": "kcp",
-      "reason": "The pinned core removed the mkcp header and seed and refuses any header object; Android's kcp config is refused the same way."
-    },
-    {
-      "id": "edge.kcp-empty-header",
-      "category": "kcp",
-      "reason": "The pinned core removed the mkcp header and seed and refuses any header object; Android's kcp config is refused the same way."
-    },
-    {
-      "id": "vless.kcp-plain",
-      "category": "kcp",
-      "reason": "The pinned core removed the mkcp header and seed and refuses any header object; Android's kcp config is refused the same way."
-    },
-    {
       "id": "vless.encryption-value",
       "category": "input",
       "reason": "The input's encryption value is made up and the core accepts only real ones; Android passes it on and is refused the same way."
@@ -860,59 +797,9 @@
   ],
   "androidLoad": [
     {
-      "id": "edge.ws-insecure",
-      "category": "refused-by-core",
-      "reason": "allowInsecure: the pinned core removed it and refuses the whole config over it."
-    },
-    {
-      "id": "trojan.allow-insecure",
-      "category": "refused-by-core",
-      "reason": "allowInsecure: the pinned core removed it and refuses the whole config over it."
-    },
-    {
-      "id": "edge.h2",
-      "category": "refused-by-core",
-      "reason": "The h2 (HTTP) transport: the pinned core removed it and refuses the whole config over it."
-    },
-    {
-      "id": "edge.quic",
-      "category": "refused-by-core",
-      "reason": "The quic transport: the pinned core removed it and refuses the whole config over it."
-    },
-    {
-      "id": "edge.kcp",
-      "category": "kcp",
-      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object."
-    },
-    {
-      "id": "edge.kcp-empty-header",
-      "category": "kcp",
-      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object."
-    },
-    {
-      "id": "vless.kcp-plain",
-      "category": "kcp",
-      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object, a header of type none included."
-    },
-    {
-      "id": "vmess.b64-kcp",
-      "category": "kcp",
-      "reason": "The mkcp header and seed: the pinned core removed them and refuses any header object."
-    },
-    {
-      "id": "edge.empty-encryption",
-      "category": "core-refuses-android",
-      "reason": "Android writes the link's empty VLESS encryption, and the core asks for none."
-    },
-    {
       "id": "vless.encryption-value",
       "category": "input",
       "reason": "The input's encryption value is made up and the core accepts only real ones."
-    },
-    {
-      "id": "vmess.b64-reality",
-      "category": "core-refuses-android",
-      "reason": "The vmess JSON form carries no REALITY key, and the core refuses REALITY without one."
     }
   ]
 }

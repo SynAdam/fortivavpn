@@ -102,7 +102,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "shared.example.org",
             "fingerprint": "chrome",
             "show": false
@@ -141,7 +140,6 @@
             }
           },
           "realitySettings": {
-            "allowInsecure": false,
             "serverName": "www.example.com",
             "fingerprint": "chrome",
             "show": false,
@@ -182,7 +180,6 @@
             "mode": "auto"
           },
           "realitySettings": {
-            "allowInsecure": false,
             "serverName": "www.example.com",
             "fingerprint": "chrome",
             "show": false,

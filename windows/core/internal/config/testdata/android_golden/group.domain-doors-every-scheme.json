@@ -94,7 +94,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "door.example.net",
             "show": false
           },
@@ -135,7 +134,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "vm.example.net",
             "show": false
           },
@@ -171,7 +169,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "tr.example.net",
             "show": false
           },

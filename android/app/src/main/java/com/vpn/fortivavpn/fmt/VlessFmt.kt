@@ -30,7 +30,8 @@ object VlessFmt : FmtBase() {
         config.server = uri.idnHost
         config.serverPort = uri.port.toString()
         config.password = uri.userInfo
-        config.method = queryParam["encryption"] ?: "none"
+        // An empty encryption is "none": the core refuses an empty one.
+        config.method = queryParam["encryption"].orEmpty().ifEmpty { "none" }
 
         getItemFormQuery(config, queryParam, allowInsecure)
 

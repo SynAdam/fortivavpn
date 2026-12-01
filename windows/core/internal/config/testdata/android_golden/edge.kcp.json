@@ -68,15 +68,23 @@
             "mtu": 1350,
             "tti": 50,
             "uplinkCapacity": 12,
-            "downlinkCapacity": 100,
-            "congestion": false,
-            "readBufferSize": 1,
-            "writeBufferSize": 1,
-            "header": {
-              "type": "wechat-video",
-              "domain": "k.example.net"
-            },
-            "seed": "s33d"
+            "downlinkCapacity": 100
+          },
+          "finalmask": {
+            "udp": [
+              {
+                "type": "mkcp-legacy",
+                "settings": {
+                  "value": "s33d"
+                }
+              },
+              {
+                "type": "mkcp-legacy",
+                "settings": {
+                  "header": "wechat"
+                }
+              }
+            ]
           }
         },
         "mux": {

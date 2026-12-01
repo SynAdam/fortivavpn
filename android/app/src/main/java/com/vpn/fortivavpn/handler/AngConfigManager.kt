@@ -359,6 +359,10 @@ object AngConfigManager {
             if (config == null) {
                 return R.string.toast_incorrect_protocol
             }
+            CoreRefusals.reason(config)?.let { reason ->
+                Log.w(AppConfig.TAG, "Link not imported: $reason")
+                return R.string.toast_incorrect_protocol
+            }
             //filter
             if (subItem?.filter != null && subItem.filter?.isNotEmpty() == true && config.remarks.isNotEmpty()) {
                 val matched = Regex(pattern = subItem.filter ?: "")

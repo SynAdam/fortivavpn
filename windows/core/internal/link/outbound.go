@@ -53,6 +53,8 @@ func (l *Link) Outbound(tag string) (*xray.Outbound, error) {
 	if network == "" {
 		network = "tcp"
 	}
+	// The transport's own UDP masks: a kcp door's framing.
+	var udpMasks []any
 	// sniExt is the transport's own idea of the server name, which TLS falls
 	// back to when the link names none (populateTransportSettings).
 	var sniExt string
@@ -74,14 +76,14 @@ func (l *Link) Outbound(tag string) (*xray.Outbound, error) {
 		}
 	case "kcp", "mkcp":
 		stream.Network = "kcp"
-		headerType := l.params["headerType"]
-		if headerType == "" {
-			headerType = "none"
-		}
 		stream.KCPSettings = &xray.KCPSettings{
-			Header: xray.KCPHeader{Type: headerType, Domain: host},
-			Seed:   l.params["seed"],
+			MTU: 1350, TTI: 50, UplinkCapacity: 12, DownlinkCapacity: 100,
 		}
+		masks, err := kcpMasks(l.params["headerType"], l.params["seed"], host)
+		if err != nil {
+			return nil, err
+		}
+		udpMasks = masks
 	case "ws", "websocket":
 		stream.Network = "ws"
 		ws := &xray.WSSettings{Path: orSlash(path)}
@@ -158,12 +160,10 @@ func (l *Link) Outbound(tag string) (*xray.Outbound, error) {
 			// An h2 ALPN breaks the WebSocket upgrade, which needs HTTP/1.1.
 			alpn = slices.DeleteFunc(alpn, func(p string) bool { return p == "h2" })
 		}
-		if l.params["allowInsecure"] == "1" {
-			// The core refuses the whole configuration over this setting
-			// ("removed and migrated to pinnedPeerCertSha256"), on Android
-			// too. Refused here, a standby door is left out instead.
-			return nil, invalid("allowInsecure=1 is no longer accepted by Xray-core")
-		}
+		// allowInsecure=1 is not passed on: the core removed it and refuses
+		// the whole configuration over it. The door is dialled with its
+		// certificate checked, as on Android, which works whenever the
+		// certificate is valid.
 		stream.TLSSettings = &xray.TLSSettings{
 			ServerName:  sni,
 			Fingerprint: fingerprint,
@@ -182,11 +182,20 @@ func (l *Link) Outbound(tag string) (*xray.Outbound, error) {
 				return nil, err
 			}
 			stream.FinalMask = mask
-		} else if split := fragmentMask(l.params["fragment"]); split != nil {
+		} else if split := fragmentMask(l.params["fragment"]); split != nil && stream.Network != "kcp" {
 			// A finalmask already cuts the hello its own way, so only a link
-			// without one is split here.
+			// without one is split here. A kcp door runs over UDP and is
+			// never split, as on Android, where its own masks count as one.
 			stream.FinalMask = split
 		}
+	}
+
+	if udpMasks != nil {
+		mask, err := withUDPMasks(stream.FinalMask, udpMasks)
+		if err != nil {
+			return nil, err
+		}
+		stream.FinalMask = mask
 	}
 
 	user := xray.VLESSUser{ID: l.ID, Encryption: l.Encryption, Flow: l.Flow, Level: userLevel}
@@ -208,6 +217,78 @@ func orSlash(path string) string {
 		return "/"
 	}
 	return path
+}
+
+// kcpHeaders maps the mKCP header types the old core read to the names the
+// "mkcp-legacy" mask gives them. "wechat" is the same header as
+// "wechat-video".
+var kcpHeaders = map[string]string{
+	"srtp": "srtp", "utp": "utp", "wechat-video": "wechat", "wechat": "wechat",
+	"dtls": "dtls", "wireguard": "wireguard", "dns": "dns",
+}
+
+// kcpMasks returns the UDP masks that frame a kcp door as a server on an
+// older core expects (KcpMask.kt on Android).
+//
+// The pinned core removed mKCP's header and seed and refuses a config that
+// has either, even a header of type none. Without a mask it sends bare mKCP.
+// The old framing is the "mkcp-legacy" mask (infra/conf/
+// transport_finalmask.go, MkcpLegacy): the old checksum and XOR with no
+// seed, AES-128-GCM keyed by the seed with one, and the header when the link
+// names one. The first mask is the innermost (finalmask.go wraps them in
+// reverse), so the seal goes first and the header second, which puts the
+// header first on the wire, as the old core wrote it (kcp/io.go). domain is
+// the name a dns header asks for.
+func kcpMasks(headerType, seed, domain string) ([]any, error) {
+	masks := []any{legacyMask("", seed)}
+	headerType = strings.ToLower(strings.TrimSpace(headerType))
+	if headerType == "" || headerType == "none" {
+		return masks, nil
+	}
+	name, ok := kcpHeaders[headerType]
+	if !ok {
+		return nil, invalid("the core has no mKCP header %q", headerType)
+	}
+	value := ""
+	if name == "dns" {
+		value = domain
+	}
+	return append(masks, legacyMask(name, value)), nil
+}
+
+func legacyMask(header, value string) map[string]any {
+	mask := map[string]any{"type": "mkcp-legacy"}
+	settings := map[string]string{}
+	if header != "" {
+		settings["header"] = header
+	}
+	if value != "" {
+		settings["value"] = value
+	}
+	if len(settings) > 0 {
+		mask["settings"] = settings
+	}
+	return mask
+}
+
+// withUDPMasks puts udp first in mask's "udp" list, before any the link's fm
+// carried, so the transport's own masks stay the innermost.
+func withUDPMasks(mask json.RawMessage, udp []any) (json.RawMessage, error) {
+	merged := map[string]any{}
+	if len(mask) > 0 {
+		if err := json.Unmarshal(mask, &merged); err != nil {
+			return nil, invalid("fm: %v", err)
+		}
+	}
+	if theirs, ok := merged["udp"].([]any); ok {
+		udp = append(udp, theirs...)
+	}
+	merged["udp"] = udp
+	out, err := json.Marshal(merged)
+	if err != nil {
+		return nil, invalid("fm: %v", err)
+	}
+	return out, nil
 }
 
 var fragmentRange = regexp.MustCompile(`^\d{1,4}(-\d{1,4})?$`)

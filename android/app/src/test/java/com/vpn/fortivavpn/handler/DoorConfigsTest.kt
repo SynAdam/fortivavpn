@@ -31,6 +31,10 @@ import java.io.File
  * from the hashes before. The rig makes no SOCKS credentials, so the SOCKS
  * inbound is the one main builds.
  *
+ * Made again on 2026-11-30, when `"allowInsecure": false` was taken out of
+ * every TLS and REALITY setting (clients #493). Putting that line back into
+ * each new config gives every hash before.
+ *
  * A door that carries one is dialled with the backend's JSON as it came,
  * and the rest of the config stays what main builds.
  */

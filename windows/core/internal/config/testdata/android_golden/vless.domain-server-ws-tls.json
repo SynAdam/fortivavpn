@@ -72,7 +72,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "door.example.net",
             "show": false
           },

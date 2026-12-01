@@ -72,7 +72,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "tls.example.net",
             "fingerprint": "chrome",
             "show": false

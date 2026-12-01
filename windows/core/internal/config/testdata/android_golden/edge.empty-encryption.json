@@ -56,7 +56,7 @@
                 {
                   "id": "3f6fefec-9983-4dcc-aaae-ac7151709c67",
                   "level": 8,
-                  "encryption": ""
+                  "encryption": "none"
                 }
               ]
             }
@@ -72,7 +72,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "cdn.example.net",
             "show": false
           }

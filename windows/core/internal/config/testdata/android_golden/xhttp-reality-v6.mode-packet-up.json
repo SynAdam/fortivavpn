@@ -71,7 +71,6 @@
             "mode": "packet-up"
           },
           "realitySettings": {
-            "allowInsecure": false,
             "serverName": "www.example.com",
             "fingerprint": "chrome",
             "show": false,

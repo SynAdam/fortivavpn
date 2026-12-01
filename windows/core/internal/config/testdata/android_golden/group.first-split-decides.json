@@ -90,7 +90,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "cdn.example.net",
             "fingerprint": "chrome",
             "show": false
@@ -131,7 +130,6 @@
             "mode": "auto"
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "cdn.example.net",
             "fingerprint": "chrome",
             "show": false

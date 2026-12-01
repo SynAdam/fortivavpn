@@ -67,7 +67,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "tr.example.net",
             "show": false
           }

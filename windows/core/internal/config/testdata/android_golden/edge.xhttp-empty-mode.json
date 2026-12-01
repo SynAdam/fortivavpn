@@ -71,7 +71,6 @@
             "mode": ""
           },
           "realitySettings": {
-            "allowInsecure": false,
             "serverName": "www.example.com",
             "show": false,
             "publicKey": "bG9uZ3B1YmxpY2tleWZvcnRlc3RzMDEyMzQ1Njc4OWFi"

@@ -72,7 +72,6 @@
             }
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "vm.example.net",
             "show": false
           },

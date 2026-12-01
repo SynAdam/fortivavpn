@@ -204,22 +204,16 @@ data class V2rayConfig(
                 }
             }
 
+            // Only settings the core reads (infra/conf/transport_method.go,
+            // KCPConfig). It refuses a header or seed here: they are a
+            // finalmask now (handler/KcpMask.kt). Uplink and downlink are
+            // above the core's defaults (5 and 20), as the app always sent.
             data class KcpSettingsBean(
                 var mtu: Int = 1350,
                 var tti: Int = 50,
                 var uplinkCapacity: Int = 12,
                 var downlinkCapacity: Int = 100,
-                var congestion: Boolean = false,
-                var readBufferSize: Int = 1,
-                var writeBufferSize: Int = 1,
-                var header: HeaderBean = HeaderBean(),
-                var seed: String? = null
-            ) {
-                data class HeaderBean(
-                    var type: String = "none",
-                    var domain: String? = null
-                )
-            }
+            )
 
             data class WsSettingsBean(
                 var path: String? = null,
@@ -259,8 +253,9 @@ data class V2rayConfig(
                 var domainStrategy: String? = null
             )
 
+            // No allowInsecure: the core removed it and refuses a config
+            // that sets it.
             data class TlsSettingsBean(
-                var allowInsecure: Boolean = false,
                 var serverName: String? = null,
                 val alpn: List<String>? = null,
                 val minVersion: String? = null,
@@ -407,12 +402,9 @@ data class V2rayConfig(
                     }
 
                     NetworkType.KCP.type -> {
-                        val kcpSetting = streamSettings?.kcpSettings ?: return null
-                        listOf(
-                            kcpSetting.header.type,
-                            "",
-                            kcpSetting.seed.orEmpty()
-                        )
+                        // The header and seed are in the finalmask now.
+                        streamSettings?.kcpSettings ?: return null
+                        listOf("", "", "")
                     }
 
                     NetworkType.WS.type -> {

@@ -77,6 +77,7 @@ object TestLink {
             EConfigType.SHADOWSOCKS -> ShadowsocksFmt.parse(link)
             else -> null
         } ?: return null
+        if (CoreRefusals.reason(profile) != null) return null
         val outbound = when (profile.configType) {
             EConfigType.VLESS -> VlessFmt.toOutbound(profile)
             EConfigType.VMESS -> VmessFmt.toOutbound(profile)

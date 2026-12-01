@@ -71,7 +71,6 @@
             "mode": "auto"
           },
           "realitySettings": {
-            "allowInsecure": false,
             "serverName": "www.example.com",
             "fingerprint": "firefox",
             "show": false,

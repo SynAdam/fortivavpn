@@ -153,14 +153,13 @@ type TCPRequest struct {
 	Headers map[string]any `json:"headers"`
 }
 
+// KCPSettings holds only what the pinned core reads. It refuses a header or
+// a seed here: the framing they named is a finalmask now (link.kcpMasks).
 type KCPSettings struct {
-	Header KCPHeader `json:"header"`
-	Seed   string    `json:"seed,omitempty"`
-}
-
-type KCPHeader struct {
-	Type   string `json:"type"`
-	Domain string `json:"domain,omitempty"`
+	MTU              int `json:"mtu"`
+	TTI              int `json:"tti"`
+	UplinkCapacity   int `json:"uplinkCapacity"`
+	DownlinkCapacity int `json:"downlinkCapacity"`
 }
 
 type WSSettings struct {

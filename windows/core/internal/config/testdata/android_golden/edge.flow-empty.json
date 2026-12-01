@@ -72,7 +72,6 @@
             }
           },
           "realitySettings": {
-            "allowInsecure": false,
             "serverName": "www.example.com",
             "show": false,
             "publicKey": "3f6fefec-9983-4dcc-aaae-ac7151709c67"

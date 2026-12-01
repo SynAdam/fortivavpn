@@ -70,7 +70,6 @@
             "host": "hu.example.net"
           },
           "tlsSettings": {
-            "allowInsecure": false,
             "serverName": "hu.example.net",
             "fingerprint": "chrome",
             "show": false

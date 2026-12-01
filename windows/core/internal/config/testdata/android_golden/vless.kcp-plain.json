@@ -68,13 +68,14 @@
             "mtu": 1350,
             "tti": 50,
             "uplinkCapacity": 12,
-            "downlinkCapacity": 100,
-            "congestion": false,
-            "readBufferSize": 1,
-            "writeBufferSize": 1,
-            "header": {
-              "type": "none"
-            }
+            "downlinkCapacity": 100
+          },
+          "finalmask": {
+            "udp": [
+              {
+                "type": "mkcp-legacy"
+              }
+            ]
           }
         },
         "mux": {
