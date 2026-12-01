@@ -263,10 +263,7 @@ void main() {
         _Vpn(fixed: VpnStatus.disconnected, backup: false),
         ConnectStage.nothingOpen,
       );
-      expect(
-        find.textContaining('No way through was found'),
-        findsNothing,
-      );
+      expect(find.textContaining('No way through was found'), findsNothing);
     });
 
     testWidgets('says so while it dials the backup network', (tester) async {
