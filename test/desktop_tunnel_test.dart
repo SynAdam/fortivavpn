@@ -145,6 +145,55 @@ void main() {
       },
     );
 
+    test('connect passes the door outbounds, our own doors and the session '
+        'readings on, in the service\'s names', () async {
+      service = await FakeService.start((m, p) => {'seq': 1});
+      final tunnel = DesktopTunnel(pipe: UnixSocketPipe(service.path));
+      await tunnel.method.invokeMethod('connect', {
+        'link': 'vless://a',
+        'alternates': ['vless://b', 'vless://c'],
+        'doorOutbounds': ['', '{"outbound":{}}', ''],
+        'own_doors': [1, 2],
+        'move_back_every_s': 120,
+        'take_slot': true,
+        'session_sample_ms': 5000,
+        'session_stall_ms': 8000,
+        'session_busy_bytes': 0,
+      });
+      expect(service.requests.single['params'], {
+        'link': 'vless://a',
+        'alternates': ['vless://b', 'vless://c'],
+        'doorOutbounds': ['', '{"outbound":{}}', ''],
+        'ownDoors': [1, 2],
+        'moveBackEverySec': 120,
+        'sessionSampleMs': 5000,
+        'sessionStallMs': 8000,
+      });
+    });
+
+    test('connect leaves out door outbounds when no door has one, and readings '
+        'that are off', () async {
+      service = await FakeService.start((m, p) => {'seq': 1});
+      final tunnel = DesktopTunnel(pipe: UnixSocketPipe(service.path));
+      await tunnel.method.invokeMethod('connect', {
+        'link': 'vless://a',
+        'doorOutbounds': [''],
+        'session_sample_ms': 0,
+        'session_stall_ms': 0,
+        'session_busy_bytes': 0,
+      });
+      expect(service.requests.single['params'], {'link': 'vless://a'});
+    });
+
+    test('a heartbeat\'s stats read asks for the session block', () async {
+      service = await FakeService.start((m, p) => {'bytes_up': 1});
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      await channel.invokeMethod('tunnelStats', {'beat': true});
+      expect(service.requests.last['params'], {'beat': true});
+      await channel.invokeMethod('tunnelStats');
+      expect(service.requests.last.containsKey('params'), isFalse);
+    });
+
     test(
       'connect carries the setting to block adult content only when it is on',
       () async {

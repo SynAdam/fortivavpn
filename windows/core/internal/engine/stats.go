@@ -10,25 +10,36 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 )
 
-// TunnelStats is the tunnelStats call of the app's channel, as Android
-// answers it: the bytes the doors carried since the previous call, and, when
-// the tunnel holds several doors, the position of the one in use and what
-// the group knows about each. It returns nil when no tunnel is up.
-func (e *Engine) TunnelStats() map[string]any {
-	inst, doors := e.running()
-	if inst == nil {
+// TunnelStats is Stats for a read that is not the app's heartbeat.
+func (e *Engine) TunnelStats() map[string]any { return e.Stats(false) }
+
+// Stats is the tunnelStats call of the app's channel, as Android answers
+// it: the bytes the doors carried since the previous call, and, when the
+// tunnel holds several doors, the position of the one in use and what the
+// group knows about each. With the backend's session readings on, a beat
+// (the app's heartbeat asking) also carries the session block, which starts
+// the next interval (session.go). It returns nil when no tunnel is up.
+func (e *Engine) Stats(beat bool) map[string]any {
+	run := e.running()
+	if run.inst == nil {
 		return nil
 	}
 	out := map[string]any{}
-	if up, down, ok := proxyTraffic(inst.GetFeature(stats.ManagerType())); ok {
+	if run.session != nil {
+		up, down, block := run.session.report(beat)
+		out["bytes_up"], out["bytes_down"] = up, down
+		if block != nil {
+			out["session"] = block
+		}
+	} else if up, down, ok := proxyTraffic(run.inst.GetFeature(stats.ManagerType())); ok {
 		out["bytes_up"], out["bytes_down"] = up, down
 	} else {
 		// No reading is not zero bytes: a beat that says the tunnel carried
 		// nothing is a finding, and must not be made out of a missing count.
 		out["bytes_up"], out["bytes_down"] = nil, nil
 	}
-	if len(doors) > 1 {
-		if index, report, ok := doorStatus(); ok {
+	if len(run.doors) > 1 {
+		if index, report, ok := doorStatus(run.moveBack); ok {
 			out["door_index"] = index
 			out["door_status"] = report
 		}
@@ -41,28 +52,17 @@ func (e *Engine) TunnelStats() map[string]any {
 	return out
 }
 
-// proxyTraffic reads and resets the byte counters of every door. A door's
-// counters count its own connection to its server, so the doors of a group
-// are summed and the group, which dials nothing itself, adds nothing.
-// direct and block are not the tunnel.
+// proxyTraffic reads and resets the byte counters of every door, and sums
+// them (doorTraffic).
 func proxyTraffic(feature any) (up, down int64, ok bool) {
-	manager, isManager := feature.(stats.Manager)
-	if !isManager || manager == nil {
+	doors, ok := doorTraffic(feature)
+	if !ok {
 		return 0, 0, false
 	}
-	manager.VisitCounters(func(name string, counter stats.Counter) bool {
-		parts := strings.Split(name, ">>>")
-		if len(parts) != 4 || parts[0] != "outbound" || !strings.HasPrefix(parts[1], config.ProxyTag) {
-			return true
-		}
-		switch parts[3] {
-		case "uplink":
-			up += counter.Set(0)
-		case "downlink":
-			down += counter.Set(0)
-		}
-		return true
-	})
+	for _, b := range doors {
+		up += b.up
+		down += b.down
+	}
 	return up, down, true
 }
 
@@ -76,6 +76,9 @@ type doorReport struct {
 	SwitchCount int          `json:"switch_count"`
 	Switches    []doorSwitch `json:"switches"`
 	Doors       []doorFacts  `json:"doors"`
+	// MoveBacks counts the moves back to our own doors, when the group
+	// holds some behind a community link (moveback.go).
+	MoveBacks *int `json:"move_backs,omitempty"`
 }
 
 type doorSwitch struct {
@@ -98,8 +101,9 @@ type doorFacts struct {
 }
 
 // doorStatus returns the position of the door new connections go through
-// and the group's report as JSON, or false when there is no group.
-func doorStatus() (int, string, bool) {
+// and the group's report as JSON, or false when there is no group. The
+// tunnel's move back, when it has one, notes the moves it reads.
+func doorStatus(back *moveBack) (int, string, bool) {
 	for _, group := range autoselect.Statuses() {
 		if group.Tag != config.ProxyTag {
 			continue
@@ -109,6 +113,11 @@ func doorStatus() (int, string, bool) {
 			return 0, "", false
 		}
 		report := doorReport{State: group.State, SwitchCount: group.Switches, Switches: []doorSwitch{}, Doors: []doorFacts{}}
+		if back != nil {
+			back.observe(group)
+			n := back.moveBacks()
+			report.MoveBacks = &n
+		}
 		for _, ev := range group.Events {
 			report.Switches = append(report.Switches, doorSwitch{
 				From: position(ev.From), To: position(ev.To), Reason: ev.Reason, At: ev.AtMs,

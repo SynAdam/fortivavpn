@@ -19,11 +19,16 @@ build's (below).
 ## How a connect goes
 
 1. The app sends `connect` with the chosen door, its standby doors, the
-   server each one leaves from and the backend's penalty for each: the
-   arguments Android's `connect` takes.
+   server each one leaves from, the backend's penalty and outbound for each,
+   which of them are our own doors behind a community link, and the
+   backend's settings for the session readings: the arguments Android's
+   `connect` takes.
 2. The service builds the configuration itself ([`internal/config`](internal/config)).
    It never accepts a ready-made one: it runs as SYSTEM, any local program can
-   reach the pipe, and an Xray configuration can name files to write.
+   reach the pipe, and an Xray configuration can name files to write. The
+   one piece of Xray JSON it takes is a door's outbound from the backend,
+   checked key by key against lists first (see "What differs from Android,
+   and why").
 3. The doors start in an instance that captures nothing, and a request is
    fetched through them. Only when that works does the TUN inbound go in: the
    `Fortiva` adapter appears and the two halves of the address space, IPv4 and
@@ -69,9 +74,12 @@ lookups sent through the tunnel. The differences:
   door checks in another process than its tunnel; here they share one. So:
   - a door's host name is looked up before the tunnel starts and its address
     written into the door (Android keeps the name and a `hosts` entry);
-  - a link's `fragment=tlshello,…` splits the hello inside the door's own
-    stream with the core's finalmask `fragment` mask, which is the same
-    splitter (Android chains a separate freedom outbound);
+  - a link's `fragment=tlshello,<lengths>,<gaps>` splits the hello inside
+    the door's own stream with the core's finalmask `fragment` mask, which
+    is the same splitter (Android chains a separate freedom outbound). The
+    numbers are Android's: the doors of a group share one splitter, so the
+    first door that brings a split, from its link or from a backend helper,
+    decides the numbers for every door;
   - `direct` dials the address it is given, which with route-only sniffing is
     always an address.
 - **Links the core would refuse are refused up front**, so a bad standby door
@@ -96,6 +104,40 @@ lookups sent through the tunnel. The differences:
   hold TCP `fragment` masks, which is all Fortiva sends. Anything else could
   make a SYSTEM process open files (TLS key logs, certificate files) or raw
   sockets.
+- **Door outbounds are checked against lists.** Android dials a door with
+  the backend's outbound as it came. Here the outbound must use a protocol
+  Fortiva serves (vless, vmess, trojan, shadowsocks), every key must be on
+  the list for its place, and each helper must be a TLS hello splitter,
+  which becomes a finalmask fragment in the door's own stream. An outbound
+  whose `kcpSettings` has a `header` or a `seed`, even an empty one, fails,
+  because the core refuses both; its door is then dialled from its link,
+  which writes them as `mkcp-legacy` masks. A door whose outbound fails is
+  dialled from its link, and the log says why
+  ([`internal/config/doors.go`](internal/config/doors.go)). A door dialled
+  with the backend's outbound needs no answer for its link's host name, as
+  on Android: the link's name is looked up only when the link is dialled.
+  When the core will not start the backend's outbounds, the doors are built
+  again from their links, then the chosen door goes alone, as on Android.
+- **A backend helper becomes a finalmask, for now.** The backend sends its
+  TLS hello splitter as a freedom outbound that the door reaches through
+  `sockopt.dialerProxy`, and Android runs it that way. Here the helper's
+  `fragment` numbers go into the door's own stream as a finalmask
+  `fragment` mask, which is the same splitter. The reason is the core's
+  process-wide table of outbounds that a `dialerProxy` is looked up in: the
+  instance started last owns it, and on Windows, macOS and the router the
+  tunnel and the door checks run in one process. After a door check, the
+  tunnel's doors would dial through the check's splitter, which is closed by
+  then. The helper's `mark 255` is dropped: a socket mark does nothing on
+  Windows or macOS and would steer the router's own routing.
+- **iOS will dial the helper through `dialerProxy`.** The iOS extension runs
+  one Xray instance at a time, so the table is safe there, and design 2.14
+  (`tunnel-parity-design.md`, iOS readiness notes, 2026-11-30) dials the
+  helper as Android does. That needs a build option in `internal/config`
+  for the extension: keep each helper as a freedom outbound, still held to
+  the splitter list, and keep the door's `dialerProxy` to it. The parity
+  test should then build the inputs that way too, where a helper's split
+  takes Android's `dialerProxy` form. Until that option exists, iOS gets
+  the finalmask, as the desktop does.
 - **One log sink for the whole process.** Instances are started without Xray's
   log module, because each one would otherwise install itself as the process's
   only log handler and a door check would take the tunnel's log down with it.
@@ -129,9 +171,9 @@ Where a call has a twin on the app's mobile channel
 | `hello` | | `{protocol, core, xray, os, arch}` |
 | `status` | | `{seq, state, reason?, error?, since, doors?}` |
 | `watch` | `{after, timeoutMs}` | the status once `seq` passes `after`, or the current one at the timeout (25 s at most) |
-| `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?}` | the status, `connecting`; the outcome arrives through `watch` |
+| `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?, doorOutbounds?, ownDoors?, moveBackEverySec?, sessionSampleMs?, sessionStallMs?, sessionBusyBytes?}` | the status, `connecting`; the outcome arrives through `watch` |
 | `disconnect` | | the status |
-| `tunnelStats` | | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status`, `network`; `null` without a tunnel |
+| `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
 | `realPing` | `{link}` | milliseconds, or -1 |
 | `realPingDetail` | `{link}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}` |
 | `place` | | `{time_zone?}`, an IANA name |
@@ -242,10 +284,17 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   Info lines.
 - An adapter left behind by a crash is reused on the next connect, by name;
   confirm that on the VM.
-- The connect arguments Android takes and the service does not:
-  `doorOutbounds`, the move-back of our own doors behind a community link,
-  `take_slot` and the session fields (`lib/services/vpn_service.dart`,
-  `connect`).
+- The connect argument Android takes and the service does not: `take_slot`
+  (`lib/services/vpn_service.dart`, `connect`).
+- Door checks (`realPing`, `realPingDetail`) take no backend outbound yet,
+  so a door that has one is checked from its link.
+- A backend outbound of hysteria or WireGuard is dialled from its link,
+  because the lists hold only the protocols Fortiva serves today.
+- The build option that dials a backend helper through `dialerProxy` inside
+  the iOS extension (see "iOS will dial the helper through `dialerProxy`"
+  above).
+- The router's agent (`internal/agent`) sends no door outbounds, own doors
+  or session settings yet.
 - A network change re-measures a group of doors only. A single door keeps
   its connections pinned to the old interface until they time out.
 - The app's reach checks while the tunnel looks stalled run inside the

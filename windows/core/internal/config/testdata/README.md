@@ -113,9 +113,9 @@ go test ./internal/config -run Parity -v
 
 Each input goes through the steps a connect takes in the service. The app's
 desktop bridge (`lib/services/desktop_tunnel.dart`) sends `link`,
-`alternates`, `exits`, `penalties`, `blockAdult` and `dns` (split into a
-list), and leaves out `doorOutbounds`, `own_doors` and `move_back_every_s`,
-which the service does not read yet. The service reads the call with unknown
+`alternates`, `exits`, `penalties`, `blockAdult`, `dns` (split into a
+list), `doorOutbounds` (each as JSON text), `own_doors` (as `ownDoors`) and
+`move_back_every_s` (as `moveBackEverySec`). The service reads the call with unknown
 fields refused, checks the chosen link (`Engine.Connect`), and builds the
 config with the Windows adapter (`Engine.run`). The compared config is the
 one the tunnel runs once it captures traffic: the built config with the TUN
@@ -149,11 +149,11 @@ Every difference must then be listed in `parity_gaps.json`:
   differently on purpose. Examples: the TUN inbound in place of SOCKS and
   tun2socks (its sniffing is still compared), no `dns` section, the split in
   the door's own stream, a door's host name looked up before the tunnel
-  starts, a link the core would refuse refused before the build, and a few
-  links Android misreads that Go reads.
-- `gaps`: differences to close, such as door outbounds, own doors and
-  move-back, and the resolvers of the DNS screen (decision 4 of the
-  design).
+  starts, a link the core would refuse refused before the build, a few
+  links Android misreads that Go reads, and a backend outbound the service's
+  lists refuse dialled from its link.
+- `gaps`: differences to close, such as the resolvers of the DNS screen
+  (decision 4 of the design) and socks links, which Go does not read.
 - `load`: inputs whose Go config the pinned core refuses to load.
 - `androidLoad`: inputs whose Android config the same core refuses to load.
 
@@ -186,5 +186,8 @@ A fourth test makes sure the comparison can fail. It changes one field of an
 Android golden at a time, for each field the design compares (the door's
 address, port, id, flow and encryption, the transport, TLS and REALITY
 fields, the split, the group's members, exits, penalties, dwell and probe
-URLs, the rules and their order, the resolvers and the sniffing), and checks
-that each change shows as a difference that no entry covers.
+URLs, the rules and their order, the resolvers and the sniffing, a backend
+outbound's fields and its splitter, the own-door penalty), and checks that
+each change shows as a difference that no entry covers. It does the same
+for what a golden says beside its config: the move back to our own doors,
+and whether a door is dialled with the backend's outbound.

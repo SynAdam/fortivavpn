@@ -168,9 +168,9 @@ class StandbyDoors {
   /// address does not fill every slot. IPv6 doors are left out when [ipv6]
   /// is false, as in [pick].
   ///
-  /// Empty unless [moveBack] and [enabled] are on, on Android only (the
-  /// tunnel's process there runs the checks), and only when [dialled] is a
-  /// community link.
+  /// Empty unless [moveBack] and [enabled] are on, on Android or the
+  /// desktop (the tunnel's process runs the checks there), and only when
+  /// [dialled] is a community link.
   static List<Server> ownBehind(
     Server dialled,
     List<Server> pool, {
@@ -178,7 +178,10 @@ class StandbyDoors {
     bool ipv6 = true,
     bool? android,
   }) {
-    final onAndroid = android ?? androidOverride ?? Platform.isAndroid;
+    final onAndroid =
+        android ??
+        androidOverride ??
+        (Platform.isAndroid || DesktopCore.active);
     if (!moveBack || !enabled || !onAndroid || slots <= 0) return const [];
     if (!dialled.isCommunity) return const [];
     final seen = <String>{};

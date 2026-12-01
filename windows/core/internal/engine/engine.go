@@ -134,6 +134,10 @@ type Engine struct {
 	changed chan struct{}
 	inst    *core.Instance
 	doors   []string
+	// session takes inst's session readings, and back makes its move back
+	// to our own doors; either is nil when the connect asked for none.
+	session *session
+	back    *moveBack
 	// release takes away what the Guard put around inst.
 	release func()
 	// done closes when the latest attempt's goroutine has finished.
@@ -237,7 +241,7 @@ func (e *Engine) Connect(req config.Request) (Status, error) {
 	if e.cancel != nil {
 		e.cancel()
 	}
-	old, oldRelease := e.inst, e.release
+	old, oldRelease, oldExtras := e.inst, e.release, e.takeExtrasLocked()
 	e.inst, e.doors, e.release = nil, nil, nil
 	prev, done := e.done, make(chan struct{})
 	e.done = done
@@ -257,6 +261,7 @@ func (e *Engine) Connect(req config.Request) (Status, error) {
 		if prev != nil {
 			<-prev
 		}
+		oldExtras()
 		if old != nil {
 			_ = old.Close()
 		}
@@ -281,9 +286,12 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 	}
 
 	adapter := e.adapter()
-	resolveCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	built, err := config.BuildWith(resolveCtx, req, e.opts.Resolve, adapter)
-	cancel()
+	build := func(req config.Request) (*config.Built, error) {
+		resolveCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		return config.BuildWith(resolveCtx, req, e.opts.Resolve, adapter)
+	}
+	built, err := build(req)
 	if err != nil {
 		fail(ReasonConfig, err)
 		return
@@ -291,14 +299,33 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 	for i, why := range built.Skipped {
 		e.opts.Logs.Printf("[engine] door %d left out: %s", i, why)
 	}
+	for i, why := range built.OutboundsUnused {
+		e.opts.Logs.Printf("[engine] door %d dialled from its link, the backend's outbound cannot be used: %s", i, why)
+	}
 
+	// The configurations to start, in Android's order (service/CoreStart.kt):
+	// as built; when the core refuses the backend's door outbounds, the same
+	// doors from their links; when it refuses the group, the chosen door
+	// alone from its link. Both are newer than the one door's link, so
+	// neither may cost the user the connection the link gives.
+	grouped := len(built.Doors) > 1
 	inst, err := startInstance(built.Config)
-	if err != nil && len(built.Doors) > 1 {
-		// Android falls back to the chosen door alone when the core refuses
-		// the group, so a bad standby door cannot keep the user offline.
+	if err != nil && built.DoorOutbounds {
+		e.opts.Logs.Printf("[engine] the backend's door outbounds did not start, connecting through the links: %v", err)
+		links := req
+		links.DoorOutbounds = nil
+		var again *config.Built
+		if again, err = build(links); err == nil {
+			built = again
+			inst, err = startInstance(built.Config)
+		}
+	}
+	if err != nil && grouped {
 		e.opts.Logs.Printf("[engine] door group refused, trying the chosen door alone: %v", err)
 		single := config.Request{Link: req.Link, DNS: req.DNS, BlockAdult: req.BlockAdult}
-		if built, err = config.BuildWith(ctx, single, e.opts.Resolve, adapter); err == nil {
+		var again *config.Built
+		if again, err = build(single); err == nil {
+			built = again
 			inst, err = startInstance(built.Config)
 		}
 	}
@@ -306,9 +333,13 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 		fail(ReasonStart, err)
 		return
 	}
+	// The readings start with the core, as on Android, so the first byte
+	// down is timed from the start.
+	sess := startSession(inst, sessionSettingsOf(req))
 
 	took, err := verify(ctx, inst, e.opts.VerifyURLs, e.opts.VerifyTimeout)
 	if err != nil {
+		sess.close()
 		_ = inst.Close()
 		fail(ReasonVerify, err)
 		return
@@ -320,10 +351,12 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 		if ctx.Err() != nil {
 			// Replaced or disconnected while the doors were checked: no
 			// adapter for an attempt nobody waits for.
+			sess.close()
 			_ = inst.Close()
 			return
 		}
 		if err := addInbound(inst, built.Tun); err != nil {
+			sess.close()
 			_ = inst.Close()
 			fail(ReasonAdapter, err)
 			return
@@ -340,6 +373,7 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 	defer e.mu.Unlock()
 	if e.attempt != id {
 		// Disconnected or replaced while starting.
+		sess.close()
 		_ = inst.Close()
 		if release != nil {
 			release()
@@ -361,7 +395,23 @@ func (e *Engine) run(ctx context.Context, id uint64, req config.Request) {
 		e.dns = dns
 	}
 	e.inst, e.doors, e.release = inst, built.Doors, release
+	e.session = sess
+	if len(built.Doors) > 1 {
+		e.back = startMoveBack(built.MoveBack, e.opts.Logs)
+	}
 	e.setLocked(Connected, "", "")
+}
+
+// takeExtrasLocked hands over what runs beside the tunnel's instance, the
+// readings and the move back, and returns what stops them, to be called
+// before the instance closes. e.mu must be held.
+func (e *Engine) takeExtrasLocked() func() {
+	sess, back := e.session, e.back
+	e.session, e.back = nil, nil
+	return func() {
+		back.close()
+		sess.close()
+	}
 }
 
 // hostDownLocked undoes Host.Up. e.mu must be held.
@@ -394,7 +444,7 @@ func (e *Engine) stop(reason string) Status {
 		e.cancel = nil
 	}
 	e.attempt++
-	inst, release := e.inst, e.release
+	inst, release, extras := e.inst, e.release, e.takeExtrasLocked()
 	wasUp := inst != nil
 	e.inst, e.doors, e.release = nil, nil, nil
 	if inst != nil {
@@ -404,6 +454,7 @@ func (e *Engine) stop(reason string) Status {
 
 	// The filters go after the adapter, so nothing is sent around the
 	// tunnel while it is still there.
+	extras()
 	if inst != nil {
 		_ = inst.Close()
 	}
@@ -446,11 +497,19 @@ func (e *Engine) NetworkChanged() {
 	}
 }
 
-// running returns the tunnel's instance and doors, or nil when it is not up.
-func (e *Engine) running() (*core.Instance, []string) {
+// tunnel is what runs while the tunnel is up.
+type tunnel struct {
+	inst     *core.Instance
+	doors    []string
+	session  *session
+	moveBack *moveBack
+}
+
+// running returns the tunnel, with a nil instance when it is not up.
+func (e *Engine) running() tunnel {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.inst, e.doors
+	return tunnel{inst: e.inst, doors: e.doors, session: e.session, moveBack: e.back}
 }
 
 // ErrNotConnected is returned by calls that need a running tunnel.

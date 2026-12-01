@@ -236,26 +236,56 @@ func TestGroupOfDoors(t *testing.T) {
 func TestBadAlternateIsSkipped(t *testing.T) {
 	built, err := Build(context.Background(), Request{
 		Link:       wsTLS,
-		Alternates: []string{"vmess://abc", tcpReality},
-		Exits:      []string{"10", "11", "12"},
-		Penalties:  []int64{0, 800, 900},
+		Alternates: []string{"vmess://abc", tcpReality, xhttpReality},
+		Exits:      []string{"10", "11", "12", "13"},
+		Penalties:  []int64{0, 800, 900, 1000},
 	}, fakeResolver(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	loadStrict(t, built.Config)
 	// The vmess link is refused and fi1.example.net does not resolve.
-	if want := []string{"proxy@0"}; !reflect.DeepEqual(built.Doors, want) {
+	if want := []string{"proxy@0", "proxy@3"}; !reflect.DeepEqual(built.Doors, want) {
 		t.Errorf("doors %v, want %v", built.Doors, want)
 	}
 	if len(built.Skipped) != 2 || !strings.Contains(built.Skipped[2], "resolve fi1.example.net") {
 		t.Errorf("skipped %v", built.Skipped)
 	}
-	if exits := outbound(t, built.Config, "proxy").Settings.(xray.AutoSelectSettings).Exits; !reflect.DeepEqual(exits, map[string]string{"proxy@0": "10"}) {
-		t.Errorf("exits of doors that were left out must go too: %v", exits)
+	group := outbound(t, built.Config, "proxy").Settings.(xray.AutoSelectSettings)
+	if want := map[string]string{"proxy@0": "10", "proxy@3": "13"}; !reflect.DeepEqual(group.Exits, want) {
+		t.Errorf("exits of doors that were left out must go too: %v", group.Exits)
 	}
-	if penalties := outbound(t, built.Config, "proxy").Settings.(xray.AutoSelectSettings).Penalties; penalties != nil {
-		t.Errorf("penalties of doors that were left out must go too: %v", penalties)
+	if want := map[string]int32{"proxy@3": 1000}; !reflect.DeepEqual(group.Penalties, want) {
+		t.Errorf("penalties of doors that were left out must go too: %v", group.Penalties)
+	}
+}
+
+// When no alternate can be used, the chosen door is built alone, as Android
+// builds it, and not as a group of one.
+func TestNoUsableAlternateLeavesTheDoorAlone(t *testing.T) {
+	built, err := Build(context.Background(), Request{
+		Link:       wsTLS,
+		Alternates: []string{"vmess://abc", tcpReality},
+		Exits:      []string{"10", "11", "12"},
+		Penalties:  []int64{900, 800, 700},
+		OwnDoors:   []int{1, 2},
+	}, fakeResolver(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loadStrict(t, built.Config)
+	if want := []string{"proxy"}; !reflect.DeepEqual(built.Doors, want) {
+		t.Errorf("doors %v, want %v", built.Doors, want)
+	}
+	if len(built.Skipped) != 2 {
+		t.Errorf("skipped %v", built.Skipped)
+	}
+	door := outbound(t, built.Config, "proxy")
+	if door.Protocol != "vless" {
+		t.Errorf("proxy is %s, want the door itself", door.Protocol)
+	}
+	if built.MoveBack != nil {
+		t.Errorf("a single door has nothing to move back to: %+v", built.MoveBack)
 	}
 }
 

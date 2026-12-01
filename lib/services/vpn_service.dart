@@ -10,6 +10,7 @@ export '../../data/models/connection_info.dart' show VpnStatus;
 import '../../data/models/server.dart';
 import '../api/api_client.dart';
 import '../api/local_socks.dart';
+import '../core/desktop_core.dart';
 import '../data/models/app_config.dart' show FeatureFlags;
 import '../data/models/connection_data.dart';
 import '../data/models/door_outbound.dart';
@@ -446,10 +447,10 @@ class VpnService extends ChangeNotifier {
 
   /// What [connect] adds for our doors held behind a community link: their
   /// positions in [server] and then [standby], and the backend's interval.
-  /// Nothing on any other connect, or off Android, whose core alone ranks
-  /// and checks them this way.
+  /// Nothing on any other connect, or on iOS, whose tunnel does not rank
+  /// and check them this way yet. Android's core and the desktop's do.
   Map<String, dynamic> _moveBackArgs(Server server, List<Server> standby) {
-    if (!Platform.isAndroid) return const {};
+    if (!Platform.isAndroid && !DesktopCore.active) return const {};
     return moveBackArgs(server, standby, every: StandbyDoors.moveBackEvery);
   }
 

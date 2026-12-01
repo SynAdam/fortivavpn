@@ -96,6 +96,25 @@ class DesktopTunnel {
                 if (_dnsList(args['dns']) case final d when d.isNotEmpty)
                   'dns': d,
                 if (args[BlockAdult.argument] == true) 'blockAdult': true,
+                // The backend's outbound of each door, as JSON text, "" for
+                // a door without one. The service checks each before it
+                // dials a door with it (windows/core/internal/config/doors.go).
+                if (args['doorOutbounds'] case final List o
+                    when o.any((e) => e is String && e.isNotEmpty))
+                  'doorOutbounds': o,
+                // Our own doors behind a community link, and how often to
+                // ask the core to check them again.
+                if (args['own_doors'] case final List own when own.isNotEmpty)
+                  'ownDoors': own,
+                if (args['move_back_every_s'] case final int every)
+                  'moveBackEverySec': every,
+                // The backend's session readings; zero is off.
+                if (args['session_sample_ms'] case final int ms when ms > 0)
+                  'sessionSampleMs': ms,
+                if (args['session_stall_ms'] case final int ms when ms > 0)
+                  'sessionStallMs': ms,
+                if (args['session_busy_bytes'] case final int b when b > 0)
+                  'sessionBusyBytes': b,
               },
             ),
           );
@@ -107,6 +126,11 @@ class DesktopTunnel {
         case 'getStatus':
           return statusLine(await _client.call('status'));
         case 'tunnelStats':
+          // The heartbeat's read also carries the session block.
+          return await _client.call(
+            method,
+            params: args['beat'] == true ? const {'beat': true} : null,
+          );
         case 'diagnostics':
         case 'place':
           return await _client.call(method);

@@ -57,7 +57,15 @@ func newHandler(eng *engine.Engine, logs *engine.LogSink, binder engine.Binder) 
 			return eng.Disconnect(), nil
 
 		case "tunnelStats":
-			return eng.TunnelStats(), nil
+			// beat: the app's heartbeat asks, and the answer carries the
+			// session block when the backend turned the readings on.
+			var p struct {
+				Beat bool `json:"beat"`
+			}
+			if err := decode(params, &p); err != nil {
+				return nil, err
+			}
+			return eng.Stats(p.Beat), nil
 
 		case "realPing", "realPingDetail":
 			var p struct {

@@ -1,7 +1,8 @@
 // Package xray holds the part of Xray-core's JSON configuration that the
 // Windows core writes. It is deliberately a subset: the service builds every
 // configuration itself from checked input, and a field it never sets cannot
-// be smuggled in.
+// be smuggled in. The one exception is Outbound.Raw, a backend's outbound for
+// a door, which the config package checks key by key before it sets it.
 package xray
 
 import "encoding/json"
@@ -76,6 +77,21 @@ type Outbound struct {
 	Settings       any             `json:"settings,omitempty"`
 	StreamSettings *StreamSettings `json:"streamSettings,omitempty"`
 	Mux            *Mux            `json:"mux,omitempty"`
+	// Raw, when set, is the whole outbound as JSON, written in place of the
+	// fields above. It holds a door's outbound as the backend wrote it,
+	// which can name settings this subset does not. Only the config package
+	// sets it, after checking that outbound against its own lists
+	// (config/doors.go), with Tag and Protocol set to the values in it.
+	Raw json.RawMessage `json:"-"`
+}
+
+// MarshalJSON writes Raw when it is set, and the typed fields otherwise.
+func (o Outbound) MarshalJSON() ([]byte, error) {
+	if o.Raw != nil {
+		return o.Raw, nil
+	}
+	type typed Outbound
+	return json.Marshal(typed(o))
 }
 
 type VLESSSettings struct {

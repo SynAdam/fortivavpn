@@ -206,10 +206,11 @@ func readParity() (parityData, error) {
 }
 
 // connectParams is what the desktop app sends the service for this connect.
-// lib/services/desktop_tunnel.dart passes link, alternates, exits, penalties,
-// dns and blockAdult on from the app's connect call, and leaves out
-// doorOutbounds, own_doors and move_back_every_s, which the service does not
-// read yet.
+// lib/services/desktop_tunnel.dart passes link, alternates, exits,
+// penalties, dns, blockAdult, doorOutbounds, own_doors (as ownDoors) and
+// move_back_every_s (as moveBackEverySec) on from the app's connect call.
+// The app sends each door outbound as JSON text, "" for a door without one,
+// and none at all when no door has one.
 func connectParams(in parityInput) ([]byte, error) {
 	params := map[string]any{"link": in.Link}
 	if len(in.Alternates) > 0 {
@@ -227,7 +228,39 @@ func connectParams(in parityInput) ([]byte, error) {
 	if in.BlockAdult {
 		params["blockAdult"] = true
 	}
+	outbounds, err := doorOutboundTexts(in.DoorOutbounds)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(outbounds, func(s string) bool { return s != "" }) {
+		params["doorOutbounds"] = outbounds
+	}
+	if len(in.OwnDoors) > 0 {
+		params["ownDoors"] = in.OwnDoors
+	}
+	if in.MoveBackEveryS != nil {
+		params["moveBackEverySec"] = *in.MoveBackEveryS
+	}
 	return json.Marshal(params)
+}
+
+// doorOutboundTexts is each door outbound of an input as the app sends it:
+// an object as its JSON text, a string as it is.
+func doorOutboundTexts(entries []json.RawMessage) ([]string, error) {
+	var out []string
+	for _, raw := range entries {
+		var text string
+		if err := json.Unmarshal(raw, &text); err == nil {
+			out = append(out, text)
+			continue
+		}
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, raw); err != nil {
+			return nil, err
+		}
+		out = append(out, compact.String())
+	}
+	return out, nil
 }
 
 // dnsList splits the app's comma-separated resolvers into a list, leaving
@@ -608,6 +641,8 @@ func TestParityNoticesEachComparedField(t *testing.T) {
 		{"split interval", "ws-tls.split", set("outbounds[3].settings.fragment.interval", "5-6")},
 		{"split packets", "ws-tls.split", set("outbounds[3].settings.fragment.packets", "1-3")},
 		{"split dropped", "ws-tls.split", set("outbounds[0].streamSettings.sockopt", map[string]any{})},
+		{"group split", "group.first-split-decides", set("outbounds[3].settings.fragment.length", "1-5")},
+		{"group helper split", "group.door-outbounds", set("outbounds[5].settings.fragment.length", "1-5")},
 		{"members", "group.four-doors", set(group+"outbounds", []any{"proxy@0", "proxy@2", "proxy@1", "proxy@3"})},
 		{"initial", "group.four-doors", set(group+"initial", "proxy@1")},
 		{"exits", "group.four-doors", set(group+"exits.proxy@3", "13")},
@@ -629,6 +664,9 @@ func TestParityNoticesEachComparedField(t *testing.T) {
 		{"sniffing", reality, set("inbounds[0].sniffing.routeOnly", false)},
 		{"sniffed protocols", reality, set("inbounds[0].sniffing.destOverride", []any{"http"})},
 		{"block response", reality, set("outbounds[2].settings.response.type", "none")},
+		{"own-door penalty", "group.own-doors-vless-first", set(group+"penalties.proxy@0", 1500)},
+		{"door outbound", "one.door-outbound", set("outbounds[0].streamSettings.wsSettings.heartbeatPeriod", 60)},
+		{"door outbound splitter", "one.door-outbound", set("outbounds[3].settings.fragment.length", "1-5")},
 	}
 	for _, c := range cases {
 		t.Run(c.field, func(t *testing.T) {
@@ -657,6 +695,33 @@ func TestParityNoticesEachComparedField(t *testing.T) {
 			}
 			if n == 0 {
 				t.Errorf("a change to %s in the golden of %s goes unnoticed", c.field, c.id)
+			}
+		})
+	}
+
+	// What the golden says beside its config: the move back and whether a
+	// door is dialled with the backend's outbound.
+	beside := []struct {
+		field, id string
+		edit      func(*androidGolden)
+	}{
+		{"move-back interval", "group.own-doors-vless-first", func(g *androidGolden) {
+			g.MoveBack = json.RawMessage(`{"own":[1,2],"everyS":60}`)
+		}},
+		{"move-back doors", "group.own-doors-vless-first", func(g *androidGolden) {
+			g.MoveBack = json.RawMessage(`{"own":[2],"everyS":120}`)
+		}},
+		{"door outbounds used", "one.door-outbound", func(g *androidGolden) { g.DoorOutbounds = false }},
+	}
+	for _, c := range beside {
+		t.Run(c.field, func(t *testing.T) {
+			g := d.goldens[c.id]
+			if n, err := unlisted(c.id, g); err != nil || n != 0 {
+				t.Fatalf("%s: %d differences not listed before the change (%v)", c.id, n, err)
+			}
+			c.edit(&g)
+			if n, err := unlisted(c.id, g); err != nil || n == 0 {
+				t.Errorf("a change to %s in the golden of %s goes unnoticed (%v)", c.field, c.id, err)
 			}
 		})
 	}
@@ -802,8 +867,16 @@ func parityDiffs(g androidGolden, r goResult) ([]parityDiff, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Go has no door outbounds and no move-back yet (design PRs 7 and 8).
-	gov := map[string]any{"grouped": len(r.built.Doors) > 1, "doorOutbounds": false, "config": goCfg}
+	gov := map[string]any{"grouped": len(r.built.Doors) > 1, "doorOutbounds": r.built.DoorOutbounds, "config": goCfg}
+	if r.built.MoveBack != nil {
+		raw, err := json.Marshal(r.built.MoveBack)
+		if err != nil {
+			return nil, err
+		}
+		if gov["moveBack"], err = decodeTree(raw); err != nil {
+			return nil, err
+		}
+	}
 
 	// The resolvers the tunnel asks, which each side keeps in its own place:
 	// Android in its dns section, Go in the TUN inbound it hands to the

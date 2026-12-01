@@ -197,7 +197,7 @@ func TestConnectVerifyAndDisconnect(t *testing.T) {
 // routing list holds, so the connection is the door's to carry.
 func through(t *testing.T, e *Engine, name string, secure bool) (int, error) {
 	t.Helper()
-	inst, _ := e.running()
+	inst := e.running().inst
 	if inst == nil {
 		t.Fatal("no tunnel")
 	}
@@ -412,13 +412,13 @@ func TestConnectReplacesTheRunningTunnel(t *testing.T) {
 	if st = settle(t, e, st.Seq); st.State != Connected {
 		t.Fatalf("first connect: %s %s", st.State, st.Error)
 	}
-	first, _ := e.running()
+	first := e.running().inst
 
 	st, _ = e.Connect(config.Request{Link: link})
 	if st = settle(t, e, st.Seq); st.State != Connected {
 		t.Fatalf("second connect: %s %s", st.State, st.Error)
 	}
-	second, _ := e.running()
+	second := e.running().inst
 	if first == second {
 		t.Error("the second connect kept the first instance")
 	}

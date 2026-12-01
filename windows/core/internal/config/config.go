@@ -1,13 +1,16 @@
-// Package config builds the Xray configuration the Windows tunnel runs.
+// Package config builds the Xray configuration the desktop and router
+// tunnels run.
 //
-// It holds what the Android app's tunnel holds with its default settings,
-// the only ones phones use: the same doors, door group, routing and
-// sniffing. parity_test.go compares the two for a fixed set of inputs. The
-// differences:
+// It holds what the Android app's tunnel holds for the same connect with its
+// default settings, the only ones phones use: the same doors, door group,
+// routing and sniffing, field by field, except where the platforms differ on
+// purpose. The parity test (parity_test.go, testdata/README.md) compares the
+// two for a fixed set of inputs and lists every difference with its reason.
+// The differences that matter most:
 //
 //   - Android's SOCKS inbound and tun2socks are replaced by the core's own
-//     TUN inbound on a Wintun adapter. No local proxy port is opened, so no
-//     other program on the PC can find or use the tunnel through one.
+//     TUN inbound. No local proxy port is opened, so no other program on the
+//     PC can find or use the tunnel through one.
 //   - IPv6 is captured and refused. Android routes only IPv4 into its tunnel
 //     and the system blocks IPv6 for tunnelled apps; Windows does neither, so
 //     a PC with native IPv6 would send it around the tunnel.
@@ -17,11 +20,14 @@
 //     starts, and here the tunnel and the door checks share one process. So a
 //     door's host name is looked up before the tunnel starts and its address
 //     written into the door, where Android keeps the name and a hosts entry;
-//     a door's TLS hello is split in its own stream (link.fragmentMask),
-//     where Android chains a splitter outbound; and "direct" dials the
-//     address it is given, which with route-only sniffing is always an
-//     address. Android runs its door checks in another process than its
-//     tunnel and does not meet this.
+//     a door's TLS hello is split in its own stream with a finalmask
+//     fragment mask, where Android chains a splitter outbound, for a link's
+//     split and for a backend outbound's splitter alike (doors.go); and
+//     "direct" dials the address it is given, which with route-only sniffing
+//     is always an address. Android runs its door checks in another process
+//     than its tunnel and does not meet this. The split's numbers are
+//     Android's all the same: the doors of a group share one splitter per
+//     tag, and the first door that brings it decides its numbers.
 //
 // The TUN inbound is returned apart from the rest, so the engine can check
 // that a door carries traffic before it captures the PC's traffic, as Android
@@ -34,6 +40,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -75,6 +82,22 @@ const (
 	ProbeURL         = "https://www.gstatic.com/generate_204"
 	FallbackProbeURL = "https://www.google.com/generate_204"
 )
+
+// OwnFirstPenalty is the penalty in milliseconds that every door of a group
+// which is not one of Request.OwnDoors gets, or its own penalty when that is
+// larger. A door's probes are a few hundred milliseconds apart, so the group
+// keeps to our doors while any of them answers.
+const OwnFirstPenalty = 30_000
+
+// MinMoveBackEvery is the shortest interval, in seconds, at which the
+// tunnel asks the group to measure its doors again (Request.MoveBackEverySec).
+// With a shorter one the tunnel only counts the moves back.
+const MinMoveBackEvery = 30
+
+// MaxMoveBackEvery is the longest interval, in seconds. A longer one is cut
+// to it. Android holds the interval as a 32-bit number, and in nanoseconds a
+// much longer one would overflow the tunnel's timer.
+const MaxMoveBackEvery = math.MaxInt32
 
 // AdapterSpec is how a platform's TUN interface is named and addressed.
 type AdapterSpec struct {
@@ -172,12 +195,37 @@ type Request struct {
 	// the person chose stay theirs. Off, the configuration is the one built
 	// without the setting.
 	BlockAdult bool `json:"blockAdult,omitempty"`
+	// DoorOutbounds is the backend's outbound for each door, Link first, as
+	// the app sends it: the JSON text `{"outbound": {...},
+	// "helper_outbounds": [...]}`, or "" for a door without one. A door with
+	// a usable one is dialled with it (doors.go).
+	DoorOutbounds []string `json:"doorOutbounds,omitempty"`
+	// OwnDoors are the positions of Fortiva's own doors among the doors
+	// (1 is the first alternate), held behind a community Link. Every other
+	// door of the group then gets OwnFirstPenalty, so the group moves to one
+	// of ours as soon as it answers.
+	OwnDoors []int `json:"ownDoors,omitempty"`
+	// MoveBackEverySec is how often, in seconds, the tunnel asks the group
+	// to measure its doors again while it carries traffic through a door
+	// that is not ours. Less than MinMoveBackEvery only counts the moves
+	// back, and more than MaxMoveBackEvery is cut to it. Read only with
+	// OwnDoors.
+	MoveBackEverySec int `json:"moveBackEverySec,omitempty"`
+	// SessionSampleMs, SessionStallMs and SessionBusyBytes are the
+	// backend's settings for the tunnel's session readings: how often to
+	// read the byte counters, how long data sent with nothing coming back
+	// counts as a stall, and how many bytes down in one reading make it a
+	// busy one. 0 for the first two turns the readings off. The engine reads
+	// them (engine/session.go).
+	SessionSampleMs  int64 `json:"sessionSampleMs,omitempty"`
+	SessionStallMs   int64 `json:"sessionStallMs,omitempty"`
+	SessionBusyBytes int64 `json:"sessionBusyBytes,omitempty"`
 }
 
-// Resolver looks a door's host name up before the tunnel exists. Android
-// looks it up before its tunnel starts too: once the tunnel is up the core's
-// resolver asks through the tunnel, which for the door itself would be
-// asking through a connection that does not exist yet.
+// Resolver looks a door's host name up before the tunnel exists. Once the
+// tunnel is up the core's resolver asks through the tunnel, which for the
+// door itself would be asking through a connection that does not exist yet.
+// Android looks its doors' names up before its core starts too.
 type Resolver func(ctx context.Context, host string) ([]netip.Addr, error)
 
 // Built is a configuration ready to start.
@@ -194,13 +242,32 @@ type Built struct {
 	// Skipped says why each door that did not make it in was left out, by
 	// its position in the request (0 is Link).
 	Skipped map[int]string
+	// DoorOutbounds is whether a door is dialled with the backend's
+	// outbound. The engine then builds the doors again from their links
+	// when the core will not start this configuration.
+	DoorOutbounds bool
+	// OutboundsUnused says why the backend's outbound of a door that made it
+	// in could not be used, by position. That door is dialled from its link.
+	OutboundsUnused map[int]string
+	// MoveBack is set when the group holds some of Request.OwnDoors.
+	MoveBack *MoveBack
+}
+
+// MoveBack is the move back to our own doors that a group holding them
+// makes (engine/moveback.go).
+type MoveBack struct {
+	// Own are the positions of our doors in the group, smallest first.
+	Own []int `json:"own"`
+	// EveryS is how often to ask the group to measure its doors again, in
+	// seconds; 0 when the tunnel only counts the moves back.
+	EveryS int `json:"everyS"`
 }
 
 // ErrNoDoor is returned when not even the chosen door could be used.
 var ErrNoDoor = errors.New("no usable door")
 
 // Build turns a request into a configuration. Alternates that cannot be
-// used are left out and listed in Skipped; the chosen link must be usable.
+// used are left out and listed in Skipped; the chosen door must be usable.
 func Build(ctx context.Context, req Request, resolve Resolver) (*Built, error) {
 	return BuildWith(ctx, req, resolve, Adapter)
 }
@@ -222,15 +289,19 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 	}
 	group := len(links) > 1
 
-	built := &Built{Skipped: map[int]string{}}
-	resolved := map[string]netip.Addr{}
+	built := &Built{Skipped: map[int]string{}, OutboundsUnused: map[int]string{}}
+	names := &lookups{resolve: resolve}
+	// The group's TLS hello splitters by tag, in door order: the first door
+	// that brings one decides its numbers for every door (shareLinkSplit
+	// and doorOutbound in doors.go).
+	splitters := map[string]splitter{}
 	var doors []xray.Outbound
 	for i, raw := range links {
 		tag := ProxyTag
 		if group {
 			tag = MemberTag(i)
 		}
-		out, err := door(ctx, raw, tag, resolved, resolve)
+		d, err := buildDoor(ctx, raw, doorEntryAt(req.DoorOutbounds, i), tag, splitters, names)
 		if err != nil {
 			if i == 0 {
 				return nil, fmt.Errorf("%w: %w", ErrNoDoor, err)
@@ -238,8 +309,23 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 			built.Skipped[i] = err.Error()
 			continue
 		}
-		doors = append(doors, *out)
+		if d.unused != "" {
+			built.OutboundsUnused[i] = d.unused
+		}
+		if d.backend {
+			built.DoorOutbounds = true
+		}
+		doors = append(doors, *d.out)
 		built.Doors = append(built.Doors, tag)
+	}
+	if group && len(doors) == 1 {
+		// No alternate could be used: the chosen door alone, as Android
+		// builds it, rather than a group of one.
+		group = false
+		if err := retag(&doors[0], ProxyTag); err != nil {
+			return nil, err
+		}
+		built.Doors = []string{ProxyTag}
 	}
 
 	var outbounds []xray.Outbound
@@ -258,16 +344,40 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 		if len(exits) == 0 {
 			exits = nil
 		}
+		// Our own doors behind a community link: every other door ranks
+		// behind them. Only positions of doors that made it in count, so a
+		// group whose own doors were all left out is ranked as without any.
+		own := map[int]bool{}
+		for _, i := range req.OwnDoors {
+			if i > 0 && contains(built.Doors, MemberTag(i)) {
+				own[i] = true
+			}
+		}
 		// Only the doors that made it in, as with the exits. The core holds a
 		// penalty as a 32-bit number.
 		var penalties map[string]int32
-		for i, p := range req.Penalties {
-			if tag := MemberTag(i); p > 0 && contains(built.Doors, tag) {
+		for _, tag := range built.Doors {
+			i, _ := MemberIndex(tag)
+			var p int64
+			if i < len(req.Penalties) {
+				p = req.Penalties[i]
+			}
+			if len(own) > 0 && !own[i] {
+				p = max(p, OwnFirstPenalty)
+			}
+			if p > 0 {
 				if penalties == nil {
 					penalties = map[string]int32{}
 				}
 				penalties[tag] = int32(min(p, math.MaxInt32))
 			}
+		}
+		if len(own) > 0 {
+			every := min(req.MoveBackEverySec, MaxMoveBackEvery)
+			if every < MinMoveBackEvery {
+				every = 0
+			}
+			built.MoveBack = &MoveBack{Own: sortedInts(own), EveryS: every}
 		}
 		outbounds = append(outbounds, xray.Outbound{
 			Tag:      ProxyTag,
@@ -353,34 +463,112 @@ func MemberIndex(tag string) (int, bool) {
 	return i, err == nil && i >= 0
 }
 
-// door builds one door's outbound. A door that dials a name has it looked up
-// now and gets the address instead (see the package comment). resolved holds
-// the names looked up so far, so doors on one server are looked up once.
-func door(ctx context.Context, raw, tag string, resolved map[string]netip.Addr, resolve Resolver) (*xray.Outbound, error) {
+// builtDoor is one door as BuildWith puts it in the config.
+type builtDoor struct {
+	out *xray.Outbound
+	// backend is whether out is the backend's outbound.
+	backend bool
+	// unused says why the backend's outbound could not be used, when the
+	// door has one and is dialled from its link.
+	unused string
+}
+
+// buildDoor builds one door's outbound, tagged tag: the backend's outbound
+// in entry when it can be used, and the door's link otherwise.
+//
+// The link is read in both cases, because the tunnel dials it when the core
+// will not start the backend's outbound. Its host name is looked up only
+// when the link is dialled: a door whose backend outbound dials an address
+// needs no answer for the link's name. Android dials that outbound however
+// the link's name resolves.
+func buildDoor(ctx context.Context, raw, entry, tag string, splitters map[string]splitter, names *lookups) (*builtDoor, error) {
 	l, err := link.Parse(raw)
 	if err != nil {
 		return nil, err
 	}
-	if l.IsIP() {
-		return l.Outbound(tag)
-	}
-	// Built once before the lookup, so a link the builder refuses is
-	// reported as such rather than as a name that does not resolve.
-	if _, err := l.Outbound(tag); err != nil {
+	// Built before any lookup, so a link the builder refuses is reported as
+	// such rather than as a name that does not resolve.
+	out, err := l.Outbound(tag)
+	if err != nil {
 		return nil, err
 	}
-	addr, ok := resolved[l.Address]
-	if !ok {
-		addrs, err := resolve(ctx, l.Address)
+	backend, err := doorOutbound(ctx, entry, tag, splitters, names)
+	if backend != nil {
+		return &builtDoor{out: backend, backend: true}, nil
+	}
+	unused := ""
+	if err != nil {
+		unused = err.Error()
+	}
+	out, err = dialLink(ctx, l, out, splitters, names)
+	if err != nil {
+		if unused != "" {
+			err = fmt.Errorf("%w; the backend's outbound cannot be used either: %s", err, unused)
+		}
+		return nil, err
+	}
+	return &builtDoor{out: out, unused: unused}, nil
+}
+
+// dialLink returns the outbound the door dials from link l, given out, the
+// outbound built from it. A link that names its server by a host has it
+// looked up now, and the door dials the address instead (see the package
+// comment); the name still gives the TLS server name and the plain HTTP
+// Host (link.OutboundAt). A link's split takes the numbers of the group's
+// splitter (shareLinkSplit).
+func dialLink(ctx context.Context, l *link.Link, out *xray.Outbound, splitters map[string]splitter, names *lookups) (*xray.Outbound, error) {
+	if !l.IsIP() {
+		addr, err := names.addr(ctx, l.Address)
 		if err != nil {
 			return nil, fmt.Errorf("resolve %s: %w", l.Address, err)
 		}
-		if addr, ok = pick(addrs); !ok {
-			return nil, fmt.Errorf("resolve %s: no addresses", l.Address)
+		if out, err = l.OutboundAt(out.Tag, addr); err != nil {
+			return nil, err
 		}
-		resolved[l.Address] = addr
 	}
-	return l.OutboundAt(tag, addr)
+	if err := shareLinkSplit(l, out, splitters); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// errNoAddresses is a lookup that answered with no address.
+var errNoAddresses = errors.New("no addresses")
+
+// lookups looks the doors' host names up, each name once per build: doors
+// on one server share the answer, and a name that failed is not asked
+// again, since the build has one deadline for all of them.
+type lookups struct {
+	resolve Resolver
+	addrs   map[string]netip.Addr
+	failed  map[string]error
+}
+
+// addr is the address the doors dial for host.
+func (n *lookups) addr(ctx context.Context, host string) (netip.Addr, error) {
+	if a, ok := n.addrs[host]; ok {
+		return a, nil
+	}
+	if err, ok := n.failed[host]; ok {
+		return netip.Addr{}, err
+	}
+	addrs, err := n.resolve(ctx, host)
+	a, ok := pick(addrs)
+	if err == nil && !ok {
+		err = errNoAddresses
+	}
+	if err != nil {
+		if n.failed == nil {
+			n.failed = map[string]error{}
+		}
+		n.failed[host] = err
+		return netip.Addr{}, err
+	}
+	if n.addrs == nil {
+		n.addrs = map[string]netip.Addr{}
+	}
+	n.addrs[host] = a
+	return a, nil
 }
 
 // pick prefers an IPv4 address: the doors' servers answer on IPv4, and an
@@ -420,13 +608,13 @@ func dnsServers(requested []string, fallback string) ([]string, error) {
 	return out, nil
 }
 
-// routing is Fortiva's routing policy, the same as on Android: lookups go
-// through the tunnel; QUIC is refused, so browsers fall back to TCP;
-// private addresses and Iranian sites and addresses go direct; everything
-// else goes through the door. Two rules are added here: what is sent to the
-// adapter's own network is refused, and so is IPv6, at the end. With
-// blockAdult, adult sites are refused before any rule that sends a site
-// somewhere.
+// routing is Fortiva's routing, in the order every platform applies it, the
+// same as on Android: lookups go through the tunnel; QUIC is refused, so
+// browsers fall back to TCP; private and Iranian addresses and sites go
+// direct; everything else goes to the doors. Two rules are the desktop's
+// own: what is sent to the adapter's own network is refused, and so is IPv6,
+// at the end. With blockAdult, adult sites are refused before any rule that
+// sends a site somewhere.
 func routing(dns []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
 	rules := []xray.Rule{
 		// Windows sends every lookup to the adapter's resolvers, and
@@ -475,10 +663,10 @@ func ownNetwork(adapter AdapterSpec) []string {
 }
 
 // Ping is the configuration a door check runs: the door alone, tagged
-// "proxy". Android checks doors the same way, with a configuration of
-// only outbounds. A door that dials a name keeps it here:
-// the check runs while the PC's own resolver can answer, and the door alone
-// does not loop through a tunnel.
+// "proxy", with no inbound and no routing. Android checks doors the same
+// way, with a configuration of only outbounds. A door that dials a name
+// keeps it here: the check runs while the PC's own resolver can answer, and
+// the door alone does not loop through a tunnel.
 func Ping(raw string) (*xray.Config, error) {
 	l, err := link.Parse(raw)
 	if err != nil {
@@ -489,6 +677,16 @@ func Ping(raw string) (*xray.Config, error) {
 		return nil, err
 	}
 	return &xray.Config{Log: &xray.Log{LogLevel: "none", Access: "none"}, Outbounds: []xray.Outbound{*out}}, nil
+}
+
+// sortedInts returns the keys of set, smallest first.
+func sortedInts(set map[int]bool) []int {
+	out := make([]int, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
 }
 
 func contains(list []string, s string) bool {

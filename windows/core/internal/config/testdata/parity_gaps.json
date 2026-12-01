@@ -186,12 +186,6 @@
       "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
     },
     {
-      "id": "group.first-split-decides",
-      "path": "config.outbounds.proxy@1.streamSettings.split.length",
-      "category": "split",
-      "reason": "Go splits each door's hello with that door's own numbers; Android has one fragment outbound, so the first door's numbers apply to all."
-    },
-    {
       "id": "group.exit-with-comma",
       "path": "config.outbounds.proxy.settings.exits.proxy@0",
       "category": "group",
@@ -298,6 +292,42 @@
       "path": "config.outbounds.proxy@3.settings.servers[0].address",
       "category": "door-address",
       "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "one.door-outbound-other-protocol",
+      "path": "config.outbounds.proxy",
+      "category": "door-outbounds",
+      "reason": "Go takes a backend outbound only for vless, vmess, trojan and shadowsocks, the protocols Fortiva serves (design 2.14), so it dials this hysteria door from its link."
+    },
+    {
+      "id": "one.door-outbound-other-protocol",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "Go takes a backend outbound only for vless, vmess, trojan and shadowsocks, the protocols Fortiva serves (design 2.14), so it dials this hysteria door from its link."
+    },
+    {
+      "id": "group.door-outbounds",
+      "path": "config.outbounds.proxy@2",
+      "category": "door-outbounds",
+      "reason": "Go takes a backend outbound only for vless, vmess, trojan and shadowsocks, the protocols Fortiva serves (design 2.14), so it dials this hysteria door from its link."
+    },
+    {
+      "id": "one.door-outbound-no-helper",
+      "path": "config.outbounds.proxy",
+      "category": "door-outbounds",
+      "reason": "The outbound dials through a splitter that no door brings. Android dials it anyway and every connection through it fails; Go dials the link instead (config/doors.go)."
+    },
+    {
+      "id": "one.door-outbound-no-helper",
+      "path": "doorOutbounds",
+      "category": "door-outbounds",
+      "reason": "The outbound dials through a splitter that no door brings. Android dials it anyway and every connection through it fails; Go dials the link instead (config/doors.go)."
+    },
+    {
+      "id": "one.door-outbound-keeps-resolution",
+      "path": "config.outbounds.proxy.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
     }
   ],
   "gaps": [
@@ -306,120 +336,6 @@
       "path": "built",
       "category": "socks",
       "reason": "Go has no socks reader; design 2.11 does not list socks links, so decide whether to read them or list them as intentional."
-    },
-    {
-      "id": "group.door-outbound-helper-taken",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.door-outbounds",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-from-backend",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-keeps-resolution",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-no-helper",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-other-protocol",
-      "path": "doorOutbounds",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.no-standby-read",
-      "path": "config.outbounds.proxy",
-      "category": "group",
-      "reason": "When no standby can be read Go still builds an autoselect group with one member; Android builds the single door."
-    },
-    {
-      "id": "group.no-standby-read",
-      "path": "config.outbounds.proxy@0",
-      "category": "group",
-      "reason": "When no standby can be read Go still builds an autoselect group with one member; Android builds the single door."
-    },
-    {
-      "id": "one.door-outbound",
-      "path": "config.outbounds.proxy",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-no-helper",
-      "path": "config.outbounds.proxy",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-other-protocol",
-      "path": "config.outbounds.proxy",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "one.door-outbound-keeps-resolution",
-      "path": "config.outbounds.proxy",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.door-outbounds",
-      "path": "config.outbounds.proxy@0",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.door-outbounds",
-      "path": "config.outbounds.proxy@1",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.door-outbounds",
-      "path": "config.outbounds.proxy@2",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.door-outbound-helper-taken",
-      "path": "config.outbounds.proxy@1",
-      "category": "door-outbounds",
-      "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
-    },
-    {
-      "id": "group.own-doors-vless-first",
-      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
-      "category": "own-doors",
-      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
-    },
-    {
-      "id": "group.own-doors-vless-first",
-      "path": "moveBack",
-      "category": "own-doors",
-      "reason": "Android keeps the own doors' positions and the 120 s interval for the move back to them; Go has no move-back yet (design PR 8)."
     },
     {
       "id": "one.dns",
@@ -456,48 +372,6 @@
       "path": "config.routing.rules[ip=1.1.1.3;port=53 -> proxy]",
       "category": "dns",
       "reason": "With block adult on, Android asks 1.1.1.3 and ignores the resolvers the app sends; the desktop keeps the person's. Decision 4 of the design picks one rule for every platform."
-    },
-    {
-      "id": "group.own-doors",
-      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
-      "category": "own-doors",
-      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
-    },
-    {
-      "id": "group.own-doors",
-      "path": "moveBack",
-      "category": "own-doors",
-      "reason": "Android keeps the own doors' positions and the move-back interval for the move back to them; Go has no move-back yet (design PR 8)."
-    },
-    {
-      "id": "group.own-doors-short-interval",
-      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
-      "category": "own-doors",
-      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
-    },
-    {
-      "id": "group.own-doors-short-interval",
-      "path": "moveBack",
-      "category": "own-doors",
-      "reason": "Android keeps the own doors' positions and the move-back interval for the move back to them; Go has no move-back yet (design PR 8)."
-    },
-    {
-      "id": "group.own-doors-odd-positions",
-      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
-      "category": "own-doors",
-      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
-    },
-    {
-      "id": "group.own-doors-odd-positions",
-      "path": "config.outbounds.proxy.settings.penalties.proxy@1",
-      "category": "own-doors",
-      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
-    },
-    {
-      "id": "group.own-doors-odd-positions",
-      "path": "moveBack",
-      "category": "own-doors",
-      "reason": "Android keeps the own doors' positions and the move-back interval for the move back to them; Go has no move-back yet (design PR 8)."
     }
   ],
   "load": [

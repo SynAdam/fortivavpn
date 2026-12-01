@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_client.dart';
+import 'package:fortiva_vpn/core/desktop_core.dart';
 import 'package:fortiva_vpn/core/state/app_config_state.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
@@ -299,6 +300,14 @@ void main() {
         StandbyDoors.ownBehind(link, pool, slots: 3, android: false),
         isEmpty,
       );
+    });
+
+    test('the desktop core holds them as Android does', () {
+      StandbyDoors.enabled = true;
+      StandbyDoors.moveBack = true;
+      DesktopCore.macOSForTest = true;
+      addTearDown(() => DesktopCore.macOSForTest = null);
+      expect(StandbyDoors.ownBehind(link, pool, slots: 3), hasLength(3));
     });
 
     test('none behind one of our own doors', () {
