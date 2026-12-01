@@ -71,6 +71,17 @@ manifest ([`PrivacyInfo.xcprivacy`](PrivacyInfo.xcprivacy): the Go runtime
 reads file timestamps and the time since boot), an `@rpath` install name, and
 its dSYM, made before the binary is stripped.
 
+## Routing data
+
+The extension's `geoip.dat` and `geosite.dat` are committed in
+[`geo/`](geo), 182 KB together. `windows/core/cmd/geobuild` builds them from
+permissively licensed sources pinned by URL and SHA-256 (DB-IP's IP to
+Country Lite, CC BY 4.0, and v2fly's `dlc.dat`, MIT), never from the
+GPL-3.0 files the other platforms ship. The extension copies both into its
+bundle and passes that folder to `FortivaInit` as `assetDir`.
+[`geo/README.md`](geo/README.md) has the sources, the steps for the
+extension's build, how to rebuild them, and their memory cost.
+
 ## Why the framework is not committed
 
 The public copy refuses Git LFS pointers and files larger than GitHub takes,
@@ -156,14 +167,10 @@ physical interface (design PR 13).
   the protocols Fortiva dials would load less type data and fewer fixups.
 - Apple's own validation of the framework has not been run, because it sends
   the build to Apple.
-- The routing data the extension will carry. The `geoip.dat` and
-  `geosite.dat` the other platforms ship are GPL-3.0 (THIRD-PARTY-NOTICES.md),
-  so the iOS app needs lists built from permissively licensed sources. Each
-  one goes on [`geo-sources.txt`](geo-sources.txt) with its source and
-  licence; until then [`check_geo.sh`](check_geo.sh) refuses every `.dat`
-  file. The Xcode build that bundles the lists (design PR 11) must run
-  `ios/core/check_geo.sh` on the built app, the extension included, and
-  fail with it.
+- The extension does not bundle the routing data yet. The files are built
+  and committed in [`geo/`](geo); the Xcode build that bundles them (design
+  PR 11) must also run `ios/core/check_geo.sh` on the built app, the
+  extension included, and fail with it ([`geo/README.md`](geo/README.md)).
 - `tunfd_root_darwin_test.go` in `windows/core/internal/engine` runs the
   packet path on a real utun, as root; it has not been run yet. Run
   `sudo FORTIVA_UTUN_TEST=1 go test ./internal/engine -run Utun -count=1`

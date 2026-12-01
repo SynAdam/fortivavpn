@@ -66,7 +66,10 @@ into every app.
   trojan and Shadowsocks doors do not start, and it drops some transport
   settings (xhttp, kcp, the gRPC authority). It sets IPv4 routes only.
 - **Standby doors and failover in the core**, the backend's door outbounds,
-  the TLS ClientHello split and Iran-domestic traffic sent direct.
+  the TLS ClientHello split and Iran-domestic traffic sent direct. The
+  routing data for the last, built without GPL data, is in
+  [`core/geo/`](core/geo/README.md); the extension bundles it when it moves
+  to FortivaCore.
 - **The backup network (Psiphon)** after a tap finds no open door.
 - **Blocking adult content.** The switch is not shown on iOS, because the
   tunnel cannot block yet ([`core/README.md`](core/README.md)).

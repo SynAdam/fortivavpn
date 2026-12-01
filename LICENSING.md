@@ -92,6 +92,8 @@ that contains them. An iOS release with FortivaCore holds these components:
                                                    with a linking exception
   The Go standard library                          BSD-3-Clause
   Flutter packages                                 MIT / BSD / Apache-2.0
+  Routing data (ios/core/geo)                      CC BY 4.0 (DB-IP) and MIT
+                                                   (v2fly/domain-list-community)
 ```
 
 `windows/core/check_ios_build.sh` lists every Go module of the iOS build
@@ -100,7 +102,12 @@ with its licence.
 Psiphon is not in the iOS build. Its tunnel library is GPL-3.0, so the iOS
 app has no Psiphon backup network. The routing data the Android, Windows
 and macOS builds ship (`geoip.dat` and `geosite.dat`) is GPL-3.0 too, so the
-iOS build may not ship it.
+iOS build may not ship it. The iOS app ships its own `geoip.dat` and
+`geosite.dat` instead (`ios/core/geo/`), which `windows/core/cmd/geobuild`
+builds from DB-IP's IP to Country Lite (CC BY 4.0), the `dlc.dat` of
+v2fly/domain-list-community (MIT) and public facts from IANA.
+`THIRD-PARTY-NOTICES.md` names each source, and `ios/core/check_geo.sh`
+refuses any other routing data in the iOS build.
 
 MPL-2.0 is file-level copyleft: the source of every MPL-licensed file we
 ship must be available, and linking from other code is permitted. We
@@ -147,7 +154,7 @@ section will name each of them.
 | `android/` | The Android app: its native layer, its core and its store text | GPL-3.0-or-later. Files from other projects keep their own licence, such as the Xray-core patches in `android/core/patches/` (MPL-2.0). |
 | `windows/` | The Windows app: its runner, its tunnel service (`windows/core/`) and its installer | GPL-3.0-or-later. Wintun keeps its own licence. |
 | `macos/` | The macOS app: its runner, the launchd daemon that runs the tunnel service from `windows/core/`, and its release script | GPL-3.0-or-later |
-| `ios/` | The iOS app, and the build of its tunnel core (`ios/core/`) | The iOS terms. Components from other projects keep their own licence, such as the Xray-core patches in `ios/core/patches/` (MPL-2.0). |
+| `ios/` | The iOS app, and the build of its tunnel core (`ios/core/`) | The iOS terms. Components from other projects keep their own licence, such as the Xray-core patches in `ios/core/patches/` (MPL-2.0) and the routing data in `ios/core/geo/` (CC BY 4.0 and MIT). |
 | `assets/` | Fonts, images and the app icon | The fonts keep their own licence, the SIL Open Font License 1.1. The rest is GPL-3.0-or-later, and the logo also falls under the additional terms below. |
 | `web/` | Flutter's web files. No web build is released. | GPL-3.0-or-later |
 | `tool/`, `scripts/` | Scripts that draw store images, and a device test | GPL-3.0-or-later |

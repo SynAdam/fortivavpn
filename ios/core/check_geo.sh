@@ -15,8 +15,10 @@
 #   - has no line in geo-sources.txt, the record of the routing data built
 #     from permissively licensed sources for the iOS app.
 #
-# geo-sources.txt is empty until those lists exist, so today every .dat
-# file is refused. Folders named .src (staged sources) are skipped.
+# It also fails when a line of geo-sources.txt names the GPL source
+# (Loyalsoldier or v2ray-rules-dat). windows/core/cmd/geobuild builds the
+# iOS files, ios/core/geo/geoip.dat and geosite.dat, and writes their
+# lines. Folders named .src (staged sources) are skipped.
 #
 # ios/core/build.sh runs it on ios/ and on the framework it builds. The
 # Xcode build of the app runs it on the app bundle, the extension's
@@ -42,6 +44,12 @@ gpl=()
 for f in "$STAGED/geoip.dat" "$STAGED/geosite.dat"; do
   [[ -f "$f" ]] && gpl+=("$(sha256 "$f")")
 done
+
+# A record may never name the GPL source, whatever its hash.
+if grep -v '^[[:space:]]*#' "$SOURCES" | grep -qi 'loyalsoldier\|v2ray-rules-dat'; then
+  echo "check_geo.sh: ios/core/geo-sources.txt records routing data from Loyalsoldier/v2ray-rules-dat, which is GPL-3.0" >&2
+  exit 1
+fi
 
 # The recorded hashes: the first word of each line that is not a comment.
 recorded=$(grep -v '^[[:space:]]*#' "$SOURCES" | awk 'NF {print $1}' || true)

@@ -1,0 +1,15 @@
+{
+  "dbip": {
+    "name": "DB-IP IP to Country Lite, November 2026 release",
+    "url": "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz",
+    "gzip": true,
+    "sha256": "5e968a64a29b973f794c5abc46d0711a0ba87c8a16c411e1cd70312db7a5d4e1",
+    "licence": "CC-BY-4.0"
+  },
+  "dlc": {
+    "name": "v2fly/domain-list-community release 20261201001928 (commit 929dd312c5623cffd099c09e3a9b771a8641cbbe)",
+    "url": "https://github.com/v2fly/domain-list-community/releases/download/20261201001928/dlc.dat",
+    "sha256": "3f96f602088c206b4a973d393835a2e15efab1e8208cef5d5d3b8fc8f77e787b",
+    "licence": "MIT"
+  }
+}

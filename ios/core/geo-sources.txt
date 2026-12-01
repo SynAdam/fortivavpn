@@ -6,7 +6,10 @@
 # builds ship (THIRD-PARTY-NOTICES.md, "Routing data"). Each source also
 # needs its notice in the iOS section of THIRD-PARTY-NOTICES.md.
 #
-# Example of the form:
-#   <sha256>  geosite.dat  v2fly/domain-list-community at <commit>  MIT
-#
-# None yet: the iOS lists are not built.
+# windows/core/cmd/geobuild builds ios/core/geo/geoip.dat and geosite.dat
+# from the sources pinned in ios/core/geo/sources.json and writes the
+# lines below. Do not edit them by hand: run, from windows/core,
+#   go run ./cmd/geobuild
+
+4ad9261e13035b14f6afc17be746aa8577c2a23ef311d50234009c44586f46dc  geo/geoip.dat  DB-IP IP to Country Lite, November 2026 release (geoip IR); IANA special-purpose registries, private-ip.txt (geoip PRIVATE)  CC-BY-4.0
+d904fa9330de7989b9f29516d8744ef8de54b11482f903480d10a47ee30d6cc9  geo/geosite.dat  v2fly/domain-list-community release 20261201001928 (commit 929dd312c5623cffd099c09e3a9b771a8641cbbe); Iran's top-level domains, iran-tld.txt  MIT

@@ -288,12 +288,59 @@ iOS build with its licence, and fails when one is GPL or AGPL.
 - **gVisor** (`gvisor.dev/gvisor`), the network stack of Xray-core's TUN
   inbound, Apache License 2.0. It has no NOTICE file.
 
-### Routing data
+### Routing data (`ios/core/geo/geoip.dat` and `geosite.dat`)
 
-`geoip.dat` and `geosite.dat`, which the other builds ship (see "Routing
-data" under Android), are GPL-3.0, so they are not in FortivaCore and the
-iOS app may not ship them. The lists the iOS extension will carry, from
-permissively licensed sources, are not chosen yet.
+The `geoip.dat` and `geosite.dat` the other builds ship (see "Routing data"
+under Android) are GPL-3.0, so the iOS app does not ship them or anything
+cut from them. The iOS extension carries its own two files instead, which
+`windows/core/cmd/geobuild` builds from the sources below, pinned by URL
+and SHA-256 in `ios/core/geo/sources.json`. They hold only the lists the
+tunnel's routing rules name.
+
+- **geoip IR** (the addresses of Iran): IP to Country Lite by DB-IP, the
+  November 2026 release. Licensed under the Creative Commons Attribution
+  4.0 International License,
+  https://creativecommons.org/licenses/by/4.0/. IP Geolocation by DB-IP,
+  https://db-ip.com. We keep only the ranges DB-IP gives the country code
+  IR, joined into prefixes.
+- **geosite PRIVATE, CATEGORY-IR and CATEGORY-PORN** (local names,
+  Iranian sites, and the adult sites the setting to block adult content
+  refuses): `dlc.dat` of v2fly/domain-list-community, release
+  20261201001928, https://github.com/v2fly/domain-list-community. We keep
+  these three lists unchanged, apart from their order, and add Iran's two
+  top-level domains to CATEGORY-IR. Its licence:
+
+  ```text
+  MIT License
+
+  Copyright (c) 2018-2019 V2Ray
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
+
+- **geoip PRIVATE** and Iran's top-level domains: written by the Fortiva
+  authors from public facts, the IANA special-purpose address registries
+  and the IANA root zone database (`ios/core/geo/private-ip.txt` and
+  `iran-tld.txt`).
+
+The iOS app must show this notice, the DB-IP attribution included, with
+the rest of this section (design PR 11).
 
 ## LibXray / Xray-core, in the iOS builds made so far
 
