@@ -238,284 +238,74 @@
       "path": "config.routing.rules[network=udp;port=443 -> block]",
       "category": "routing",
       "reason": "The QUIC rule and the adult-site rule both send to block, so their order does not matter; Android puts the adult rule first."
+    },
+    {
+      "id": "vmess.b64-domain-server",
+      "path": "config.outbounds.proxy.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "trojan.no-query-domain",
+      "path": "config.outbounds.proxy.settings.servers[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "ss.sip002-domain",
+      "path": "config.outbounds.proxy.settings.servers[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "trojan.security-none",
+      "path": "config.outbounds.proxy.streamSettings.security",
+      "category": "same-meaning",
+      "reason": "Android writes security none for a trojan link that names it; Go leaves security out, which the core reads the same."
+    },
+    {
+      "id": "vmess.b64-urlsafe-misread",
+      "path": "built",
+      "category": "link-reading",
+      "reason": "Android's base64 pass skips the URL-safe characters - and _, so it misreads this link and refuses it; Go reads base64 in either alphabet."
+    },
+    {
+      "id": "vmess.uri-one-param",
+      "path": "built",
+      "category": "link-reading",
+      "reason": "Android reads a vmess link as base64 unless its query has two fields, so it refuses this URI-form link; Go reads the URI form whenever the text is not base64."
+    },
+    {
+      "id": "group.domain-doors",
+      "path": "config.outbounds.proxy@1.settings.servers[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@1.settings.vnext[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@2.settings.servers[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "group.domain-doors-every-scheme",
+      "path": "config.outbounds.proxy@3.settings.servers[0].address",
+      "category": "door-address",
+      "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
     }
   ],
   "gaps": [
-    {
-      "id": "edge.plus-and-bad-escape",
-      "path": "built",
-      "category": "link-reading",
-      "reason": "Go reads a link with a bad percent escape (%zz) that Android's java.net.URI refuses; Go should refuse it too."
-    },
-    {
-      "id": "group.own-doors",
-      "path": "built",
-      "category": "vmess",
-      "reason": "The chosen door is a vmess link, which Go cannot read yet (PR 4); this input also covers own doors and move-back (PR 8)."
-    },
-    {
-      "id": "group.own-doors-odd-positions",
-      "path": "built",
-      "category": "vmess",
-      "reason": "The chosen door is a vmess link, which Go cannot read yet (PR 4); this input also covers own doors and move-back (PR 8)."
-    },
-    {
-      "id": "group.own-doors-short-interval",
-      "path": "built",
-      "category": "vmess",
-      "reason": "The chosen door is a vmess link, which Go cannot read yet (PR 4); this input also covers own doors and move-back (PR 8)."
-    },
     {
       "id": "socks.userinfo",
       "path": "built",
       "category": "socks",
       "reason": "Go has no socks reader; design 2.11 does not list socks links, so decide whether to read them or list them as intentional."
-    },
-    {
-      "id": "ss.grpc-reality",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.legacy",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.legacy-ipv6",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.obfs-http",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.obfs-http-path",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.other-plugin",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.sip002-2022",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.sip002-b64",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.sip002-domain",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.sip002-plain-userinfo",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.ws-tls",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.ws-tls-split",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "ss.xhttp-none",
-      "path": "built",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "trojan.allow-insecure",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5). Once it reads trojan, both sides dial this link without allowInsecure, as they do edge.ws-insecure."
-    },
-    {
-      "id": "trojan.grpc-reality",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.no-query",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.no-query-domain",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.security-none",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.tcp-no-security",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.tcp-tls",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.ws-tls",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.ws-tls-split",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "trojan.xhttp-tls-ech",
-      "path": "built",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "vmess.b64-domain-server",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-grpc-tls",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-httpupgrade-tls",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-kcp",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-tcp-http",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-tcp-plain",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-urlsafe-unpadded",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-ws-tls",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.b64-xhttp-tls",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.uri-grpc-tls-split",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.uri-tcp-reality",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "vmess.uri-ws-tls",
-      "path": "built",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "ws-tls.bad-split",
-      "path": "config.outbounds.proxy.streamSettings.split",
-      "category": "split",
-      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "httpupgrade-tls.bad-split",
-      "path": "config.outbounds.proxy.streamSettings.split",
-      "category": "split",
-      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "grpc-tls.bad-split",
-      "path": "config.outbounds.proxy.streamSettings.split",
-      "category": "split",
-      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "xhttp-tls.bad-split",
-      "path": "config.outbounds.proxy.streamSettings.split",
-      "category": "split",
-      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "tcp-tls.bad-split",
-      "path": "config.outbounds.proxy.streamSettings.split",
-      "category": "split",
-      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "edge.split-zero-tail",
-      "path": "config.outbounds.proxy.streamSettings.split",
-      "category": "split",
-      "reason": "Go writes a fragment length that starts or ends at 0 and the core refuses the config; Android drops the split (design 2.2 item 2, PR 4)."
     },
     {
       "id": "group.door-outbound-helper-taken",
@@ -572,60 +362,6 @@
       "reason": "When no standby can be read Go still builds an autoselect group with one member; Android builds the single door."
     },
     {
-      "id": "group.mixed-protocols",
-      "path": "grouped",
-      "category": "group",
-      "reason": "Only the vless door is read, so Go's group holds one member until the vmess, trojan and ss readers land (PRs 4 to 6)."
-    },
-    {
-      "id": "group.mixed-protocols",
-      "path": "config.outbounds.proxy.settings.outbounds",
-      "category": "group",
-      "reason": "Only the vless door is read, so Go's group holds one member until the vmess, trojan and ss readers land (PRs 4 to 6)."
-    },
-    {
-      "id": "group.mixed-protocols",
-      "path": "config.outbounds.proxy@1",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "group.mixed-protocols",
-      "path": "config.outbounds.proxy@2",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "group.mixed-protocols",
-      "path": "config.outbounds.proxy@3",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
-      "id": "group.domain-doors",
-      "path": "grouped",
-      "category": "trojan",
-      "reason": "The trojan standby is left out, so Go's group holds only the first door (trojan reader, PR 5)."
-    },
-    {
-      "id": "group.domain-doors",
-      "path": "config.outbounds.proxy.settings.outbounds",
-      "category": "trojan",
-      "reason": "The trojan standby is left out, so Go's group holds only the first door (trojan reader, PR 5)."
-    },
-    {
-      "id": "group.domain-doors",
-      "path": "config.outbounds.proxy.settings.exits",
-      "category": "trojan",
-      "reason": "The trojan standby is left out, so Go's group holds only the first door (trojan reader, PR 5)."
-    },
-    {
-      "id": "group.domain-doors",
-      "path": "config.outbounds.proxy@1",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
       "id": "one.door-outbound",
       "path": "config.outbounds.proxy",
       "category": "door-outbounds",
@@ -674,42 +410,6 @@
       "reason": "Go has no door outbounds yet: it dials the link where Android swaps in the backend's outbound and helpers (design PR 7)."
     },
     {
-      "id": "group.domain-doors-every-scheme",
-      "path": "grouped",
-      "category": "group",
-      "reason": "Go cannot read the vmess, trojan and ss standbys yet (PRs 4 to 6), so its group holds only the first door. Each standby dials a host name, which config.door handles for VLESS settings only today."
-    },
-    {
-      "id": "group.domain-doors-every-scheme",
-      "path": "config.outbounds.proxy.settings.outbounds",
-      "category": "group",
-      "reason": "Go cannot read the vmess, trojan and ss standbys yet (PRs 4 to 6), so its group holds only the first door. Each standby dials a host name, which config.door handles for VLESS settings only today."
-    },
-    {
-      "id": "group.domain-doors-every-scheme",
-      "path": "config.outbounds.proxy.settings.exits",
-      "category": "group",
-      "reason": "Go cannot read the vmess, trojan and ss standbys yet (PRs 4 to 6), so its group holds only the first door. Each standby dials a host name, which config.door handles for VLESS settings only today."
-    },
-    {
-      "id": "group.domain-doors-every-scheme",
-      "path": "config.outbounds.proxy@1",
-      "category": "vmess",
-      "reason": "Go has no vmess reader yet (design PR 4)."
-    },
-    {
-      "id": "group.domain-doors-every-scheme",
-      "path": "config.outbounds.proxy@2",
-      "category": "trojan",
-      "reason": "Go has no trojan reader yet (design PR 5)."
-    },
-    {
-      "id": "group.domain-doors-every-scheme",
-      "path": "config.outbounds.proxy@3",
-      "category": "ss",
-      "reason": "Go has no ss reader yet (design PR 6)."
-    },
-    {
       "id": "group.own-doors-vless-first",
       "path": "config.outbounds.proxy.settings.penalties.proxy@0",
       "category": "own-doors",
@@ -756,39 +456,51 @@
       "path": "config.routing.rules[ip=1.1.1.3;port=53 -> proxy]",
       "category": "dns",
       "reason": "With block adult on, Android asks 1.1.1.3 and ignores the resolvers the app sends; the desktop keeps the person's. Decision 4 of the design picks one rule for every platform."
+    },
+    {
+      "id": "group.own-doors",
+      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
+      "category": "own-doors",
+      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
+    },
+    {
+      "id": "group.own-doors",
+      "path": "moveBack",
+      "category": "own-doors",
+      "reason": "Android keeps the own doors' positions and the move-back interval for the move back to them; Go has no move-back yet (design PR 8)."
+    },
+    {
+      "id": "group.own-doors-short-interval",
+      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
+      "category": "own-doors",
+      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
+    },
+    {
+      "id": "group.own-doors-short-interval",
+      "path": "moveBack",
+      "category": "own-doors",
+      "reason": "Android keeps the own doors' positions and the move-back interval for the move back to them; Go has no move-back yet (design PR 8)."
+    },
+    {
+      "id": "group.own-doors-odd-positions",
+      "path": "config.outbounds.proxy.settings.penalties.proxy@0",
+      "category": "own-doors",
+      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
+    },
+    {
+      "id": "group.own-doors-odd-positions",
+      "path": "config.outbounds.proxy.settings.penalties.proxy@1",
+      "category": "own-doors",
+      "reason": "Android ranks every door that is not ours 30,000 ms behind when own doors are sent; Go does not read own_doors yet (design 2.2 item 4, PR 8)."
+    },
+    {
+      "id": "group.own-doors-odd-positions",
+      "path": "moveBack",
+      "category": "own-doors",
+      "reason": "Android keeps the own doors' positions and the move-back interval for the move back to them; Go has no move-back yet (design PR 8)."
     }
   ],
   "load": [
-    {
-      "id": "ws-tls.bad-split",
-      "category": "split",
-      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "httpupgrade-tls.bad-split",
-      "category": "split",
-      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "grpc-tls.bad-split",
-      "category": "split",
-      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "xhttp-tls.bad-split",
-      "category": "split",
-      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "tcp-tls.bad-split",
-      "category": "split",
-      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
-    },
-    {
-      "id": "edge.split-zero-tail",
-      "category": "split",
-      "reason": "Go writes a fragment mask whose length starts or ends at 0, which the core refuses (design 2.2 item 2, PR 4)."
-    },
     {
       "id": "vless.encryption-value",
       "category": "input",

@@ -149,10 +149,11 @@ Every difference must then be listed in `parity_gaps.json`:
   differently on purpose. Examples: the TUN inbound in place of SOCKS and
   tun2socks (its sniffing is still compared), no `dns` section, the split in
   the door's own stream, a door's host name looked up before the tunnel
-  starts.
-- `gaps`: differences to close, such as the vmess, trojan and ss readers,
-  door outbounds, own doors and move-back, the resolvers of the DNS screen
-  (decision 4 of the design) and the 0-length split.
+  starts, a link the core would refuse refused before the build, and a few
+  links Android misreads that Go reads.
+- `gaps`: differences to close, such as door outbounds, own doors and
+  move-back, and the resolvers of the DNS screen (decision 4 of the
+  design).
 - `load`: inputs whose Go config the pinned core refuses to load.
 - `androidLoad`: inputs whose Android config the same core refuses to load.
 

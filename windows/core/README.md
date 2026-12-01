@@ -34,6 +34,14 @@ build's (below).
    default route, so its doors and its `direct` traffic never loop into the
    tunnel they carry.
 
+## Links
+
+`internal/link` reads vless, vmess (v2rayN's base64 JSON and the URI form),
+trojan and ss (SIP002 and the older all-base64 form) links, from their public
+formats, and builds each one's outbound. socks, WireGuard and hysteria2
+links are not read. An error about a link never quotes the link, its id or
+its password.
+
 ## What differs from Android, and why
 
 The configuration is Android's, with its default settings (the only ones it
@@ -68,8 +76,21 @@ lookups sent through the tunnel. The differences:
     always an address.
 - **Links the core would refuse are refused up front**, so a bad standby door
   is left out rather than failing the whole connect: `h2`/`quic` transports
-  (removed from the core) and `allowInsecure=1` (the core now refuses the
-  whole configuration over it).
+  (removed from the core), an mKCP header type the core does not know,
+  REALITY without a public key, and a Shadowsocks cipher the core does not
+  have. A TLS split whose length range reaches 0 is left out, as on
+  Android, and the hello goes whole.
+- **Two settings the core removed are written the new way, as on
+  Android.** `allowInsecure=1` is not passed on, because the core refuses
+  the whole configuration over it; such a door is dialled with its
+  certificate checked. An mKCP header and seed are written as
+  `mkcp-legacy` UDP masks in the finalmask, which frame the packets as a
+  server on an older core expects, and `kcpSettings` keeps only mtu 1350,
+  tti 50, uplink 12 and downlink 100. A kcp door is never given the TLS
+  hello split.
+- **Two vmess shapes Android misreads are read**: base64 in the URL-safe
+  alphabet that Android's decoder reads as garbage, and the URI form with a
+  single query field, which Android takes for base64.
 - **`extra` and `fm` are checked against a list.** An xhttp `extra` may set
   the transport's own fields and a `downloadSettings` stream; a finalmask may
   hold TCP `fragment` masks, which is all Fortiva sends. Anything else could

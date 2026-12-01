@@ -1,15 +1,36 @@
-// Package link reads the vless:// links the app connects with and turns each
-// into the Xray outbound the Android app builds from the same link
-// (android/.../fmt/VlessFmt.kt, FmtBase.kt and V2rayConfigManager's
-// populateTransportSettings and populateTlsSettings), so that a door behaves
-// the same on every platform. Where Android passes something through that
-// the core then rejects, this package refuses the link instead, so the app
-// hears which link was wrong rather than seeing the whole tunnel fail.
+// Package link reads the share links doors are given as, and builds the
+// Xray outbound each one describes.
+//
+// Four schemes are read, each from its public format:
+//
+//   - vless://id@host:port?query#name, the share link Xray-core proposes
+//     (XTLS/Xray-core discussion 716). The query names the transport
+//     ("type"), the security layer ("security") and their fields.
+//   - vmess://, in two forms. The common one is v2rayN's: base64 of a JSON
+//     object with the fields add, port, id, scy, net, type, host, path, tls,
+//     sni, alpn and fp. The other is the URI form of the same proposal,
+//     shaped like a vless link.
+//   - trojan://password@host:port?query#name. The query uses the vless
+//     field names, and the link runs over TLS unless it names another
+//     security.
+//   - ss://, as SIP002 (method:password in base64url or percent-encoded,
+//     then @host:port, an optional plugin and the vless query fields), or
+//     in the older form where the whole method:password@host:port is one
+//     base64 string.
+//
+// Where a format leaves a choice open, the outbound is the one the Android
+// app builds for the same link, so a door behaves the same on every
+// platform. internal/config/parity_test.go compares the two for a fixed set
+// of links.
+//
+// Errors never quote the link or any part of it that could be a credential.
 package link
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -18,18 +39,42 @@ import (
 	"golang.org/x/net/idna"
 )
 
-// Link is one parsed vless:// link.
+// The outbound protocols, by the names the core gives them.
+const (
+	VLESS       = "vless"
+	VMess       = "vmess"
+	Trojan      = "trojan"
+	Shadowsocks = "shadowsocks"
+)
+
+// Link is one parsed share link.
 type Link struct {
-	// Remarks is the link's #name, decoded. Only logs use it.
+	// Protocol is the outbound protocol: VLESS, VMess, Trojan or
+	// Shadowsocks.
+	Protocol string
+	// Remarks is the link's name, decoded. Only logs use it.
 	Remarks string
 	// Address is the server: a domain in ASCII form, or an IP address
 	// without brackets.
-	Address    string
-	Port       int
-	ID         string
+	Address string
+	Port    int
+	// ID is the user id of a vless or vmess link.
+	ID string
+	// Encryption is a vless link's encryption, or the cipher of a vmess
+	// link (its "security" in the core's settings).
 	Encryption string
-	Flow       string
+	// Flow is a vless link's flow.
+	Flow string
+	// Password is the password of a trojan or ss link.
+	Password string
+	// Method is the cipher of an ss link.
+	Method string
 
+	// security is the security layer: "tls", "reality", or anything else
+	// for none.
+	security string
+	// params holds the transport and security fields by their vless query
+	// names, whatever form the link had.
 	params map[string]string
 }
 
@@ -40,86 +85,28 @@ func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// Parse reads a vless:// link the way the Android app does: the query is
-// split on "&" and each part on its first "=", values are percent-decoded
-// with "+" read as a space (java.net.URLDecoder), keys are taken as they are
-// and the last of a repeated key wins.
+// Parse reads a share link. Surrounding white space is ignored.
 func Parse(raw string) (*Link, error) {
-	s := strings.TrimSpace(raw)
-	// Utils.fixIllegalUrl on Android: two characters that some panels leave
-	// unescaped and that a strict URL parser refuses.
-	s = strings.ReplaceAll(s, " ", "%20")
-	s = strings.ReplaceAll(s, "|", "%7C")
-	// Links that went through an HTML page arrive with their ampersands
-	// escaped, and the query then silently loses every parameter after the
-	// first (README, "Config links arriving with &amp;").
-	s = strings.ReplaceAll(s, "&amp;", "&")
-
-	u, err := url.Parse(s)
-	if err != nil {
-		return nil, invalid("%v", err)
+	raw = strings.TrimSpace(raw)
+	scheme, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return nil, invalid("not a share link")
 	}
-	if !strings.EqualFold(u.Scheme, "vless") {
-		return nil, invalid("scheme %q is not vless", u.Scheme)
+	switch strings.ToLower(scheme) {
+	case "vless":
+		return parseVLESS(raw)
+	case "vmess":
+		return parseVMess(raw, rest)
+	case "trojan":
+		return parseTrojan(raw)
+	case "ss":
+		return parseShadowsocks(rest)
 	}
-	if u.RawQuery == "" {
-		// VlessFmt.parse refuses these too: a link with no parameters is
-		// almost always one that was cut short.
-		return nil, invalid("no parameters")
-	}
-	if u.User == nil || u.User.Username() == "" {
-		return nil, invalid("no user id")
-	}
-
-	host := u.Hostname()
-	if host == "" {
-		return nil, invalid("no server")
-	}
-	if !isASCII(host) {
-		// Only an internationalised name is converted: the lookup profile
-		// also refuses ASCII names with underscores, which some CDN host
-		// names have and which dial fine.
-		ascii, err := idna.Lookup.ToASCII(host)
-		if err != nil {
-			return nil, invalid("server %q: %v", host, err)
-		}
-		host = ascii
-	}
-
-	port, err := strconv.Atoi(u.Port())
-	if err != nil || port < 1 || port > 65535 {
-		return nil, invalid("port %q", u.Port())
-	}
-
-	params := parseQuery(u.RawQuery)
-	l := &Link{
-		Remarks:    u.Fragment,
-		Address:    host,
-		Port:       port,
-		ID:         u.User.Username(),
-		Encryption: params["encryption"],
-		Flow:       params["flow"],
-		params:     params,
-	}
-	if l.Encryption == "" {
-		l.Encryption = "none"
-	}
-	return l, nil
+	return nil, invalid("a scheme the app does not read")
 }
 
-func parseQuery(raw string) map[string]string {
-	params := make(map[string]string)
-	for _, part := range strings.Split(raw, "&") {
-		key, value, _ := strings.Cut(part, "=")
-		if decoded, err := url.QueryUnescape(value); err == nil {
-			value = decoded
-		}
-		params[key] = value
-	}
-	return params
-}
-
-// Param returns a query parameter, or "" when the link does not have it.
+// Param returns a transport or security field by its vless query name,
+// whatever form the link had, or "" when the link does not set it.
 func (l *Link) Param(key string) string { return l.params[key] }
 
 // IsIP reports whether the link dials an address rather than a name.
@@ -128,8 +115,174 @@ func (l *Link) IsIP() bool {
 	return err == nil
 }
 
-// isDomainName approximates Utils.isDomainName on Android: not an IP
-// address, and shaped like a host name.
+// shared is what every URL-shaped link has.
+type shared struct {
+	user    *url.Userinfo
+	address string
+	port    int
+	query   map[string]string
+	remarks string
+}
+
+// readURL reads a URL-shaped link: user info, host, port, query and name.
+// Every percent escape must be well formed, in the query too.
+func readURL(raw string) (*shared, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, invalid("%s", urlProblem(err))
+	}
+	if u.Opaque != "" {
+		return nil, invalid("no server after the scheme")
+	}
+	address, err := serverAddress(u.Hostname())
+	if err != nil {
+		return nil, err
+	}
+	port, err := serverPort(u.Port())
+	if err != nil {
+		return nil, err
+	}
+	query, err := readQuery(u.RawQuery)
+	if err != nil {
+		return nil, err
+	}
+	return &shared{user: u.User, address: address, port: port, query: query, remarks: u.Fragment}, nil
+}
+
+// urlProblem names what url.Parse refused in fixed words. Its own error
+// quotes the link, and with it the user id or password.
+func urlProblem(err error) string {
+	var escape url.EscapeError
+	var host url.InvalidHostError
+	switch {
+	case errors.As(err, &escape):
+		return "a percent escape is malformed"
+	case errors.As(err, &host):
+		return "the server is malformed"
+	}
+	return "not a well-formed URL"
+}
+
+// readQuery reads a query string into its fields. Values are decoded as a
+// form is, "+" as a space. A malformed escape refuses the link, as it would
+// make the value a guess. "&amp;", which links copied out of a web page
+// carry, separates fields as "&" does. A field named twice keeps its first
+// value, as url.Values.Get reads it, even when that value is empty.
+func readQuery(raw string) (map[string]string, error) {
+	out := map[string]string{}
+	raw = strings.ReplaceAll(raw, "&amp;", "&")
+	for _, part := range strings.Split(raw, "&") {
+		if part == "" {
+			continue
+		}
+		k, v, _ := strings.Cut(part, "=")
+		key, err := url.QueryUnescape(k)
+		if err != nil {
+			return nil, invalid("a percent escape in the query is malformed")
+		}
+		value, err := url.QueryUnescape(v)
+		if err != nil {
+			return nil, invalid("a percent escape in the query is malformed")
+		}
+		if _, named := out[key]; !named {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+// serverAddress checks a server's host, without brackets, and returns it in
+// ASCII form.
+func serverAddress(host string) (string, error) {
+	if host == "" {
+		return "", invalid("no server")
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		if addr.Zone() != "" {
+			return "", invalid("a server address with a zone")
+		}
+		return addr.String(), nil
+	}
+	if !isASCII(host) {
+		ascii, err := idna.Lookup.ToASCII(host)
+		if err != nil {
+			return "", invalid("the server name is not a valid name")
+		}
+		host = ascii
+	}
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		if !(c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			return "", invalid("the server name is not a valid name")
+		}
+	}
+	return host, nil
+}
+
+func serverPort(s string) (int, error) {
+	port, err := strconv.Atoi(s)
+	if err != nil || port < 1 || port > 65535 {
+		return 0, invalid("no port, or a port out of range")
+	}
+	return port, nil
+}
+
+// hostPort reads "host:port", the host in brackets when it is an IPv6
+// address.
+func hostPort(s string) (string, int, error) {
+	host, portText, err := net.SplitHostPort(s)
+	if err != nil {
+		return "", 0, invalid("no server and port")
+	}
+	address, err := serverAddress(host)
+	if err != nil {
+		return "", 0, err
+	}
+	port, err := serverPort(portText)
+	if err != nil {
+		return "", 0, err
+	}
+	return address, port, nil
+}
+
+// userText is the whole user info of a URL, decoded: the part before the
+// last "@". url.Userinfo splits it at the first ":", which a password may
+// hold.
+func userText(u *url.Userinfo) string {
+	if u == nil {
+		return ""
+	}
+	text := u.Username()
+	if password, ok := u.Password(); ok {
+		text += ":" + password
+	}
+	return text
+}
+
+// decodeBase64 reads base64 in either alphabet, with or without padding,
+// ignoring line breaks and spaces, which links wrapped in a message carry.
+func decodeBase64(s string) ([]byte, bool) {
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
+			return -1
+		}
+		return r
+	}, s)
+	if s == "" {
+		return nil, false
+	}
+	for _, enc := range []*base64.Encoding{
+		base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding,
+	} {
+		if b, err := enc.Strict().DecodeString(s); err == nil {
+			return b, true
+		}
+	}
+	return nil, false
+}
+
+// isDomainName reports whether s is a host name: not an IP address, with at
+// least two labels of letters, digits, "-" and "_".
 func isDomainName(s string) bool {
 	if s == "" {
 		return false
@@ -162,9 +315,9 @@ func isASCII(s string) bool {
 	return true
 }
 
-// splitList splits a comma-separated parameter, trimming each item and
-// dropping empty ones, as the Kotlin layer does for host, path and alpn.
-func splitList(s string) []string {
+// listOf splits a comma-separated field, such as alpn or a tcp header's
+// hosts, trimming each item and leaving out empty ones.
+func listOf(s string) []string {
 	var out []string
 	for _, item := range strings.Split(s, ",") {
 		if item = strings.TrimSpace(item); item != "" {

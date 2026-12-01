@@ -95,6 +95,50 @@ type VLESSUser struct {
 	Level      int    `json:"level"`
 }
 
+// VMessSettings configures a "vmess" outbound: one server, one user.
+type VMessSettings struct {
+	Vnext []VMessServer `json:"vnext"`
+}
+
+type VMessServer struct {
+	Address string      `json:"address"`
+	Port    int         `json:"port"`
+	Users   []VMessUser `json:"users"`
+}
+
+// VMessUser is a vmess user. Security is the cipher ("auto" lets the core
+// choose).
+type VMessUser struct {
+	ID       string `json:"id"`
+	Security string `json:"security"`
+	Level    int    `json:"level"`
+}
+
+// TrojanSettings configures a "trojan" outbound.
+type TrojanSettings struct {
+	Servers []TrojanServer `json:"servers"`
+}
+
+type TrojanServer struct {
+	Address  string `json:"address"`
+	Port     int    `json:"port"`
+	Password string `json:"password"`
+	Level    int    `json:"level"`
+}
+
+// ShadowsocksSettings configures a "shadowsocks" outbound.
+type ShadowsocksSettings struct {
+	Servers []ShadowsocksServer `json:"servers"`
+}
+
+type ShadowsocksServer struct {
+	Address  string `json:"address"`
+	Port     int    `json:"port"`
+	Method   string `json:"method"`
+	Password string `json:"password"`
+	Level    int    `json:"level"`
+}
+
 // FreedomSettings is empty: "direct" dials the address it is given.
 type FreedomSettings struct{}
 

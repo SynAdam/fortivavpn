@@ -1,8 +1,9 @@
 // Package config builds the Xray configuration the Windows tunnel runs.
 //
-// It is the configuration the Android app builds (V2rayConfigManager, with
-// the default settings, which are the only ones Android ever uses), with
-// these differences:
+// It holds what the Android app's tunnel holds with its default settings,
+// the only ones phones use: the same doors, door group, routing and
+// sniffing. parity_test.go compares the two for a fixed set of inputs. The
+// differences:
 //
 //   - Android's SOCKS inbound and tun2socks are replaced by the core's own
 //     TUN inbound on a Wintun adapter. No local proxy port is opened, so no
@@ -53,14 +54,14 @@ const (
 const MaxAlternates = 4
 
 // DefaultDNS is the resolver the tunnel hands to Windows and asks through
-// the tunnel, when the app sends none (AppConfig.DNS_PROXY on Android).
+// the tunnel, when the app sends none. Android's tunnel asks the same one.
 const DefaultDNS = "1.1.1.1"
 
 // FamilyDNS takes DefaultDNS's place while Request.BlockAdult is on. The same
 // operator's resolver, which answers no adult name (0.0.0.0). It covers
 // what AdultSites cannot see: a site the list does not hold, and one whose
 // browser hides its name (ECH, which many sites behind Cloudflare offer).
-// AppConfig.DNS_FAMILY on Android.
+// Android uses the same resolver while adult sites are blocked.
 const FamilyDNS = "1.1.1.3"
 
 // AdultSites is the list of adult sites in geosite.dat that
@@ -174,9 +175,9 @@ type Request struct {
 }
 
 // Resolver looks a door's host name up before the tunnel exists. Android
-// does the same (resolveOutboundDomainsToHosts): once the tunnel is up the
-// core's resolver asks through the tunnel, which for the door itself would
-// be asking through a connection that does not exist yet.
+// looks it up before its tunnel starts too: once the tunnel is up the core's
+// resolver asks through the tunnel, which for the door itself would be
+// asking through a connection that does not exist yet.
 type Resolver func(ctx context.Context, host string) ([]netip.Addr, error)
 
 // Built is a configuration ready to start.
@@ -360,12 +361,13 @@ func door(ctx context.Context, raw, tag string, resolved map[string]netip.Addr, 
 	if err != nil {
 		return nil, err
 	}
-	out, err := l.Outbound(tag)
-	if err != nil {
-		return nil, err
-	}
 	if l.IsIP() {
-		return out, nil
+		return l.Outbound(tag)
+	}
+	// Built once before the lookup, so a link the builder refuses is
+	// reported as such rather than as a name that does not resolve.
+	if _, err := l.Outbound(tag); err != nil {
+		return nil, err
 	}
 	addr, ok := resolved[l.Address]
 	if !ok {
@@ -378,10 +380,7 @@ func door(ctx context.Context, raw, tag string, resolved map[string]netip.Addr, 
 		}
 		resolved[l.Address] = addr
 	}
-	settings := out.Settings.(xray.VLESSSettings)
-	settings.Vnext[0].Address = addr.String()
-	out.Settings = settings
-	return out, nil
+	return l.OutboundAt(tag, addr)
 }
 
 // pick prefers an IPv4 address: the doors' servers answer on IPv4, and an
@@ -421,10 +420,13 @@ func dnsServers(requested []string, fallback string) ([]string, error) {
 	return out, nil
 }
 
-// routing is Android's rules with its default "white_iran" preset, in its
-// order, and two rules of our own: what is sent to the adapter's own network
-// is refused, and so is IPv6, at the end. With blockAdult, adult sites are
-// refused before any rule that sends a site somewhere.
+// routing is Fortiva's routing policy, the same as on Android: lookups go
+// through the tunnel; QUIC is refused, so browsers fall back to TCP;
+// private addresses and Iranian sites and addresses go direct; everything
+// else goes through the door. Two rules are added here: what is sent to the
+// adapter's own network is refused, and so is IPv6, at the end. With
+// blockAdult, adult sites are refused before any rule that sends a site
+// somewhere.
 func routing(dns []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
 	rules := []xray.Rule{
 		// Windows sends every lookup to the adapter's resolvers, and
@@ -473,8 +475,8 @@ func ownNetwork(adapter AdapterSpec) []string {
 }
 
 // Ping is the configuration a door check runs: the door alone, tagged
-// "proxy". Android checks doors the same way (measureOutboundDelay on a
-// configuration of only outbounds). A door that dials a name keeps it here:
+// "proxy". Android checks doors the same way, with a configuration of
+// only outbounds. A door that dials a name keeps it here:
 // the check runs while the PC's own resolver can answer, and the door alone
 // does not loop through a tunnel.
 func Ping(raw string) (*xray.Config, error) {
