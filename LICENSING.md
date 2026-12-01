@@ -73,6 +73,12 @@ code. That was wrong for the iOS builds made so far. They link LibXray
 Shadowsocks 2022 support of Xray-core, which is built on sing and
 sing-shadowsocks (GPL-3.0-or-later).
 
+If you received one of those iOS builds, you can get the complete
+corresponding source of the GPL code in it: the source of sing,
+sing-shadowsocks, Xray-core and LibXray as built into that build. Email
+admin@fortivavpn.com and name the build. This offer is valid for three
+years from the date you received that build.
+
 **The fix.** The iOS tunnel moves to FortivaCore, which `ios/core/build.sh`
 builds from source with the `fortiva_nogpl` build tag. The tag leaves
 Shadowsocks 2022 out of Xray-core
