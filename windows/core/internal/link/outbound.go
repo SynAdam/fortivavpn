@@ -13,24 +13,26 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/xray"
 )
 
-// userLevel is the user level every door gets. No policy here sets
-// levels, so it changes nothing in how a door runs; it is the level
-// Android's configs carry, which keeps the two platforms' configs equal.
-const userLevel = 8
-
 // Outbound returns the Xray outbound for the link, tagged tag.
 func (l *Link) Outbound(tag string) (*xray.Outbound, error) {
-	return l.build(tag, l.Address)
+	return l.outbound(tag, l.Address)
 }
 
 // OutboundAt is Outbound for a link whose server name the caller has
 // looked up: the outbound dials addr. The name still gives the TLS server
 // name and the plain HTTP Host, as when the core looks the name up itself.
 func (l *Link) OutboundAt(tag string, addr netip.Addr) (*xray.Outbound, error) {
-	return l.build(tag, addr.String())
+	return l.outbound(tag, addr.String())
 }
 
-func (l *Link) build(tag, server string) (*xray.Outbound, error) {
+// outbound writes the link as an outbound that dials dial: the protocol's
+// settings for the one server, then the transport, then the security layer
+// over it.
+func (l *Link) outbound(tag, dial string) (*xray.Outbound, error) {
+	settings, err := l.server(dial)
+	if err != nil {
+		return nil, err
+	}
 	stream, err := l.transport()
 	if err != nil {
 		return nil, err
@@ -38,32 +40,29 @@ func (l *Link) build(tag, server string) (*xray.Outbound, error) {
 	if err := l.secure(stream); err != nil {
 		return nil, err
 	}
-	out := &xray.Outbound{Tag: tag, Protocol: l.Protocol, StreamSettings: stream}
+	return &xray.Outbound{Tag: tag, Protocol: l.Protocol, Settings: settings, StreamSettings: stream}, nil
+}
+
+// server is the protocol's settings for the link's server at dial, with
+// the link's credentials. No user level is written, so the core's default,
+// 0, applies. A level only picks a policy, and Fortiva's configurations set
+// no policy for any level.
+func (l *Link) server(dial string) (any, error) {
 	switch l.Protocol {
 	case VLESS:
-		out.Settings = xray.VLESSSettings{Vnext: []xray.VLESSServer{{
-			Address: server,
-			Port:    l.Port,
-			Users:   []xray.VLESSUser{{ID: l.ID, Encryption: l.Encryption, Flow: l.Flow, Level: userLevel}},
-		}}}
+		user := xray.VLESSUser{ID: l.ID, Encryption: l.Encryption, Flow: l.Flow}
+		return xray.VLESSSettings{Vnext: []xray.VLESSServer{{Address: dial, Port: l.Port, Users: []xray.VLESSUser{user}}}}, nil
 	case VMess:
-		out.Settings = xray.VMessSettings{Vnext: []xray.VMessServer{{
-			Address: server,
-			Port:    l.Port,
-			Users:   []xray.VMessUser{{ID: l.ID, Security: l.Encryption, Level: userLevel}},
-		}}}
+		user := xray.VMessUser{ID: l.ID, Security: l.Encryption}
+		return xray.VMessSettings{Vnext: []xray.VMessServer{{Address: dial, Port: l.Port, Users: []xray.VMessUser{user}}}}, nil
 	case Trojan:
-		out.Settings = xray.TrojanSettings{Servers: []xray.TrojanServer{{
-			Address: server, Port: l.Port, Password: l.Password, Level: userLevel,
-		}}}
+		return xray.TrojanSettings{Servers: []xray.TrojanServer{{Address: dial, Port: l.Port, Password: l.Password}}}, nil
 	case Shadowsocks:
-		out.Settings = xray.ShadowsocksSettings{Servers: []xray.ShadowsocksServer{{
-			Address: server, Port: l.Port, Method: l.Method, Password: l.Password, Level: userLevel,
-		}}}
-	default:
-		return nil, invalid("no outbound for this protocol")
+		return xray.ShadowsocksSettings{Servers: []xray.ShadowsocksServer{{
+			Address: dial, Port: l.Port, Method: l.Method, Password: l.Password,
+		}}}, nil
 	}
-	return out, nil
+	return nil, invalid("no outbound for this protocol")
 }
 
 // removedTransports are the transports the pinned core no longer has. A
@@ -83,17 +82,17 @@ type transportKind struct {
 // newer name for tcp, splithttp is xhttp's old name, and mkcp and websocket
 // are the longer names some generators write.
 var transports = map[string]transportKind{
-	"":            {"tcp", (*Link).tcpSettings},
-	"grpc":        {"grpc", (*Link).grpcSettings},
-	"httpupgrade": {"httpupgrade", (*Link).httpUpgradeSettings},
-	"kcp":         {"kcp", (*Link).kcpSettings},
-	"mkcp":        {"kcp", (*Link).kcpSettings},
-	"raw":         {"tcp", (*Link).tcpSettings},
-	"splithttp":   {"xhttp", (*Link).xhttpSettings},
-	"tcp":         {"tcp", (*Link).tcpSettings},
-	"websocket":   {"ws", (*Link).wsSettings},
-	"ws":          {"ws", (*Link).wsSettings},
-	"xhttp":       {"xhttp", (*Link).xhttpSettings},
+	"":            {"tcp", (*Link).tcpStream},
+	"grpc":        {"grpc", (*Link).grpcStream},
+	"httpupgrade": {"httpupgrade", (*Link).httpUpgradeStream},
+	"kcp":         {"kcp", (*Link).kcpStream},
+	"mkcp":        {"kcp", (*Link).kcpStream},
+	"raw":         {"tcp", (*Link).tcpStream},
+	"splithttp":   {"xhttp", (*Link).xhttpStream},
+	"tcp":         {"tcp", (*Link).tcpStream},
+	"websocket":   {"ws", (*Link).wsStream},
+	"ws":          {"ws", (*Link).wsStream},
+	"xhttp":       {"xhttp", (*Link).xhttpStream},
 }
 
 // transport writes the stream's network and its settings, from the link's
@@ -114,44 +113,56 @@ func (l *Link) transport() (*xray.StreamSettings, error) {
 	return stream, nil
 }
 
-// grpcSettings writes a grpc stream: the service name, the authority, and
-// multi mode when the link asks for it.
-func (l *Link) grpcSettings(stream *xray.StreamSettings) error {
-	q := l.params
+// tcpStream writes a tcp stream. A headerType of http makes each
+// connection open with an HTTP/1.1 request, Xray's tcp "http" header. Its
+// path is the link's path, read as one path because a comma is a legal
+// character in a URL path, and "/" when the link has none. Its Host is the
+// link's host, a comma-separated list in v2rayN's description of the vmess
+// link; the core picks one of them for each connection.
+func (l *Link) tcpStream(stream *xray.StreamSettings) error {
+	header := xray.TCPHeader{Type: "none"}
+	if l.params["headerType"] == "http" {
+		path := orSlash(l.params["path"])
+		header = xray.TCPHeader{Type: "http", Request: httpHeaderRequest([]string{path}, listOf(l.params["host"]))}
+	}
+	stream.TCPSettings = &xray.TCPSettings{Header: header}
+	return nil
+}
+
+// grpcStream writes a gRPC stream from discussion 716's fields: the service
+// name, the authority, and the mode, where "multi" turns multi mode on and
+// anything else leaves the default, "gun". No keepalive is set: nothing in
+// the share link asks for one, and the core then sends no keepalive pings,
+// its own default.
+func (l *Link) grpcStream(stream *xray.StreamSettings) error {
 	stream.GRPCSettings = &xray.GRPCSettings{
-		ServiceName: q["serviceName"],
-		Authority:   q["authority"],
-		MultiMode:   q["mode"] == "multi",
-		// A keepalive ping after 60 s without traffic, answered within
-		// 20 s: the timeouts Android's configs give every grpc door.
-		IdleTimeout:        60,
-		HealthCheckTimeout: 20,
+		ServiceName: l.params["serviceName"],
+		Authority:   l.params["authority"],
+		MultiMode:   l.params["mode"] == "multi",
 	}
 	return nil
 }
 
-func (l *Link) httpUpgradeSettings(stream *xray.StreamSettings) error {
-	stream.HTTPUpgradeSettings = &xray.HTTPUpgradeSettings{Path: orSlash(l.params["path"]), Host: l.plainHost()}
-	return nil
-}
-
-// kcpSettings writes an mKCP stream. The pinned core removed mKCP's header
-// and seed, and refuses a configuration that sets either, even a header of
-// type none. The framing they named is written as the stream's UDP masks
-// (kcpMasks), and kcpSettings keeps only the tuning: mtu 1350, tti 50,
-// uplink 12 and downlink 100, the numbers Android sends.
-func (l *Link) kcpSettings(stream *xray.StreamSettings) error {
-	q := l.params
-	masks, err := kcpMasks(q["headerType"], q["seed"], q["host"])
+// kcpStream writes an mKCP stream. The share links set no mKCP tuning, so
+// none is written and the core's defaults apply. The pinned core no longer
+// reads a header or a seed in kcpSettings, and refuses a configuration that
+// sets either; the framing they named goes in the stream's UDP masks
+// (kcpMasks).
+func (l *Link) kcpStream(stream *xray.StreamSettings) error {
+	masks, err := kcpMasks(l.params["headerType"], l.params["seed"], l.params["host"])
 	if err != nil {
 		return err
 	}
-	mask, err := json.Marshal(map[string]any{"udp": masks})
+	finalMask, err := json.Marshal(map[string]any{"udp": masks})
 	if err != nil {
 		return invalid("kcp: %v", err)
 	}
-	stream.KCPSettings = &xray.KCPSettings{MTU: 1350, TTI: 50, UplinkCapacity: 12, DownlinkCapacity: 100}
-	stream.FinalMask = mask
+	stream.FinalMask = finalMask
+	return nil
+}
+
+func (l *Link) httpUpgradeStream(stream *xray.StreamSettings) error {
+	stream.HTTPUpgradeSettings = &xray.HTTPUpgradeSettings{Path: orSlash(l.params["path"]), Host: l.plainHost()}
 	return nil
 }
 
@@ -206,20 +217,7 @@ func legacyMask(header, value string) map[string]any {
 	return mask
 }
 
-// tcpSettings writes a tcp stream. A header of type http makes the
-// connection open with an HTTP request; its host and path are
-// comma-separated lists.
-func (l *Link) tcpSettings(stream *xray.StreamSettings) error {
-	q := l.params
-	header := xray.TCPHeader{Type: "none"}
-	if q["headerType"] == "http" {
-		header = xray.TCPHeader{Type: "http", Request: httpHeaderRequest(listOf(q["path"]), listOf(q["host"]))}
-	}
-	stream.TCPSettings = &xray.TCPSettings{Header: header}
-	return nil
-}
-
-func (l *Link) wsSettings(stream *xray.StreamSettings) error {
+func (l *Link) wsStream(stream *xray.StreamSettings) error {
 	ws := &xray.WSSettings{Path: orSlash(l.params["path"])}
 	if h := l.plainHost(); h != "" {
 		ws.Headers = map[string]string{"Host": h}
@@ -228,7 +226,7 @@ func (l *Link) wsSettings(stream *xray.StreamSettings) error {
 	return nil
 }
 
-func (l *Link) xhttpSettings(stream *xray.StreamSettings) error {
+func (l *Link) xhttpStream(stream *xray.StreamSettings) error {
 	q := l.params
 	extra, err := xhttpExtra(q["extra"])
 	if err != nil {
@@ -262,7 +260,7 @@ func (l *Link) secure(stream *xray.StreamSettings) error {
 		}
 		stream.Security = "reality"
 		stream.RealitySettings = &xray.RealitySettings{
-			ServerName:  l.serverName(),
+			ServerName:  l.tlsName(),
 			Fingerprint: q["fp"],
 			PublicKey:   q["pbk"],
 			ShortID:     q["sid"],
@@ -280,7 +278,7 @@ func (l *Link) secure(stream *xray.StreamSettings) error {
 		}
 		stream.Security = "tls"
 		stream.TLSSettings = &xray.TLSSettings{
-			ServerName:  l.serverName(),
+			ServerName:  l.tlsName(),
 			Fingerprint: q["fp"],
 			ALPN:        alpn,
 			// Encrypted Client Hello hides the server name inside the hello,
@@ -334,44 +332,43 @@ func withMasks(own, link json.RawMessage) (json.RawMessage, error) {
 	return out, nil
 }
 
-// serverName is the TLS server name: the link's sni; failing that, the
-// link's request host (hostField) if it is a domain name; failing that, the
-// server's own name. An IP address is not a server name, so a door with
-// none of these gets "", and the core checks the certificate against the
-// address it dials.
-func (l *Link) serverName() string {
+// tlsName is the server name the TLS or REALITY handshake sends, and the
+// name the certificate is checked against. It is the first of these that is
+// a domain name, or "" when none is:
+//
+//  1. The link's sni.
+//  2. The Host of the request a ws, httpupgrade or xhttp door sends
+//     (requestHost). This step is Fortiva's own rule for which server a TLS
+//     link reaches: its sni, else its host (VlessLink.endpoint in
+//     lib/utils/vless_link.dart). A door behind a CDN can be dialled at a
+//     CDN address with its own name only in that Host, and the CDN answers
+//     with the certificate for that name.
+//  3. The server the link dials, which is what discussion 716 reuses when
+//     sni is missing.
+//
+// An sni is taken as it is. An IP address is no server name: with "" the
+// core sends none and checks the certificate against the address it dials.
+func (l *Link) tlsName() string {
 	if sni := l.params["sni"]; sni != "" {
 		return sni
 	}
-	for _, name := range []string{l.hostField(), l.Address} {
-		if isDomainName(name) {
-			return name
-		}
+	if host := l.requestHost(); isDomainName(host) {
+		return host
+	}
+	if isDomainName(l.Address) {
+		return l.Address
 	}
 	return ""
 }
 
-// hostField is the name the link's own fields give as the request host. In
-// the share-link format, host is the Host of a ws, httpupgrade or xhttp
-// request, and the Host list of a tcp http header, whose first item is the
-// one used here; grpc carries the same name as its authority. mKCP has no
-// such field. A door behind a CDN is reached under this name and answers
-// with its certificate, so a TLS link without sni is checked against it. A
-// tcp link without the http header sends no request, but a host it sets
-// still names the server it means, so it is read the same way. The app reads
-// a TLS link's server the same way, sni and then host (VlessLink.endpoint in
-// lib/utils/vless_link.dart).
-func (l *Link) hostField() string {
-	q := l.params
-	switch transports[q["type"]].network {
-	case "grpc":
-		return q["authority"]
-	case "httpupgrade", "ws", "xhttp":
-		return q["host"]
-	case "tcp":
-		if hosts := listOf(q["host"]); len(hosts) > 0 {
-			return hosts[0]
-		}
+// requestHost is the link's host for the transports whose HTTP request
+// carries it as the Host a CDN routes by: ws, httpupgrade and xhttp. Every
+// other transport gives "": the Host of tcp's http header is a disguise
+// that no CDN routes by, and mKCP and gRPC define no host field.
+func (l *Link) requestHost() string {
+	switch l.Network() {
+	case "ws", "httpupgrade", "xhttp":
+		return l.params["host"]
 	}
 	return ""
 }

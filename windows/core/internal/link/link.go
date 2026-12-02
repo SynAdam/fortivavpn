@@ -18,10 +18,10 @@
 //     in the older form where the whole method:password@host:port is one
 //     base64 string.
 //
-// Where a format leaves a choice open, the outbound is the one the Android
-// app builds for the same link, so a door behaves the same on every
-// platform. internal/config/parity_test.go compares the two for a fixed set
-// of links.
+// Where a format leaves a choice open, the comment at that place gives
+// Fortiva's choice and its reason. internal/config/parity_test.go compares
+// the outbounds with the Android app's for a fixed set of links, and lists
+// every difference with its reason.
 //
 // Errors never quote the link or any part of it that could be a credential.
 package link
@@ -94,9 +94,9 @@ func Parse(raw string) (*Link, error) {
 	}
 	switch strings.ToLower(scheme) {
 	case "vless":
-		return parseVLESS(raw)
+		return fromURI(VLESS, raw, "none")
 	case "vmess":
-		return parseVMess(raw, rest)
+		return readVMess(raw, rest)
 	case "trojan":
 		return parseTrojan(raw)
 	case "ss":

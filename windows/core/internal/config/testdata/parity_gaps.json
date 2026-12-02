@@ -328,6 +328,120 @@
       "path": "config.outbounds.proxy.settings.vnext[0].address",
       "category": "door-address",
       "reason": "Android keeps a door's host name and dials it with UseIPv4v6 through a dns.hosts entry; Go looks the name up first and writes the address (design 2.11)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.settings.vnext[0].users[0].level",
+      "category": "user-level",
+      "reason": "Go writes no user level, so the core default 0 applies: no policy in the config sets levels (link.server)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.settings.servers[0].level",
+      "category": "user-level",
+      "reason": "Go writes no user level, so the core default 0 applies: no policy in the config sets levels (link.server)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.grpcSettings.idle_timeout",
+      "category": "grpc",
+      "reason": "No share-link format sets a gRPC keepalive, so Go sets none and the core sends no keepalive pings, its own default (link.grpcStream)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.grpcSettings.health_check_timeout",
+      "category": "grpc",
+      "reason": "No share-link format sets a gRPC keepalive, so Go sets none and the core sends no keepalive pings, its own default (link.grpcStream)."
+    },
+    {
+      "id": "*",
+      "path": "config.outbounds.*.streamSettings.kcpSettings",
+      "category": "kcp",
+      "reason": "No share-link format sets mKCP tuning, so Go writes no kcpSettings and the core defaults apply: mtu 1350, tti 50, uplink 5, downlink 20 (link.kcpStream)."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=geoip:private,geoip:ir -> direct]",
+      "category": "routing",
+      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[domain=geosite:private,domain:ir,geosite:category-ir -> direct]",
+      "category": "routing",
+      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=geoip:private -> direct]",
+      "category": "routing",
+      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[ip=geoip:ir -> direct]",
+      "category": "routing",
+      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[domain=geosite:private -> direct]",
+      "category": "routing",
+      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
+    },
+    {
+      "id": "*",
+      "path": "config.routing.rules[domain=domain:ir,geosite:category-ir -> direct]",
+      "category": "routing",
+      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
+    },
+    {
+      "id": "edge.tcp-http-header",
+      "path": "config.outbounds.proxy.streamSettings.tcpSettings.header.request.path",
+      "category": "link-reading",
+      "reason": "Go reads the path of a tcp http header as one path, because a comma is legal in a URL path; v2rayN describes only the Host as a list (link.tcpStream)."
+    },
+    {
+      "id": "vmess.b64-tcp-http",
+      "path": "config.outbounds.proxy.streamSettings.tcpSettings.header.request.path",
+      "category": "link-reading",
+      "reason": "Go reads the path of a tcp http header as one path, because a comma is legal in a URL path; v2rayN describes only the Host as a list (link.tcpStream)."
+    },
+    {
+      "id": "vmess.b64-grpc-tls",
+      "path": "config.outbounds.proxy.streamSettings.grpcSettings",
+      "category": "link-reading",
+      "reason": "v2rayN describes only path, the service name, for grpc in the vmess JSON, so Go reads no mode from type and no authority from host (link.fromVMessJSON)."
+    },
+    {
+      "id": "vmess.b64-grpc-tls",
+      "path": "config.outbounds.proxy.streamSettings.tlsSettings.serverName",
+      "category": "link-reading",
+      "reason": "No sni, an address for a server, and grpc has no Host Go reads as a server name, so the handshake sends none (link.tlsName)."
+    },
+    {
+      "id": "ss.obfs-http-path",
+      "path": "config.outbounds.proxy.streamSettings.tcpSettings.header.request.path",
+      "category": "link-reading",
+      "reason": "simple-obfs has no option named path; Go reads its path only from obfs-uri, and sends / without it (link.obfsPlugin)."
+    },
+    {
+      "id": "ss.other-plugin",
+      "path": "built",
+      "category": "link-reading",
+      "reason": "A server that uses a plugin cannot be reached without it and the core runs no plugin, so Go refuses the link; Android dials it without the plugin (link.obfsPlugin)."
+    },
+    {
+      "id": "vless.no-query",
+      "path": "built",
+      "category": "link-reading",
+      "reason": "Xray-core discussion 716 gives every field a default and says a link may have no query, so Go reads this link as tcp without security; Android refuses it."
+    },
+    {
+      "id": "vmess.uri-no-query",
+      "path": "built",
+      "category": "link-reading",
+      "reason": "Xray-core discussion 716 shows a vmess link without a query among its examples and gives every field a default, so Go reads it as tcp without security, cipher auto; Android refuses it."
     }
   ],
   "gaps": [

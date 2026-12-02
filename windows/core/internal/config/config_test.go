@@ -293,7 +293,7 @@ func TestBadLinkIsRefused(t *testing.T) {
 	for _, raw := range []string{
 		"",
 		"vmess://abc",
-		"vless://id@host:443",        // no parameters
+		"vless://id@host:443",        // a name that does not resolve
 		"vless://id@host:0?type=tcp", // no port
 		"vless://id@host:443?type=h2&security=tls",      // removed from the core
 		"vless://id@host:443?type=tcp&security=reality", // no public key

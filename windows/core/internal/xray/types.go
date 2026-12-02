@@ -108,7 +108,6 @@ type VLESSUser struct {
 	ID         string `json:"id"`
 	Encryption string `json:"encryption"`
 	Flow       string `json:"flow,omitempty"`
-	Level      int    `json:"level"`
 }
 
 // VMessSettings configures a "vmess" outbound: one server, one user.
@@ -127,7 +126,6 @@ type VMessServer struct {
 type VMessUser struct {
 	ID       string `json:"id"`
 	Security string `json:"security"`
-	Level    int    `json:"level"`
 }
 
 // TrojanSettings configures a "trojan" outbound.
@@ -139,7 +137,6 @@ type TrojanServer struct {
 	Address  string `json:"address"`
 	Port     int    `json:"port"`
 	Password string `json:"password"`
-	Level    int    `json:"level"`
 }
 
 // ShadowsocksSettings configures a "shadowsocks" outbound.
@@ -152,7 +149,6 @@ type ShadowsocksServer struct {
 	Port     int    `json:"port"`
 	Method   string `json:"method"`
 	Password string `json:"password"`
-	Level    int    `json:"level"`
 }
 
 // FreedomSettings is empty: "direct" dials the address it is given.
@@ -187,7 +183,6 @@ type StreamSettings struct {
 	Network             string               `json:"network,omitempty"`
 	Security            string               `json:"security,omitempty"`
 	TCPSettings         *TCPSettings         `json:"tcpSettings,omitempty"`
-	KCPSettings         *KCPSettings         `json:"kcpSettings,omitempty"`
 	WSSettings          *WSSettings          `json:"wsSettings,omitempty"`
 	HTTPUpgradeSettings *HTTPUpgradeSettings `json:"httpupgradeSettings,omitempty"`
 	XHTTPSettings       *XHTTPSettings       `json:"xhttpSettings,omitempty"`
@@ -213,15 +208,6 @@ type TCPRequest struct {
 	Headers map[string]any `json:"headers"`
 }
 
-// KCPSettings holds only what the pinned core reads. It refuses a header or
-// a seed here: the framing they named is a finalmask now (link.kcpMasks).
-type KCPSettings struct {
-	MTU              int `json:"mtu"`
-	TTI              int `json:"tti"`
-	UplinkCapacity   int `json:"uplinkCapacity"`
-	DownlinkCapacity int `json:"downlinkCapacity"`
-}
-
 type WSSettings struct {
 	Path    string            `json:"path"`
 	Headers map[string]string `json:"headers,omitempty"`
@@ -240,11 +226,9 @@ type XHTTPSettings struct {
 }
 
 type GRPCSettings struct {
-	ServiceName        string `json:"serviceName"`
-	Authority          string `json:"authority,omitempty"`
-	MultiMode          bool   `json:"multiMode"`
-	IdleTimeout        int    `json:"idle_timeout"`
-	HealthCheckTimeout int    `json:"health_check_timeout"`
+	ServiceName string `json:"serviceName"`
+	Authority   string `json:"authority,omitempty"`
+	MultiMode   bool   `json:"multiMode"`
 }
 
 type TLSSettings struct {

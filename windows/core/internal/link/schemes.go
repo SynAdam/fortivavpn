@@ -2,71 +2,55 @@ package link
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"strings"
 )
 
-// parseVLESS reads vless://id@host:port?query#name. A link with no query
-// fields is refused (errCutShort). The encryption is "none" unless the link
-// names another.
-func parseVLESS(raw string) (*Link, error) {
-	s, err := readURL(raw)
+// fromURI reads the URI form that vless and vmess links share in the
+// share-link proposal (XTLS/Xray-core discussion 716):
+//
+//	scheme://uuid@remote-host:remote-port?fields#descriptive-text
+//
+// The proposal warns that not every link has a "?", and gives every field a
+// default, so a link without fields is read with the defaults: tcp, no
+// security, and noCipher as the encryption ("none" for vless, "auto" for
+// vmess). An encryption field that is there but empty gets the default too.
+// flow is a vless field; a vmess user has none.
+func fromURI(protocol, raw, noCipher string) (*Link, error) {
+	u, err := readURL(raw)
 	if err != nil {
 		return nil, err
 	}
-	if len(s.query) == 0 {
-		return nil, errCutShort
+	l := &Link{
+		Protocol:   protocol,
+		Remarks:    u.remarks,
+		Address:    u.address,
+		Port:       u.port,
+		ID:         userText(u.user),
+		Encryption: cmp.Or(u.query["encryption"], noCipher),
+		security:   u.query["security"],
+		params:     u.query,
 	}
-	id := userText(s.user)
-	if id == "" {
+	if l.ID == "" {
 		return nil, invalid("no user id")
 	}
-	encryption := s.query["encryption"]
-	if encryption == "" {
-		encryption = "none"
+	if protocol == VLESS {
+		l.Flow = u.query["flow"]
 	}
-	return &Link{
-		Protocol: VLESS, Remarks: s.remarks, Address: s.address, Port: s.port,
-		ID: id, Encryption: encryption, Flow: s.query["flow"],
-		security: s.query["security"], params: s.query,
-	}, nil
+	return l, nil
 }
 
-// errCutShort refuses a vless or vmess URI link with no query fields. The
-// share-link format gives every field a default, so such a link could be
-// read. But a link with no fields is usually one that was cut short when it
-// was copied, and the defaults would then stand in for the fields it lost.
-var errCutShort = invalid("no query fields; a link with none is usually cut short")
-
-// parseVMess reads a vmess link. When the text after the scheme (up to an
-// optional #name) is base64, it is v2rayN's JSON form; otherwise it is the
-// URI form, shaped like a vless link, whose "encryption" is the cipher. A
-// URI-form link with no query fields is refused (errCutShort).
-func parseVMess(raw, rest string) (*Link, error) {
-	body, _, _ := strings.Cut(rest, "#")
-	if text, ok := decodeBase64(body); ok {
-		return vmessFromJSON(text)
+// readVMess tells the two vmess forms apart. v2rayN's is base64 of a JSON
+// object, which may be followed by #name. The URI form holds "@" and ":",
+// which base64 has not, so text that does not decode is read as the URI.
+func readVMess(raw, afterScheme string) (*Link, error) {
+	encoded, _, _ := strings.Cut(afterScheme, "#")
+	if text, ok := decodeBase64(encoded); ok {
+		return fromVMessJSON(text)
 	}
-	s, err := readURL(raw)
-	if err != nil {
-		return nil, err
-	}
-	if len(s.query) == 0 {
-		return nil, errCutShort
-	}
-	id := userText(s.user)
-	if id == "" {
-		return nil, invalid("no user id")
-	}
-	cipher := s.query["encryption"]
-	if cipher == "" {
-		cipher = "auto"
-	}
-	return &Link{
-		Protocol: VMess, Remarks: s.remarks, Address: s.address, Port: s.port,
-		ID: id, Encryption: cipher, security: s.query["security"], params: s.query,
-	}, nil
+	return fromURI(VMess, raw, "auto")
 }
 
 // vmessShare is v2rayN's vmess JSON, version 2. Generators write some
@@ -111,13 +95,22 @@ func (t *jsonText) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// vmessFromJSON reads the JSON form. Its fields map onto the query names
-// the other links use. host and path mean what the transport (net) makes
-// them, as v2rayN's format says: the Host header and path for tcp's http
-// header, ws, httpupgrade and xhttp; for kcp, type is the header and path
-// the seed; for grpc, path is the service name, host the authority and type
-// the mode.
-func vmessFromJSON(text []byte) (*Link, error) {
+// fromVMessJSON reads v2rayN's JSON form into the field names of the URI
+// form. v2rayN's description of the vmess share link gives each field one
+// meaning per transport (net):
+//
+//   - type is the header type of tcp and kcp. No other transport has one.
+//   - host is the Host of tcp's http header, a comma-separated list, and
+//     the Host of a ws request. httpupgrade and xhttp send the same Host as
+//     ws, so they read it the same way. kcp and grpc have none.
+//   - path is the path of a ws request (and of httpupgrade and xhttp), the
+//     seed of kcp, and the service name of grpc. For tcp's http header it is
+//     the request path.
+//
+// grpc gets nothing but its service name: the description gives it no mode
+// and no authority, so the mode stays the core's default and the authority
+// empty. scy, the cipher, is "auto" when missing.
+func fromVMessJSON(text []byte) (*Link, error) {
 	var v vmessShare
 	if err := json.Unmarshal(text, &v); err != nil {
 		return nil, invalid("the base64 text is not a vmess JSON object")
@@ -134,29 +127,37 @@ func vmessFromJSON(text []byte) (*Link, error) {
 	if id == "" {
 		return nil, invalid("no user id")
 	}
-	cipher := string(v.Scy)
-	if cipher == "" {
-		cipher = "auto"
+
+	fields := map[string]string{
+		"type": string(v.Net),
+		"sni":  string(v.SNI),
+		"alpn": string(v.ALPN),
+		"fp":   string(v.FP),
 	}
-	network, host, path := string(v.Net), string(v.Host), string(v.Path)
-	q := map[string]string{
-		"type": network, "host": host, "path": path,
-		"sni": string(v.SNI), "alpn": string(v.ALPN), "fp": string(v.FP),
-	}
-	switch network {
-	case "", "tcp", "raw":
-		q["headerType"] = string(v.Type)
-	case "kcp", "mkcp":
-		q["headerType"] = string(v.Type)
-		q["seed"] = path
+	host, path := string(v.Host), string(v.Path)
+	switch transports[string(v.Net)].network {
 	case "grpc":
-		q["serviceName"] = path
-		q["authority"] = host
-		q["mode"] = string(v.Type)
+		fields["serviceName"] = path
+	case "kcp":
+		fields["headerType"] = string(v.Type)
+		fields["seed"] = path
+	case "tcp":
+		fields["headerType"] = string(v.Type)
+		fields["host"] = host
+		fields["path"] = path
+	default:
+		fields["host"] = host
+		fields["path"] = path
 	}
 	return &Link{
-		Protocol: VMess, Remarks: string(v.PS), Address: address, Port: port,
-		ID: id, Encryption: cipher, security: string(v.TLS), params: q,
+		Protocol:   VMess,
+		Remarks:    string(v.PS),
+		Address:    address,
+		Port:       port,
+		ID:         id,
+		Encryption: cmp.Or(string(v.Scy), "auto"),
+		security:   string(v.TLS),
+		params:     fields,
 	}, nil
 }
 
@@ -188,9 +189,8 @@ func parseTrojan(raw string) (*Link, error) {
 //     method:password, percent-encoded, or that text in base64url.
 //   - The older form: ss://base64(method:password@host:port)[#name].
 //
-// The query may carry a SIP003 plugin and the vless transport fields. Only
-// the simple-obfs plugin in its http mode is read, as the tcp http header
-// it amounts to; any other plugin is left out and the door dialled plain.
+// The query may carry a SIP003 plugin (obfsPlugin) and the vless transport
+// fields.
 func parseShadowsocks(rest string) (*Link, error) {
 	rest, fragment, _ := strings.Cut(rest, "#")
 	remarks, err := url.PathUnescape(fragment)
@@ -241,7 +241,9 @@ func parseShadowsocks(rest string) (*Link, error) {
 		return nil, err
 	}
 	if plugin := query["plugin"]; plugin != "" {
-		applyPlugin(query, plugin)
+		if err := obfsPlugin(query, plugin); err != nil {
+			return nil, err
+		}
 	}
 	return &Link{
 		Protocol: Shadowsocks, Remarks: remarks, Address: address, Port: port,
@@ -259,31 +261,32 @@ var ssMethods = map[string]bool{
 	"xchacha20-poly1305": true, "xchacha20-ietf-poly1305": true,
 }
 
-// applyPlugin turns the simple-obfs plugin in http mode into the tcp http
-// header the core sends in its place: the plugin's obfs-host as the Host,
-// and its obfs-uri as the path, if any. A plugin on any other transport is
-// left out.
-func applyPlugin(query map[string]string, plugin string) {
+// obfsPlugin handles the SIP003 plugin a Shadowsocks link names. A plugin is
+// a program that runs beside the client and wraps its traffic, and the
+// server expects that wrapping, so a door cannot be reached without its
+// plugin. The core runs no plugin program. It can only send what one plugin
+// sends: simple-obfs in http mode opens each connection with an HTTP
+// request, which is the tcp transport's http header. Such a link is written
+// as that header, from simple-obfs's own options: obfs-host is the request's
+// Host and obfs-uri its path ("/" when missing). Every other plugin, and
+// simple-obfs in tls mode or over another transport, refuses the link, so
+// it is never dialled without the wrapping its server needs.
+func obfsPlugin(query map[string]string, plugin string) error {
 	name, opts := pluginOptions(plugin)
-	if (name != "obfs-local" && name != "simple-obfs") || opts["obfs"] != "http" {
-		return
+	if name != "simple-obfs" && name != "obfs-local" {
+		return invalid("a plugin the core cannot run")
 	}
-	switch query["type"] {
-	case "", "tcp", "raw":
-	default:
-		return
+	if opts["obfs"] != "http" {
+		return invalid("a simple-obfs mode the core cannot send")
 	}
-	// obfs-uri is simple-obfs's own option for the request path. Some links
-	// write it as path, which is read only when obfs-uri is missing; the
-	// parity input ss.obfs-http-path is such a link.
-	path := opts["obfs-uri"]
-	if path == "" {
-		path = opts["path"]
+	if transports[query["type"]].network != "tcp" {
+		return invalid("simple-obfs on a transport other than tcp")
 	}
 	query["type"] = "tcp"
 	query["headerType"] = "http"
 	query["host"] = opts["obfs-host"]
-	query["path"] = path
+	query["path"] = cmp.Or(opts["obfs-uri"], "/")
+	return nil
 }
 
 // pluginOptions reads a SIP003 plugin value, "name;key=value;...", in which

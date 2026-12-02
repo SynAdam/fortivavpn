@@ -95,9 +95,23 @@ lookups sent through the tunnel. The differences:
   the whole configuration over it; such a door is dialled with its
   certificate checked. An mKCP header and seed are written as
   `mkcp-legacy` UDP masks in the finalmask, which frame the packets as a
-  server on an older core expects, and `kcpSettings` keeps only mtu 1350,
-  tti 50, uplink 12 and downlink 100. A kcp door is never given the TLS
-  hello split.
+  server on an older core expects. No `kcpSettings` is written, so the
+  core's mKCP defaults apply. A kcp door is never given the TLS hello split.
+- **Where a public format decides, the reader follows it.** The link
+  readers and the outbound builder follow Xray-core's share-link proposal
+  (discussion 716 on XTLS/Xray-core), v2rayN's description of the vmess
+  link, SIP002 and SIP003, and use the core's defaults where a link says
+  nothing. So a vless or vmess link without a query is read with the
+  defaults; the vmess JSON form gives grpc only its service name; a tcp
+  http header's path is one path; a Shadowsocks plugin the core cannot run
+  refuses the link, since its server cannot be reached without it; and no
+  user level, gRPC keepalive or mKCP tuning is written. The TLS server name
+  is the link's `sni`, then the Host of a ws, httpupgrade or xhttp request
+  (Fortiva's rule in `lib/utils/vless_link.dart`), then the server's name.
+  The routing rules are in Fortiva's own order (`routing` in
+  [`internal/config/config.go`](internal/config/config.go)). Where this
+  differs from Android, `internal/config/testdata/parity_gaps.json` lists
+  each difference with its reason.
 - **Two vmess shapes Android misreads are read**: base64 in the URL-safe
   alphabet that Android's decoder reads as garbage, and the URI form with a
   single query field, which Android takes for base64.

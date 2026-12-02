@@ -47,7 +47,7 @@ func TestVLESS(t *testing.T) {
 		"&fp=chrome&pbk=cHVibGljLWtleQ&sid=ab12&spx=%2F&flow=xtls-rprx-vision#door%20one")
 	want := xray.VLESSSettings{Vnext: []xray.VLESSServer{{
 		Address: "2001:db8::7", Port: 443,
-		Users: []xray.VLESSUser{{ID: testID, Encryption: "none", Flow: "xtls-rprx-vision", Level: 8}},
+		Users: []xray.VLESSUser{{ID: testID, Encryption: "none", Flow: "xtls-rprx-vision"}},
 	}}}
 	if !reflect.DeepEqual(out.Settings, want) {
 		t.Errorf("settings %+v", out.Settings)
@@ -78,7 +78,7 @@ func TestVMessJSONForm(t *testing.T) {
 			out := mustOutbound(t, vmessJSONLink(t, fields, enc))
 			want := xray.VMessSettings{Vnext: []xray.VMessServer{{
 				Address: "192.0.2.20", Port: 443,
-				Users: []xray.VMessUser{{ID: testID, Security: "aes-128-gcm", Level: 8}},
+				Users: []xray.VMessUser{{ID: testID, Security: "aes-128-gcm"}},
 			}}}
 			if out.Protocol != "vmess" || !reflect.DeepEqual(out.Settings, want) {
 				t.Errorf("%s %+v", out.Protocol, out.Settings)
@@ -94,8 +94,9 @@ func TestVMessJSONForm(t *testing.T) {
 		})
 	}
 
-	// A number for the port, no cipher, and grpc: path is the service, host
-	// the authority, type the mode.
+	// A number for the port, no cipher, and grpc: path is the service name.
+	// v2rayN's description gives grpc no mode and no authority, so type and
+	// host are not read for it, and with no sni an address gives no name.
 	out := mustOutbound(t, vmessJSONLink(t, map[string]any{
 		"add": "192.0.2.21", "port": 2053, "id": testID, "net": "grpc", "type": "multi",
 		"host": "g.example.net", "path": "svc", "tls": "tls",
@@ -104,20 +105,20 @@ func TestVMessJSONForm(t *testing.T) {
 		t.Errorf("server %+v", u)
 	}
 	g := out.StreamSettings.GRPCSettings
-	if g.ServiceName != "svc" || g.Authority != "g.example.net" || !g.MultiMode {
-		t.Errorf("grpc %+v", g)
+	if g.ServiceName != "svc" || g.Authority != "" || g.MultiMode {
+		t.Errorf("grpc %+v, want the service name alone", g)
 	}
-	if sn := out.StreamSettings.TLSSettings.ServerName; sn != "g.example.net" {
-		t.Errorf("server name %q, want the authority", sn)
+	if sn := out.StreamSettings.TLSSettings.ServerName; sn != "" {
+		t.Errorf("server name %q, want none", sn)
 	}
 
-	// tcp with the http header: host and path are lists.
+	// tcp with the http header: host is a list, path is one path.
 	out = mustOutbound(t, vmessJSONLink(t, map[string]any{
 		"add": "192.0.2.21", "port": "80", "id": testID, "net": "tcp", "type": "http",
 		"host": "a.example.net,b.example.net", "path": "/a,/b",
 	}, base64.StdEncoding))
 	req := out.StreamSettings.TCPSettings.Header.Request
-	if out.StreamSettings.TCPSettings.Header.Type != "http" || !reflect.DeepEqual(req.Path, []string{"/a", "/b"}) ||
+	if out.StreamSettings.TCPSettings.Header.Type != "http" || !reflect.DeepEqual(req.Path, []string{"/a,/b"}) ||
 		!reflect.DeepEqual(req.Headers["Host"], []string{"a.example.net", "b.example.net"}) {
 		t.Errorf("tcp header %+v", out.StreamSettings.TCPSettings.Header)
 	}
@@ -134,7 +135,7 @@ func TestVMessURIForm(t *testing.T) {
 	out := mustOutbound(t, "vmess://"+testID+"@192.0.2.22:443?type=grpc&security=tls&sni=g.example.net&serviceName=svc&mode=gun#uri")
 	want := xray.VMessSettings{Vnext: []xray.VMessServer{{
 		Address: "192.0.2.22", Port: 443,
-		Users: []xray.VMessUser{{ID: testID, Security: "auto", Level: 8}},
+		Users: []xray.VMessUser{{ID: testID, Security: "auto"}},
 	}}}
 	if !reflect.DeepEqual(out.Settings, want) {
 		t.Errorf("settings %+v", out.Settings)
@@ -150,7 +151,7 @@ func TestVMessURIForm(t *testing.T) {
 func TestTrojan(t *testing.T) {
 	// No query: tcp and TLS. A ':' in the password is kept.
 	out := mustOutbound(t, "trojan://pass:word@tr.example.net:443#t")
-	want := xray.TrojanSettings{Servers: []xray.TrojanServer{{Address: "tr.example.net", Port: 443, Password: "pass:word", Level: 8}}}
+	want := xray.TrojanSettings{Servers: []xray.TrojanServer{{Address: "tr.example.net", Port: 443, Password: "pass:word"}}}
 	if out.Protocol != "trojan" || !reflect.DeepEqual(out.Settings, want) {
 		t.Errorf("%s %+v", out.Protocol, out.Settings)
 	}
@@ -190,7 +191,6 @@ func TestShadowsocks(t *testing.T) {
 		method, password string
 	}{
 		{"ss://" + b64 + "@192.0.2.40:8388#s", "192.0.2.40", 8388, "aes-256-gcm", "pass-1"},
-		{"ss://" + b64 + "@192.0.2.40:8388/?plugin=v2ray-plugin%3Bmode%3Dwebsocket#s", "192.0.2.40", 8388, "aes-256-gcm", "pass-1"},
 		{"ss://chacha20-ietf-poly1305:pass-2@ss.example.net:8388#s", "ss.example.net", 8388, "chacha20-ietf-poly1305", "pass-2"},
 		{"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pa@ss-3@192.0.2.43:8388")) + "#legacy", "192.0.2.43", 8388, "aes-256-gcm", "pa@ss-3"},
 		{"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pass-4@[2001:db8::43]:8388")), "2001:db8::43", 8388, "aes-128-gcm", "pass-4"},
@@ -198,7 +198,7 @@ func TestShadowsocks(t *testing.T) {
 	for _, c := range cases {
 		out := mustOutbound(t, c.link)
 		want := xray.ShadowsocksSettings{Servers: []xray.ShadowsocksServer{{
-			Address: c.address, Port: c.port, Method: c.method, Password: c.password, Level: 8,
+			Address: c.address, Port: c.port, Method: c.method, Password: c.password,
 		}}}
 		if out.Protocol != "shadowsocks" || !reflect.DeepEqual(out.Settings, want) {
 			t.Errorf("%s: %s %+v", c.link, out.Protocol, out.Settings)
@@ -208,28 +208,28 @@ func TestShadowsocks(t *testing.T) {
 		}
 	}
 
-	// simple-obfs in http mode is the tcp http header.
-	out := mustOutbound(t, "ss://"+b64+"@192.0.2.44:8388/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dobfs.example.net%3Bpath%3D%2Fob#o")
-	h := out.StreamSettings.TCPSettings.Header
-	if h.Type != "http" || !reflect.DeepEqual(h.Request.Path, []string{"/ob"}) || !reflect.DeepEqual(h.Request.Headers["Host"], []string{"obfs.example.net"}) {
-		t.Errorf("obfs header %+v", h)
-	}
-
-	// obfs-uri is the plugin's own name for the path, and wins over the
-	// path alias wherever each one stands.
-	for _, opts := range []string{
-		"%3Bpath%3D%2Falias%3Bobfs-uri%3D%2Furi",
-		"%3Bobfs-uri%3D%2Furi%3Bpath%3D%2Falias",
-		"%3Bobfs-uri%3D%2Furi",
+	// simple-obfs in http mode is the tcp http header: obfs-host is the
+	// Host, obfs-uri the path. simple-obfs has no option named path, so one
+	// is not read.
+	for opts, path := range map[string]string{
+		"%3Bobfs-uri%3D%2Furi":                   "/uri",
+		"%3Bpath%3D%2Falias%3Bobfs-uri%3D%2Furi": "/uri",
+		"%3Bpath%3D%2Falias":                     "/",
+		"":                                       "/",
 	} {
-		out = mustOutbound(t, "ss://"+b64+"@192.0.2.45:8388/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dobfs.example.net"+opts+"#o")
-		if p := out.StreamSettings.TCPSettings.Header.Request.Path; !reflect.DeepEqual(p, []string{"/uri"}) {
-			t.Errorf("%s: obfs path %v, want /uri", opts, p)
+		for _, name := range []string{"obfs-local", "simple-obfs"} {
+			out := mustOutbound(t, "ss://"+b64+"@192.0.2.45:8388/?plugin="+name+"%3Bobfs%3Dhttp%3Bobfs-host%3Dobfs.example.net"+opts+"#o")
+			s := out.StreamSettings
+			h := s.TCPSettings.Header
+			if s.Network != "tcp" || h.Type != "http" || !reflect.DeepEqual(h.Request.Path, []string{path}) ||
+				!reflect.DeepEqual(h.Request.Headers["Host"], []string{"obfs.example.net"}) {
+				t.Errorf("%s %s: obfs header %+v, want path %s", name, opts, h, path)
+			}
 		}
 	}
 
 	// The vless fields in the query.
-	out = mustOutbound(t, "ss://"+b64+"@192.0.2.46:443?type=ws&security=tls&sni=cdn.example.net&path=%2Fss#w")
+	out := mustOutbound(t, "ss://"+b64+"@192.0.2.46:443?type=ws&security=tls&sni=cdn.example.net&path=%2Fss#w")
 	if s := out.StreamSettings; s.Network != "ws" || s.Security != "tls" || s.TLSSettings.ServerName != "cdn.example.net" {
 		t.Errorf("ss over ws and tls: %+v", s)
 	}
@@ -264,8 +264,12 @@ func TestTransports(t *testing.T) {
 		t.Errorf("ws path %q, want /", s.WSSettings.Path)
 	}
 	s = mustOutbound(t, base+"type=grpc&serviceName=svc&mode=multi").StreamSettings
-	if g := s.GRPCSettings; g.ServiceName != "svc" || !g.MultiMode || g.IdleTimeout != 60 || g.HealthCheckTimeout != 20 {
+	if g := s.GRPCSettings; g.ServiceName != "svc" || !g.MultiMode {
 		t.Errorf("grpc %+v", g)
+	}
+	// No keepalive: the core sends no pings unless a timeout is set.
+	if text, _ := json.Marshal(s.GRPCSettings); strings.Contains(string(text), "timeout") {
+		t.Errorf("grpc settings %s set a keepalive", text)
 	}
 	s = mustOutbound(t, base+"type=xhttp&path=%2Fx&host=cdn.example.net&mode=auto&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%7D").StreamSettings
 	if x := s.XHTTPSettings; x.Path != "/x" || x.Host != "cdn.example.net" || x.Mode != "auto" || string(x.Extra) != `{"xPaddingBytes":"100-1000"}` {
@@ -290,18 +294,23 @@ func TestRepeatedField(t *testing.T) {
 	}
 }
 
-// TestNoFieldsIsCutShort checks that a vless or vmess URI link with no query
-// fields is refused with its own reason.
-func TestNoFieldsIsCutShort(t *testing.T) {
-	for _, raw := range []string{
-		"vless://" + testID + "@192.0.2.1:443",
-		"vless://" + testID + "@192.0.2.1:443?#door",
-		"vmess://" + testID + "@192.0.2.1:443",
-		"vmess://" + testID + "@192.0.2.1:443?#door",
+// TestNoFieldsTakesTheDefaults checks that a vless or vmess URI link with
+// no query is read with the share-link format's defaults: tcp, no security,
+// and the protocol's default encryption.
+func TestNoFieldsTakesTheDefaults(t *testing.T) {
+	for raw, cipher := range map[string]string{
+		"vless://" + testID + "@192.0.2.1:443":       "none",
+		"vless://" + testID + "@192.0.2.1:443?#door": "none",
+		"vmess://" + testID + "@192.0.2.1:443":       "auto",
+		"vmess://" + testID + "@192.0.2.1:443?#door": "auto",
 	} {
-		_, err := Parse(raw)
-		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "cut short") {
-			t.Errorf("%s: got %v, want the cut-short refusal", raw, err)
+		l := mustParse(t, raw)
+		if l.Encryption != cipher || l.Flow != "" || l.Security() != "" || l.Network() != "tcp" {
+			t.Errorf("%s: encryption %q, security %q, network %q", raw, l.Encryption, l.Security(), l.Network())
+		}
+		s := mustOutbound(t, raw).StreamSettings
+		if s.Network != "tcp" || s.TCPSettings.Header.Type != "none" || s.Security != "" {
+			t.Errorf("%s: stream %+v", raw, s)
 		}
 	}
 }
@@ -316,22 +325,25 @@ func TestServerName(t *testing.T) {
 		{"vless://" + testID + "@192.0.2.1:443?type=ws&security=tls&host=cdn.example.net", "cdn.example.net"},
 		{"vless://" + testID + "@door.example.net:443?type=ws&security=tls&host=198.51.100.1", "door.example.net"},
 		{"vless://" + testID + "@192.0.2.1:443?type=ws&security=tls&host=198.51.100.1", ""},
-		{"vless://" + testID + "@192.0.2.1:443?type=grpc&security=tls&authority=g.example.net", "g.example.net"},
-		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls&headerType=http&host=a.example.net,b.example.net", "a.example.net"},
-		// A tcp door without an http header shows no name, so its host field
-		// is the name a TLS link without sni is reached under.
-		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls&host=a.example.net", "a.example.net"},
-		{"trojan://made-up-password@192.0.2.1:443?host=a.example.net", "a.example.net"},
+		// Only a ws, httpupgrade or xhttp request's Host names the server:
+		// grpc's authority, the Host of tcp's http header and a tcp host
+		// field do not.
+		{"vless://" + testID + "@192.0.2.1:443?type=grpc&security=tls&authority=g.example.net", ""},
+		{"vless://" + testID + "@door.example.net:443?type=grpc&security=tls&authority=g.example.net", "door.example.net"},
+		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls&headerType=http&host=a.example.net,b.example.net", ""},
+		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls&host=a.example.net", ""},
+		{"trojan://made-up-password@192.0.2.1:443?host=a.example.net", ""},
+		{"vless://" + testID + "@192.0.2.1:443?type=websocket&security=tls&host=cdn.example.net", "cdn.example.net"},
 		{"vless://" + testID + "@door.example.net:443?type=tcp&security=tls&host=198.51.100.1", "door.example.net"},
 		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls", ""},
 		{"vless://" + testID + "@192.0.2.1:443?type=httpupgrade&security=tls&host=cdn.example.net", "cdn.example.net"},
 		{"vless://" + testID + "@192.0.2.1:443?type=xhttp&security=tls&host=cdn.example.net", "cdn.example.net"},
-		// grpc's name is its authority; its host field means nothing.
 		{"vless://" + testID + "@192.0.2.1:443?type=grpc&security=tls&host=cdn.example.net", ""},
 		// mKCP has no request host, so a host field gives no name.
 		{"vless://" + testID + "@door.example.net:443?type=kcp&security=tls&host=cdn.example.net", "door.example.net"},
 		{"vless://" + testID + "@192.0.2.1:443?type=kcp&security=tls&host=cdn.example.net", ""},
-		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=reality&pbk=cHVibGljLWtleQ&host=a.example.net", "a.example.net"},
+		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=reality&pbk=cHVibGljLWtleQ&host=a.example.net", ""},
+		{"vless://" + testID + "@192.0.2.1:443?type=tcp&security=reality&pbk=cHVibGljLWtleQ&sni=www.example.com", "www.example.com"},
 	}
 	for _, c := range cases {
 		s := mustOutbound(t, c.link).StreamSettings
@@ -398,8 +410,9 @@ func TestSplit(t *testing.T) {
 	}
 }
 
-// TestKCP checks a kcp door's settings: only the tuning in kcpSettings, and
-// the old header and seed as mkcp-legacy UDP masks, the seal first.
+// TestKCP checks a kcp door's settings: no kcpSettings, so the core's
+// defaults apply, and the old header and seed as mkcp-legacy UDP masks, the
+// seal first.
 func TestKCP(t *testing.T) {
 	base := "vless://" + testID + "@192.0.2.1:4000?type=kcp&"
 	cases := []struct {
@@ -422,9 +435,8 @@ func TestKCP(t *testing.T) {
 		if got := string(s.FinalMask); got != c.mask {
 			t.Errorf("%s: finalmask %s, want %s", c.query, got, c.mask)
 		}
-		want := xray.KCPSettings{MTU: 1350, TTI: 50, UplinkCapacity: 12, DownlinkCapacity: 100}
-		if s.KCPSettings == nil || *s.KCPSettings != want {
-			t.Errorf("%s: kcpSettings %+v, want %+v", c.query, s.KCPSettings, want)
+		if text, _ := json.Marshal(s); strings.Contains(string(text), "kcpSettings") {
+			t.Errorf("%s: stream %s sets kcpSettings", c.query, text)
 		}
 	}
 
@@ -485,8 +497,6 @@ func TestRefused(t *testing.T) {
 		"",
 		"not a link",
 		"tuic://" + testID + ":pw@192.0.2.64:443",
-		"vless://" + testID + "@192.0.2.1:443",                                  // no query
-		"vless://" + testID + "@192.0.2.1:443?",                                 // an empty query
 		"vless://@192.0.2.1:443?type=tcp",                                       // no id
 		"vless://" + testID + "@192.0.2.1:0?type=tcp",                           // port 0
 		"vless://" + testID + "@192.0.2.1?type=tcp",                             // no port
@@ -500,13 +510,17 @@ func TestRefused(t *testing.T) {
 		"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls&fm=preset",
 		"vless://" + testID + "@192.0.2.1:443?type=tcp&security=tls&fm=" + url.QueryEscape(`{"tcp":[{"type":"fragment","settings":{}}]} x`), // text after the JSON
 		"vmess://abc",
-		"vmess://" + testID + "@192.0.2.1:443", // the URI form with no query
 		"vless://" + testID + "@192.0.2.1:443?type=http&security=tls", // removed from the core
 		"vless://" + testID + "@192.0.2.1:443?type=h3&security=tls",   // removed from the core
 		"trojan://@192.0.2.1:443",
 		"ss://" + base64.RawURLEncoding.EncodeToString([]byte("rc4-md5:pass")) + "@192.0.2.40:8388", // a cipher the core lacks
 		"ss://" + base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm")) + "@192.0.2.40:8388",  // no password
 		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pass")),                     // legacy without a server
+		// A plugin the core cannot run, and simple-obfs in a form it cannot send.
+		"ss://" + base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:pass")) + "@192.0.2.40:8388/?plugin=v2ray-plugin%3Bmode%3Dwebsocket",
+		"ss://" + base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:pass")) + "@192.0.2.40:8388/?plugin=obfs-local%3Bobfs%3Dtls%3Bobfs-host%3Dexample.com",
+		"ss://" + base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:pass")) + "@192.0.2.40:8388/?plugin=obfs-local",
+		"ss://" + base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:pass")) + "@192.0.2.40:8388/?type=ws&plugin=obfs-local%3Bobfs%3Dhttp",
 	} {
 		l, err := Parse(raw)
 		if err == nil {
@@ -531,7 +545,7 @@ func TestErrorsHoldNoCredential(t *testing.T) {
 		"vless://" + secret + "@[2001:db8::1:443?type=tcp",
 		"vless://" + secret + "@192.0.2.1:443?type=tcp&sid=" + secret + "%zz",
 		"vless://" + secret + "@192.0.2.1:443?type=" + secret,
-		"vless://" + secret + "@192.0.2.1:443",
+		"ss://aes-256-gcm:" + secret + "@192.0.2.40:8388/?plugin=v2ray-plugin%3Bpath%3D" + secret,
 		"trojan://" + secret + "@192.0.2.1:99999",
 		"trojan://" + secret + "@bad%20host:443",
 		"ss://aes-256-gcm:" + secret + "%zz@192.0.2.40:8388",

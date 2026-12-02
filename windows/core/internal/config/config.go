@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -293,156 +294,230 @@ func Build(ctx context.Context, req Request, resolve Resolver) (*Built, error) {
 
 // BuildWith is Build with the TUN interface of another platform.
 func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter AdapterSpec) (*Built, error) {
-	fallbackDNS := DefaultDNS
-	if req.BlockAdult {
-		fallbackDNS = FamilyDNS
+	resolvers, err := dnsServers(req.DNS, defaultResolver(req.BlockAdult))
+	if err != nil {
+		return nil, err
 	}
-	dns, err := dnsServers(req.DNS, fallbackDNS)
+	built := &Built{Skipped: map[int]string{}, OutboundsUnused: map[int]string{}}
+	doors, err := built.addDoors(ctx, req, resolve)
 	if err != nil {
 		return nil, err
 	}
 
-	links := append([]string{req.Link}, req.Alternates...)
-	if len(links) > 1+MaxAlternates {
-		links = links[:1+MaxAlternates]
-	}
-	group := len(links) > 1
-
-	built := &Built{Skipped: map[int]string{}, OutboundsUnused: map[int]string{}}
-	names := &lookups{resolve: resolve}
-	// The group's TLS hello splitters by tag, in door order: the first door
-	// that brings one decides its numbers for every door (shareLinkSplit
-	// and doorOutbound in doors.go).
-	splitters := map[string]splitter{}
-	var doors []xray.Outbound
-	for i, raw := range links {
-		tag := ProxyTag
-		if group {
-			tag = MemberTag(i)
-		}
-		d, err := buildDoor(ctx, raw, doorEntryAt(req.DoorOutbounds, i), tag, splitters, names)
-		if err != nil {
-			if i == 0 {
-				return nil, fmt.Errorf("%w: %w", ErrNoDoor, err)
-			}
-			built.Skipped[i] = err.Error()
-			continue
-		}
-		if d.unused != "" {
-			built.OutboundsUnused[i] = d.unused
-		}
-		if d.backend {
-			built.DoorOutbounds = true
-		}
-		doors = append(doors, *d.out)
-		built.Doors = append(built.Doors, tag)
-	}
-	if group && len(doors) == 1 {
-		// No alternate could be used: the chosen door alone, as Android
-		// builds it, rather than a group of one.
-		group = false
-		if err := retag(&doors[0], ProxyTag); err != nil {
-			return nil, err
-		}
-		built.Doors = []string{ProxyTag}
-	}
-
+	// The first outbound takes what no routing rule sends elsewhere: the
+	// group when there is one, else the one door, both tagged ProxyTag.
 	var outbounds []xray.Outbound
-	if group {
-		exits := map[string]string{}
-		for i, exit := range req.Exits {
-			if exit = strings.TrimSpace(exit); exit != "" && i < len(links) {
-				exits[MemberTag(i)] = exit
-			}
-		}
-		for tag := range exits {
-			if !contains(built.Doors, tag) {
-				delete(exits, tag)
-			}
-		}
-		if len(exits) == 0 {
-			exits = nil
-		}
-		// Our own doors behind a community link: every other door ranks
-		// behind them. Only positions of doors that made it in count, so a
-		// group whose own doors were all left out is ranked as without any.
-		own := map[int]bool{}
-		for _, i := range req.OwnDoors {
-			if i > 0 && contains(built.Doors, MemberTag(i)) {
-				own[i] = true
-			}
-		}
-		// Only the doors that made it in, as with the exits. The core holds a
-		// penalty as a 32-bit number.
-		var penalties map[string]int32
-		for _, tag := range built.Doors {
-			i, _ := MemberIndex(tag)
-			var p int64
-			if i < len(req.Penalties) {
-				p = req.Penalties[i]
-			}
-			if len(own) > 0 && !own[i] {
-				p = max(p, OwnFirstPenalty)
-			}
-			if p > 0 {
-				if penalties == nil {
-					penalties = map[string]int32{}
-				}
-				penalties[tag] = int32(min(p, math.MaxInt32))
-			}
-		}
-		if len(own) > 0 {
-			every := min(req.MoveBackEverySec, MaxMoveBackEvery)
-			if every < MinMoveBackEvery {
-				every = 0
-			}
-			built.MoveBack = &MoveBack{Own: sortedInts(own), EveryS: every}
-		}
-		outbounds = append(outbounds, xray.Outbound{
-			Tag:      ProxyTag,
-			Protocol: "autoselect",
-			Settings: xray.AutoSelectSettings{
-				Outbounds:        built.Doors,
-				ProbeURL:         ProbeURL,
-				FallbackProbeURL: FallbackProbeURL,
-				Initial:          built.Doors[0],
-				// Cloudflare and direct doors kept trading places on Iranian
-				// mobile networks with a shorter dwell (2026-10-02).
-				MinDwell:  "10m",
-				Exits:     exits,
-				Penalties: penalties,
-			},
-		})
+	if len(built.Doors) > 1 {
+		outbounds = append(outbounds, built.group(req))
 	}
 	outbounds = append(outbounds, doors...)
-	outbounds = append(outbounds,
-		xray.Outbound{Tag: DirectTag, Protocol: "freedom", Settings: xray.FreedomSettings{}},
-		xray.Outbound{Tag: BlockTag, Protocol: "blackhole", Settings: xray.BlackholeSettings{Response: &xray.BlackholeResponse{Type: "http"}}},
-	)
+	outbounds = append(outbounds, directOutbound(), blockOutbound())
 
 	built.Config = &xray.Config{
-		// Info, because the log tail in "diagnostics" is read for why a
-		// connection failed, and the core logs dial failures and the
-		// filtering sinkhole's address at info. The app takes every line
-		// that names a site or an address out of that tail before a report
-		// carries it (lib/services/log_privacy.dart).
-		Log:   &xray.Log{LogLevel: "info", Access: "none"},
+		// The "diagnostics" call reads the log's tail to tell why a connect
+		// failed, and the core writes dial failures and the filter's
+		// sinkhole address at info. The access log, which would name every
+		// site, stays off. The app strips each line that names a site or an
+		// address before a report carries it (lib/services/log_privacy.dart).
+		Log: &xray.Log{LogLevel: "info", Access: "none"},
+		// The counters the engine reads per door (tunnelStats).
 		Stats: &xray.Empty{},
 		Policy: &xray.Policy{System: xray.PolicySystem{
 			StatsOutboundUplink:   true,
 			StatsOutboundDownlink: true,
 		}},
-		// No "dns" section: Windows asks the adapter's resolvers, whose
-		// packets the first routing rule sends through the tunnel, and
-		// nothing in this configuration resolves a name itself. Android's
-		// section holds the door hosts and a "domestic" resolver that is the
-		// same address, asked through the tunnel too.
+		// There is no "dns" section: the system sends its lookups to the
+		// adapter's resolvers, which the first routing rule sends through
+		// the doors, and nothing here looks a name up itself.
 		Outbounds: outbounds,
-		Routing:   routing(dns, adapter, req.BlockAdult),
+		Routing:   routing(resolvers, adapter, req.BlockAdult),
+	}
+	built.Tun = tunInbound(adapter, resolvers)
+	return built, nil
+}
+
+// defaultResolver is the resolver the tunnel uses when the app names none.
+func defaultResolver(blockAdult bool) string {
+	if blockAdult {
+		return FamilyDNS
+	}
+	return DefaultDNS
+}
+
+// doorLinks is the request's doors, the chosen one first, with at most
+// MaxAlternates standbys behind it.
+func (req Request) doorLinks() []string {
+	links := append([]string{req.Link}, req.Alternates...)
+	return links[:min(len(links), 1+MaxAlternates)]
+}
+
+// addDoors builds the outbound of each of req's doors and returns them in
+// order, recording in b which doors made it in, why the others did not, and
+// which use the backend's outbound. With several doors each is tagged
+// MemberTag of its position, so a tag says which door of the app's list is
+// in use; a door alone is tagged ProxyTag. The chosen door must be usable.
+func (b *Built) addDoors(ctx context.Context, req Request, resolve Resolver) ([]xray.Outbound, error) {
+	links := req.doorLinks()
+	tagAt := func(i int) string {
+		if len(links) == 1 {
+			return ProxyTag
+		}
+		return MemberTag(i)
+	}
+	names := &lookups{resolve: resolve}
+	// The TLS hello splitters by tag, which the doors share. The first door
+	// that brings one sets its numbers (doors.go).
+	splitters := map[string]splitter{}
+
+	var outs []xray.Outbound
+	for i, raw := range links {
+		d, err := buildDoor(ctx, raw, doorEntryAt(req.DoorOutbounds, i), tagAt(i), splitters, names)
+		if err != nil {
+			if i == 0 {
+				return nil, fmt.Errorf("%w: %w", ErrNoDoor, err)
+			}
+			b.Skipped[i] = err.Error()
+			continue
+		}
+		if d.unused != "" {
+			b.OutboundsUnused[i] = d.unused
+		}
+		b.DoorOutbounds = b.DoorOutbounds || d.backend
+		outs = append(outs, *d.out)
+		b.Doors = append(b.Doors, tagAt(i))
 	}
 
+	if len(links) > 1 && len(outs) == 1 {
+		// Every standby was left out. A group of one door would only add
+		// probes, so the chosen door stands alone, tagged as a door alone is.
+		if err := retag(&outs[0], ProxyTag); err != nil {
+			return nil, err
+		}
+		b.Doors = []string{ProxyTag}
+	}
+	return outs, nil
+}
+
+// group is the autoselect outbound over b.Doors, which moves to a working
+// door when the one in use fails. When it holds some of req.OwnDoors it
+// also sets b.MoveBack.
+func (b *Built) group(req Request) xray.Outbound {
+	own := b.ownDoors(req.OwnDoors)
+	if len(own) > 0 {
+		b.MoveBack = &MoveBack{Own: sortedInts(own), EveryS: moveBackEvery(req.MoveBackEverySec)}
+	}
+	return xray.Outbound{
+		Tag:      ProxyTag,
+		Protocol: "autoselect",
+		Settings: xray.AutoSelectSettings{
+			Outbounds:        b.Doors,
+			Initial:          b.Doors[0],
+			ProbeURL:         ProbeURL,
+			FallbackProbeURL: FallbackProbeURL,
+			// On Iranian mobile networks a Cloudflare door and a direct door
+			// kept trading places with a shorter dwell (2026-10-02).
+			MinDwell:  "10m",
+			Exits:     b.exits(req.Exits),
+			Penalties: b.penalties(req.Penalties, own),
+		},
+	}
+}
+
+// ownDoors is the positions in positions of our own doors that made it into
+// the group. Position 0 is the chosen link, which is the shared one.
+func (b *Built) ownDoors(positions []int) map[int]bool {
+	own := map[int]bool{}
+	for _, i := range positions {
+		if i > 0 && slices.Contains(b.Doors, MemberTag(i)) {
+			own[i] = true
+		}
+	}
+	return own
+}
+
+// moveBackEvery is the move-back interval in seconds, cut to
+// MaxMoveBackEvery, or 0 when it is under MinMoveBackEvery.
+func moveBackEvery(seconds int) int {
+	if seconds < MinMoveBackEvery {
+		return 0
+	}
+	return min(seconds, MaxMoveBackEvery)
+}
+
+// exits is the exit of each door that made it in, by tag, from the app's
+// list by position. A blank entry is an unknown exit. nil when no door has
+// one.
+func (b *Built) exits(list []string) map[string]string {
+	var out map[string]string
+	for _, tag := range b.Doors {
+		i, _ := MemberIndex(tag)
+		if i >= len(list) {
+			continue
+		}
+		if exit := strings.TrimSpace(list[i]); exit != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[tag] = exit
+		}
+	}
+	return out
+}
+
+// penalties is each door's penalty in milliseconds, by tag: the backend's
+// figure from the app's list by position, raised to OwnFirstPenalty for a
+// door that is not ours when the group holds own doors. A penalty of 0 or
+// less is none. The core holds a penalty as a 32-bit number. nil when no
+// door has one.
+func (b *Built) penalties(list []int64, own map[int]bool) map[string]int32 {
+	var out map[string]int32
+	for _, tag := range b.Doors {
+		i, _ := MemberIndex(tag)
+		var ms int64
+		if i < len(list) {
+			ms = list[i]
+		}
+		if len(own) > 0 && !own[i] {
+			ms = max(ms, OwnFirstPenalty)
+		}
+		if ms <= 0 {
+			continue
+		}
+		if out == nil {
+			out = map[string]int32{}
+		}
+		out[tag] = int32(min(ms, math.MaxInt32))
+	}
+	return out
+}
+
+// directOutbound sends a connection out of the device's own network. With
+// route-only sniffing it is only ever given addresses, so it needs no
+// resolver of its own.
+func directOutbound() xray.Outbound {
+	return xray.Outbound{Tag: DirectTag, Protocol: "freedom", Settings: xray.FreedomSettings{}}
+}
+
+// blockOutbound refuses what the routing sends it. Its response is "http":
+// the core answers a TCP connection with "HTTP/1.1 403 Forbidden" and closes
+// it about a second later. A browser that opens a refused site over plain
+// HTTP then shows that the site is forbidden, where a connection closed with
+// no answer reads as a broken network and may be tried again. A TLS client
+// fails its handshake on the first bytes of the answer, at once.
+func blockOutbound() xray.Outbound {
+	return xray.Outbound{
+		Tag:      BlockTag,
+		Protocol: "blackhole",
+		Settings: xray.BlackholeSettings{Response: &xray.BlackholeResponse{Type: "http"}},
+	}
+}
+
+// tunInbound captures the device's traffic on the adapter. The resolvers it
+// hands to the system are the ones the first routing rule sends through
+// the doors.
+func tunInbound(adapter AdapterSpec, resolvers []string) xray.Inbound {
 	empty := ""
-	built.Tun = xray.Inbound{
+	return xray.Inbound{
 		Tag:      TunTag,
 		Protocol: "tun",
 		Settings: xray.TunSettings{
@@ -450,7 +525,7 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 			Desc:                   adapter.Desc,
 			MTU:                    adapter.MTU,
 			Gateway:                adapter.Address,
-			DNS:                    dns,
+			DNS:                    resolvers,
 			AutoSystemRoutingTable: adapter.Routes,
 			// Empty, not absent: the engine binds the core's own sockets to
 			// the interface that holds the real default route. The core's
@@ -458,13 +533,13 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 			// can pick a virtual machine's host-only adapter.
 			AutoOutboundsInterface: &empty,
 		},
-		// routeOnly: the sniffed name decides the route but the connection
-		// still goes to the address the app asked for. A Telegram fake-TLS
-		// proxy presents a name that is not its own. The sinkhole patch
-		// makes the one exception, for addresses Iran's filter hands out.
+		// Route-only: the name the sniffer reads decides the route, but the
+		// connection still goes to the address the app asked for, because a
+		// Telegram fake-TLS proxy shows a name that is not its own. The
+		// sinkhole patch makes the one exception, for the addresses Iran's
+		// filter hands out.
 		Sniffing: &xray.Sniffing{Enabled: true, DestOverride: []string{"http", "tls"}, RouteOnly: true},
 	}
-	return built, nil
 }
 
 // MemberTag is the tag of the door at position i of the request in a group:
@@ -627,45 +702,50 @@ func dnsServers(requested []string, fallback string) ([]string, error) {
 	return out, nil
 }
 
-// routing is Fortiva's routing, in the order every platform applies it, the
-// same as on Android: lookups go through the tunnel; QUIC is refused, so
-// browsers fall back to TCP; private and Iranian addresses and sites go
-// direct; everything else goes to the doors. Two rules are the desktop's
-// own: what is sent to the adapter's own network is refused, and so is IPv6,
-// at the end. With blockAdult, adult sites are refused before any rule that
-// sends a site somewhere.
-func routing(dns []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
-	rules := []xray.Rule{
-		// Windows sends every lookup to the adapter's resolvers, and
-		// those go through the tunnel.
-		{Type: "field", IP: dns, Port: "53", OutboundTag: ProxyTag},
-		// The system's own chatter on the adapter: NetBIOS to its
-		// broadcast address, multicast discovery. As "private" it would
-		// go direct, and a packet sent direct to the adapter's network
-		// comes back into the tunnel: on Windows that loop used up every
-		// socket buffer within seconds and stopped all traffic on the PC.
+// routing is the tunnel's rules. The core tries them in order and a
+// connection goes where the first rule that matches it sends it; one that
+// matches none goes to the first outbound, the doors. Each rule's place
+// follows from what it is for:
+//
+//  1. Lookups sent to the tunnel's resolvers go to the doors. No rule comes
+//     before it, so no lookup can leave outside the tunnel.
+//  2. Refusals, before every rule that lets a connection out, so they hold
+//     for private and Iranian destinations too. The adapter's own network
+//     is refused, or as a private address it would go direct and come back
+//     into the tunnel. QUIC is refused because the sniffer reads names from
+//     http and tls only: the rules below would see a QUIC connection by its
+//     address alone. Refused everywhere, QUIC makes every browser fall back
+//     to TCP the same way, where the name is read. With blockAdult, adult
+//     sites are refused as well.
+//  3. Direct, one rule for addresses and one for names: private ones, which
+//     are the local network, and Iranian ones. Iranian sites work without
+//     the tunnel, often refuse foreign addresses, and should not use the
+//     allowance. All of them go direct, so their order changes nothing.
+//  4. IPv6 is refused. It comes after the direct rules, so private and
+//     Iranian IPv6 still go direct. The servers have no IPv6 to send the
+//     rest out from, and refusing it at once makes an app that tried IPv6
+//     fall back to IPv4 instead of waiting.
+func routing(resolvers []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
+	lookups := xray.Rule{Type: "field", IP: resolvers, Port: "53", OutboundTag: ProxyTag}
+
+	refused := []xray.Rule{
 		{Type: "field", IP: ownNetwork(adapter), OutboundTag: BlockTag},
-		// QUIC is refused, so browsers fall back to TCP, which the
-		// sniffer can read and the doors carry well.
 		{Type: "field", Network: "udp", Port: "443", OutboundTag: BlockTag},
 	}
 	if blockAdult {
-		rules = append(rules, xray.Rule{Type: "field", Domain: []string{AdultSites}, OutboundTag: BlockTag})
+		refused = append(refused, xray.Rule{Type: "field", Domain: []string{AdultSites}, OutboundTag: BlockTag})
 	}
-	rules = append(rules,
-		xray.Rule{Type: "field", IP: []string{"geoip:private"}, OutboundTag: DirectTag},
-		xray.Rule{Type: "field", Domain: []string{"geosite:private"}, OutboundTag: DirectTag},
-		// Iranian sites go direct: they work without the tunnel, often
-		// refuse foreign addresses, and should not use the allowance.
-		xray.Rule{Type: "field", Domain: []string{"domain:ir", "geosite:category-ir"}, OutboundTag: DirectTag},
-		xray.Rule{Type: "field", IP: []string{"geoip:ir"}, OutboundTag: DirectTag},
-		// IPv6 that reaches the tunnel is refused rather than sent to a
-		// door: the servers have no IPv6 to send it out from. Windows
-		// prefers IPv4 while the tunnel is up, so this is only what an
-		// app forces, and refusing it at once is what makes the app fall
-		// back to IPv4 instead of waiting.
-		xray.Rule{Type: "field", IP: []string{"::/0"}, OutboundTag: BlockTag},
-	)
+
+	direct := []xray.Rule{
+		{Type: "field", IP: []string{"geoip:private", "geoip:ir"}, OutboundTag: DirectTag},
+		{Type: "field", Domain: []string{"geosite:private", "domain:ir", "geosite:category-ir"}, OutboundTag: DirectTag},
+	}
+
+	noIPv6 := xray.Rule{Type: "field", IP: []string{"::/0"}, OutboundTag: BlockTag}
+
+	rules := append([]xray.Rule{lookups}, refused...)
+	rules = append(rules, direct...)
+	rules = append(rules, noIPv6)
 	return &xray.Routing{DomainStrategy: "AsIs", Rules: rules}
 }
 

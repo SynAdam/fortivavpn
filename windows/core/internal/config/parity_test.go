@@ -660,12 +660,15 @@ func TestParityNoticesEachComparedField(t *testing.T) {
 		{"dwell", "group.four-doors", set(group+"minDwell", "5m")},
 		{"probe URL", "group.four-doors", set(group+"probeURL", "https://www.example.com/generate_204")},
 		{"fallback probe URL", "group.four-doors", set(group+"fallbackProbeURL", "https://www.example.org/generate_204")},
+		// Swaps two rules both sides have: the lookups to the doors (0) and
+		// the QUIC refusal (2). The direct rules are grouped differently on
+		// each side, so a swap among them would be covered by their entries.
 		{"rule order", reality, func(cfg map[string]any) error {
 			rules, _ := cfg["routing"].(map[string]any)["rules"].([]any)
-			if len(rules) < 4 {
-				return errors.New("fewer than 4 rules")
+			if len(rules) < 3 {
+				return errors.New("fewer than 3 rules")
 			}
-			rules[2], rules[3] = rules[3], rules[2]
+			rules[0], rules[2] = rules[2], rules[0]
 			return nil
 		}},
 		{"rule", reality, set("routing.rules[5].domain", []any{"domain:ir"})},
