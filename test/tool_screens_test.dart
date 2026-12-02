@@ -623,6 +623,28 @@ void main() {
       expect(find.byType(DnsSettingsScreen), findsOneWidget);
     });
 
+    testWidgets('refuses an address the tunnel\'s core cannot read', (
+      tester,
+    ) async {
+      // Each part is a number up to 255, so the old check took them, and
+      // the shared core refused every start with them.
+      for (final (field, text, error) in [
+        (0, '01.1.1.1', 'That primary DNS address is not valid'),
+        (1, '0x8.8.8.8', 'That secondary DNS address is not valid'),
+      ]) {
+        await _pumpDns(tester);
+        await tester.enterText(find.byType(TextField).at(field), text);
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pump();
+
+        expect(find.text(error), findsOneWidget);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('pref_remote_dns'), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('in English the addresses sit on the left', (tester) async {
       await _pumpDns(tester);
       for (final field in tester.widgetList<TextField>(

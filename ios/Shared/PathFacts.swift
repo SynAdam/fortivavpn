@@ -71,17 +71,63 @@ final class PhysicalPath {
     }
 
     /// The core's setNat64 parameters for a path: whether the network has
-    /// IPv4 and, when it has not, its NAT64 prefixes.
+    /// IPv4 and, when it has not, its NAT64 prefixes. A reading that finds
+    /// no prefix gives the well-known one (Nat64Memory).
     static func nat64Params(_ path: NWPath?) -> [String: Any] {
-        guard let path = path, path.status == .satisfied else {
-            // Not known: keep IPv4, which every network but an IPv6-only
-            // one has.
+        var memory = Nat64Memory()
+        return memory.params(path)
+    }
+
+    /// Whether the path is IPv6 only, as setNat64's ipv4 says: false when
+    /// the path is not known or not usable, because every network but an
+    /// IPv6-only one has IPv4.
+    static func ipv6Only(_ path: NWPath?) -> Bool {
+        guard let path = path, path.status == .satisfied else { return false }
+        return !path.supportsIPv4 && path.supportsIPv6
+    }
+}
+
+/// The NAT64 prefixes the core is given across readings.
+///
+/// A reading on an IPv6-only network can find no prefix: right after a
+/// network change the system may not have learned the new network's prefix
+/// yet, and while our tunnel is up the lookup can see the tunnel's own IPv4
+/// address and answer the plain IPv4 literal. With no prefix the core
+/// translates nothing, and every door dialled by an IPv4 address fails. So
+/// a reading that finds none keeps the last prefix this memory read, or,
+/// when it has read none, uses the well-known prefix 64:ff9b::/96 (RFC
+/// 6052), which many NAT64 networks use.
+struct Nat64Memory {
+    static let wellKnown = "64:ff9b::/96"
+
+    /// The prefixes of the last reading that found any.
+    private(set) var lastRead: [String] = []
+    /// The last reading was on an IPv6-only network and found no prefix,
+    /// so the prefixes given are kept or well-known ones, worth reading
+    /// again.
+    private(set) var guessed = false
+
+    /// The setNat64 parameters for a path, read now. Blocks for a lookup on
+    /// an IPv6-only network; never on the main thread.
+    mutating func params(_ path: NWPath?) -> [String: Any] {
+        let ipv6Only = PhysicalPath.ipv6Only(path)
+        return params(ipv6Only: ipv6Only, read: ipv6Only ? Nat64.prefixes() : [])
+    }
+
+    /// The setNat64 parameters for a reading: whether the network is IPv6
+    /// only, and the prefixes Nat64.prefixes() found on it.
+    mutating func params(ipv6Only: Bool, read: [String]) -> [String: Any] {
+        guard ipv6Only else {
+            guessed = false
             return ["ipv4": true, "prefixes": [String]()]
         }
-        if path.supportsIPv4 || !path.supportsIPv6 {
-            return ["ipv4": true, "prefixes": [String]()]
+        if !read.isEmpty {
+            lastRead = read
+            guessed = false
+            return ["ipv4": false, "prefixes": read]
         }
-        return ["ipv4": false, "prefixes": Nat64.prefixes()]
+        guessed = true
+        return ["ipv4": false, "prefixes": lastRead.isEmpty ? [Self.wellKnown] : lastRead]
     }
 }
 

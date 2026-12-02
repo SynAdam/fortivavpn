@@ -23,6 +23,13 @@
 # never committed (README.md in this folder). The two targets share one
 # lock, so the core is built once when both phases run at the same time.
 #
+# "link" also keeps the licence hold (licence_hold.sh): while LICENSING.md
+# does not yet put FortivaCore's windows/core packages under the iOS terms,
+# it refuses an archive, and a Release or Profile build for a device. A
+# device build that is not an archive goes on with
+# FORTIVA_DEVICE_TEST_BUILD=1 in the environment, for a test on a phone of
+# the team's own (ios/README.md). Debug and simulator builds are allowed.
+#
 set -euo pipefail
 
 readonly MODE="${1:-}"
@@ -67,8 +74,24 @@ lock() {
   trap 'rm -rf "$LOCK"' EXIT
 }
 
+# The licence hold, for a build that could become a release.
+licence() {
+  [[ "${PLATFORM_NAME:-}" == "iphoneos" && "${CONFIGURATION:-Debug}" != Debug* ]] || return 0
+  "$HERE/licence_hold.sh" && return 0
+  if [[ "${ACTION:-build}" != "install" && "${FORTIVA_DEVICE_TEST_BUILD:-}" == "1" ]]; then
+    echo "warning: FortivaCore: the licence hold applies. Built only because FORTIVA_DEVICE_TEST_BUILD=1, for a device test: never ship or upload this build."
+    return 0
+  fi
+  local why="LICENSING.md does not yet put the windows/core packages FortivaCore is built from under the iOS terms, so no iOS release may include FortivaCore (ios/core/licence_hold.sh names what is missing). Debug and simulator builds are allowed."
+  if [[ "${ACTION:-build}" == "install" ]]; then
+    die "an archive is refused: $why"
+  fi
+  die "a ${CONFIGURATION} build for a device is refused: $why For a device test that is not an archive, build with FORTIVA_DEVICE_TEST_BUILD=1 (ios/README.md)."
+}
+
 link() {
   local slice want have
+  licence
   slice=$(slice_of)
   lock
   want=$("$HERE/inputs.sh")

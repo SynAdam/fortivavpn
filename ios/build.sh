@@ -23,6 +23,12 @@
 #
 # After the build it runs ios/scan_build.sh on the app.
 #
+# A release build is refused while the licence hold applies: until
+# LICENSING.md puts the windows/core packages FortivaCore is built from
+# under the iOS terms, no iOS release may include FortivaCore
+# (ios/core/licence_hold.sh says why). Debug and simulator builds are
+# allowed.
+#
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,6 +43,10 @@ for arg in "$@"; do
     --simulator|--debug|--profile) release=0 ;;
   esac
 done
+
+if [[ $release == 1 ]]; then
+  bash ios/core/licence_hold.sh LICENSING.md || die "a release build is refused while the licence hold applies (above)"
+fi
 
 # Under a person's home folder: build the release in a neutral clone.
 if [[ $release == 1 && ( "$here" == /Users/* && "$here" != /Users/Shared/* || "$here" == /home/* ) ]]; then

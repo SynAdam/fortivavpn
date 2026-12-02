@@ -33,6 +33,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Guarded by `recordLock`, because the stop sets it at once, off `work`.
     private var stopRequested = false
     private let recordLock = NSLock()
+    /// The NAT64 prefixes across readings, the prefixes last sent to the
+    /// core, and a number moved on by each reading, so a second reading of
+    /// an older path is dropped. All on `work` only.
+    private var nat64 = Nat64Memory()
+    private var nat64Sent: [String] = []
+    private var nat64Reading = 0
 
     /// The extension's own lines, fixed words and numbers, for the
     /// diagnostics the app sends with a failure.
@@ -44,6 +50,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     static let gcPercent = 10
     /// How often the footprint is read.
     static let footprintEvery: TimeInterval = 10
+    /// How long after a NAT64 reading that found no prefix it is read again.
+    static let nat64ReadAgainAfter: TimeInterval = 3
 
     // MARK: - Start
 
@@ -88,10 +96,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let monitor = PhysicalPath(label: "com.example.fortivavpn.tunnel-ext.path")
         monitor.onChange = { [weak self] path in self?.work.async { self?.pathChanged(path) } }
         path = monitor
-        let nat64 = PhysicalPath.nat64Params(monitor.current(wait: 2))
-        _ = core.call("setNat64", nat64)
+        let nat64 = applyNat64(monitor.current(wait: 2))
         if nat64["ipv4"] as? Bool == false { note("ipv6-only network") }
 
+        // A stop that came since startTunnel: the core's stop found no
+        // attempt to end, so a prepare now would run its whole course.
+        if isStopRequested { return endReplaced(done) }
         let prepared = core.call("prepare", payload.coreRequest)
         if !prepared.ok {
             if prepared.code == CoreCode.notConnected {
@@ -109,6 +119,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let doors = prepared.map?["doors"] as? Int ?? 1
         note("doors ready: \(doors)")
 
+        // A stop that came while the doors were made: the interface is not
+        // set up for a tunnel that is already stopping.
+        if isStopRequested {
+            _ = core.call("stop", nil)
+            return endReplaced(done)
+        }
         setTunnelNetworkSettings(payload.networkSettings) { [weak self] error in
             guard let self = self else { return }
             self.work.async { self.attach(error: error, done) }
@@ -121,9 +137,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             // stopped already, so the attach would fail; that failure is not
             // the start's, and the stop writes the record.
             _ = core.call("stop", nil)
-            stopWatching()
-            note("start replaced")
-            return done(NEVPNError(.connectionFailed))
+            return endReplaced(done)
         }
         if error != nil {
             _ = core.call("stop", nil)
@@ -136,6 +150,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let attached = core.attachTun(fd)
         guard attached.ok else {
             _ = core.call("stop", nil)
+            // A stop that came after the check above ended the prepared
+            // tunnel before the attach took it (NOT_CONNECTED). That is the
+            // stop's end, not a failure of the core.
+            if isStopRequested { return endReplaced(done) }
             return fail(.startError, done)
         }
         updateRecord { $0.state = TunnelRecord.State.running }
@@ -143,6 +161,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         note("connected")
         startFootprint()
         done(nil)
+    }
+
+    /// Ends a start that a stop replaced. The stop, queued on `work` behind
+    /// this start, writes the record with iOS's reason.
+    private func endReplaced(_ done: @escaping (Error?) -> Void) {
+        stopWatching()
+        note("start replaced")
+        done(NEVPNError(.connectionFailed))
     }
 
     /// Ends a start: the record says why, then the start fails.
@@ -217,9 +243,45 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// door again (engine.NetworkChanged).
     private func pathChanged(_ newPath: Network.NWPath) {
         guard running, newPath.status == .satisfied else { return }
-        _ = core.call("setNat64", PhysicalPath.nat64Params(newPath))
+        _ = applyNat64(newPath)
         _ = core.call("networkChanged", nil)
         note("network changed: \(PhysicalPath.networkName(newPath))")
+    }
+
+    /// Tells the core the network's NAT64 facts for a path and answers the
+    /// parameters sent. When an IPv6-only network's reading found no prefix,
+    /// the core gets the last one read or the well-known one
+    /// (Nat64Memory), so IPv4 door addresses stay reachable, and the
+    /// reading runs once more a moment later.
+    private func applyNat64(_ newPath: Network.NWPath?) -> [String: Any] {
+        nat64Reading += 1
+        let reading = nat64Reading
+        let params = nat64.params(newPath)
+        sendNat64(params)
+        if nat64.guessed {
+            note("nat64 prefix not read")
+            work.asyncAfter(deadline: .now() + Self.nat64ReadAgainAfter) { [weak self] in
+                self?.readNat64Again(reading)
+            }
+        }
+        return params
+    }
+
+    /// The second reading, unless the path changed or the tunnel stopped
+    /// since. A prefix found now replaces the one guessed, and the doors
+    /// are measured again through it.
+    private func readNat64Again(_ reading: Int) {
+        guard reading == nat64Reading, let monitor = path, let current = monitor.current() else { return }
+        let params = nat64.params(current)
+        guard !nat64.guessed, (params["prefixes"] as? [String] ?? []) != nat64Sent else { return }
+        sendNat64(params)
+        note("nat64 prefix read again")
+        if running { _ = core.call("networkChanged", nil) }
+    }
+
+    private func sendNat64(_ params: [String: Any]) {
+        _ = core.call("setNat64", params)
+        nat64Sent = params["prefixes"] as? [String] ?? []
     }
 
     override func sleep(completionHandler: @escaping () -> Void) {

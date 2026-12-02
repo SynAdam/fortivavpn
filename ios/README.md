@@ -44,6 +44,26 @@ intermediates in the clone's `build/ios/obj`. It then runs
 `tool/ios_scan_names.txt` (left out of the public copy), GPL code (sing,
 Psiphon, the GPL routing data) and a home folder path.
 
+### The licence hold
+
+A release build checks the licence grant of the shared core.
+[`LICENSING.md`](../LICENSING.md), section "The shared code", must put each
+`windows/core` package FortivaCore is built from under the iOS terms, as
+it has since 2026-12-02. When it does not, `ios/build.sh` refuses a release
+build, and the FortivaCore build phase (`ios/core/xcode.sh`) refuses an
+archive and a Release or Profile build for a device. Each says why. Debug
+and simulator builds are allowed. `ios/core/licence_hold.sh` makes the
+check. `ios/core/build.sh` stops when the packages it lists are not exactly
+the ones of `windows/core` the binding is built from, so a new package
+needs the grant too.
+
+While the check fails, a device build that is not an archive goes on when
+the build gets `FORTIVA_DEVICE_TEST_BUILD=1`, for a test on a phone of the
+team's own. In Xcode, quit Xcode and open the workspace
+with `open -a Xcode --env FORTIVA_DEVICE_TEST_BUILD=1 ios/Runner.xcworkspace`.
+From a terminal, put it before `flutter run --release`. Never ship or upload
+such a build.
+
 ## Tests
 
 ```bash
@@ -72,11 +92,23 @@ link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
   limit 30 MiB, GC 10 %), `setNat64` from the phone's own path, `prepare`
   with the doors, `setTunnelNetworkSettings`, then `FortivaAttachTun` with
   the utun descriptor. Each step that fails writes its words to
-  `state.json` first, and the app sends `failed:<step>:<reason>`.
+  `state.json` first, and the app sends `failed:<step>:<reason>`. A stop
+  that comes during the start ends it before its next step, and the app
+  reports the stop's reason, not a failure.
+- **IPv6-only networks.** `setNat64` gives the core the network's NAT64
+  prefix, read from the address iOS makes for 192.0.0.170 (RFC 7050). When
+  a reading finds none, the core keeps the last prefix read, or gets the
+  well-known `64:ff9b::/96` (RFC 6052) when none was read, so doors with an
+  IPv4 address stay reachable. The extension then reads once more after 3
+  seconds.
 - **Routes and DNS.** All IPv4 and all IPv6 enter the tunnel, the local
   networks too. The core sends `geoip:private` and Iran's addresses direct,
   and refuses IPv6 with a reset, so nothing leaves over IPv6 outside the
   tunnel. Every lookup goes to the tunnel's resolvers through the doors.
+  The core reads a resolver only as an IPv4 address without a leading zero
+  in any part. The DNS screen takes no other, and the app and the
+  extension leave out any other that an older build saved
+  (`lib/utils/core_resolvers.dart`, `TunnelPayload.isCoreResolver`).
 - **Doors.** The core holds the chosen door and up to four standby doors
   as one group, with the backend's door outbounds, our own doors behind a
   community link, the move back to them, and the session readings. A
@@ -191,6 +223,16 @@ into every app.
 - **Message checks and notifications while the app is closed.**
 - **A Control Center control and a home screen widget**, in place of
   Android's quick settings tile and widget.
+- **A refused VPN alert is told from a profile that forbids VPN by English
+  words.** iOS answers both with the same error,
+  `configurationReadWriteFailed`. `TunnelErrors.code` sends
+  `PERMISSION_DENIED` when the error's description says "permission
+  denied", and `PERMISSION_BLOCKED` otherwise. If iOS translates that
+  description, a refusal on a phone in another language arrives as
+  `PERMISSION_BLOCKED`, and the app files and explains it as the second
+  case. Only a phone shows whether iOS translates it: refuse the alert on a
+  phone set to another language (the device tests of clients issue #497)
+  and record the description. A rule that reads no words needs that record.
 
 ## What iOS cannot do that Android does
 

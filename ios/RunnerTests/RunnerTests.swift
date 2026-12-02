@@ -171,6 +171,37 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(TunnelPayload(arguments: ["link": testLink, "dns": "2001:db8::1,nope"])?.resolvers, ["1.1.1.1"])
     }
 
+    /// What Go's netip.ParseAddr, then Is4, says of each text: the core's
+    /// rule for a resolver (dnsServers in windows/core/internal/config).
+    /// test/core_resolvers_test.dart holds the same table for the DNS screen.
+    static let resolverCases: [(String, Bool)] = [
+        ("1.1.1.1", true), ("0.0.0.0", true), ("255.255.255.255", true), ("9.9.9.9", true),
+        ("10.0.0.1", true), ("192.0.2.53", true),
+        ("01.1.1.1", false), ("1.1.1.01", false), ("00.1.1.1", false), ("192.0.2.010", false),
+        ("1.1.1.0001", false), ("256.1.1.1", false), ("1111.1.1.1", false), ("1.1.1", false),
+        ("1.1.1.1.1", false), ("1..1.1", false), (".1.1.1", false), ("1.1.1.1.", false),
+        ("+1.1.1.1", false), ("-0.1.1.1", false), ("0x1.1.1.1", false), ("1.1.1.1:53", false),
+        ("1.1.1.1/32", false), ("1.1.1.1%en0", false), ("2001:db8::1", false),
+        ("::ffff:192.0.2.1", false), ("one.one.one.one", false), ("\u{0661}.\u{0661}.\u{0661}.\u{0661}", false),
+        ("", false),
+    ]
+
+    func testAResolverTheCoreRefusesNeverReachesIt() throws {
+        for (text, ok) in Self.resolverCases {
+            XCTAssertEqual(TunnelPayload.isCoreResolver(text), ok, text)
+        }
+        let mixed = try XCTUnwrap(TunnelPayload(arguments: ["link": testLink, "dns": " 01.1.1.1, 192.0.2.53 ,0x1.1.1.1"]))
+        XCTAssertEqual(mixed.coreRequest["dns"] as? [String], ["192.0.2.53"])
+        XCTAssertEqual(mixed.resolvers, ["192.0.2.53"])
+        // None the core takes: no resolvers in the request, and the core's
+        // default on the interface.
+        let none = try XCTUnwrap(TunnelPayload(arguments: ["link": testLink, "dns": "192.0.2.010", "block_adult": true]))
+        XCTAssertNil(none.coreRequest["dns"])
+        XCTAssertEqual(none.resolvers, ["1.1.1.3"])
+        let list = try XCTUnwrap(TunnelPayload(arguments: ["link": testLink, "dns": ["256.0.0.1", "198.51.100.53\n"]]))
+        XCTAssertEqual(list.coreRequest["dns"] as? [String], ["198.51.100.53"])
+    }
+
     func testBlockAdultChangesOnlyThatSetting() throws {
         let payload = try XCTUnwrap(TunnelPayload(arguments: ["link": testLink, "dns": "9.9.9.9"]))
         let on = payload.settingBlockAdult(true)
@@ -279,6 +310,37 @@ final class StatusTests: XCTestCase {
                        "disconnected")
         var none = StatusTracker()
         XCTAssertEqual(none.initialLine(status: .invalid, record: nil, reportedStartId: nil), "disconnected")
+    }
+
+    /// Two launches, as TunnelManager.start makes them: the line from
+    /// initialLine, then the start id reportedAtLaunch keeps.
+    func launch(_ status: NEVPNStatus, _ record: TunnelRecord?, reported: inout Int64?) -> String {
+        var tracker = StatusTracker()
+        let line = tracker.initialLine(status: status, record: record, reportedStartId: reported)
+        if let startId = StatusTracker.reportedAtLaunch(status: status, record: record) { reported = startId }
+        return line
+    }
+
+    /// Connected at one launch, then ended by iOS while the app was closed:
+    /// the next launch reports the kill.
+    func testAKillAfterALaunchWhileConnectedIsReported() {
+        let running = record("running")
+        for up in [NEVPNStatus.connected, .reasserting, .connecting, .disconnecting] {
+            var reported: Int64?
+            _ = launch(up, running, reported: &reported)
+            XCTAssertNil(reported, "\(up.rawValue)")
+            XCTAssertEqual(launch(.disconnected, running, reported: &reported), "disconnected:killed")
+            // Reported once: the launch after that says only disconnected.
+            XCTAssertEqual(reported, now)
+            XCTAssertEqual(launch(.disconnected, running, reported: &reported), "disconnected")
+        }
+        // A record that ended with a stop is reported at the launch that
+        // finds the tunnel down.
+        var reported: Int64?
+        XCTAssertEqual(launch(.invalid, record("stopped", stop: "revoked"), reported: &reported), "disconnected")
+        XCTAssertEqual(reported, now)
+        XCTAssertEqual(launch(.disconnected, nil, reported: &reported), "disconnected")
+        XCTAssertEqual(reported, now)
     }
 
     /// The words Dart reads from a status line (nativeStartFailure and
@@ -418,6 +480,37 @@ final class NetworkFactTests: XCTestCase {
         XCTAssertNil(NetworkFacts.canonical(gateways: []))
         XCTAssertNil(NetworkFacts.bytes(hex: "abc"))
         XCTAssertEqual(NetworkFacts.bytes(hex: "00ff"), [0, 255])
+    }
+
+    /// An IPv6-only network whose reading finds no prefix keeps translating
+    /// IPv4 door addresses: through the last prefix read, or the well-known
+    /// one when none was read.
+    func testAReadingWithoutAPrefixKeepsTranslationOn() {
+        var memory = Nat64Memory()
+        var params = memory.params(ipv6Only: true, read: [])
+        XCTAssertEqual(params["ipv4"] as? Bool, false)
+        XCTAssertEqual(params["prefixes"] as? [String], ["64:ff9b::/96"])
+        XCTAssertTrue(memory.guessed)
+
+        params = memory.params(ipv6Only: true, read: ["2001:db8:64::/96"])
+        XCTAssertEqual(params["prefixes"] as? [String], ["2001:db8:64::/96"])
+        XCTAssertFalse(memory.guessed)
+
+        // The next network's reading finds none: the last one read.
+        params = memory.params(ipv6Only: true, read: [])
+        XCTAssertEqual(params["ipv4"] as? Bool, false)
+        XCTAssertEqual(params["prefixes"] as? [String], ["2001:db8:64::/96"])
+        XCTAssertTrue(memory.guessed)
+
+        // A network with IPv4 needs no prefix, and the memory stays.
+        params = memory.params(ipv6Only: false, read: [])
+        XCTAssertEqual(params["ipv4"] as? Bool, true)
+        XCTAssertEqual(params["prefixes"] as? [String], [])
+        XCTAssertFalse(memory.guessed)
+        XCTAssertEqual(memory.lastRead, ["2001:db8:64::/96"])
+
+        // A path not known yet keeps IPv4.
+        XCTAssertEqual(PhysicalPath.nat64Params(nil)["ipv4"] as? Bool, true)
     }
 
     func testTheFootprintIsRead() throws {
@@ -580,6 +673,46 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertNotNil(map["error"] as? String)
         XCTAssertNotNil(map["elapsedMs"] as? Int)
         XCTAssertNotNil(map["tcp"] as? String)
+    }
+
+    /// What the extension sends for an IPv6-only network whose reading found
+    /// no prefix keeps translation on in the real core. The empty list sent
+    /// before turned it off.
+    func testAGuessedPrefixKeepsTranslationOnInTheCore() {
+        var memory = Nat64Memory()
+        let guessed = memory.params(ipv6Only: true, read: [])
+        let (on, off, back) = onBackground { () -> (CoreAnswer, CoreAnswer, CoreAnswer) in
+            _ = self.initCore(assets: false)
+            let on = self.core.call("setNat64", guessed)
+            let off = self.core.call("setNat64", ["ipv4": false, "prefixes": [String]()])
+            return (on, off, self.core.call("setNat64", ["ipv4": true, "prefixes": [String]()]))
+        }
+        XCTAssertTrue(on.ok, on.message ?? "")
+        XCTAssertEqual(on.map?["nat64"] as? Bool, true)
+        XCTAssertEqual(off.map?["nat64"] as? Bool, false)
+        XCTAssertEqual(back.map?["nat64"] as? Bool, false)
+    }
+
+    /// Every resolver text the payload drops, the real core refuses: alone
+    /// in a start, it fails the start at its config, the failure the
+    /// extension reports as failed:core:config_error. So the payload never
+    /// sends one.
+    func testTheCoreRefusesEachResolverThePayloadDrops() {
+        let refused = PayloadTests.resolverCases.filter { !$0.1 && !$0.0.isEmpty }.map { $0.0 }
+        let answers = onBackground { () -> [CoreAnswer] in
+            _ = self.initCore(assets: true)
+            return refused.map { text in
+                let answer = self.core.call("prepare", ["link": testLink, "dns": [text]])
+                _ = self.core.call("stop", nil)
+                return answer
+            }
+        }
+        XCTAssertEqual(answers.count, refused.count)
+        for (text, answer) in zip(refused, answers) {
+            XCTAssertTrue(answer.ok, "\(text): \(answer.code ?? "") \(answer.message ?? "")")
+            XCTAssertEqual(answer.map?["state"] as? String, "failed", text)
+            XCTAssertEqual(StartFailure.fromCore(reason: answer.map?["reason"] as? String), .configError, text)
+        }
     }
 
     /// The extension's start up to the utun, with the request the payload

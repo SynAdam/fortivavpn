@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:win32_registry/win32_registry.dart';
 
+import '../utils/core_resolvers.dart';
 import 'block_adult.dart';
 import 'mac_daemon.dart';
 import 'tunnel_pipe.dart';
@@ -266,13 +267,10 @@ class DesktopTunnel {
   }
 
   /// The DNS screen stores its resolvers as "ip,ip"; the service takes a
-  /// list.
-  static List<String> _dnsList(Object? value) => value is String
-      ? [
-          for (final part in value.split(','))
-            if (part.trim().isNotEmpty) part.trim(),
-        ]
-      : const [];
+  /// list, and refuses the whole connect for one it cannot read, so such a
+  /// one is left out (CoreResolvers).
+  static List<String> _dnsList(Object? value) =>
+      value is String ? CoreResolvers.usable(value) : const [];
 
   /// The line the status stream carries for a status of the service: the
   /// state as the mobile platforms spell it, and, for a tunnel the service

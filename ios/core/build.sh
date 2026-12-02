@@ -85,6 +85,17 @@ inputs=$(./inputs.sh)
 # carries and shows (notices.sh).
 ./notices.sh "$work/Notices.txt" || die "the notices could not be written"
 
+# The packages LICENSING.md must name before a release (licence_hold.sh) are
+# exactly the ones of windows/core the binding is built from.
+log "checking that licence_hold.sh names every windows/core package of the binding"
+module=$(awk '$1=="module"{print $2; exit}' "$CORE/go.mod")
+imported=$(cd "$CORE" && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 go list -modfile="$MODFILE" -tags "$TAGS" \
+  -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./apple) || die "go list failed on the binding"
+imported=$(sed -n "s|^$module/||p" <<<"$imported" | LC_ALL=C sort)
+named=$(./licence_hold.sh --packages | LC_ALL=C sort)
+[[ -n "$imported" && "$imported" == "$named" ]] || \
+  die "the binding is built from these windows/core packages: $(echo $imported); licence_hold.sh names: $(echo $named). Update licence_hold.sh, and LICENSING.md's \"The shared code\", to match"
+
 # --- 2. tests ------------------------------------------------------------------
 log "testing windows/core on the iOS core"
 (cd "$CORE" && ./stage.sh >/dev/null && go test -modfile="$MODFILE" -tags "$TAGS" -count=1 ./... | grep -v 'no test files') \

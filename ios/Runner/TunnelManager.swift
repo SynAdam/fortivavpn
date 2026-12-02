@@ -103,6 +103,20 @@ struct StatusTracker {
         }
     }
 
+    /// The start id to keep as reported after the line at launch, or nil to
+    /// keep none. Only a line sent while iOS says the tunnel is down reports
+    /// how the record's tunnel ended. A tunnel that is up or on its way at
+    /// launch has not ended yet: if iOS ends it later, for example while the
+    /// app is closed, the next launch must still read disconnected:killed.
+    static func reportedAtLaunch(status: NEVPNStatus, record: TunnelRecord?) -> Int64? {
+        switch status {
+        case .connected, .reasserting, .connecting, .disconnecting:
+            return nil
+        default:
+            return record?.startId
+        }
+    }
+
     /// Why a start that never reached connected ended.
     static func failedStart(record: TunnelRecord?, since: Int64) -> String {
         guard let record = record, record.startId >= since - recordSlackMs else {
@@ -232,7 +246,9 @@ final class TunnelManager: TunnelControlling {
             let record = TunnelRecordStore.read()
             let reported = UserDefaults.standard.object(forKey: Self.reportedKey) as? Int64
             let line = self.tracker.initialLine(status: status, record: record, reportedStartId: reported)
-            if let record = record { self.markReported(record) }
+            if let startId = StatusTracker.reportedAtLaunch(status: status, record: record) {
+                self.markReported(startId)
+            }
             self.send(line)
         }
     }
@@ -246,7 +262,7 @@ final class TunnelManager: TunnelControlling {
             let down = status == .disconnected || status == .invalid
             let record = down ? TunnelRecordStore.read() : nil
             if let line = self.tracker.line(for: status, record: record, now: TunnelRecord.nowMs()) {
-                if let record = record { self.markReported(record) }
+                if let record = record { self.markReported(record.startId) }
                 self.send(line)
             }
         }
@@ -418,8 +434,8 @@ final class TunnelManager: TunnelControlling {
         onLine?(line)
     }
 
-    private func markReported(_ record: TunnelRecord) {
-        UserDefaults.standard.set(record.startId, forKey: Self.reportedKey)
+    private func markReported(_ startId: Int64) {
+        UserDefaults.standard.set(startId, forKey: Self.reportedKey)
     }
 
     /// Our configuration, or nil when none is saved. Calls back on main.

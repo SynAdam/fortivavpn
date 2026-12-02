@@ -127,27 +127,30 @@ struct TunnelPayload {
         return TunnelPayload(arguments: map) ?? self
     }
 
-    /// The DNS screen's resolvers. Dart sends them as "ip,ip".
+    /// The DNS screen's resolvers that the core accepts. Dart sends them as
+    /// "ip,ip". The core refuses the whole start when one of them is not an
+    /// address it reads (isCoreResolver), so one it would refuse is dropped
+    /// here and never reaches prepare. A payload saved by an older build, or
+    /// started from Settings without the app, can still hold one.
     var dns: [String] {
+        let raw: [String]
         if let text = arguments["dns"] as? String {
-            return text.split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
+            raw = text.split(separator: ",").map(String.init)
+        } else if let list = arguments["dns"] as? [String] {
+            raw = list
+        } else {
+            raw = []
         }
-        if let list = arguments["dns"] as? [String] {
-            return list.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
-        return []
+        return raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter(Self.isCoreResolver)
     }
 
     /// The resolvers the tunnel asks, as the core chooses them
     /// (config.dnsServers): the person's, each once, or the default. The
     /// extension hands these to iOS, and the core sends port 53 to them
-    /// through the doors. A resolver that is not an IPv4 address makes the
-    /// core refuse the start, so it never reaches iOS.
+    /// through the doors.
     var resolvers: [String] {
         var out: [String] = []
-        for server in dns where Self.isIPv4(server) && !out.contains(server) {
+        for server in dns where !out.contains(server) {
             out.append(server)
         }
         if out.isEmpty { out = [blockAdult ? Self.familyDNS : Self.defaultDNS] }
@@ -188,9 +191,25 @@ struct TunnelPayload {
         return number.intValue
     }
 
-    static func isIPv4(_ text: String) -> Bool {
-        var address = in_addr()
-        return text.withCString { inet_pton(AF_INET, $0, &address) } == 1
+    /// Whether the core takes `text` as a resolver: the rule of
+    /// config.dnsServers in windows/core/internal/config/config.go, which
+    /// reads it with Go's netip.ParseAddr and wants IPv4. That is four
+    /// decimal parts of 0 to 255, each without a leading zero, and nothing
+    /// else. lib/utils/core_resolvers.dart is the same rule for the DNS
+    /// screen and the desktop apps.
+    static func isCoreResolver(_ text: String) -> Bool {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        for part in parts {
+            let digits = Array(part.utf8)
+            guard (1...3).contains(digits.count),
+                  digits.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
+                  digits.count == 1 || digits[0] != UInt8(ascii: "0"),
+                  let value = Int(part), value <= 255 else {
+                return false
+            }
+        }
+        return true
     }
 }
 

@@ -121,7 +121,7 @@ void main() {
           'alternates': ['vless://b'],
           'exits': ['10', ''],
           'penalties': [0, 1200],
-          'dns': '8.8.8.8, 9.9.9.9,',
+          'dns': '8.8.8.8, 9.9.9.9,,08.8.4.4',
         });
         expect(result, isNull);
         expect(service.requests.single['method'], 'connect');

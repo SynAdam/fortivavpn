@@ -137,15 +137,17 @@ flowchart TB
     channel --> windows
     channel --> macos
     android["<b>Android</b><br/>V2RayVpnService<br/>libv2ray.aar (Xray-core)<br/>libtun2socks"]
-    ios["<b>iOS</b><br/>NEPacketTunnelProvider<br/>LibXray<br/>hev-socks5-tunnel"]
+    ios["<b>iOS</b><br/>NEPacketTunnelProvider<br/>FortivaCore (windows/core):<br/>Xray-core with its TUN<br/>inbound on a utun"]
     windows["<b>Windows</b><br/>fortiva-core.exe, a service:<br/>Xray-core with its TUN<br/>inbound on Wintun"]
     macos["<b>macOS</b><br/>fortiva-core, a launchd daemon:<br/>Xray-core with its TUN<br/>inbound on a utun"]
 ```
 
 On first launch the app registers the device with the backend, with no
 account, and receives credentials for the servers. Xray-core carries the
-connection, and on Android and iOS a tun2socks layer feeds the device's TCP
-and UDP traffic through it.
+connection. On Android a tun2socks layer feeds the device's TCP and UDP
+traffic through it. On iOS, Windows and macOS, Xray-core's TUN inbound reads
+that traffic from the system's tunnel interface. iOS runs the same Go core
+as Windows and macOS, built from `windows/core/` into `FortivaCore`.
 
 Android's native layer is derived from
 [v2rayNG](https://github.com/2dust/v2rayNG). The cores are built from pinned
@@ -188,17 +190,20 @@ different key.
 
 ### iOS
 
-The core is not included because it is too large for this repository.
-Build it first:
+You need Xcode, CocoaPods and Go. The tunnel core, `FortivaCore`, is not
+included: the app's Xcode build makes it from `windows/core/` with Go
+(`ios/core/build.sh`, which writes `ios/core/dist/FortivaCore.xcframework`).
 
 ```bash
-ios/core/build.sh          # Go and Xcode; writes ios/Frameworks/LibXray.xcframework
-cd ios && pod install
+bash ios/build.sh --simulator --debug    # a debug build for the Simulator
+bash ios/build.sh --no-codesign          # a release build, not signed
 ```
 
-Then set your own team, bundle identifiers and app group for the `Runner`
-and `tunnel-ext` targets in Xcode. The packet tunnel runs only on a real
-iPhone, not in the Simulator.
+A release build checks that [LICENSING.md](LICENSING.md) puts the
+`windows/core` packages FortivaCore is built from under the iOS terms, and
+stops when it does not ([`ios/README.md`](ios/README.md)). Set your own team, bundle identifiers
+and app group for the `Runner` and `tunnel-ext` targets in Xcode. The packet
+tunnel runs only on a real iPhone or iPad, not in the Simulator.
 
 ### Windows
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/design_system.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../utils/core_resolvers.dart';
 import '../widgets/ui/section_label.dart';
 
 /// The custom DNS setting: what DNS is, and the two addresses the tunnel
@@ -57,11 +58,11 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
     final primary = _primaryDnsController.text.trim();
     final secondary = _secondaryDnsController.text.trim();
 
-    if (primary.isNotEmpty && !_isValidIp(primary)) {
+    if (primary.isNotEmpty && !CoreResolvers.accepts(primary)) {
       _showError(l10n.invalidPrimaryDns);
       return;
     }
-    if (secondary.isNotEmpty && !_isValidIp(secondary)) {
+    if (secondary.isNotEmpty && !CoreResolvers.accepts(secondary)) {
       _showError(l10n.invalidSecondaryDns);
       return;
     }
@@ -102,16 +103,6 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
       );
       Navigator.pop(context);
     }
-  }
-
-  bool _isValidIp(String ip) {
-    final parts = ip.split('.');
-    if (parts.length != 4) return false;
-    for (final part in parts) {
-      final num = int.tryParse(part);
-      if (num == null || num < 0 || num > 255) return false;
-    }
-    return true;
   }
 
   void _showError(String message) {

@@ -16,6 +16,7 @@ import '../data/models/connection_data.dart';
 import '../data/models/door_outbound.dart';
 import '../data/models/psiphon_settings.dart';
 import '../data/models/stall_watch_settings.dart';
+import '../utils/core_resolvers.dart';
 import '../utils/link_source.dart';
 // Every override of [VpnService.connect] names it.
 export '../utils/link_source.dart' show LinkSource;
@@ -2892,7 +2893,11 @@ class VpnService extends ChangeNotifier {
       ];
 
       final prefs = await SharedPreferences.getInstance();
-      final remoteDns = prefs.getString('pref_remote_dns');
+      // The DNS screen's resolvers, without one the tunnel's core would
+      // refuse, so an older build's saved text cannot fail every start.
+      final remoteDns = CoreResolvers.usable(
+        prefs.getString('pref_remote_dns'),
+      ).join(',');
       final blockAdult = BlockAdult.isOn(prefs);
       // The network's server list, when the phone has the one the
       // settings name. Without it the network starts as it always has.
@@ -2961,7 +2966,7 @@ class VpnService extends ChangeNotifier {
             // back to one of ours once it opens, and the tunnel's process
             // asks it to check them again every move_back_every_s.
             ..._moveBackArgs(server, standby),
-            if (remoteDns != null && remoteDns.isNotEmpty) 'dns': remoteDns,
+            if (remoteDns.isNotEmpty) 'dns': remoteDns,
             if (blockAdult) BlockAdult.argument: true,
             'take_slot': takeSlot,
             ...session,
