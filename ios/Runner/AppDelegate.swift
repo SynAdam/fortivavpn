@@ -1,8 +1,13 @@
 import Flutter
 import UIKit
 
+// The app uses the UIScene life cycle (Info.plist,
+// UIApplicationSceneManifest): FlutterSceneDelegate makes the window and
+// the FlutterViewController from Main.storyboard when the scene connects,
+// after didFinishLaunching. So the plugins and the tunnel's channels are set
+// up in didInitializeImplicitFlutterEngine, once that view's engine exists.
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterStreamHandler {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, FlutterStreamHandler {
     private var eventSink: FlutterEventSink?
     private var tunnelChannel: TunnelChannel?
 
@@ -10,8 +15,17 @@ import UIKit
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        let controller = window?.rootViewController as! FlutterViewController
-        let messenger = controller.binaryMessenger
+        // The status stream starts at launch, before Dart listens. A line
+        // sent before then is kept in lastLine, which onListen sends.
+        TunnelManager.shared.onLine = { [weak self] line in self?.eventSink?(line) }
+        TunnelManager.shared.start()
+        _ = NetworkFacts.shared
+        return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+        let messenger = engineBridge.applicationRegistrar.messenger()
 
         // The tunnel's calls (TunnelChannel) and its status stream
         // (TunnelManager), as Android names and answers them.
@@ -23,13 +37,6 @@ import UIKit
             }
         FlutterEventChannel(name: "com.vpn.fortivavpn/tunnel/status", binaryMessenger: messenger)
             .setStreamHandler(self)
-
-        TunnelManager.shared.onLine = { [weak self] line in self?.eventSink?(line) }
-        TunnelManager.shared.start()
-        _ = NetworkFacts.shared
-
-        GeneratedPluginRegistrant.register(with: self)
-        return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
     // MARK: - FlutterStreamHandler

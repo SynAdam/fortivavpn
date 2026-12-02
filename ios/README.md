@@ -14,6 +14,15 @@ under "iOS setup" and "Publishing to the App Store".
 | Routing data | [`core/geo/`](core/geo/README.md), built from permissively licensed sources only, copied into the extension |
 | Privacy manifests | `Runner/PrivacyInfo.xcprivacy` and `tunnel-ext/PrivacyInfo.xcprivacy`, each in its target's resources, and FortivaCore's own. The app's declares what the app collects, as the privacy policy says |
 
+The app uses the UIScene life cycle: `Runner/Info.plist` has a
+`UIApplicationSceneManifest` with one window scene, Flutter's
+`FlutterSceneDelegate` and `Main.storyboard`. Without it, an app built with
+the iOS 27 SDK does not launch on iOS 27. The scene makes the Flutter view
+and its engine after `didFinishLaunching`, so `Runner/AppDelegate.swift`
+registers the plugins and the tunnel's two channels in
+`didInitializeImplicitFlutterEngine`. The status stream starts in
+`didFinishLaunching` and keeps its last line until Dart listens.
+
 ## Build
 
 You need Xcode 27.1 or later with the iPhone and simulator SDKs, Flutter,
@@ -170,6 +179,12 @@ into every app.
   switch, refusing the VPN alert, another VPN in the slot, failover, and
   Console.app showing no link or address. Apple's own validation of the
   framework has not run, because it sends the build to Apple.
+- **The app on iOS 15 to 26.4, and Split View.** The app and the extension
+  declare iOS 15.0. Since the move to the UIScene life cycle the app has
+  been launched only on the iOS 26.5 and 27.2 simulators, on an iPhone and
+  an iPad. Launch it on the oldest iOS runtimes Xcode offers, and on a
+  phone, before the deployment target is called tested. Split View and
+  windowed apps on the iPad have not been tried.
 - **Premium (in-app purchase).** App Store guideline 3.1.1 asks an app to
   sell what it unlocks inside the app through in-app purchase. Guideline
   3.1.3(b) lets it take a code bought elsewhere only when it also sells the
