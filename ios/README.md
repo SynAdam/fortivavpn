@@ -130,10 +130,6 @@ into every app.
 
 ## Not done yet
 
-- **No release with FortivaCore yet.** The `windows/core` packages it is
-  built from are not under the iOS terms until a comparison with the GPL
-  sources they were matched against clears them ([`LICENSING.md`](../LICENSING.md),
-  "The shared code").
 - **A phone has not run the new tunnel.** Everything above is tested on the
   simulator and on the Mac. The device tests of design section 3.4 (clients
   issue #497) come first: every door shape, IPv6, DNS, `.ir` direct, the

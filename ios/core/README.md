@@ -155,9 +155,6 @@ bottom of Settings (`lib/services/tunnel_notices.dart`).
 
 ## Not done yet
 
-- No iOS release may include FortivaCore until the `windows/core` packages
-  it is built from are under the iOS terms ([`LICENSING.md`](../../LICENSING.md),
-  "The shared code").
 - The memory of the TUN inbound inside the extension's 50 MiB has not been
   measured on a phone. On a Mac, `footprint_darwin_test.go` in
   `windows/core/internal/engine` runs the core in a process of its own with

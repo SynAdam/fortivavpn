@@ -145,12 +145,38 @@ conflict. Outside contributions come under the terms in
 [CONTRIBUTING.md](CONTRIBUTING.md), which let the Fortiva authors ship them
 in every build.
 
-FortivaCore, the tunnel core the iOS app moves to, is built from these
-parts of `windows/core/`: `apple`, `internal/binding`, `internal/calls`,
-`internal/config`, `internal/control`, `internal/engine`, `internal/link`,
-`internal/nat64` and `internal/xray`. They are not under the iOS terms
-yet, so no iOS release includes FortivaCore yet. When they are, this
-section will name each of them.
+FortivaCore, the tunnel core of the iOS app, is built from these packages
+of `windows/core/`. The Fortiva authors license their own code in each of
+them under GPL-3.0-or-later, like the rest of `windows/`, and under the iOS
+terms as part of the iOS build:
+
+- `windows/core/apple`
+- `windows/core/internal/binding`
+- `windows/core/internal/calls`
+- `windows/core/internal/config`
+- `windows/core/internal/control`
+- `windows/core/internal/engine`
+- `windows/core/internal/link`
+- `windows/core/internal/nat64`
+- `windows/core/internal/xray`
+
+The nine packages were checked against GPL-licensed code before this
+grant, on 2026-12-01 and 2026-12-02. This was needed because parts of them
+were written to give the same results as the Android app, whose native
+layer is a fork of v2rayNG (GPL-3.0). The check had three steps:
+
+1. A comparison read the nine packages next to v2rayNG, AndroidLibXrayLite
+   (LGPL-3.0) and the Android files that came from the v2rayNG fork. It
+   flagged 12 functions whose structure followed that code.
+2. Those functions were deleted and written again from the public formats
+   only, such as Xray-core's documentation and the share-link formats. The
+   GPL sources were not opened while they were written.
+3. A second comparison flagged one more function, which was written again
+   in the same way. A third comparison, on 2026-12-02, flagged nothing.
+
+Code sent for these packages must follow the rules in
+[CONTRIBUTING.md](CONTRIBUTING.md) for the folders that go into the iOS
+build.
 
 ## Each folder
 
@@ -159,7 +185,7 @@ section will name each of them.
 | `lib/` | The Flutter app, shared by every build | GPL-3.0-or-later in the Android, Windows and macOS builds. The iOS terms in the iOS build. |
 | `test/` | Tests of `lib/` | GPL-3.0-or-later |
 | `android/` | The Android app: its native layer, its core and its store text | GPL-3.0-or-later. Files from other projects keep their own licence, such as the Xray-core patches in `android/core/patches/` (MPL-2.0). |
-| `windows/` | The Windows app: its runner, its tunnel service (`windows/core/`) and its installer | GPL-3.0-or-later. Wintun keeps its own licence. |
+| `windows/` | The Windows app: its runner, its tunnel service (`windows/core/`) and its installer | GPL-3.0-or-later. The packages FortivaCore is built from are also under the iOS terms in the iOS build ([The shared code](#the-shared-code)). Wintun keeps its own licence. |
 | `macos/` | The macOS app: its runner, the launchd daemon that runs the tunnel service from `windows/core/`, and its release script | GPL-3.0-or-later |
 | `ios/` | The iOS app, and the build of its tunnel core (`ios/core/`) | The iOS terms. Components from other projects keep their own licence, such as the Xray-core patches in `ios/core/patches/` (MPL-2.0) and the routing data in `ios/core/geo/` (CC BY 4.0 and MIT). |
 | `assets/` | Fonts, images and the app icon | The fonts keep their own licence, the SIL Open Font License 1.1. The rest is GPL-3.0-or-later, and the logo also falls under the additional terms below. |

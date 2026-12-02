@@ -228,9 +228,10 @@ into it, and neither is Psiphon.
 ## FortivaCore: the tunnel core from windows/core
 
 `ios/core/build.sh` builds `FortivaCore.xcframework` from source: the iOS
-binding in `windows/core/apple` and the `windows/core` packages it runs
-(`LICENSING.md`, "The shared code"), with Xray-core and the Go modules
-below. The app and its tunnel extension run it.
+binding in `windows/core/apple` and the `windows/core` packages it runs,
+which the Fortiva authors license under the iOS terms (`LICENSING.md`,
+"The shared code"), with Xray-core and the Go modules below. The app and
+its tunnel extension run it.
 
 ### Xray-core: MPL-2.0
 
@@ -508,7 +509,8 @@ build** is proprietary and may contain no GPL code. The iOS builds made so
 far contain sing and sing-shadowsocks through LibXray; FortivaCore, which
 replaces it, leaves them out (see iOS above). The Fortiva authors hold the
 copyright of their own code in the shared Dart layer, the first-party Swift
-and the first-party Go, and license the Dart layer under both.
+and the first-party Go. They license the Dart layer, and the Go packages
+FortivaCore is built from, under both.
 Outside contributions come under the terms in `CONTRIBUTING.md`, which let
 the Fortiva authors ship them in every build. See `LICENSING.md`.
 
