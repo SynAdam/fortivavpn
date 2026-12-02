@@ -430,7 +430,10 @@ The classes are `link`, `config`, `start`, `dns`, `refused`, `reset`,
 `unreachable`, `tls`, `timeout`, `eof`, `http` and `other`. When the plain
 TCP connection fails, its outcome is the class of the check, and also of a
 start that dialled the link, because the core's HTTP client then sees only
-a connection that closed or stayed silent.
+a connection that closed or stayed silent. A door over mKCP is the
+exception: it runs on UDP, so its port need not take TCP at all, and its
+classes stay the core's own words. The plain connection is still reported
+in `tcp`.
 
 ### On a Mac
 

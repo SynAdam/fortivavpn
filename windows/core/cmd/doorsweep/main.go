@@ -389,8 +389,10 @@ func (s sweeper) sweep(d door) result {
 	// HTTP client sees only a connection that closed or stayed silent, and
 	// the core's log, which says why, is shared by every door. The plain
 	// connection beside the check says why instead, for the check and for
-	// a start that dialled the same address, the link's.
-	if tcpFailures[check.TCP] {
+	// a start that dialled the same address, the link's. A door over UDP
+	// (mKCP) is left out: its port need not take TCP at all, so a refused
+	// TCP connection says nothing of it, and its classes stay the core's.
+	if tcpFailures[check.TCP] && !overUDP(l) {
 		check.Error = check.TCP
 		if start.Reason == engine.ReasonVerify && r.DoorOutbound != outboundUsed {
 			start.Error = check.TCP
@@ -412,6 +414,13 @@ func (s sweeper) sweep(d door) result {
 // are also class names.
 var tcpFailures = map[string]bool{
 	classTimeout: true, classRefused: true, classReset: true, classUnreachable: true, classDNS: true,
+}
+
+// overUDP reports whether link l dials its door over UDP: mKCP, the only
+// UDP transport the link reader takes. l is nil when the link could not be
+// read.
+func overUDP(l *link.Link) bool {
+	return l != nil && l.Network() == "kcp"
 }
 
 // outboundsRefused reports whether the engine whose log is logs started the

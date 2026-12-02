@@ -549,6 +549,52 @@ func TestSweep(t *testing.T) {
 	check(results)
 }
 
+// silentUDP reads datagrams on a port of this machine and never answers.
+// Nothing takes TCP on that port, so a plain TCP connection to it is
+// refused.
+func silentUDP(t *testing.T) int {
+	t.Helper()
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			if _, _, err := c.ReadFrom(buf); err != nil {
+				return
+			}
+		}
+	}()
+	return c.LocalAddr().(*net.UDPAddr).Port
+}
+
+// A door over mKCP runs on UDP, so its port refusing a plain TCP
+// connection says nothing of it. The classes stay the core's own words (a
+// door that never answers timed out), and the plain connection is still
+// reported beside the check.
+func TestSweepKCPKeepsTheCoresClass(t *testing.T) {
+	o := options{assets: testAssets(t), timeout: 500 * time.Millisecond, parallel: 1}
+	base, _ := web(t)
+	o.url = base + "/test-204"
+	kcp := fmt.Sprintf("vless://%s@127.0.0.1:%d?type=kcp&security=none&encryption=none", testUUID, silentUDP(t))
+
+	out, results := sweepFile(t, writeDoors(t, kcp), o)
+	neverNamed(t, out)
+	r := results[0]
+	if r.Transport != "kcp" {
+		t.Fatalf("transport %q, want kcp", r.Transport)
+	}
+	if r.Check.TCP != classRefused {
+		t.Errorf("the plain TCP connection: %q, want refused", r.Check.TCP)
+	}
+	if r.Error != classTimeout || r.Start.Error != classTimeout || r.Check.Error != classTimeout {
+		t.Errorf("classes: door %q, start %q, check %q; want timeout for each (start %+v, check %+v)",
+			r.Error, r.Start.Error, r.Check.Error, r.Start, r.Check)
+	}
+}
+
 func TestSweepTable(t *testing.T) {
 	o := options{assets: testAssets(t), timeout: time.Second, parallel: 1, table: true}
 	base, addr := web(t)

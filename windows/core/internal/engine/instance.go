@@ -105,11 +105,20 @@ func inboundConfig(in xray.Inbound) (*core.InboundHandlerConfig, error) {
 // httpThrough returns a client whose every connection goes through inst's
 // routing, which for anything but Iranian and private addresses is its
 // "proxy" outbound.
+//
+// Keep-alive stays on, as in Android's door check (CheckDoorTimed). With it
+// off, the request says "Connection: close", so the test site closes its
+// connection right after the answer, and the door closes its WebSocket
+// behind it. The core reads that normal close as an error
+// (transport/internet/websocket/connection.go), and the VLESS outbound then
+// ends with one, which drops the part of the answer the client had not read
+// yet. A VLESS door over WebSocket failed about one check in five that way
+// (TestAVLESSWebSocketDoorPassesEveryCheck). The caller closes the idle
+// connection when it is done (probe).
 func httpThrough(inst *core.Instance, timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			DisableKeepAlives:     true,
 			TLSHandshakeTimeout:   timeout,
 			ResponseHeaderTimeout: timeout,
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -134,8 +143,13 @@ func probe(ctx context.Context, inst *core.Instance, url string, timeout time.Du
 	if err != nil {
 		return 0, err
 	}
+	client := httpThrough(inst, timeout)
+	// The connection stays open after the answer (see httpThrough); this
+	// closes it, so no probe leaves one behind in a tunnel that keeps
+	// running.
+	defer client.CloseIdleConnections()
 	start := time.Now()
-	resp, err := httpThrough(inst, timeout).Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err
 	}
