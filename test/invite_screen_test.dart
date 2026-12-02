@@ -243,6 +243,50 @@ void main() {
     );
   });
 
+  testScreen('on an iPad the share sheet points at Share invite, not at '
+      'the page', (tester) async {
+    // An iPad in portrait. share_plus shows the sheet as a popover there,
+    // anchored to the rectangle it is given.
+    tester.view.physicalSize = const Size(1640, 2360);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const sharePlus = MethodChannel('dev.fluttercommunity.plus/share');
+    final sheets = <Map<Object?, Object?>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(sharePlus, (call) async {
+          sheets.add(call.arguments as Map<Object?, Object?>);
+          return 'com.apple.UIKit.activity.CopyToPasteboard';
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(sharePlus, null),
+    );
+    InviteShare.nativeForTest = false;
+
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await pump(tester, _status());
+    final button = find.ancestor(
+      of: find.text('Share invite'),
+      matching: find.byWidgetPredicate((w) => w is FilledButton),
+    );
+    await tester.tap(button);
+    await tester.pump();
+
+    final origin = sheets.single;
+    final rect = tester.getRect(button);
+    expect(
+      Rect.fromLTWH(
+        origin['originX']! as double,
+        origin['originY']! as double,
+        origin['originWidth']! as double,
+        origin['originHeight']! as double,
+      ),
+      rect,
+    );
+    // The page is 820 points wide.
+    expect(rect.width, lessThan(820));
+  });
+
   testScreen('a share sheet that did not open counts nothing', (tester) async {
     shareAnswer = 'none';
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));

@@ -1330,7 +1330,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final message = permission != null
         ? permission.sentence(l10n)
         : verdict == null
-        ? vpn.errorMessage!
+        ? _plainMessage(l10n, vpn.errorMessage!)
         : _verdictSentence(l10n, verdict);
 
     // The platform's own permission signal outranks the diagnosis: it is
@@ -1380,6 +1380,18 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+
+  /// The platform's own text, for a failure with no verdict to say.
+  ///
+  /// iOS gives a NetworkExtension error the app has no sentence for as its
+  /// domain and code, such as "[NEVPNErrorDomain] code=5"
+  /// (TunnelErrors.message in ios/Runner/TunnelManager.swift). That is not
+  /// a sentence, so the bar says "Could not connect", as the status line
+  /// does for a failure. The error the report files keeps the code.
+  static String _plainMessage(S l10n, String message) =>
+      _platformCode.hasMatch(message) ? l10n.errorConnectionFailed : message;
+
+  static final _platformCode = RegExp(r'^\[[^\]]+\] code=-?\d+$');
 
   String _verdictSentence(S l10n, FailureVerdict verdict) => switch (verdict) {
     FailureVerdict.noInternet => l10n.diagVerdictNoInternet,

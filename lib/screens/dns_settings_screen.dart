@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/design_system.dart';
@@ -208,12 +209,14 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
                   controller: _primaryDnsController,
                   label: l10n.primaryDns,
                   hint: l10n.primaryDnsHint,
+                  last: false,
                 ),
                 const SizedBox(height: AppDesign.space16),
                 _buildTextField(
                   controller: _secondaryDnsController,
                   label: l10n.secondaryDns,
                   hint: l10n.secondaryDnsHint,
+                  last: true,
                 ),
                 const SizedBox(height: AppDesign.space32),
                 SizedBox(
@@ -232,9 +235,18 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
     required TextEditingController controller,
     required String label,
     required String hint,
+    required bool last,
   }) {
     final text = AppDesign.textTheme;
     final shape = AppDesign.borderRadiusMedium;
+    // The iPhone's decimal pad has no return key, and a tap outside the
+    // field left it open over Save. On iOS the field takes the keyboard of
+    // numbers and punctuation, which has one (Flutter asks iOS for it with
+    // a signed number): Next on the first field, Done on the second. A tap
+    // outside the fields closes it too. An address is
+    // not a word, so it gets no corrections and no suggestion bar. Android
+    // keeps its number pad, which has its own key to close it.
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -265,7 +277,20 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
           textAlign: Directionality.of(context) == TextDirection.rtl
               ? TextAlign.right
               : TextAlign.left,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: ios
+              ? const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                )
+              : const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: !ios
+              ? null
+              : last
+              ? TextInputAction.done
+              : TextInputAction.next,
+          autocorrect: ios ? false : null,
+          enableSuggestions: !ios,
+          onTapOutside: ios ? (_) => FocusScope.of(context).unfocus() : null,
           decoration: InputDecoration(
             hintText: hint,
             hintTextDirection: TextDirection.ltr,

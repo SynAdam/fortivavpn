@@ -420,7 +420,8 @@ class _ServerListScreenState extends State<ServerListScreen> {
   }) {
     final l10n = S.of(context)!;
     final filtered = _filterAndSort(servers, serverState);
-    final fastest = _getFastestInList(servers, serverState);
+    // From the rows the search left, so the lead row is one of them.
+    final fastest = _getFastestInList(filtered, serverState);
 
     if (servers.isEmpty) {
       return _emptyState(icon: emptyIcon, message: emptyMessage);

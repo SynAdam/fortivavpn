@@ -598,4 +598,48 @@ void main() {
     expect(find.text('Unexpected error: broken pipe'), findsOneWidget);
     expect(find.text('Details'), findsNothing);
   });
+
+  group('an iOS error that is only a code', () {
+    // TunnelErrors.message in ios/Runner/TunnelManager.swift. A simulator
+    // answers every connect with it, and a phone can too.
+    const code = '[NEVPNErrorDomain] code=5';
+
+    testWidgets('says "Could not connect" in the bar, not the code', (
+      tester,
+    ) async {
+      final vpn = _FailedVpn(diag: null, reason: code);
+      await pumpHome(tester, vpn);
+
+      expect(find.text(code), findsNothing);
+      // The status line and the bar.
+      expect(find.text('Could not connect'), findsNWidgets(2));
+    });
+
+    testWidgets('is said in the language of the app', (tester) async {
+      final vpn = _FailedVpn(diag: null, reason: code);
+      await pumpHome(tester, vpn, locale: const Locale('de'));
+
+      expect(find.text(code), findsNothing);
+      expect(find.text('Verbindung fehlgeschlagen'), findsNWidgets(2));
+    });
+
+    testWidgets('a negative code is a code too', (tester) async {
+      final vpn = _FailedVpn(
+        diag: null,
+        reason: '[NSPOSIXErrorDomain] code=-1',
+      );
+      await pumpHome(tester, vpn);
+
+      expect(find.textContaining('NSPOSIXErrorDomain'), findsNothing);
+      expect(find.text('Could not connect'), findsNWidgets(2));
+    });
+
+    testWidgets('a sentence that names a code is kept', (tester) async {
+      const sentence = 'The tunnel stopped [NEVPNErrorDomain] code=5';
+      final vpn = _FailedVpn(diag: null, reason: sentence);
+      await pumpHome(tester, vpn);
+
+      expect(find.text(sentence), findsOneWidget);
+    });
+  });
 }

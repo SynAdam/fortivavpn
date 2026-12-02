@@ -156,7 +156,7 @@ class _LimitSheetState extends State<_LimitSheet> {
   /// Share the invite from the sheet. The status loads first when it is
   /// not here yet, joining a load already under way. The sheet stays open,
   /// because a pair needs two friends. Never throws.
-  Future<void> _share() async {
+  Future<void> _share(BuildContext button) async {
     if (_busy) return;
     AppHaptics.light();
     try {
@@ -178,7 +178,12 @@ class _LimitSheetState extends State<_LimitSheet> {
         if (!_usable(status) || referrals.invitesAddNoMore) return;
       }
       if (_failed) setState(() => _failed = false);
-      final opened = await sendInvite(context, status!);
+      // The refresh above can outlast the button.
+      final opened = await sendInvite(
+        context,
+        status!,
+        anchor: button.mounted ? button : null,
+      );
       if (!mounted || !opened) return;
       widget.events?.log(InviteSurface.limitSheetOffer, InviteAction.otherApps);
       try {
@@ -232,7 +237,7 @@ class _LimitSheetState extends State<_LimitSheet> {
                 busy: _busy,
                 failed: _failed,
                 shared: _shared,
-                onShare: () => unawaited(_share()),
+                onShare: (button) => unawaited(_share(button)),
                 onInvites: () => Navigator.pop(context, _Pick.invites),
                 onIntro: () => Navigator.pop(context, _Pick.intro),
               ),
@@ -347,7 +352,9 @@ class _InviteCard extends StatelessWidget {
   final bool busy;
   final bool failed;
   final bool shared;
-  final VoidCallback onShare;
+
+  /// Gets the Share button's own context, which the share sheet points at.
+  final ValueChanged<BuildContext> onShare;
   final VoidCallback onInvites;
   final VoidCallback onIntro;
 
@@ -428,29 +435,31 @@ class _InviteCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppDesign.space16),
-          FilledButton.icon(
-            key: const Key('limit-sheet-share'),
-            onPressed: onShare,
-            icon: busy
-                ? const ExcludeSemantics(
-                    child: SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppDesign.onBrand,
+          Builder(
+            builder: (button) => FilledButton.icon(
+              key: const Key('limit-sheet-share'),
+              onPressed: () => onShare(button),
+              icon: busy
+                  ? const ExcludeSemantics(
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppDesign.onBrand,
+                        ),
                       ),
-                    ),
-                  )
-                : const Icon(Icons.share_rounded, size: 18),
-            label: Text(
-              shared ? l10n.premiumLimitShareAgain : l10n.inviteShareAction,
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppDesign.brand,
-              foregroundColor: AppDesign.onBrand,
-              minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                    )
+                  : const Icon(Icons.share_rounded, size: 18),
+              label: Text(
+                shared ? l10n.premiumLimitShareAgain : l10n.inviteShareAction,
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppDesign.brand,
+                foregroundColor: AppDesign.onBrand,
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
           ),

@@ -120,9 +120,9 @@ class _InviteScreenState extends State<InviteScreen> {
     _toast(S.of(context)!.inviteCodeCopied);
   }
 
-  Future<void> _share(ReferralStatus status) async {
+  Future<void> _share(ReferralStatus status, BuildContext button) async {
     // On a TV the link goes to the phone as a QR code (sendInvite).
-    final opened = await sendInvite(context, status);
+    final opened = await sendInvite(context, status, anchor: button);
     if (!mounted || !opened) return;
     _shared(InviteAction.otherApps);
   }
@@ -199,7 +199,7 @@ class _InviteScreenState extends State<InviteScreen> {
                 _CodeCard(
                   code: status.code,
                   onCopy: () => _copy(status.code),
-                  onShare: () => _share(status),
+                  onShare: (button) => _share(status, button),
                   note: next == null ? null : l10n.inviteTreeNext(next),
                 ),
                 const SizedBox(height: AppDesign.space12),
@@ -361,7 +361,9 @@ class _InviteHero extends StatelessWidget {
 class _CodeCard extends StatelessWidget {
   final String code;
   final VoidCallback onCopy;
-  final VoidCallback onShare;
+
+  /// Gets the Share button's own context, which the share sheet points at.
+  final ValueChanged<BuildContext> onShare;
 
   /// A line under the buttons, or null for none. Under the tree rule it
   /// says what the next friend adds.
@@ -431,12 +433,14 @@ class _CodeCard extends StatelessWidget {
           const SizedBox(height: AppDesign.space16),
           LayoutBuilder(
             builder: (context, constraints) {
-              final share = FilledButton.icon(
-                onPressed: onShare,
-                icon: const Icon(Icons.share_rounded, size: 18),
-                label: Text(l10n.inviteShareAction),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
+              final share = Builder(
+                builder: (button) => FilledButton.icon(
+                  onPressed: () => onShare(button),
+                  icon: const Icon(Icons.share_rounded, size: 18),
+                  label: Text(l10n.inviteShareAction),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
                 ),
               );
               const gap = AppDesign.space8;

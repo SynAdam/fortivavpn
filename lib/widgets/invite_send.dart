@@ -16,7 +16,15 @@ import 'outside_link.dart';
 /// the TV. Elsewhere it returns whether the share opened something. The
 /// text carries the plain share link; only the home card's adds `s=card`.
 /// Never throws.
-Future<bool> sendInvite(BuildContext context, ReferralStatus status) async {
+///
+/// [anchor] is the Share button's own context. On an iPad the share sheet
+/// is a popover that points at it. Without one it points at [context]'s
+/// box, which for a screen's State is the whole page.
+Future<bool> sendInvite(
+  BuildContext context,
+  ReferralStatus status, {
+  BuildContext? anchor,
+}) async {
   try {
     final link = Uri.tryParse(status.shareUrl);
     if (FormFactor.isTv && link != null) {
@@ -26,7 +34,8 @@ Future<bool> sendInvite(BuildContext context, ReferralStatus status) async {
     final l10n = S.of(context)!;
     // sharePositionOrigin is what anchors the popover on a tablet; without
     // it the share sheet has nowhere to point and the platform throws.
-    final box = context.findRenderObject() as RenderBox?;
+    final from = anchor != null && anchor.mounted ? anchor : context;
+    final box = from.findRenderObject() as RenderBox?;
     final origin = box == null || !box.hasSize
         ? null
         : box.localToGlobal(Offset.zero) & box.size;

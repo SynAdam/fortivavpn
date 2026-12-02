@@ -210,11 +210,11 @@ class _InviteTreeIntroScreenState extends State<InviteTreeIntroScreen>
     }
   }
 
-  Future<void> _share(ReferralStatus status) async {
+  Future<void> _share(ReferralStatus status, BuildContext button) async {
     if (_sharing) return;
     _sharing = true;
     try {
-      final opened = await sendInvite(context, status);
+      final opened = await sendInvite(context, status, anchor: button);
       if (!mounted || !opened) return;
       _log(InviteAction.otherApps);
       try {
@@ -328,7 +328,7 @@ class _InviteTreeIntroScreenState extends State<InviteTreeIntroScreen>
       onBack: () => _goTo(_page - 1),
       onNext: () => _goTo(_page + 1),
       onDone: () => _close(_Exit.done),
-      onShare: () => unawaited(_share(status)),
+      onShare: (button) => unawaited(_share(status, button)),
       onQuestions: () => unawaited(InviteTreeQuestionsScreen.open(context)),
     );
 
@@ -565,7 +565,9 @@ class _BottomBar extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onNext;
   final VoidCallback onDone;
-  final VoidCallback onShare;
+
+  /// Gets the Share button's own context, which the share sheet points at.
+  final ValueChanged<BuildContext> onShare;
 
   /// Opens the questions, from the last step. It sits in the bar, so it
   /// never scrolls away.
@@ -618,22 +620,24 @@ class _BottomBar extends StatelessWidget {
                   ),
                   const SizedBox(height: AppDesign.space12),
                 ],
-                FilledButton.icon(
-                  key: const Key('invite-tree-intro-share'),
-                  onPressed: onShare,
-                  autofocus: FormFactor.isTv,
-                  icon: const Icon(Icons.share_rounded, size: 20),
-                  label: Text(
-                    l10n.inviteShareAction,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppDesign.brand,
-                    foregroundColor: AppDesign.onBrand,
-                    minimumSize: const Size.fromHeight(56),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                Builder(
+                  builder: (button) => FilledButton.icon(
+                    key: const Key('invite-tree-intro-share'),
+                    onPressed: () => onShare(button),
+                    autofocus: FormFactor.isTv,
+                    icon: const Icon(Icons.share_rounded, size: 20),
+                    label: Text(
+                      l10n.inviteShareAction,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppDesign.brand,
+                      foregroundColor: AppDesign.onBrand,
+                      minimumSize: const Size.fromHeight(56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                   ),
                 ),

@@ -25,6 +25,7 @@
 		F0C0E1A2B3C4D5E6F7000205 /* TunnelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000105 /* TunnelManager.swift */; };
 		F0C0E1A2B3C4D5E6F7000206 /* TunnelChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000106 /* TunnelChannel.swift */; };
 		F0C0E1A2B3C4D5E6F7000207 /* NetworkFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000107 /* NetworkFacts.swift */; };
+		2C5A0E1B7D3F4A6C8E9B0D12 /* RunnerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C5A0E1B7D3F4A6C8E9B0D11 /* RunnerViewController.swift */; };
 		F0C0E1A2B3C4D5E6F7000301 /* CoreBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000101 /* CoreBridge.swift */; };
 		F0C0E1A2B3C4D5E6F7000302 /* TunnelPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000102 /* TunnelPayload.swift */; };
 		F0C0E1A2B3C4D5E6F7000303 /* TunnelRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000103 /* TunnelRecord.swift */; };
@@ -105,6 +106,7 @@
 		F0C0E1A2B3C4D5E6F7000105 /* TunnelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelManager.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000106 /* TunnelChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelChannel.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000107 /* NetworkFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkFacts.swift; sourceTree = "<group>"; };
+		2C5A0E1B7D3F4A6C8E9B0D11 /* RunnerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerViewController.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000108 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000109 /* geoip.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = geoip.dat; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F700010A /* geosite.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = geosite.dat; sourceTree = "<group>"; };
@@ -195,6 +197,7 @@
 				F0C0E1A2B3C4D5E6F7000105 /* TunnelManager.swift */,
 				F0C0E1A2B3C4D5E6F7000106 /* TunnelChannel.swift */,
 				F0C0E1A2B3C4D5E6F7000107 /* NetworkFacts.swift */,
+				2C5A0E1B7D3F4A6C8E9B0D11 /* RunnerViewController.swift */,
 				2C1CA57260892E8EBE359435 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Runner;
@@ -548,6 +551,7 @@
 				F0C0E1A2B3C4D5E6F7000205 /* TunnelManager.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000206 /* TunnelChannel.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000207 /* NetworkFacts.swift in Sources */,
+				2C5A0E1B7D3F4A6C8E9B0D12 /* RunnerViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

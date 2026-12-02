@@ -104,6 +104,33 @@ void main() {
     expect(FocusManager.instance.primaryFocus, same(node));
     expect(rowFocus(tester, 'Canada'), same(node));
   });
+
+  testWidgets('the Fastest row is one of the rows the search leaves', (
+    tester,
+  ) async {
+    final servers = await pump(tester);
+    // Austria is the fastest of the whole list.
+    servers.report({austria.id: 40, canada.id: 100});
+    await tester.pump();
+    Finder row(String text) =>
+        find.descendant(of: find.byType(ListView), matching: find.text(text));
+    expect(row('Fastest'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Canada');
+    await tester.pump();
+
+    expect(row('Austria'), findsNothing);
+    expect(row('Fastest'), findsOneWidget);
+    expect(row('Canada'), findsOneWidget);
+
+    // A search that leaves only an untested server has no Fastest row.
+    await tester.enterText(find.byType(TextField), 'Belgium');
+    await tester.pump();
+
+    expect(row('Austria'), findsNothing);
+    expect(row('Fastest'), findsNothing);
+    expect(row('Belgium'), findsOneWidget);
+  });
 }
 
 /// The community list with results the test hands it.
