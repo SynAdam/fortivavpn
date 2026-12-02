@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-import '../core/desktop_core.dart';
+import '../core/tunnel_core.dart';
 import '../data/models/server.dart';
 import 'shared_link.dart';
 import 'vless_link.dart';
@@ -16,7 +16,8 @@ import 'vless_link_host.dart';
 /// new ones through whichever door is healthy.
 ///
 /// The backend turns it on in its remote config with `standby_doors`. Only
-/// on Android and Windows, whose cores have the group that does this.
+/// where the tunnel's core has the group that does this: Android, the
+/// desktop and iOS ([TunnelCore.sameAsAndroid]).
 class StandbyDoors {
   StandbyDoors._();
 
@@ -25,7 +26,8 @@ class StandbyDoors {
   /// never answered.
   static bool enabled = false;
 
-  /// Stands in for the platform check in tests, which run on a desktop.
+  /// Stands in for the platform check ([TunnelCore.sameAsAndroid]) in
+  /// tests, which run on a desktop.
   @visibleForTesting
   static bool? androidOverride;
 
@@ -44,7 +46,8 @@ class StandbyDoors {
 
   /// The most doors held next to the dialled one. Each costs a small probe
   /// every few minutes while the tunnel carries traffic, so the list is
-  /// short. The Android and Windows cores enforce the same number.
+  /// short. The Android core and the desktop core, which iOS runs too,
+  /// enforce the same number.
   static const max = 4;
 
   /// The doors to hold next to [dialled], out of [paths], best first.
@@ -77,9 +80,10 @@ class StandbyDoors {
   /// still better than an empty slot: a check can fail on a door the
   /// tunnel would carry, and the core measures its spares itself.
   ///
-  /// Empty when the feature is off, on iOS, or when [dialled]
-  /// is a shared or community link: those are not ours, and our doors are
-  /// not a fallback the user asked for.
+  /// Empty when the feature is off, on a platform whose core has no group
+  /// ([TunnelCore.sameAsAndroid]), or when [dialled] is a shared or
+  /// community link: those are not ours, and our doors are not a fallback
+  /// the user asked for.
   static List<Server> pick(
     Server dialled,
     List<Server> paths, {
@@ -87,13 +91,11 @@ class StandbyDoors {
     bool ipv6 = true,
     Set<String> closed = const {},
   }) {
-    // The desktop core holds a door group as Android's does: the same
-    // autoselect outbound, built from the same connect arguments.
-    final onAndroid =
-        android ??
-        androidOverride ??
-        (Platform.isAndroid || DesktopCore.active);
-    if (!enabled || !onAndroid) return const [];
+    // The desktop core, and the iOS extension that runs it, hold a door
+    // group as Android's does: the same autoselect outbound, built from the
+    // same connect arguments.
+    final grouped = android ?? androidOverride ?? TunnelCore.sameAsAndroid;
+    if (!enabled || !grouped) return const [];
     if (dialled.door == null) return const [];
 
     final seen = <String>{dialled.pathKey};
@@ -132,18 +134,16 @@ class StandbyDoors {
   /// found open, or had not reached yet, in its order, so the core moves
   /// to the next one by itself instead.
   ///
-  /// Empty when the feature is off, on iOS, or with no [count].
+  /// Empty when the feature is off, on a platform whose core has no group
+  /// ([TunnelCore.sameAsAndroid]), or with no [count].
   static List<Server> shared(
     Server dialled,
     List<Server> spares, {
     required int? count,
     bool? android,
   }) {
-    final onAndroid =
-        android ??
-        androidOverride ??
-        (Platform.isAndroid || DesktopCore.active);
-    if (!enabled || !onAndroid || count == null || count <= 0) {
+    final grouped = android ?? androidOverride ?? TunnelCore.sameAsAndroid;
+    if (!enabled || !grouped || count == null || count <= 0) {
       return const [];
     }
     final seen = <String>{dialled.pathKey};
@@ -168,9 +168,10 @@ class StandbyDoors {
   /// address does not fill every slot. IPv6 doors are left out when [ipv6]
   /// is false, as in [pick].
   ///
-  /// Empty unless [moveBack] and [enabled] are on, on Android or the
-  /// desktop (the tunnel's process runs the checks there), and only when
-  /// [dialled] is a community link.
+  /// Empty unless [moveBack] and [enabled] are on, on a platform whose
+  /// core ranks and checks them ([TunnelCore.sameAsAndroid]: Android, the
+  /// desktop and the iOS extension, where the tunnel's process runs the
+  /// checks), and only when [dialled] is a community link.
   static List<Server> ownBehind(
     Server dialled,
     List<Server> pool, {
@@ -178,11 +179,8 @@ class StandbyDoors {
     bool ipv6 = true,
     bool? android,
   }) {
-    final onAndroid =
-        android ??
-        androidOverride ??
-        (Platform.isAndroid || DesktopCore.active);
-    if (!moveBack || !enabled || !onAndroid || slots <= 0) return const [];
+    final grouped = android ?? androidOverride ?? TunnelCore.sameAsAndroid;
+    if (!moveBack || !enabled || !grouped || slots <= 0) return const [];
     if (!dialled.isCommunity) return const [];
     final seen = <String>{};
     final hosts = <String>{};

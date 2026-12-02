@@ -247,18 +247,14 @@ void main() {
       }
     });
 
-    test('the app tests and dials it on Android', () {
-      SharedLink.windowsOverride = false;
-      addTearDown(() => SharedLink.windowsOverride = null);
-      expect(SharedLink.usable(_vmessQuery), isTrue);
-      expect(PingService.canTest(_vmessQuery), isTrue);
-    });
-
-    test('the Windows core does not read it', () {
-      SharedLink.windowsOverride = true;
-      addTearDown(() => SharedLink.windowsOverride = null);
-      expect(SharedLink.usable(_vmessQuery), isFalse);
-      expect(PingService.canTest(_vmessQuery), isFalse);
+    test('the app tests and dials it on every platform, iOS and the '
+        'desktop included', () {
+      addTearDown(() => SharedLink.iosOverride = null);
+      for (final ios in [false, true]) {
+        SharedLink.iosOverride = ios;
+        expect(SharedLink.usable(_vmessQuery), isTrue);
+        expect(PingService.canTest(_vmessQuery), isTrue);
+      }
     });
 
     test('it is dialled as written, so the door keeps its own outbound', () {

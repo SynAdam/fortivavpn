@@ -306,6 +306,36 @@ void main() {
       expect(BlockAdult.isOn(prefs), isFalse);
     });
 
+    for (final (platform, told) in [
+      (TargetPlatform.android, true),
+      // iOS keeps the connect map in its VPN configuration, which a start
+      // from the Settings app reads (TunnelManager.setBlockAdult).
+      (TargetPlatform.iOS, true),
+      // The desktop core is started by the app alone.
+      (TargetPlatform.windows, false),
+      (TargetPlatform.macOS, false),
+    ]) {
+      test('${told ? '' : 'nothing '}tells the platform on $platform, '
+          'and the choice is kept', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        final vpn = service();
+        await vpn.setBlockAdult(true);
+        debugDefaultTargetPlatformOverride = null;
+        expect(
+          calls
+              .where((c) => c.method == 'setBlockAdult')
+              .map((c) => c.arguments),
+          told
+              ? [
+                  {'on': true},
+                ]
+              : isEmpty,
+        );
+        final prefs = await SharedPreferences.getInstance();
+        expect(BlockAdult.isOn(prefs), isTrue);
+      });
+    }
+
     test('a platform that does not know the call still keeps the '
         'choice', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -494,8 +524,9 @@ void main() {
       (TargetPlatform.android, true),
       (TargetPlatform.windows, true),
       (TargetPlatform.macOS, true),
-      // Their tunnels cannot block, and a switch must not do nothing.
-      (TargetPlatform.iOS, false),
+      // The iOS extension runs the desktop core, which blocks.
+      (TargetPlatform.iOS, true),
+      // No client runs there, and a switch must not do nothing.
       (TargetPlatform.linux, false),
     ]) {
       testWidgets('is ${shown ? '' : 'not '}on $platform', (tester) async {

@@ -10,7 +10,7 @@ export '../../data/models/connection_info.dart' show VpnStatus;
 import '../../data/models/server.dart';
 import '../api/api_client.dart';
 import '../api/local_socks.dart';
-import '../core/desktop_core.dart';
+import '../core/tunnel_core.dart';
 import '../data/models/app_config.dart' show FeatureFlags;
 import '../data/models/connection_data.dart';
 import '../data/models/door_outbound.dart';
@@ -447,10 +447,11 @@ class VpnService extends ChangeNotifier {
 
   /// What [connect] adds for our doors held behind a community link: their
   /// positions in [server] and then [standby], and the backend's interval.
-  /// Nothing on any other connect, or on iOS, whose tunnel does not rank
-  /// and check them this way yet. Android's core and the desktop's do.
+  /// Nothing on any other connect, or on a platform whose tunnel does not
+  /// rank and check them this way. Android's core, the desktop's and the
+  /// iOS extension's do ([TunnelCore.sameAsAndroid]).
   Map<String, dynamic> _moveBackArgs(Server server, List<Server> standby) {
-    if (!Platform.isAndroid && !DesktopCore.active) return const {};
+    if (!TunnelCore.sameAsAndroid) return const {};
     return moveBackArgs(server, standby, every: StandbyDoors.moveBackEvery);
   }
 
@@ -1612,7 +1613,7 @@ class VpnService extends ChangeNotifier {
       if (read <= 0 || ms <= 0) return null;
       return (read * 8) ~/ ms;
     } on MissingPluginException {
-      return null; // iOS has no sampler yet
+      return null; // a platform with no sampler
     } catch (_) {
       return null;
     }
@@ -2056,7 +2057,7 @@ class VpnService extends ChangeNotifier {
       _notePsiphonRegion(stats);
       return stats;
     } on MissingPluginException {
-      return null; // iOS has no counters to read yet
+      return null; // a platform with no counters to read
     } catch (_) {
       return null;
     }
@@ -2159,8 +2160,7 @@ class VpnService extends ChangeNotifier {
   Future<bool> checkTraffic() => _trafficFlows();
 
   /// Bytes the tunnel brought down since its counters were last read, or
-  /// null when the platform has no reading (no tunnel, no reply, or iOS,
-  /// which has no counters yet).
+  /// null when the platform has no reading (no tunnel, or no reply).
   ///
   /// The counters reset on every read, and the heartbeat reports them, so
   /// what this reads is carried into the next beat, the way the throughput
@@ -3026,13 +3026,17 @@ class VpnService extends ChangeNotifier {
   }
 
   /// Keeps the setting to block adult content, and tells the platform where
-  /// a start without the app reads it (Android: the tile, the widget,
-  /// always-on). A tunnel that is up keeps what it was started with: the
-  /// caller connects again (reconnect, in dial_server.dart).
+  /// a start without the app reads it: on Android the tile, the widget and
+  /// always-on; on iOS the connect map stored in the VPN configuration,
+  /// which a start from the Settings app or by iOS reads
+  /// (TunnelManager.setBlockAdult). The desktop core is started by the app
+  /// alone, so it is not told. A tunnel that is up keeps what it was
+  /// started with: the caller connects again (reconnect, in
+  /// dial_server.dart).
   Future<void> setBlockAdult(bool on) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(BlockAdult.prefKey, on);
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!BlockAdult.platformKeeps) return;
     try {
       await _methodChannel.invokeMethod('setBlockAdult', {'on': on});
     } catch (e) {

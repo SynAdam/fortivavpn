@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
+import 'package:fortiva_vpn/core/desktop_core.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/data/repositories/server_repository.dart';
 import 'package:fortiva_vpn/services/ping_service.dart';
@@ -53,6 +54,67 @@ class _Source implements ServerConfigSource {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('Shadowsocks 2022 on iOS', () {
+    // The iOS core is built without the Shadowsocks 2022 methods, which
+    // Xray-core builds on GPL code, and refuses such a link
+    // (windows/core/internal/link/ss2022.go). Every other core has them.
+    String b64(String text, {bool url = false}) => url
+        ? base64Url.encode(utf8.encode(text)).replaceAll('=', '')
+        : base64.encode(utf8.encode(text));
+    const key = 'AAAAAAAAAAAAAAAAAAAAAA==';
+    final plain =
+        'ss://2022-blake3-aes-128-gcm:${Uri.encodeComponent(key)}'
+        '@192.0.2.10:8388#a';
+    final userinfo =
+        'ss://${b64('2022-blake3-aes-256-gcm:$key', url: true)}'
+        '@192.0.2.10:8388/?plugin=simple-obfs%3Bobfs%3Dhttp#a';
+    final older =
+        'ss://${b64('2022-blake3-chacha20-poly1305:$key@192.0.2.10:8388')}#a';
+    final upper = 'ss://2022-BLAKE3-AES-128-GCM:pw@door.example.net:8388';
+    final ssLinks2022 = [plain, userinfo, older, upper];
+    final aead = [
+      'ss://aes-256-gcm:pw@192.0.2.10:8388#a',
+      'ss://${b64('chacha20-ietf-poly1305:pw', url: true)}@192.0.2.10:8388#a',
+      'ss://${b64('aes-128-gcm:pw@192.0.2.10:8388')}#a',
+    ];
+
+    tearDown(() => SharedLink.iosOverride = null);
+
+    test('a 2022 method is found in each form of an ss link', () {
+      for (final link in ssLinks2022) {
+        expect(SharedLink.ss2022(link), isTrue, reason: link);
+      }
+      for (final link in [
+        ...aead,
+        'trojan://2022-blake3-aes-128-gcm:pw@192.0.2.10:443#a',
+        'vless://00000000-0000-4000-8000-000000000001@192.0.2.10:443#2022-a',
+        'ss://%zz@192.0.2.10:8388',
+        'ss://!!!',
+        'ss://',
+      ]) {
+        expect(SharedLink.ss2022(link), isFalse, reason: link);
+      }
+    });
+
+    test('is not listed, tested or dialled on iOS', () {
+      SharedLink.iosOverride = true;
+      for (final link in ssLinks2022) {
+        expect(SharedLink.usable(link), isFalse, reason: link);
+        expect(PingService.canTest(link), isFalse, reason: link);
+      }
+      for (final link in aead) {
+        expect(SharedLink.usable(link), isTrue, reason: link);
+      }
+    });
+
+    test('is used everywhere else', () {
+      SharedLink.iosOverride = false;
+      for (final link in [...ssLinks2022, ...aead]) {
+        expect(SharedLink.usable(link), isTrue, reason: link);
+      }
+    });
+  });
+
   group('which links the app can use', () {
     test('vless, vmess, trojan and ss', () {
       expect(SharedLink.usable('vless://u@h:443?type=tcp#a'), isTrue);
@@ -78,13 +140,40 @@ void main() {
       }
     });
 
-    test('on Windows, whose core reads vless only, vless alone', () {
-      SharedLink.windowsOverride = true;
-      addTearDown(() => SharedLink.windowsOverride = null);
-      expect(SharedLink.usable('vless://u@h:443?type=tcp#a'), isTrue);
-      expect(SharedLink.usable(_vmessWs), isFalse);
-      expect(SharedLink.usable('trojan://pw@h:443#a'), isFalse);
-      expect(SharedLink.usable('ss://YWVzLTEyOC1nY206cHc@h:8388'), isFalse);
+    test('the same four on iOS and on the desktop, whose core reads them '
+        'all', () {
+      // The desktop core read vless alone until it learnt vmess, trojan
+      // and ss (windows/core/internal/link), and iOS runs the same core.
+      // The desktop case runs as the macOS client, so it holds on Linux CI
+      // and on a Mac alike.
+      addTearDown(() {
+        SharedLink.iosOverride = null;
+        DesktopCore.macOSForTest = null;
+      });
+      for (final (ios, desktop) in [
+        (false, false),
+        (true, false),
+        (false, true),
+      ]) {
+        SharedLink.iosOverride = ios;
+        DesktopCore.macOSForTest = desktop;
+        final reason = 'ios $ios, desktop $desktop';
+        expect(DesktopCore.active, desktop, reason: reason);
+        expect(SharedLink.usableSchemes, {
+          'vless',
+          'vmess',
+          'trojan',
+          'ss',
+        }, reason: reason);
+        for (final link in [
+          'vless://u@h:443?type=tcp#a',
+          _vmessWs,
+          'trojan://pw@h:443#a',
+          'ss://YWVzLTEyOC1nY206cHc@h:8388',
+        ]) {
+          expect(SharedLink.usable(link), isTrue, reason: '$reason: $link');
+        }
+      }
     });
 
     test('not with allowInsecure 1 or true, in any case', () {

@@ -81,7 +81,18 @@ link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
   as one group, with the backend's door outbounds, our own doors behind a
   community link, the move back to them, and the session readings. A
   change of network calls `networkChanged`, and the group measures every
-  door again.
+  door again. The Dart side sends iOS what it sends Android and the
+  desktop: the standby doors and shared spares, our own doors behind a
+  community link, and the app's TLS hello split on a vless TLS link
+  (`fragment`), which the core applies inside the door's own stream. One
+  check names the platforms that get these:
+  [`lib/core/tunnel_core.dart`](../lib/core/tunnel_core.dart).
+- **Blocking adult content.** The switch in Settings is shown on iOS. The
+  core refuses connections to the sites on `geosite:category-porn`, a list
+  in the iOS routing data ([`core/geo/README.md`](core/geo/README.md)), and
+  asks 1.1.1.3 when the person set no resolver. `setBlockAdult` changes the connect map stored in
+  the VPN configuration, so a start from the Settings app reads the
+  choice.
 - **Status.** The app watches our configuration from launch and turns
   iOS's status into Android's words. After a relaunch it reads the real
   state, and a tunnel iOS ended with no stop record reads
@@ -159,10 +170,6 @@ into every app.
   Android only (`PeerPick.supported`).
 - **An invite code entered at install.** iOS has no install referrer; a
   pasted code or an invite link would take its place.
-- **The TLS ClientHello split, standby doors, our own doors behind a
-  community link and blocking adult content.** The tunnel can do all four,
-  but the Dart side still sends them on Android and the desktop only
-  (design PR 12), so the block adult switch is not shown on iOS yet.
 - **Door checks while connected, and noticing a dead tunnel.** While our
   tunnel is up the app's own door checks go through it, so the stall watch
   and the checks beside a dial stay Android only until the checks are bound
@@ -197,6 +204,7 @@ into every app.
   the network to Android only.
 - **Shadowsocks 2022 links.** Xray-core builds them on sing, which is
   GPL-3.0, so the iOS core is built without them and refuses such a link.
+  The app does not list, test or dial one on iOS (`SharedLink.ss2022`).
 - **A network key as fine as Android's.** Without the location permission
   iOS gives an app only the network's gateways, so the iOS key is made from
   those alone, and two networks behind the same router address share it.
