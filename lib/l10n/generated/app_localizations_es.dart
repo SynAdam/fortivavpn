@@ -339,7 +339,7 @@ class SEs extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Envía informes de conexión, tu operador y tu país, el modelo del dispositivo, la versión del sistema y si viste o tocaste nuestros mensajes y nuestra tarjeta de invitación. Mientras esté activado, la app también prueba servidores en segundo plano, incluidos servidores públicos que comparten otras personas. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
+      'Envía informes de conexión, tu operador y tu país, el modelo del dispositivo, la versión del sistema y si viste o tocaste nuestros mensajes y nuestra tarjeta de invitación. Mientras esté activado, la app también prueba servidores en segundo plano. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
 
   @override
   String get security => 'Cumplimiento';
@@ -391,7 +391,7 @@ class SEs extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Esto elimina el registro de tu dispositivo, los servidores personales creados para ti y tus mensajes del chat de soporte. Tu historial de conexiones en este teléfono también se borra.\n\nEsto no se puede deshacer. Puedes empezar de nuevo en cualquier momento volviendo a abrir la app.';
+      'Esto elimina el registro de tu dispositivo, las credenciales creadas para este dispositivo en nuestros servidores y tus mensajes del chat de soporte. Tu historial de conexiones en este teléfono también se borra.\n\nEsto no se puede deshacer. Puedes empezar de nuevo en cualquier momento volviendo a abrir la app.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -431,7 +431,7 @@ class SEs extends S {
   String get homeChecking => 'Revisando la conexión';
 
   @override
-  String get homePreparing => 'Preparando tu servidor';
+  String get homePreparing => 'Preparando tu acceso';
 
   @override
   String get homeDisconnecting => 'Desconectando';
@@ -518,14 +518,14 @@ class SEs extends S {
 
   @override
   String get yourServerCaption =>
-      'Solo tuyo. Nadie más se conecta a través de él.';
+      'Operado por Fortiva, con credenciales solo para este dispositivo.';
 
   @override
   String get ourServer => 'NUESTRO SERVIDOR';
 
   @override
   String get ourServerCaption =>
-      'Operado por Fortiva y compartido con todos. Se usa hasta que tu propio servidor esté listo.';
+      'Operado por Fortiva y compartido con todos. Se usa hasta que tu acceso esté listo.';
 
   @override
   String get communityServer => 'SERVIDOR DE LA COMUNIDAD';
@@ -544,7 +544,7 @@ class SEs extends S {
 
   @override
   String get myServersExplainer =>
-      'Cada dispositivo con Fortiva recibe su propio servidor en cada ubicación, con credenciales que pertenecen solo a esta instalación. No se necesita cuenta.';
+      'Cada dispositivo con Fortiva recibe sus propias credenciales en nuestros servidores de cada ubicación. Pertenecen solo a esta instalación. No se necesita cuenta.';
 
   @override
   String get myServersInUse => 'En uso';
@@ -609,7 +609,8 @@ class SEs extends S {
   }
 
   @override
-  String get myServersSubtitle => 'Los servidores asignados a este dispositivo';
+  String get myServersSubtitle =>
+      'Las credenciales de este dispositivo en nuestros servidores';
 
   @override
   String get sharedServersTitle => 'Servidores compartidos';

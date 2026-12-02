@@ -337,7 +337,7 @@ class STr extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Bağlantı raporları, operatörünüz ve ülkeniz, cihaz modeli ve sistem sürümü, ayrıca mesajlarımızı ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
+      'Bağlantı raporları, operatörünüz ve ülkeniz, cihaz modeli ve sistem sürümü, ayrıca mesajlarımızı ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
 
   @override
   String get security => 'Güvenlik';
@@ -388,7 +388,7 @@ class STr extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Bu işlem cihaz kaydınızı, sizin için oluşturulan kişisel sunucuları ve destek sohbetindeki mesajlarınızı kaldırır. Bu telefondaki bağlantı geçmişi de silinir.\n\nGeri alınamaz. Uygulamayı yeniden açarak istediğiniz zaman baştan başlayabilirsiniz.';
+      'Bu işlem cihaz kaydınızı, sunucularımızda bu cihaz için oluşturulan kimlik bilgilerini ve destek sohbetindeki mesajlarınızı kaldırır. Bu telefondaki bağlantı geçmişi de silinir.\n\nGeri alınamaz. Uygulamayı yeniden açarak istediğiniz zaman baştan başlayabilirsiniz.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -422,7 +422,7 @@ class STr extends S {
   String get homeChecking => 'Bağlantı kontrol ediliyor';
 
   @override
-  String get homePreparing => 'Sunucunuz hazırlanıyor';
+  String get homePreparing => 'Erişiminiz hazırlanıyor';
 
   @override
   String get homeDisconnecting => 'Bağlantı kesiliyor';
@@ -507,14 +507,15 @@ class STr extends S {
   String get yourServer => 'SUNUCUNUZ';
 
   @override
-  String get yourServerCaption => 'Yalnızca size ait. Başka kimse bağlanmaz.';
+  String get yourServerCaption =>
+      'Fortiva tarafından işletilir, kimlik bilgileri yalnızca bu cihaza aittir.';
 
   @override
   String get ourServer => 'SUNUCUMUZ';
 
   @override
   String get ourServerCaption =>
-      'Fortiva tarafından işletilir ve herkesle paylaşılır. Kendi sunucunuz hazır olana kadar kullanılır.';
+      'Fortiva tarafından işletilir ve herkesle paylaşılır. Erişiminiz hazır olana kadar kullanılır.';
 
   @override
   String get communityServer => 'TOPLULUK SUNUCUSU';
@@ -533,7 +534,7 @@ class STr extends S {
 
   @override
   String get myServersExplainer =>
-      'Her Fortiva cihazı, her konumda kendi sunucusunu alır ve kimlik bilgileri yalnızca bu kuruluma aittir. Hesap gerekmez.';
+      'Her Fortiva cihazı, her konumda sunucularımızda kendi kimlik bilgilerini alır. Bu bilgiler yalnızca bu kuruluma aittir. Hesap gerekmez.';
 
   @override
   String get myServersInUse => 'Kullanımda';
@@ -598,7 +599,8 @@ class STr extends S {
   }
 
   @override
-  String get myServersSubtitle => 'Bu cihaz için ayrılan sunucular';
+  String get myServersSubtitle =>
+      'Bu cihazın sunucularımızdaki kimlik bilgileri';
 
   @override
   String get sharedServersTitle => 'Paylaşılan sunucular';

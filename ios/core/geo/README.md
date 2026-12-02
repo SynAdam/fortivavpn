@@ -5,16 +5,16 @@ tunnel extension ships. The tunnel's routing rules
 (`windows/core/internal/config/config.go`, `routing`) name five lists, and
 these files hold those five and nothing else:
 
-| Rule | What it sends | Built from | Licence |
-| --- | --- | --- | --- |
-| `geoip:private` | local and reserved addresses, direct | [`private-ip.txt`](private-ip.txt): the IANA special-purpose address registries and the multicast ranges, written by hand | public facts |
-| `geoip:ir` | addresses in Iran, direct | DB-IP's IP to Country Lite, the ranges with the country code IR | CC BY 4.0 |
-| `geosite:private` | local names, direct | v2fly/domain-list-community's `dlc.dat`, list PRIVATE | MIT |
-| `geosite:category-ir` | Iranian sites, direct | the same `dlc.dat`, list CATEGORY-IR, with Iran's two top-level domains from [`iran-tld.txt`](iran-tld.txt) | MIT; public facts |
-| `geosite:category-porn` | adult sites, refused while the setting to block adult content is on | the same `dlc.dat`, list CATEGORY-PORN | MIT |
+| List | Built from | Licence |
+| --- | --- | --- |
+| `geoip:private` | [`private-ip.txt`](private-ip.txt): the IANA special-purpose address registries and the multicast ranges, written by hand | public facts |
+| `geoip:ir` | DB-IP's IP to Country Lite, the ranges with the country code IR | CC BY 4.0 |
+| `geosite:private` | v2fly/domain-list-community's `dlc.dat`, list PRIVATE | MIT |
+| `geosite:category-ir` | the same `dlc.dat`, list CATEGORY-IR, with Iran's two top-level domains from [`iran-tld.txt`](iran-tld.txt) | MIT; public facts |
+| `geosite:category-porn` | the same `dlc.dat`, list CATEGORY-PORN | MIT |
 
-The rule `domain:ir` needs no data. No other rule of the iOS configuration
-names routing data (`TestTheBuiltListsAreTheOnesTheIOSRulesName`).
+No other rule of the iOS configuration names routing data
+(`TestTheBuiltListsAreTheOnesTheIOSRulesName`).
 
 The Android, Windows and macOS builds ship the `geoip.dat` and `geosite.dat`
 of Loyalsoldier/v2ray-rules-dat instead. Those are GPL-3.0, and the iOS app
@@ -37,7 +37,7 @@ attribution and the MIT licence of v2fly's lists included.
 - **Private addresses and Iran's top-level domains** are facts. The two
   hand-written files cite where each line comes from.
 
-Every tag has a permissive source, so no tag falls back to the tunnel.
+Every list has a permissive source.
 
 ## Where the files live, and why they are committed
 
@@ -58,8 +58,7 @@ The tunnel extension's build does three things with them (design PR 11):
 2. The extension passes its bundle's resource path as `assetDir` to
    `FortivaInit` (`ios/tunnel-ext/PacketTunnelProvider.swift`).
    `FortivaInit` refuses a folder without both files, and a tunnel cannot
-   start without them. The app's own `FortivaInit` passes none: door checks
-   use no routing.
+   start without them. The app's own `FortivaInit` passes none.
 3. The app's "Embed FortivaCore" build phase (`ios/core/xcode.sh embed`)
    runs `ios/core/check_geo.sh` on the built app, the extension included,
    and fails the build when it exits non-zero. `ios/scan_build.sh` runs it
@@ -117,8 +116,7 @@ in the cache); and what the lists cost in memory.
 
 - geoip IR: DB-IP and MaxMind (the GPL list's source) place some ranges
   differently. About 263,000 addresses are Iranian only in the GPL list,
-  and about 189,000 only in ours. A site on an address only the GPL list
-  holds goes through the tunnel on iOS, as any foreign site does.
+  and about 189,000 only in ours.
 - geoip PRIVATE: the GPL list also holds all of `192.0.0.0/24` and the
   deprecated `192.88.99.0/24`. Ours leaves out the parts the IANA registry
   marks as reachable from the internet. Our IPv6 list holds every block of
@@ -151,12 +149,12 @@ the lists add more than 4 MiB with block adult on. phys_footprint moves by
 about 1 MiB from run to run, so it is a rough reading.
 
 The whole tunnel, with `footprint_darwin_test.go` in
-`windows/core/internal/engine` (five doors, the packet path, 200
-connections and downloads; block adult off), two runs each:
+`windows/core/internal/engine` (the packet path, 200 connections and
+downloads; block adult off), two runs each:
 
 | | our files | the GPL files of the other builds |
 | --- | --- | --- |
-| five doors prepared | 15.3 to 15.7 MiB | 15.0 MiB |
+| tunnel prepared | 15.3 to 15.7 MiB | 15.0 MiB |
 | 200 connections open | 29.7 to 30.0 MiB | 29.6 to 29.9 MiB |
 | peak | 32.1 to 32.5 MiB | 31.6 to 32.0 MiB |
 

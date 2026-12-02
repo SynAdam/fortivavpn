@@ -338,7 +338,7 @@ class SEn extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.';
+      'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.';
 
   @override
   String get security => 'Compliance';
@@ -389,7 +389,7 @@ class SEn extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'This removes your device registration, the personal servers created for you, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.';
+      'This removes your device registration, the credentials made for this device on our servers, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -429,7 +429,7 @@ class SEn extends S {
   String get homeChecking => 'Checking connection';
 
   @override
-  String get homePreparing => 'Setting up your server';
+  String get homePreparing => 'Setting up your access';
 
   @override
   String get homeDisconnecting => 'Disconnecting';
@@ -516,14 +516,14 @@ class SEn extends S {
 
   @override
   String get yourServerCaption =>
-      'Yours alone. No one else connects through it.';
+      'Run by Fortiva, with credentials for this device alone.';
 
   @override
   String get ourServer => 'OUR SERVER';
 
   @override
   String get ourServerCaption =>
-      'Run by Fortiva and shared with everyone. Used until your own server is ready.';
+      'Run by Fortiva and shared with everyone. Used until your access is ready.';
 
   @override
   String get communityServer => 'COMMUNITY SERVER';
@@ -542,7 +542,7 @@ class SEn extends S {
 
   @override
   String get myServersExplainer =>
-      'Every Fortiva device is given its own server in each location, with credentials that belong to this install alone. No account is needed.';
+      'Every Fortiva device is given its own credentials on our servers in each location. They belong to this install alone. No account is needed.';
 
   @override
   String get myServersInUse => 'In use';
@@ -607,7 +607,7 @@ class SEn extends S {
   }
 
   @override
-  String get myServersSubtitle => 'The servers provisioned for this device';
+  String get myServersSubtitle => 'This device\'s credentials on our servers';
 
   @override
   String get sharedServersTitle => 'Shared servers';

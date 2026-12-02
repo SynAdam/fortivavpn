@@ -338,7 +338,7 @@ class SDe extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Sendet Verbindungsberichte, deinen Netzbetreiber und dein Land, das Gerätemodell, die Systemversion und ob du unsere Nachrichten und die Einladungskarte gesehen oder angetippt hast. Solange die Option an ist, testet die App im Hintergrund auch Server, darunter öffentliche Server, die andere teilen. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
+      'Sendet Verbindungsberichte, deinen Netzbetreiber und dein Land, das Gerätemodell, die Systemversion und ob du unsere Nachrichten und die Einladungskarte gesehen oder angetippt hast. Solange die Option an ist, testet die App im Hintergrund auch Server. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
 
   @override
   String get security => 'Sicherheit';
@@ -389,7 +389,7 @@ class SDe extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Damit werden die Registrierung deines Geräts, die für dich angelegten persönlichen Server und deine Nachrichten im Support-Chat entfernt. Auch der Verbindungsverlauf auf diesem Telefon wird gelöscht.\n\nDas lässt sich nicht rückgängig machen. Du kannst jederzeit neu beginnen, indem du die App wieder öffnest.';
+      'Damit werden die Registrierung deines Geräts, die für dieses Gerät angelegten Zugangsdaten auf unseren Servern und deine Nachrichten im Support-Chat entfernt. Auch der Verbindungsverlauf auf diesem Telefon wird gelöscht.\n\nDas lässt sich nicht rückgängig machen. Du kannst jederzeit neu beginnen, indem du die App wieder öffnest.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -429,7 +429,7 @@ class SDe extends S {
   String get homeChecking => 'Verbindung wird geprüft';
 
   @override
-  String get homePreparing => 'Dein Server wird eingerichtet';
+  String get homePreparing => 'Dein Zugang wird eingerichtet';
 
   @override
   String get homeDisconnecting => 'Verbindung wird getrennt';
@@ -516,14 +516,14 @@ class SDe extends S {
 
   @override
   String get yourServerCaption =>
-      'Nur für dich. Niemand sonst verbindet sich darüber.';
+      'Von Fortiva betrieben, mit Zugangsdaten nur für dieses Gerät.';
 
   @override
   String get ourServer => 'UNSER SERVER';
 
   @override
   String get ourServerCaption =>
-      'Von Fortiva betrieben und mit allen geteilt. Wird genutzt, bis dein eigener Server bereit ist.';
+      'Von Fortiva betrieben und mit allen geteilt. Wird genutzt, bis dein Zugang bereit ist.';
 
   @override
   String get communityServer => 'COMMUNITY-SERVER';
@@ -542,7 +542,7 @@ class SDe extends S {
 
   @override
   String get myServersExplainer =>
-      'Jedes Fortiva-Gerät bekommt an jedem Standort einen eigenen Server, mit Zugangsdaten, die nur zu dieser Installation gehören. Ein Konto ist nicht nötig.';
+      'Jedes Fortiva-Gerät bekommt an jedem Standort eigene Zugangsdaten auf unseren Servern. Sie gehören nur zu dieser Installation. Ein Konto ist nicht nötig.';
 
   @override
   String get myServersInUse => 'In Verwendung';
@@ -609,7 +609,7 @@ class SDe extends S {
 
   @override
   String get myServersSubtitle =>
-      'Die für dieses Gerät bereitgestellten Server';
+      'Die Zugangsdaten dieses Geräts auf unseren Servern';
 
   @override
   String get sharedServersTitle => 'Geteilte Server';

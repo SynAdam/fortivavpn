@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -224,6 +225,46 @@ void main() {
         );
         expect(l10n.vpnPermissionTryAgain.trim(), isNotEmpty, reason: code);
       }
+    });
+  });
+
+  // iOS sends PERMISSION_DENIED when the person refuses the Add VPN
+  // Configurations alert, and PERMISSION_BLOCKED when a profile forbids VPN
+  // (ios/Runner/TunnelManager.swift). App Store guideline 2.3.10 keeps
+  // Android out of the iPhone app, so there every stop says the iOS
+  // sentence, and the home screen turns Open VPN settings into Try again.
+  group('the bar on iOS', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('says the iOS sentence for every stop, in every language', () {
+      final stops = [
+        for (final kind in PermissionFailureKind.values)
+          PermissionFailure(kind),
+        const PermissionFailure(PermissionFailureKind.blocked, owner: _owner),
+      ];
+      for (final locale in S.supportedLocales) {
+        final l10n = lookupS(locale);
+        for (final stop in stops) {
+          expect(
+            stop.sentence(l10n),
+            l10n.diagVerdictNeedsPermissionIos,
+            reason: '${locale.languageCode} ${stop.kind}',
+          );
+        }
+      }
+      final denied = const PermissionFailure(
+        PermissionFailureKind.denied,
+      ).sentence(en);
+      expect(denied, isNot(contains('Android')));
+      expect(denied, isNot(contains('always-on')));
+    });
+
+    test('keeps another try for a refused alert', () {
+      expect(
+        const PermissionFailure(PermissionFailureKind.denied).action,
+        FailureAction.tryAgain,
+      );
     });
   });
 

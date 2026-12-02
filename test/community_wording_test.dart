@@ -114,17 +114,26 @@ void main() {
     expect(fa, contains('درخواست امتیاز'));
 
     // The iOS text says the same about the background tests, and names
-    // only what iOS sends.
+    // only what iOS sends. The iOS app uses Fortiva's own servers only
+    // (StoreRules.usesCommunityLinks), so it tests no public servers
+    // shared by others and does not say it does.
     final ios = en['shareDiagnosticsBodyIos'] as String;
     expect(ios, startsWith('Sends connection reports'));
     expect(ios, contains('in the background'));
     expect(ios, contains('Turning it off stops these tests'));
-    for (final word in ['Android', 'Google Play', 'rating', 'Premium']) {
+    for (final word in [
+      'Android',
+      'Google Play',
+      'rating',
+      'Premium',
+      'public servers',
+      'shared by others',
+    ]) {
       expect(ios, isNot(contains(word)), reason: word);
     }
     final faIos = read('fa')['shareDiagnosticsBodyIos'] as String;
     expect(faIos, contains('پس‌زمینه'));
-    expect(faIos, contains('سرورهای عمومی'));
+    expect(faIos, isNot(contains('سرورهای عمومی')));
     expect(faIos, isNot(contains('اندروید')));
   });
 

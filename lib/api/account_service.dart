@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/network_keys.dart';
+import '../services/tunnel_channels.dart';
 import '../services/vpn_event_reporter.dart';
 import 'api_client.dart';
 import 'api_routes.dart';
@@ -342,6 +345,21 @@ class AccountService {
   @visibleForTesting
   Future<void> Function()? backendDelete;
 
+  /// Stands in for the platform in tests, which run on a desktop. Null
+  /// reads the real platform.
+  @visibleForTesting
+  static bool? iosOverride;
+
+  /// How long a deletion waits for iOS to stop the tunnel and save the
+  /// VPN configuration. The stop alone may take 8 seconds.
+  @visibleForTesting
+  static Duration forgetLinkTimeout = const Duration(seconds: 15);
+
+  /// Whether a deletion has asked the platform to stop the tunnel and has
+  /// not ended yet. VpnService records nothing for that stop.
+  static bool get stopsTunnel => _stopsTunnel;
+  static bool _stopsTunnel = false;
+
   /// Delete the account, then wipe everything local that referred to it.
   ///
   /// Order matters. The backend call goes first and its failure is
@@ -369,6 +387,9 @@ class AccountService {
     try {
       await (backendDelete ?? _deviceService.deleteAccount)();
 
+      // Before the local removal, while no device can be registered.
+      await _forgetTunnelLink();
+
       try {
         await DeviceIdentity.instance.clear();
       } catch (e) {
@@ -377,8 +398,29 @@ class AccountService {
 
       await clearLocal();
     } finally {
+      _stopsTunnel = false;
       DeviceService.deletionRuns(false);
       _reopenNetworks();
+    }
+  }
+
+  /// On iOS, the VPN configuration iOS keeps holds the last connect's
+  /// payload, with its link, and a start from Settings dials it. The
+  /// platform stops our tunnel if it is up and saves the configuration
+  /// without the payload (forgetLink). The configuration itself stays, so
+  /// the next connect does not ask to add it again.
+  ///
+  /// Never throws: the backend has deleted the account, and a phone that
+  /// cannot save its VPN configuration must not hear otherwise.
+  static Future<void> _forgetTunnelLink() async {
+    if (!(iosOverride ?? Platform.isIOS)) return;
+    _stopsTunnel = true;
+    try {
+      await TunnelChannels.method
+          .invokeMethod<void>('forgetLink')
+          .timeout(forgetLinkTimeout);
+    } catch (e) {
+      debugPrint('AccountService: could not clear the VPN configuration ($e)');
     }
   }
 

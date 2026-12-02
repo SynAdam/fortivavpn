@@ -339,7 +339,7 @@ class SUz extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Ulanish hisobotlari, operatoringiz va mamlakatingiz, qurilma modeli va tizim versiyasi, shuningdek, xabarlarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi, jumladan boshqalar ulashgan ochiq serverlarni. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
+      'Ulanish hisobotlari, operatoringiz va mamlakatingiz, qurilma modeli va tizim versiyasi, shuningdek, xabarlarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
 
   @override
   String get security => 'Muvofiqlik';
@@ -390,7 +390,7 @@ class SUz extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Bu qurilmaning roʻyxatdan oʻtish yozuvini, siz uchun yaratilgan shaxsiy serverlarni va qoʻllab-quvvatlash chatidagi xabarlaringizni oʻchiradi. Bu telefondagi ulanish tarixi ham oʻchiriladi.\n\nBuni bekor qilib boʻlmaydi. Ilovani qayta ochib, istalgan vaqtda qaytadan boshlashingiz mumkin.';
+      'Bu qurilmaning roʻyxatdan oʻtish yozuvini, serverlarimizda shu qurilma uchun yaratilgan kirish maʼlumotlarini va qoʻllab-quvvatlash chatidagi xabarlaringizni oʻchiradi. Bu telefondagi ulanish tarixi ham oʻchiriladi.\n\nBuni bekor qilib boʻlmaydi. Ilovani qayta ochib, istalgan vaqtda qaytadan boshlashingiz mumkin.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -430,7 +430,7 @@ class SUz extends S {
   String get homeChecking => 'Ulanish tekshirilmoqda';
 
   @override
-  String get homePreparing => 'Serveringiz sozlanmoqda';
+  String get homePreparing => 'Kirish maʼlumotlaringiz tayyorlanmoqda';
 
   @override
   String get homeDisconnecting => 'Uzilmoqda';
@@ -516,14 +516,14 @@ class SUz extends S {
 
   @override
   String get yourServerCaption =>
-      'Faqat sizniki. Boshqa hech kim u orqali ulanmaydi.';
+      'Fortiva tomonidan boshqariladi, kirish maʼlumotlari faqat shu qurilma uchun.';
 
   @override
   String get ourServer => 'BIZNING SERVERIMIZ';
 
   @override
   String get ourServerCaption =>
-      'Fortiva tomonidan boshqariladi va hamma bilan birgalikda ishlatiladi. Oʻz serveringiz tayyor boʻlguncha ishlatiladi.';
+      'Fortiva tomonidan boshqariladi va hamma bilan birgalikda ishlatiladi. Kirish maʼlumotlaringiz tayyor boʻlguncha ishlatiladi.';
 
   @override
   String get communityServer => 'HAMJAMIYAT SERVERI';
@@ -542,7 +542,7 @@ class SUz extends S {
 
   @override
   String get myServersExplainer =>
-      'Har bir Fortiva qurilmasiga har bir joylashuvda oʻz serveri beriladi, uning kirish maʼlumotlari faqat shu oʻrnatishga tegishli. Hisob kerak emas.';
+      'Har bir Fortiva qurilmasiga har bir joylashuvda serverlarimizda oʻz kirish maʼlumotlari beriladi. Ular faqat shu oʻrnatishga tegishli. Hisob kerak emas.';
 
   @override
   String get myServersInUse => 'Ishlatilmoqda';
@@ -607,7 +607,8 @@ class SUz extends S {
   }
 
   @override
-  String get myServersSubtitle => 'Bu qurilma uchun ajratilgan serverlar';
+  String get myServersSubtitle =>
+      'Serverlarimizdagi shu qurilmaning kirish maʼlumotlari';
 
   @override
   String get sharedServersTitle => 'Umumiy serverlar';

@@ -15,6 +15,7 @@ import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
 import '../core/state/referral_state.dart';
 import '../core/state/server_state.dart';
+import '../core/store_rules.dart';
 import '../data/models/billing.dart';
 import '../data/models/server.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -337,9 +338,12 @@ class _MyServersScreenState extends State<MyServersScreen> {
                     ),
                 ],
                 // Set apart from the rows above it, so the way out does
-                // not read as one more server to pick.
-                const SizedBox(height: AppDesign.space16),
-                const _SharedServersLink(),
+                // not read as one more server to pick. Not where the app
+                // uses no community links (StoreRules.usesCommunityLinks).
+                if (StoreRules.usesCommunityLinks) ...[
+                  const SizedBox(height: AppDesign.space16),
+                  const _SharedServersLink(),
+                ],
               ],
             ),
           );

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
 import '../api/device_service.dart';
+import '../core/store_rules.dart';
 import '../utils/link_id.dart';
 import '../utils/shared_link.dart';
 import '../utils/vless_link.dart';
@@ -153,9 +154,12 @@ class CommunityChecks {
   /// the caller has read it already; otherwise it is read here.
   ///
   /// Never throws. Completes when the report is sent or dropped, after any
-  /// report before it.
+  /// report before it. Sends nothing where the app uses no community links
+  /// ([StoreRules.usesCommunityLinks]).
   Future<void> report(List<CommunityCheck> checks, {String? carrier}) {
-    if (checks.isEmpty) return Future<void>.value();
+    if (checks.isEmpty || !StoreRules.usesCommunityLinks) {
+      return Future<void>.value();
+    }
     // Asked now, while it still describes the moment the checks ran.
     if (throughTunnel?.call() ?? true) return Future<void>.value();
     final run = _queue.then((_) => _report(checks, carrier));

@@ -6,7 +6,9 @@
 //
 // Nothing here logs or writes a link, an address, a host, a config or an
 // error text. The unified log gets fixed words and numbers, and state.json
-// gets words and numbers (TunnelRecord).
+// gets words and numbers (TunnelRecord). The fixed lines and their
+// numbers, which iOS shows in full, let Console.app and ios/device-kit
+// follow the tunnel's starts and stops on a device.
 
 import Foundation
 import Network
@@ -68,6 +70,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         TunnelRecordStore.removeOldFiles()
         updateRecord { $0 = TunnelRecord(startId: TunnelRecord.nowMs(), state: TunnelRecord.State.starting) }
         note("start")
+        os_log("start", log: log, type: .default)
 
         guard let protocolConfig = protocolConfiguration as? NETunnelProviderProtocol,
               let payload = TunnelPayload(providerConfiguration: protocolConfig.providerConfiguration) else {
@@ -97,7 +100,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         monitor.onChange = { [weak self] path in self?.work.async { self?.pathChanged(path) } }
         path = monitor
         let nat64 = applyNat64(monitor.current(wait: 2))
-        if nat64["ipv4"] as? Bool == false { note("ipv6-only network") }
+        if nat64["ipv4"] as? Bool == false {
+            note("ipv6-only network")
+            os_log("ipv6-only network", log: log, type: .default)
+        }
 
         // A stop that came since startTunnel: the core's stop found no
         // attempt to end, so a prepare now would run its whole course.
@@ -118,6 +124,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let doors = prepared.map?["doors"] as? Int ?? 1
         note("doors ready: \(doors)")
+        os_log("doors ready: %ld", log: log, type: .default, doors)
 
         // A stop that came while the doors were made: the interface is not
         // set up for a tunnel that is already stopping.
@@ -159,6 +166,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         updateRecord { $0.state = TunnelRecord.State.running }
         running = true
         note("connected")
+        os_log("connected", log: log, type: .default)
         startFootprint()
         done(nil)
     }
@@ -223,6 +231,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 $0.stopReason = word
             }
             self.note("stop \(reason.rawValue)")
+            os_log("stop %ld", log: self.log, type: .default, reason.rawValue)
             self.stopWatching()
             _ = self.core.call("stop", nil)
             completionHandler()
@@ -246,6 +255,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         _ = applyNat64(newPath)
         _ = core.call("networkChanged", nil)
         note("network changed: \(PhysicalPath.networkName(newPath))")
+        os_log("network changed", log: log, type: .default)
     }
 
     /// Tells the core the network's NAT64 facts for a path and answers the
@@ -285,10 +295,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func sleep(completionHandler: @escaping () -> Void) {
+        os_log("sleep", log: log, type: .default)
         completionHandler()
     }
 
     override func wake() {
+        os_log("wake", log: log, type: .default)
         work.async {
             guard self.running else { return }
             _ = self.core.call("networkChanged", nil)

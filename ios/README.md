@@ -32,6 +32,8 @@ and Go fetches it. Nothing is in Git LFS.
 ```bash
 bash ios/build.sh --no-codesign          # a release build, not signed
 bash ios/build.sh --simulator --debug    # a debug build for the simulator
+bash ios/build.sh --archive              # the App Store archive, not signed
+bash ios/build.sh --ipa                  # the App Store archive and IPA, signed
 ```
 
 Xcode builds FortivaCore itself. The "FortivaCore" build phase of both
@@ -73,6 +75,53 @@ with `open -a Xcode --env FORTIVA_DEVICE_TEST_BUILD=1 ios/Runner.xcworkspace`.
 From a terminal, put it before `flutter run --release`. Never ship or upload
 such a build.
 
+### The App Store archive and IPA
+
+`--archive` and `--ipa` are release builds too. They build in the clean
+clone under `/Users/Shared`, keep the pub cache there and Xcode's derived
+data in the clone's `build/ios/DerivedData`, and are refused while the
+licence hold applies. `ios/scan_build.sh` scans the archive, and with
+`--ipa` the IPA too. The version and the build number come from `version:`
+in `pubspec.yaml`, which every platform shares, and the script checks that
+the app and the extension in the archive have them. Both modes take no other
+arguments, so `--build-name` and `--build-number` are refused.
+
+- `--archive` makes `build/ios/archive/Runner.xcarchive`, not signed. It
+  needs no certificate, so it is the way to check the build and the scan.
+- `--ipa` makes the same archive signed, then exports the IPA for App Store
+  Connect into `build/ios/ipa/` with [`ExportOptions.plist`](ExportOptions.plist).
+
+From a checkout under a home folder, both are in the clone, for example
+`/Users/Shared/fortiva-ios-<commit>/build/ios/ipa/`. The script prints the
+full path at the end.
+
+`--ipa` signs manually, with the Apple Distribution certificate and the two
+App Store profiles that `ExportOptions.plist` names. They must already be on
+the Mac: the certificate with its private key in a keychain of the search
+list, and the profiles installed. The script checks both before it builds
+and stops when one is missing. For the archive it sets manual signing in the
+Release settings of the app and the extension, in the clone's copy of the
+project only (`ios/signing.py manual`), and puts the file back when it ends.
+After the export it checks that the app and the extension in the IPA are
+signed for the team and carry every entitlement their `.entitlements` file
+asks for. `FORTIVA_SIGNING_KEYCHAIN` may name the keychain that holds the
+certificate, by its full path. That keychain must be unlocked and in the
+search list.
+
+The script runs xcodebuild itself and not `flutter build ipa`, because
+Flutter passes `-allowProvisioningUpdates` and
+`-allowProvisioningDeviceRegistration` to every build it signs. With them,
+Xcode may create certificates, app IDs and profiles and register devices on
+the Apple account. `ios/build.sh` passes `-allowProvisioningUpdates` only
+with `--allow-provisioning-updates`, which the manual signing does not need,
+and never passes the other one.
+
+The script never uploads. The IPA is uploaded by hand, with Transporter.
+The archive has a dSYM for every framework except `objective_c.framework`.
+That framework comes from the Dart package `objective_c`, whose build makes
+no dSYM, so an upload warns that its dSYM is missing. The warning is
+expected.
+
 ## Tests
 
 ```bash
@@ -81,14 +130,13 @@ xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
 ```
 
 `RunnerTests` holds the XCTests of design section 3.3: the connect payload
-and the core request built from it, the interface's routes and resolvers,
-the status lines and failure words, the error codes, the record in the app
+and the core request built from it, the tunnel interface's settings, the
+status lines and failure words, the error codes, the record in the app
 group, the NAT64 prefix reading, the network key, the channel's threading,
-the door checks while connected, the memory readings, the download
-sample's shape, and FortivaCore's simulator slice on the app's door check
-and the extension's start up to the utun. The Go tests of the core run in
-`ios/core/build.sh`. A simulator cannot run a packet tunnel. iOS there
-refuses to read or save a VPN configuration, so a connect with a readable
+the memory readings, and FortivaCore's simulator slice on the app's link
+check and the extension's start up to the utun. The Go tests of the core
+run in `ios/core/build.sh`. A simulator cannot run a packet tunnel. iOS
+there refuses to read or save a VPN configuration, so a connect with a readable
 link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
 `disconnected`, and the app shows its error bar.
 
@@ -98,50 +146,39 @@ link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
   the whole connect map in the VPN configuration as one versioned JSON
   object, and starts the extension. A start the app did not make (the
   Settings switch, a start by iOS) rebuilds the same tunnel from it.
+- **Account deletion.** Once the backend confirms it, the app stops the
+  tunnel if it is up and saves the VPN configuration without the connect
+  map (`forgetLink`). The configuration stays, so the next connect does not
+  show the Add VPN Configurations alert, and a start from Settings fails
+  with `bad_profile` until the next connect.
 - **The extension's start.** `FortivaInit` (process "extension", memory
   limit 30 MiB, GC 10 %), `setNat64` from the phone's own path, `prepare`
-  with the doors, `setTunnelNetworkSettings`, then `FortivaAttachTun` with
-  the utun descriptor. Each step that fails writes its words to
-  `state.json` first, and the app sends `failed:<step>:<reason>`. A stop
-  that comes during the start ends it before its next step, and the app
-  reports the stop's reason, not a failure.
-- **IPv6-only networks.** `setNat64` gives the core the network's NAT64
-  prefix, read from the address iOS makes for 192.0.0.170 (RFC 7050). When
-  a reading finds none, the core keeps the last prefix read, or gets the
-  well-known `64:ff9b::/96` (RFC 6052) when none was read, so doors with an
-  IPv4 address stay reachable. The extension then reads once more after 3
-  seconds.
-- **Routes and DNS.** All IPv4 and all IPv6 enter the tunnel, the local
-  networks too. The core sends `geoip:private` and Iran's addresses direct,
-  and refuses IPv6 with a reset, so nothing leaves over IPv6 outside the
-  tunnel. Every lookup goes to the tunnel's resolvers through the doors.
-  The core reads a resolver only as an IPv4 address without a leading zero
-  in any part. The DNS screen takes no other, and the app and the
-  extension leave out any other that an older build saved
+  with the connect request, `setTunnelNetworkSettings`, then
+  `FortivaAttachTun` with the utun descriptor. Each step that fails writes
+  its words to `state.json` first, and the app sends
+  `failed:<step>:<reason>`. A stop that comes during the start ends it
+  before its next step, and the app reports the stop's reason, not a
+  failure.
+- **IPv6-only networks.** The extension reads the network's NAT64 prefix
+  and gives it to the core (`Shared/PathFacts.swift`).
+- **DNS settings.** The core reads a resolver only as an IPv4 address
+  without a leading zero in any part. The DNS screen takes no other, and
+  the app and the extension leave out any other that an older build saved
   (`lib/utils/core_resolvers.dart`, `TunnelPayload.isCoreResolver`).
-- **Doors.** The core holds the chosen door and up to four standby doors
-  as one group, with the backend's door outbounds, our own doors behind a
-  community link, the move back to them, and the session readings. A
-  change of network calls `networkChanged`, and the group measures every
-  door again. The Dart side sends iOS what it sends Android and the
-  desktop: the standby doors and shared spares, our own doors behind a
-  community link, and the app's TLS hello split on a vless TLS link
-  (`fragment`), which the core applies inside the door's own stream. One
-  check names the platforms that get these:
+- **What the core does with a connect** is in its code:
+  [`windows/core`](../windows/core), the routing data in
+  [`core/geo/`](core/geo/README.md), and the check that names the platforms
+  whose core does what Android's does,
   [`lib/core/tunnel_core.dart`](../lib/core/tunnel_core.dart).
-- **Blocking adult content.** The switch in Settings is shown on iOS. The
-  core refuses connections to the sites on `geosite:category-porn`, a list
-  in the iOS routing data ([`core/geo/README.md`](core/geo/README.md)), and
-  asks 1.1.1.3 when the person set no resolver. `setBlockAdult` changes the connect map stored in
-  the VPN configuration, so a start from the Settings app reads the
-  choice.
+- **Blocking adult content.** The switch in Settings is shown on iOS.
+  `setBlockAdult` changes the connect map stored in the VPN configuration,
+  so a start from the Settings app reads the choice.
 - **Status.** The app watches our configuration from launch and turns
   iOS's status into Android's words. After a relaunch it reads the real
   state, and a tunnel iOS ended with no stop record reads
   `disconnected:killed`.
-- **Logging.** Swift logs fixed words only, the core keeps its lines in a
-  ring in memory, and the app group holds only `state.json` with words and
-  numbers. There is no Xray access log and no local port.
+- **Logging.** Swift logs fixed words and numbers only, and the app
+  group holds only `state.json` with words and numbers.
 - **Memory.** The extension reads its `phys_footprint` every 10 seconds and
   keeps the peak in `state.json` and its log lines. Diagnostics carry both.
 
@@ -173,12 +210,11 @@ into every app.
 ## Not done yet
 
 - **A phone has not run the new tunnel.** Everything above is tested on the
-  simulator and on the Mac. The device tests of design section 3.4 (clients
-  issue #497) come first: every door shape, IPv6, DNS, `.ir` direct, the
-  memory pass mark of 40 MiB, network changes, relaunch, the Settings
-  switch, refusing the VPN alert, another VPN in the slot, failover, and
-  Console.app showing no link or address. Apple's own validation of the
-  framework has not run, because it sends the build to Apple.
+  simulator and on the Mac. The device tests of clients issue #497 come
+  first. The team's checklist is in its research notes, and
+  [`device-kit/`](device-kit) collects the results without private data.
+  Apple's own validation of the framework has not run, because it sends
+  the build to Apple.
 - **The app on iOS 15 to 26.4, and Split View.** The app and the extension
   declare iOS 15.0. Since the move to the UIScene life cycle the app has
   been launched only on the iOS 26.5 and 27.2 simulators, on an iPhone and
@@ -217,22 +253,18 @@ into every app.
 - **Connecting again by itself when the connection stops working.** Part
   of it still works differently from Android (design PR 13), and it has
   not run on a phone yet (clients issue #497).
-- **Door checks with Android's arguments.** The core's `realPing` and
-  `realPingDetail` take the link only. The splitter, the timeout and the
-  door's outbound that Dart sends are not used yet, on iOS or the desktop.
-  The timed check (design PR 17) and `realPingConfig` with variant tests
-  (design PR 18) are not built.
-- **The background check** (design PR 19). Android's keeper checks the
-  tunnel while the app is closed. The iOS extension does not check its
-  doors by itself yet. `sleep` does nothing and `wake` calls
-  `networkChanged`.
+- **Server tests as Android runs them**, on iOS and the desktop (design
+  PR 17 and 18).
+- **Checking the connection while the app is closed**, as Android does
+  (design PR 19).
 - **Always-on and a kill switch**: On Demand rules and `includeAllNetworks`.
   An extension iOS ended stays down until the person connects again.
 - **Taking the slot from another VPN on a tap.** `takeSlot` answers false
   and `otherVpnCount` nothing, as Dart expects, and the Dart side asks them
   on Android only.
 - **The memory on a phone.** The core's memory was measured on a Mac only
-  (`core/README.md`). A phone decides whether five doors fit in 50 MiB.
+  (`core/README.md`). A phone decides whether the core fits in the 50 MiB
+  iOS gives the extension.
 - **The rating card** (`SKStoreReviewController`).
 - **Message checks and notifications while the app is closed.**
 - **A Control Center control and a home screen widget**, in place of
@@ -250,10 +282,12 @@ into every app.
 
 ## What iOS cannot do that Android does
 
+- **China mainland.** The App Store offers a VPN app there only from a
+  developer that holds a government licence for it (App Store guideline
+  5.4), so the iOS app is not offered there.
 - **The backup network (Psiphon).** Psiphon's tunnel library is GPL-3.0 and
   the iOS app may hold no GPL code ([`LICENSING.md`](../LICENSING.md)), so
-  iOS answers `connectPsiphon` as not implemented and the backend offers
-  the network to Android only.
+  iOS answers `connectPsiphon` as not implemented.
 - **Shadowsocks 2022 links.** Xray-core builds them on sing, which is
   GPL-3.0, so the iOS core is built without them and refuses such a link.
   The app does not list, test or dial one on iOS (`SharedLink.ss2022`).

@@ -579,7 +579,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
       // The status line and the server card.
-      expect(find.text('Setting up your server'), findsNWidgets(2));
+      expect(find.text('Setting up your access'), findsNWidgets(2));
 
       await tester.tap(find.byType(PowerButton));
       await tester.pump();
@@ -588,7 +588,7 @@ void main() {
       // server", and nothing else happened.
       expect(find.text('Getting your servers'), findsOneWidget);
       // Only the card still says it.
-      expect(find.text('Setting up your server'), findsOneWidget);
+      expect(find.text('Setting up your access'), findsOneWidget);
 
       // The servers do not come: the search runs once the wait is over.
       await tester.pump(ownServersWait);
@@ -601,7 +601,7 @@ void main() {
         find.text('Every path is blocked right now. Trying again soon.'),
         findsOneWidget,
       );
-      expect(find.text('Setting up your server'), findsOneWidget);
+      expect(find.text('Setting up your access'), findsOneWidget);
 
       // A tap stops the wait for the next try.
       await tester.tap(find.byType(PowerButton));

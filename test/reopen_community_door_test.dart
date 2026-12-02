@@ -229,7 +229,7 @@ void main() {
       expect(find.text('Connected through a community server'), findsOneWidget);
       expect(find.text('YOUR SERVER'), findsNothing);
       expect(
-        find.text('Yours alone. No one else connects through it.'),
+        find.text('Run by Fortiva, with credentials for this device alone.'),
         findsNothing,
       );
       await inviteHomeDone(tester);
@@ -245,6 +245,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('YOUR SERVER'), findsOneWidget);
+      expect(
+        find.text('Run by Fortiva, with credentials for this device alone.'),
+        findsOneWidget,
+      );
       expect(find.text('COMMUNITY SERVER'), findsNothing);
       expect(find.text('Connected through a community server'), findsNothing);
       await inviteHomeDone(tester);

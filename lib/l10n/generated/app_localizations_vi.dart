@@ -338,7 +338,7 @@ class SVi extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Gửi báo cáo kết nối, nhà mạng và quốc gia của bạn, mẫu thiết bị và phiên bản hệ điều hành, và việc bạn đã xem hay nhấn vào tin nhắn và thẻ mời của chúng tôi. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền, kể cả máy chủ công cộng do người khác chia sẻ. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
+      'Gửi báo cáo kết nối, nhà mạng và quốc gia của bạn, mẫu thiết bị và phiên bản hệ điều hành, và việc bạn đã xem hay nhấn vào tin nhắn và thẻ mời của chúng tôi. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
 
   @override
   String get security => 'Tuân thủ';
@@ -389,7 +389,7 @@ class SVi extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Thao tác này sẽ xóa đăng ký thiết bị của bạn, các máy chủ riêng được tạo cho bạn và tin nhắn của bạn trong trò chuyện hỗ trợ. Lịch sử kết nối trên điện thoại này cũng bị xóa.\n\nKhông thể hoàn tác. Bạn có thể bắt đầu lại bất cứ lúc nào bằng cách mở lại ứng dụng.';
+      'Thao tác này sẽ xóa đăng ký thiết bị của bạn, thông tin đăng nhập được tạo cho thiết bị này trên máy chủ của chúng tôi và tin nhắn của bạn trong trò chuyện hỗ trợ. Lịch sử kết nối trên điện thoại này cũng bị xóa.\n\nKhông thể hoàn tác. Bạn có thể bắt đầu lại bất cứ lúc nào bằng cách mở lại ứng dụng.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -428,7 +428,7 @@ class SVi extends S {
   String get homeChecking => 'Đang kiểm tra kết nối';
 
   @override
-  String get homePreparing => 'Đang chuẩn bị máy chủ của bạn';
+  String get homePreparing => 'Đang chuẩn bị quyền truy cập của bạn';
 
   @override
   String get homeDisconnecting => 'Đang ngắt kết nối';
@@ -514,14 +514,14 @@ class SVi extends S {
 
   @override
   String get yourServerCaption =>
-      'Chỉ dành riêng cho bạn. Không ai khác kết nối qua máy chủ này.';
+      'Do Fortiva vận hành, với thông tin đăng nhập chỉ dành cho thiết bị này.';
 
   @override
   String get ourServer => 'MÁY CHỦ CỦA CHÚNG TÔI';
 
   @override
   String get ourServerCaption =>
-      'Do Fortiva vận hành và dùng chung cho mọi người. Được dùng cho đến khi máy chủ riêng của bạn sẵn sàng.';
+      'Do Fortiva vận hành và dùng chung cho mọi người. Được dùng cho đến khi quyền truy cập của bạn sẵn sàng.';
 
   @override
   String get communityServer => 'MÁY CHỦ CỘNG ĐỒNG';
@@ -540,7 +540,7 @@ class SVi extends S {
 
   @override
   String get myServersExplainer =>
-      'Mỗi thiết bị Fortiva được cấp máy chủ riêng tại từng vị trí, với thông tin đăng nhập chỉ thuộc về bản cài đặt này. Không cần tài khoản.';
+      'Mỗi thiết bị Fortiva được cấp thông tin đăng nhập riêng trên máy chủ của chúng tôi tại từng vị trí. Thông tin này chỉ thuộc về bản cài đặt này. Không cần tài khoản.';
 
   @override
   String get myServersInUse => 'Đang dùng';
@@ -605,7 +605,8 @@ class SVi extends S {
   }
 
   @override
-  String get myServersSubtitle => 'Các máy chủ được cấp cho thiết bị này';
+  String get myServersSubtitle =>
+      'Thông tin đăng nhập của thiết bị này trên máy chủ của chúng tôi';
 
   @override
   String get sharedServersTitle => 'Máy chủ dùng chung';

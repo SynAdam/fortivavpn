@@ -9,6 +9,7 @@
 /// English.
 library;
 
+import '../core/store_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'failure_verdict.dart';
 
@@ -66,15 +67,24 @@ class PermissionFailure {
   }
 
   /// What the error bar says, in the user's language.
-  String sentence(S l10n) => switch (kind) {
-    PermissionFailureKind.denied => l10n.vpnPermissionDenied,
-    PermissionFailureKind.blocked =>
-      owner == null
-          ? l10n.vpnPermissionBlocked
-          : l10n.vpnPermissionBlockedBy(owner!),
-    PermissionFailureKind.unavailable => l10n.vpnPermissionUnavailable,
-    PermissionFailureKind.grantedNoLink => l10n.vpnPermissionGrantedNoLink,
-  };
+  ///
+  /// Every sentence below names Android or its always-on VPN. iOS sends
+  /// PERMISSION_DENIED when the person refuses the Add VPN Configurations
+  /// alert and PERMISSION_BLOCKED when a profile forbids VPN
+  /// (ios/Runner/TunnelManager.swift), and there the bar says the iOS
+  /// sentence with Try again, as the diagnosis does (StoreRules.namesAndroid).
+  String sentence(S l10n) => !StoreRules.namesAndroid
+      ? l10n.diagVerdictNeedsPermissionIos
+      : switch (kind) {
+          PermissionFailureKind.denied => l10n.vpnPermissionDenied,
+          PermissionFailureKind.blocked =>
+            owner == null
+                ? l10n.vpnPermissionBlocked
+                : l10n.vpnPermissionBlockedBy(owner!),
+          PermissionFailureKind.unavailable => l10n.vpnPermissionUnavailable,
+          PermissionFailureKind.grantedNoLink =>
+            l10n.vpnPermissionGrantedNoLink,
+        };
 
   /// What the error bar offers. Android's VPN settings cannot give the
   /// permission, so a request that only needs an OK gets another try. The

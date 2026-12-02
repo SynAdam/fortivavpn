@@ -18,6 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 2026-10-09 one such device made 12 of the 15 "every door closed" taps on
 /// our dashboard. Register now says when the phone is one of them,
 /// so the backend can leave it out, and says nothing on every other phone.
+/// An iOS Simulator build says the same: it cannot run the tunnel, so every
+/// connect there fails.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -46,7 +48,7 @@ void main() {
   group('register', () {
     late List<Map<String, dynamic>> bodies;
 
-    DeviceService service({required bool android}) {
+    DeviceService service({required bool android, bool ios = false}) {
       final client = ApiClient.forTest(
         direct: MockClient((request) async {
           bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
@@ -66,7 +68,7 @@ void main() {
       return DeviceService.forTest(
         client: client,
         place: DevicePlace(channel: channel),
-        testLab: TestLab(channel: channel, android: android),
+        testLab: TestLab(channel: channel, android: android, ios: ios),
       );
     }
 
@@ -90,6 +92,32 @@ void main() {
       expect(bodies.single['device_id'], 'known-to-the-backend');
     });
 
+    test('an iOS Simulator build sends test_lab: true', () async {
+      answer((call) => call.method == 'isTestLab' ? true : null);
+
+      await service(android: false, ios: true).registerDevice();
+
+      expect(bodies.single['test_lab'], isTrue);
+      expect(asked, contains('isTestLab'));
+    });
+
+    test('an iPhone sends no test_lab key, as before', () async {
+      answer((call) => call.method == 'isTestLab' ? false : null);
+
+      await service(android: false, ios: true).registerDevice();
+
+      expect(bodies.single.containsKey('test_lab'), isFalse);
+      expect(bodies.single['device_id'], 'known-to-the-backend');
+    });
+
+    test('an iOS build whose native side does not know the call sends no '
+        'test_lab key', () async {
+      // No handler: MissingPluginException, as from a build before the call.
+      await service(android: false, ios: true).registerDevice();
+
+      expect(bodies.single.containsKey('test_lab'), isFalse);
+    });
+
     test('the platform is asked once, not on every register', () async {
       answer((call) => call.method == 'isTestLab' ? true : null);
       final devices = service(android: true);
@@ -103,11 +131,27 @@ void main() {
   });
 
   group('TestLab.read', () {
-    test('off Android it is false and the platform is not asked', () async {
-      answer((_) => true);
+    test(
+      'off Android and iOS it is false and the platform is not asked',
+      () async {
+        answer((_) => true);
 
-      expect(await TestLab(channel: channel, android: false).read(), isFalse);
-      expect(asked, isEmpty);
+        expect(
+          await TestLab(channel: channel, android: false, ios: false).read(),
+          isFalse,
+        );
+        expect(asked, isEmpty);
+      },
+    );
+
+    test('on iOS the native side is asked', () async {
+      answer((call) => call.method == 'isTestLab' ? true : null);
+
+      expect(
+        await TestLab(channel: channel, android: false, ios: true).read(),
+        isTrue,
+      );
+      expect(asked, ['isTestLab']);
     });
 
     test('a platform without the call, or one that fails, is false', () async {

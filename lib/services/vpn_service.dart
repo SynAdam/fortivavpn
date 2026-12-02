@@ -9,6 +9,7 @@ import '../../data/models/connection_info.dart';
 export '../../data/models/connection_info.dart' show VpnStatus;
 import '../../data/models/server.dart';
 import '../api/api_client.dart';
+import '../api/account_service.dart';
 import '../api/local_socks.dart';
 import '../core/tunnel_core.dart';
 import '../data/models/app_config.dart' show FeatureFlags;
@@ -1140,7 +1141,10 @@ class VpnService extends ChangeNotifier {
       final wasUp =
           oldStatus == VpnStatus.connected ||
           oldStatus == VpnStatus.disconnecting;
-      if (wasUp) {
+      // The deletion of the account stopped this tunnel (on iOS). Its
+      // session belongs to the account that is gone: neither an end nor a
+      // drop is recorded, and it is no bad day for the rating card.
+      if (wasUp && !AccountService.stopsTunnel) {
         // The one transition nobody else reports: a tunnel that was up and
         // is not any more. The user asked for it, or something took it —
         // and which of the four things it was decides what to fix, so the

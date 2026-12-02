@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
 import 'device_identity.dart';
+import '../core/store_rules.dart';
 import '../data/models/door_outbound.dart';
 import '../data/models/probe_candidate.dart';
 import '../data/models/server.dart';
@@ -91,9 +92,11 @@ class ConfigService implements ServerConfigSource, CandidateSource {
   ///
   /// GET /api/v1/configs/community, with [deviceIdHeader].
   ///
-  /// Returns a list of raw connection URI strings
+  /// Returns a list of raw connection URI strings. Empty, with no request,
+  /// where the app uses no community links ([StoreRules.usesCommunityLinks]).
   @override
   Future<List<String>> getCommunityConfigs() async {
+    if (!StoreRules.usesCommunityLinks) return const [];
     final response = await _client.get(
       '/api/v1/configs/community',
       headers: _deviceHeaders(),
@@ -120,8 +123,12 @@ class ConfigService implements ServerConfigSource, CandidateSource {
   /// Iran, and must never be offered to the user as something to connect
   /// through. Malformed rows are dropped rather than failing the batch, so
   /// one bad entry cannot stop the rest being measured.
+  ///
+  /// Empty, with no request, where the app uses no community links
+  /// ([StoreRules.usesCommunityLinks]): a candidate can be one.
   @override
   Future<List<ProbeCandidate>> getProbeCandidates() async {
+    if (!StoreRules.usesCommunityLinks) return const [];
     final response = await _client.get(
       '/api/v1/configs/candidates',
       headers: _deviceHeaders(),

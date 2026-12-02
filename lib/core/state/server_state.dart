@@ -9,9 +9,16 @@ import '../../data/models/server.dart';
 import '../../data/repositories/server_repository.dart';
 import '../../services/community_checks.dart';
 import '../../services/ping_service.dart';
+import '../store_rules.dart';
 
 /// State manager for server data and ping results
 /// Manages three categories: Community, Free (official), Premium (official)
+///
+/// Where the app uses no community links ([StoreRules.usesCommunityLinks],
+/// iOS), the community list stays empty: it is not fetched, the copy an
+/// earlier run saved is not read, and a fallback file's links are not
+/// taken. Fortiva's own shared servers ([officialServers]) load as on
+/// every platform.
 class ServerState extends ChangeNotifier {
   /// [fallbackWait] is how long [communityForFallback] waits for a fetch.
   /// Tests shorten it; the app uses [fallbackFetchWait]. [refreshWait] is
@@ -305,6 +312,7 @@ class ServerState extends ChangeNotifier {
     Duration? wait,
     bool refresh = false,
   }) async {
+    if (!StoreRules.usesCommunityLinks) return const [];
     if (communityServers.isEmpty) await _showSavedCommunity();
     final old = communityServers;
     if (old.isNotEmpty && _communityFresh && !refresh) return old;
@@ -331,6 +339,7 @@ class ServerState extends ChangeNotifier {
       _savedCommunityRead ??= _readSavedCommunity();
 
   Future<void> _readSavedCommunity() async {
+    if (!StoreRules.usesCommunityLinks) return;
     if (_communityServers.isNotEmpty) return;
     final saved = await _repository.savedCommunityServers();
     if (saved == null || saved.servers.isEmpty) return;
@@ -343,11 +352,14 @@ class ServerState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Load community servers independently (non-blocking)
-  Future<void> _loadCommunityServers({bool forceRefresh = false}) =>
-      _communityLoad ??= _fetchCommunityServers(
-        forceRefresh,
-      ).whenComplete(() => _communityLoad = null);
+  /// Load community servers independently (non-blocking). Nothing where
+  /// the app uses no community links ([StoreRules.usesCommunityLinks]).
+  Future<void> _loadCommunityServers({bool forceRefresh = false}) {
+    if (!StoreRules.usesCommunityLinks) return Future<void>.value();
+    return _communityLoad ??= _fetchCommunityServers(
+      forceRefresh,
+    ).whenComplete(() => _communityLoad = null);
+  }
 
   Future<void> _fetchCommunityServers(bool forceRefresh) async {
     _loadingCommunity = true;
@@ -416,7 +428,12 @@ class ServerState extends ChangeNotifier {
   /// when that happens (Bootstrap), and its links are the ones phones in
   /// Iran got through lately. A list the backend sent in this run is
   /// fresher than any file, and stays.
+  ///
+  /// None where the app uses no community links
+  /// ([StoreRules.usesCommunityLinks]), because the app cannot tell which
+  /// of them are ours.
   void _takeFallbackFile() {
+    if (!StoreRules.usesCommunityLinks) return;
     final file = _bootstrap?.file;
     if (file == null || file.links.isEmpty) return;
     // A list the backend sent lately is ordered for this phone's carrier,

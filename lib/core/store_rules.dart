@@ -13,6 +13,9 @@ import 'package:flutter/foundation.dart';
 /// Every other platform keeps what it had. Users on iOS keep the free daily
 /// allowance from the backend, and a device that has Premium keeps it.
 ///
+/// It also says which servers the app may use on this platform
+/// ([usesCommunityLinks]).
+///
 /// `flutter test` runs as Android ([defaultTargetPlatform]). A test checks
 /// iOS by setting debugDefaultTargetPlatformOverride, as the tests of
 /// BlockAdult.supported do.
@@ -32,4 +35,18 @@ abstract final class StoreRules {
   /// setting only Android has, such as always-on VPN. False on iOS, which
   /// shows a sentence that is true for it, or no sentence.
   static bool get namesAndroid => !_ios;
+
+  /// Whether the app may list, test or dial community links: servers
+  /// Fortiva does not run. False on iOS, which uses Fortiva's own servers
+  /// only (decided 2026-12-02). There the app shows no community list and
+  /// no Shared servers row, keeps no community link, and dials none.
+  /// Fortiva's own shared servers (ServerState.officialServers) stay.
+  ///
+  /// It covers everything that brings in links the app cannot tell are
+  /// ours: the public list, the links in a fallback file
+  /// (ServerState._takeFallbackFile), and the links the backend asks
+  /// phones to measure (CandidateProber). Where it is false the app asks
+  /// the backend for neither list (ConfigService) and sends no checks of
+  /// community links (CommunityChecks).
+  static bool get usesCommunityLinks => !_ios;
 }

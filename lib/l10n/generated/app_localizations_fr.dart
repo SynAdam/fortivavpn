@@ -340,7 +340,7 @@ class SFr extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Envoie les rapports de connexion, votre opérateur et votre pays, le modèle de l\'appareil, la version du système, et si vous avez vu ou touché nos messages et notre carte d\'invitation. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan, dont des serveurs publics partagés par d\'autres. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
+      'Envoie les rapports de connexion, votre opérateur et votre pays, le modèle de l\'appareil, la version du système, et si vous avez vu ou touché nos messages et notre carte d\'invitation. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
 
   @override
   String get security => 'Sécurité';
@@ -393,7 +393,7 @@ class SFr extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Cela supprime l\'enregistrement de votre appareil, les serveurs personnels créés pour vous et vos échanges avec l\'assistance. L\'historique de connexion sur ce téléphone est également effacé.\n\nCette action est irréversible. Vous pouvez recommencer à tout moment en rouvrant l\'application.';
+      'Cela supprime l\'enregistrement de votre appareil, les identifiants créés pour cet appareil sur nos serveurs et vos échanges avec l\'assistance. L\'historique de connexion sur ce téléphone est également effacé.\n\nCette action est irréversible. Vous pouvez recommencer à tout moment en rouvrant l\'application.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -433,7 +433,7 @@ class SFr extends S {
   String get homeChecking => 'Vérification de la connexion';
 
   @override
-  String get homePreparing => 'Configuration de votre serveur';
+  String get homePreparing => 'Configuration de votre accès';
 
   @override
   String get homeDisconnecting => 'Déconnexion';
@@ -521,14 +521,14 @@ class SFr extends S {
 
   @override
   String get yourServerCaption =>
-      'Rien qu\'à vous. Personne d\'autre ne s\'y connecte.';
+      'Géré par Fortiva, avec des identifiants réservés à cet appareil.';
 
   @override
   String get ourServer => 'NOTRE SERVEUR';
 
   @override
   String get ourServerCaption =>
-      'Géré par Fortiva et partagé avec tous. Utilisé jusqu\'à ce que votre serveur soit prêt.';
+      'Géré par Fortiva et partagé avec tous. Utilisé jusqu\'à ce que votre accès soit prêt.';
 
   @override
   String get communityServer => 'SERVEUR COMMUNAUTAIRE';
@@ -547,7 +547,7 @@ class SFr extends S {
 
   @override
   String get myServersExplainer =>
-      'Chaque appareil Fortiva reçoit son propre serveur dans chaque emplacement, avec des identifiants qui n\'appartiennent qu\'à cette installation. Aucun compte n\'est nécessaire.';
+      'Chaque appareil Fortiva reçoit ses propres identifiants sur nos serveurs dans chaque emplacement. Ils n\'appartiennent qu\'à cette installation. Aucun compte n\'est nécessaire.';
 
   @override
   String get myServersInUse => 'Utilisé';
@@ -612,7 +612,8 @@ class SFr extends S {
   }
 
   @override
-  String get myServersSubtitle => 'Les serveurs attribués à cet appareil';
+  String get myServersSubtitle =>
+      'Les identifiants de cet appareil sur nos serveurs';
 
   @override
   String get sharedServersTitle => 'Serveurs partagés';

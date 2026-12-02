@@ -335,7 +335,7 @@ class SJa extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      '接続レポート、通信事業者と国、デバイスの機種とシステムのバージョン、そしてメッセージや招待カードを見たか、タップしたかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。ほかの人が共有している公開サーバーも含まれます。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
+      '接続レポート、通信事業者と国、デバイスの機種とシステムのバージョン、そしてメッセージや招待カードを見たか、タップしたかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
 
   @override
   String get security => 'セキュリティ';
@@ -385,7 +385,7 @@ class SJa extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      '端末の登録、お客様のために作成された専用サーバー、サポートチャットのメッセージが削除されます。この端末の接続履歴も消去されます。\n\nこの操作は取り消せません。アプリを開き直せば、いつでも最初から始められます。';
+      '端末の登録、当社サーバー上でこの端末用に作成された認証情報、サポートチャットのメッセージが削除されます。この端末の接続履歴も消去されます。\n\nこの操作は取り消せません。アプリを開き直せば、いつでも最初から始められます。';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -418,7 +418,7 @@ class SJa extends S {
   String get homeChecking => '接続を確認しています';
 
   @override
-  String get homePreparing => 'サーバーを準備しています';
+  String get homePreparing => '接続情報を準備しています';
 
   @override
   String get homeDisconnecting => '切断しています';
@@ -499,13 +499,13 @@ class SJa extends S {
   String get yourServer => 'あなたのサーバー';
 
   @override
-  String get yourServerCaption => 'あなた専用です。ほかの誰も接続しません。';
+  String get yourServerCaption => 'Fortiva が運営し、認証情報はこの端末専用です。';
 
   @override
   String get ourServer => '当社のサーバー';
 
   @override
-  String get ourServerCaption => 'Fortiva が運営し、全員で共有しています。自分のサーバーが準備できるまで使います。';
+  String get ourServerCaption => 'Fortiva が運営し、全員で共有しています。接続情報が準備できるまで使います。';
 
   @override
   String get communityServer => 'コミュニティサーバー';
@@ -524,7 +524,7 @@ class SJa extends S {
 
   @override
   String get myServersExplainer =>
-      'Fortiva では、端末ごとに各地域の専用サーバーが用意され、その認証情報はこのインストールだけのものです。アカウントは不要です。';
+      'Fortiva では、端末ごとに各地域の当社サーバーで専用の認証情報が用意されます。その認証情報はこのインストールだけのものです。アカウントは不要です。';
 
   @override
   String get myServersInUse => '使用中';
@@ -588,7 +588,7 @@ class SJa extends S {
   }
 
   @override
-  String get myServersSubtitle => 'この端末に割り当てられたサーバー';
+  String get myServersSubtitle => '当社サーバー上のこの端末の認証情報';
 
   @override
   String get sharedServersTitle => '共有サーバー';

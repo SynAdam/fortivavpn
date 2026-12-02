@@ -334,7 +334,7 @@ class SZh extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      '发送连接报告、您的运营商和国家/地区、设备型号和系统版本，以及您是否看过或点击过我们的消息和邀请卡片。开启期间，应用还会在后台测试服务器，其中包括他人共享的公共服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
+      '发送连接报告、您的运营商和国家/地区、设备型号和系统版本，以及您是否看过或点击过我们的消息和邀请卡片。开启期间，应用还会在后台测试服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
 
   @override
   String get security => '合规';
@@ -384,7 +384,7 @@ class SZh extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      '这将移除您的设备注册、为您创建的个人服务器以及您的客服聊天消息。此手机上的连接历史也会被清除。\n\n此操作无法撤销。您随时可以重新打开应用，从头开始。';
+      '这将移除您的设备注册、在我们服务器上为此设备创建的凭据以及您的客服聊天消息。此手机上的连接历史也会被清除。\n\n此操作无法撤销。您随时可以重新打开应用，从头开始。';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -422,7 +422,7 @@ class SZh extends S {
   String get homeChecking => '正在检查连接';
 
   @override
-  String get homePreparing => '正在准备您的服务器';
+  String get homePreparing => '正在准备您的访问权限';
 
   @override
   String get homeDisconnecting => '正在断开连接';
@@ -500,13 +500,13 @@ class SZh extends S {
   String get yourServer => '您的服务器';
 
   @override
-  String get yourServerCaption => '专属于您。没有其他人通过它连接。';
+  String get yourServerCaption => '由 Fortiva 运营，凭据仅供本设备使用。';
 
   @override
   String get ourServer => '我们的服务器';
 
   @override
-  String get ourServerCaption => '由 Fortiva 运营，所有人共享。在您自己的服务器准备好之前使用。';
+  String get ourServerCaption => '由 Fortiva 运营，所有人共享。在您的访问权限准备好之前使用。';
 
   @override
   String get communityServer => '社区服务器';
@@ -523,7 +523,8 @@ class SZh extends S {
   String get myServersTitle => '您的服务器';
 
   @override
-  String get myServersExplainer => '每台 Fortiva 设备在每个位置都有自己的服务器，凭据仅属于本次安装。无需账户。';
+  String get myServersExplainer =>
+      '每台 Fortiva 设备在每个位置都会在我们的服务器上获得自己的凭据，这些凭据仅属于本次安装。无需账户。';
 
   @override
   String get myServersInUse => '使用中';
@@ -587,7 +588,7 @@ class SZh extends S {
   }
 
   @override
-  String get myServersSubtitle => '为此设备配置的服务器';
+  String get myServersSubtitle => '此设备在我们服务器上的凭据';
 
   @override
   String get sharedServersTitle => '共享服务器';

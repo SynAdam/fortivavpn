@@ -753,10 +753,10 @@ abstract class S {
   /// **'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, whether you saw or tapped our messages, Premium offers and invite card, and when the app asked Google Play for a rating. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
   String get shareDiagnosticsBody;
 
-  /// shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it. Change it whenever the iOS switch starts or stops sending or testing something.
+  /// shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it, except that the iOS app tests no public servers shared by others, so it does not name them. Change it whenever the iOS switch starts or stops sending or testing something.
   ///
   /// In en, this message translates to:
-  /// **'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
+  /// **'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.'**
   String get shareDiagnosticsBodyIos;
 
   /// No description provided for @security.
@@ -849,10 +849,10 @@ abstract class S {
   /// **'Delete your account?'**
   String get deleteAccountConfirmTitle;
 
-  /// Body of the Delete account dialog: what deleting removes. The app has no sign-in, so it lists no other account.
+  /// Body of the Delete account dialog: what deleting removes. The app has no sign-in, so it lists no other account. The device has credentials on servers Fortiva runs, which many devices use; never say it has servers of its own.
   ///
   /// In en, this message translates to:
-  /// **'This removes your device registration, the personal servers created for you, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.'**
+  /// **'This removes your device registration, the credentials made for this device on our servers, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.'**
   String get deleteAccountConfirmBody;
 
   /// Shown when GET /api/v1/app/config sends deleted_data_retention_days.
@@ -909,10 +909,10 @@ abstract class S {
   /// **'Checking connection'**
   String get homeChecking;
 
-  /// No description provided for @homePreparing.
+  /// Home status line, and the place on the server card, while the app waits for this device's credentials on our servers. Never say a server is being set up for the user.
   ///
   /// In en, this message translates to:
-  /// **'Setting up your server'**
+  /// **'Setting up your access'**
   String get homePreparing;
 
   /// No description provided for @homeDisconnecting.
@@ -1053,10 +1053,10 @@ abstract class S {
   /// **'YOUR SERVER'**
   String get yourServer;
 
-  /// No description provided for @yourServerCaption.
+  /// Line under YOUR SERVER on the home card, shown while the card holds one of this device's own servers. The server machine is run by Fortiva and many devices use it; what belongs to this device alone is its credentials on it. Never say the server is the user's alone or that no one else connects through it. Keep it about as long as the English, because the card counts toward the home screen's height.
   ///
   /// In en, this message translates to:
-  /// **'Yours alone. No one else connects through it.'**
+  /// **'Run by Fortiva, with credentials for this device alone.'**
   String get yourServerCaption;
 
   /// No description provided for @ourServer.
@@ -1065,10 +1065,10 @@ abstract class S {
   /// **'OUR SERVER'**
   String get ourServer;
 
-  /// No description provided for @ourServerCaption.
+  /// Line under OUR SERVER on the home card, shown before this device's credentials on our servers arrive. Never say the device gets a server of its own. Keep it about as long as the English, because the card counts toward the home screen's height.
   ///
   /// In en, this message translates to:
-  /// **'Run by Fortiva and shared with everyone. Used until your own server is ready.'**
+  /// **'Run by Fortiva and shared with everyone. Used until your access is ready.'**
   String get ourServerCaption;
 
   /// No description provided for @communityServer.
@@ -1095,10 +1095,10 @@ abstract class S {
   /// **'Your servers'**
   String get myServersTitle;
 
-  /// No description provided for @myServersExplainer.
+  /// Note at the top of Your servers. Each device gets its own credentials on servers Fortiva runs, which many devices use. Say the credentials belong to this install alone; never say the device gets a server of its own.
   ///
   /// In en, this message translates to:
-  /// **'Every Fortiva device is given its own server in each location, with credentials that belong to this install alone. No account is needed.'**
+  /// **'Every Fortiva device is given its own credentials on our servers in each location. They belong to this install alone. No account is needed.'**
   String get myServersExplainer;
 
   /// No description provided for @myServersInUse.
@@ -1203,10 +1203,10 @@ abstract class S {
   /// **'Resets in {minutes}m'**
   String quotaResetsInMinutes(int minutes);
 
-  /// No description provided for @myServersSubtitle.
+  /// Subtitle of the Your servers row in Settings. The device has credentials on servers Fortiva runs, which many devices use; never say servers were made or set aside for this device.
   ///
   /// In en, this message translates to:
-  /// **'The servers provisioned for this device'**
+  /// **'This device\'s credentials on our servers'**
   String get myServersSubtitle;
 
   /// No description provided for @sharedServersTitle.

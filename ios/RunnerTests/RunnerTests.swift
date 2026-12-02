@@ -75,6 +75,13 @@ final class FakeTunnel: TunnelControlling {
     func vpnPermission(completion: @escaping (Bool) -> Void) { completion(true) }
     func setBlockAdult(_ on: Bool, completion: @escaping () -> Void) { completion() }
 
+    var forgets = 0
+    var forgetError: FlutterError?
+    func forgetPayload(completion: @escaping (FlutterError?) -> Void) {
+        forgets += 1
+        completion(forgetError)
+    }
+
     func send(_ method: String, _ params: [String: Any]?, timeout: TimeInterval, completion: @escaping (CoreAnswer?) -> Void) {
         completion(stats)
     }
@@ -227,6 +234,67 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(on.coreRequest["dns"] as? [String], ["9.9.9.9"])
         XCTAssertFalse(on.settingBlockAdult(false).blockAdult)
         XCTAssertNil(on.settingBlockAdult(false).coreRequest["blockAdult"])
+    }
+}
+
+// MARK: - After the account is deleted
+
+final class ForgetPayloadTests: XCTestCase {
+    /// The configuration a connect saves, as TunnelManager.connect makes it.
+    func savedByAConnect() throws -> NETunnelProviderManager {
+        let manager = NETunnelProviderManager()
+        TunnelManager.configure(manager, try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments())))
+        return manager
+    }
+
+    /// The parts of the connect that name a door.
+    let doorParts = [testLink, testAlternate, "192.0.2.1", "198.51.100.1", "00000000-0000-4000-8000-000000000001"]
+
+    func testTheLinkIsTakenOutAndTheConfigurationStaysOurs() throws {
+        let manager = try savedByAConnect()
+        let before = try XCTUnwrap(manager.protocolConfiguration as? NETunnelProviderProtocol)
+        XCTAssertEqual(TunnelPayload(providerConfiguration: before.providerConfiguration)?.link, testLink)
+
+        XCTAssertTrue(TunnelManager.removePayload(from: manager))
+
+        let config = try XCTUnwrap(manager.protocolConfiguration as? NETunnelProviderProtocol)
+        XCTAssertNil(config.providerConfiguration)
+        // What the extension reads at a start: nothing, so a start from
+        // Settings fails rather than dial the old door.
+        XCTAssertNil(TunnelPayload(providerConfiguration: config.providerConfiguration))
+        // Still ours and still switched on, so the next connect saves over
+        // it without the Add VPN Configurations alert.
+        XCTAssertEqual(config.providerBundleIdentifier, TunnelIds.extensionBundleId)
+        XCTAssertEqual(config.serverAddress, "Fortiva")
+        XCTAssertFalse(config.disconnectOnSleep)
+        XCTAssertTrue(manager.isEnabled)
+        XCTAssertEqual(manager.localizedDescription, "Fortiva VPN")
+        for part in doorParts {
+            XCTAssertFalse(String(describing: config).contains(part), "the configuration still names a door")
+        }
+    }
+
+    func testTheDescriptionWouldShowALinkLeftBehind() throws {
+        // The check above reads the configuration's description, which
+        // holds the payload while one is there.
+        let config = try XCTUnwrap(try savedByAConnect().protocolConfiguration as? NETunnelProviderProtocol)
+        XCTAssertTrue(doorParts.contains { String(describing: config).contains($0) })
+    }
+
+    func testNothingToTakeOutMeansNoSave() throws {
+        let manager = try savedByAConnect()
+        XCTAssertTrue(TunnelManager.removePayload(from: manager))
+        XCTAssertFalse(TunnelManager.removePayload(from: manager))
+        XCTAssertFalse(TunnelManager.removePayload(from: NETunnelProviderManager()))
+    }
+
+    func testAConnectAfterwardsStoresTheNewPayload() throws {
+        let manager = try savedByAConnect()
+        TunnelManager.removePayload(from: manager)
+        let next = try XCTUnwrap(TunnelPayload(arguments: ["link": testAlternate]))
+        TunnelManager.configure(manager, next)
+        let config = try XCTUnwrap(manager.protocolConfiguration as? NETunnelProviderProtocol)
+        XCTAssertEqual(TunnelPayload(providerConfiguration: config.providerConfiguration)?.link, testAlternate)
     }
 }
 
@@ -650,6 +718,14 @@ final class ChannelTests: XCTestCase {
         XCTAssertFalse(unreadable?.message?.contains("vless") ?? true)
     }
 
+    /// The tests run in the simulator, which registers as a test device
+    /// (lib/services/test_lab.dart).
+    func testTheSimulatorIsATestDevice() {
+        let channel = TunnelChannel(tunnel: FakeTunnel(), core: FakeCore(), facts: FakeFacts())
+        XCTAssertEqual(call(channel, "isTestLab", nil) as? Bool, true)
+        XCTAssertTrue(TunnelChannel.isSimulator)
+    }
+
     func testTheAnswersAndroidsDartExpects() {
         let tunnel = FakeTunnel()
         let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
@@ -668,6 +744,18 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(stats?["bytes_down"] as? Int, 20)
         XCTAssertEqual(stats?["network"] as? String, "wifi")
         XCTAssertEqual(stats?["metered"] as? Bool, false)
+    }
+
+    /// After the account is deleted the app asks once; a failure reaches
+    /// Dart as an error, which the deletion does not pass on.
+    func testForgetLink() {
+        let tunnel = FakeTunnel()
+        let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
+        XCTAssertNil(call(channel, "forgetLink", nil))
+        XCTAssertEqual(tunnel.forgets, 1)
+        tunnel.forgetError = FlutterError(code: TunnelErrors.exception, message: "[NEVPNErrorDomain] code=5", details: nil)
+        XCTAssertEqual((call(channel, "forgetLink", nil) as? FlutterError)?.code, "EXCEPTION")
+        XCTAssertEqual(tunnel.forgets, 2)
     }
 
     /// While our tunnel is up the app's door checks are bound to the
@@ -918,7 +1006,7 @@ final class LoggingTests: XCTestCase {
 
     /// No Swift of the app or the extension logs a word or an object in
     /// public, or uses NSLog or print, which iOS keeps unredacted. Numbers
-    /// may be public (ios/DEVICE-TESTS.md reads them).
+    /// may be public (ios/device-kit reads them).
     func testNoSwiftLogsAValue() throws {
         let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         var checked = 0

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
 import '../api/config_service.dart';
 import '../api/device_service.dart';
+import '../core/store_rules.dart';
 import '../data/models/probe_candidate.dart';
 import '../data/models/server.dart';
 import '../utils/vless_link.dart';
@@ -138,7 +139,11 @@ class CandidateProber {
   ///
   /// Never throws. A candidate measurement is the least important thing the
   /// app does, and nothing about it is worth surfacing to a user.
+  ///
+  /// Nothing where the app uses no community links
+  /// (StoreRules.usesCommunityLinks): a candidate can be one.
   Future<void> maybeRun({required bool idle}) async {
+    if (!StoreRules.usesCommunityLinks) return;
     if (_running || !idle) return;
     _running = true;
     _runs++;

@@ -335,7 +335,7 @@ class SKo extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      '연결 보고서, 통신사와 국가, 기기 모델과 시스템 버전, 그리고 메시지와 초대 카드를 보거나 탭했는지 여부를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트하며, 여기에는 다른 사람들이 공유하는 공개 서버도 포함됩니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
+      '연결 보고서, 통신사와 국가, 기기 모델과 시스템 버전, 그리고 메시지와 초대 카드를 보거나 탭했는지 여부를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트합니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
 
   @override
   String get security => '보안';
@@ -385,7 +385,7 @@ class SKo extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      '기기 등록, 회원님을 위해 만들어진 전용 서버, 지원팀과의 채팅 메시지가 삭제됩니다. 이 휴대폰의 연결 기록도 지워집니다.\n\n되돌릴 수 없습니다. 앱을 다시 열면 언제든 처음부터 시작할 수 있습니다.';
+      '기기 등록, 저희 서버에 이 기기용으로 만들어진 인증 정보, 지원팀과의 채팅 메시지가 삭제됩니다. 이 휴대폰의 연결 기록도 지워집니다.\n\n되돌릴 수 없습니다. 앱을 다시 열면 언제든 처음부터 시작할 수 있습니다.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -418,7 +418,7 @@ class SKo extends S {
   String get homeChecking => '연결 확인 중';
 
   @override
-  String get homePreparing => '서버를 준비하는 중';
+  String get homePreparing => '접속 정보를 준비하는 중';
 
   @override
   String get homeDisconnecting => '연결을 끊는 중';
@@ -498,14 +498,14 @@ class SKo extends S {
   String get yourServer => '내 서버';
 
   @override
-  String get yourServerCaption => '나만의 서버입니다. 다른 사람은 연결하지 않습니다.';
+  String get yourServerCaption => 'Fortiva가 운영하며, 인증 정보는 이 기기 전용입니다.';
 
   @override
   String get ourServer => '우리 서버';
 
   @override
   String get ourServerCaption =>
-      'Fortiva가 운영하고 모두가 함께 씁니다. 내 서버가 준비될 때까지 사용합니다.';
+      'Fortiva가 운영하고 모두가 함께 씁니다. 접속 정보가 준비될 때까지 사용합니다.';
 
   @override
   String get communityServer => '커뮤니티 서버';
@@ -524,7 +524,7 @@ class SKo extends S {
 
   @override
   String get myServersExplainer =>
-      'Fortiva는 기기마다 지역별 전용 서버를 제공하며, 인증 정보는 이 설치본에만 속합니다. 계정은 필요하지 않습니다.';
+      'Fortiva는 기기마다 지역별로 저희 서버에 전용 인증 정보를 제공합니다. 이 인증 정보는 이 설치본에만 속합니다. 계정은 필요하지 않습니다.';
 
   @override
   String get myServersInUse => '사용 중';
@@ -588,7 +588,7 @@ class SKo extends S {
   }
 
   @override
-  String get myServersSubtitle => '이 기기에 배정된 서버';
+  String get myServersSubtitle => '저희 서버에 있는 이 기기의 인증 정보';
 
   @override
   String get sharedServersTitle => '공용 서버';

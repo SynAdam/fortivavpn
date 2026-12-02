@@ -32,6 +32,7 @@ import '../../services/ping_service.dart';
 import '../../services/vpn_event_reporter.dart';
 import '../../services/vpn_service.dart';
 import '../form_factor.dart';
+import '../store_rules.dart';
 
 /// How a fallback through shared links ended. See [ConnectFlow].
 enum _Fallback {
@@ -669,9 +670,15 @@ class ConnectFlow extends ChangeNotifier {
 
   /// Whether the stage of [kind] belongs on screen at all. The backup
   /// network does not where it can never run: not on this device, off in
-  /// the backend's settings, or not allowed for this device.
-  bool stageAvailable(RouteKind kind) =>
-      kind != RouteKind.backup || _backupAvailable || _entered.contains(kind);
+  /// the backend's settings, or not allowed for this device. Where the app
+  /// uses no community links ([StoreRules.usesCommunityLinks]), the shared
+  /// links' stage shows only once a try has entered it.
+  bool stageAvailable(RouteKind kind) => switch (kind) {
+    RouteKind.own => true,
+    RouteKind.community =>
+      StoreRules.usesCommunityLinks || _entered.contains(kind),
+    RouteKind.backup => _backupAvailable || _entered.contains(kind),
+  };
 
   /// How far the try has got, while it searches: the furthest stage it has
   /// entered, counted among the stages on screen. Null otherwise.
@@ -976,6 +983,7 @@ class ConnectFlow extends ChangeNotifier {
     TraceTrigger trigger = TraceTrigger.tap,
   }) async {
     if (isBusy || paths.isEmpty) return;
+    picked = _usable(picked);
     _retries = 0;
     _afterStall = afterStall;
     final armed = _armTapDial(afterStall);
@@ -1431,6 +1439,7 @@ class ConnectFlow extends ChangeNotifier {
     TraceTrigger trigger = TraceTrigger.tap,
   }) async {
     if (isBusy) return;
+    picked = _usable(picked);
     _retries = 0;
     _afterStall = afterStall;
     final armed = _armTapDial(afterStall);
@@ -3874,18 +3883,32 @@ class ConnectFlow extends ChangeNotifier {
     }
   }
 
-  /// The shared links [shared] gives, or none when it fails.
+  /// The shared links [shared] gives, or none when it fails. Never a
+  /// community link where the app uses none ([StoreRules.usesCommunityLinks]).
   Future<List<Server>> _sharedLinks(
     Future<List<Server>> Function()? shared,
   ) async {
     if (shared == null) return const [];
     try {
-      return await shared();
+      final links = await shared();
+      if (StoreRules.usesCommunityLinks) return links;
+      return [
+        for (final s in links)
+          if (!s.isCommunity) s,
+      ];
     } catch (e) {
       debugPrint('ConnectFlow: could not get the shared links: $e');
       return const [];
     }
   }
+
+  /// [server], or null when it is a community link and the app uses none
+  /// on this platform ([StoreRules.usesCommunityLinks]). For the link a tap
+  /// puts first.
+  static Server? _usable(Server? server) =>
+      server != null && server.isCommunity && !StoreRules.usesCommunityLinks
+      ? null
+      : server;
 
   /// Where this tap found a door of the device's own closed: the server
   /// name or address each one reaches ([VlessLink.endpoint]).

@@ -3,7 +3,7 @@
 `FortivaCore.xcframework` is the tunnel core of the iOS app: the shared Go
 core in [`windows/core`](../../windows/core), the same one Windows, macOS and
 the router run, built for iOS with the same patched Xray-core Android ships.
-The packet tunnel extension runs the tunnel with it, and the app checks doors
+The packet tunnel extension runs the tunnel with it, and the app checks links
 with it. It replaces LibXray and hev-socks5-tunnel
 (`tunnel-parity-design.md`, iOS readiness notes, option B).
 
@@ -42,7 +42,7 @@ and published with the rest of this folder.
 | Patch | What it does |
 |---|---|
 | `xray-nogpl-ss2022.patch` | Shadowsocks 2022 is built only without the `fortiva_nogpl` tag. Its code uses sing and sing-shadowsocks, which are GPL-3.0, and the iOS app may hold no GPL code ([`LICENSING.md`](../../LICENSING.md)). The iOS app therefore cannot dial Shadowsocks 2022 links; the link reader refuses them up front. |
-| `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. The servers have no IPv6 to send traffic out from. |
+| `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. |
 | `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
 | `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 512 connections at once (upstream: 65,535). iOS ends an extension over 50 MiB. The numbers are a starting point for the memory test on a phone. |
 | `xray-tun-lookup-flows.patch` | A UDP flow to port 53 through the TUN inbound counts its queries and answers. Once every query has an answer, it ends after 1 s with no packet either way; while one still waits, after 20 s. Upstream keeps it for the idle time, 300 s by default. Each lookup comes from a port of its own, and in a test on a Mac the lookups held this way took the core past the 50 MiB at which iOS ends the extension. TCP, and UDP to other ports, keep the idle time. |
@@ -60,8 +60,8 @@ It refuses to finish when:
   for iOS 15.0;
 - the framework holds `sagernet/sing`, a path of the machine that built it,
   or exports anything but the four functions;
-- it lacks REALITY, Vision, the autoselect outbound, the TUN inbound or the
-  finalmask fragment, or was built without the iOS patches;
+- it lacks a part of Xray-core the app needs (`build.sh` names each), or
+  was built without the iOS patches;
 - a program that calls the four functions does not link against each slice;
 - a `.dat` file under `ios/` or in the framework is not on the record of
   permissively licensed routing data ([`check_geo.sh`](check_geo.sh),
@@ -107,9 +107,9 @@ string with `FortivaFree`. The answer is the desktop pipe's:
 | `FortivaFree(text)` | Frees a returned string. |
 
 The calls: `hello`, `status`, `prepare` (the connect arguments of the app's
-channel; answers once the doors answered, with the state `connecting`, or
-failed, with the state `failed` and a reason, or `NOT_CONNECTED` when a
-`stop` or another `prepare` replaced it meanwhile), `stop`, `tunnelStats`,
+channel; answers with the state `connecting`, or with the state `failed`
+and a reason, or `NOT_CONNECTED` when a `stop` or another `prepare`
+replaced it meanwhile), `stop`, `tunnelStats`,
 `realPing`, `realPingDetail`, `setNat64` (`{prefixes, ipv4}`, from the
 system's path), `networkChanged`, `diagnostics` and `logs`.
 
@@ -117,17 +117,16 @@ A start in the extension: `FortivaInit` with `"process": "extension"`, the
 app group's folder and a memory limit of 30 MiB, `prepare`,
 `setTunnelNetworkSettings`, then `FortivaAttachTun` with the utun's
 descriptor. On an IPv6-only network with NAT64, `setNat64` first, so IPv4
-door addresses are dialled through the network's prefix.
+addresses are dialled through the network's prefix.
 
 ### Rules for the app and the extension
 
 The app and the extension follow these since they moved to FortivaCore
-(design PR 11). The change that binds the app's door checks to the
-physical interface (design PR 13) changes the third.
+(design PR 11).
 
 - **Never on the main thread.** `FortivaInit`, `FortivaCall` and
   `FortivaAttachTun` block until they answer. `prepare` can take more than
-  8 seconds and a door check up to its timeout. A blocked main thread
+  8 seconds and a link check up to its timeout. A blocked main thread
   freezes the app, and iOS's watchdog can end it. Run them on a background
   queue and reply to Flutter on the main thread.
 - **One process name each.** The extension passes `"process": "extension"`
@@ -136,13 +135,9 @@ physical interface (design PR 13) changes the third.
   two could share a folder. Each passes a folder of its own under
   Application Support instead, because the app group holds only
   `state.json`; the extension puts `lastCrash` into that record.
-- **`setNat64` in the app.** The prefix applies to every dial in the
-  process, the app's door checks included. While our tunnel is up, the
-  app's sockets go through the tunnel, which refuses IPv6. Until the
-  checks are bound to the physical interface (PR 13), the app sends
-  `"ipv4": true` while connected; otherwise every check of an IPv4 door is
-  translated to IPv6 and refused. The extension's own sockets do not enter
-  its tunnel, so it sends what its path says.
+- **`setNat64` in each process.** The prefix applies to every dial in
+  the process that sets it, so the app and the extension each send their
+  own (`Runner/TunnelChannel.swift`, `tunnel-ext/PacketTunnelProvider.swift`).
 
 ## Licence notices in the app
 
@@ -163,9 +158,9 @@ bottom of Settings (`lib/services/tunnel_notices.dart`).
   `footprint(1)`:
   `FORTIVA_FOOTPRINT=1 go test ./internal/engine -run '^TestFootprint$' -count=1 -v`
   (with the `-modfile` and `-tags` of the iOS build). On 2026-11-30, with
-  the iOS core and five doors: 11.9 MiB at start (3.5 MiB of it the load
-  fixups of `__DATA_CONST`), 14.3 MiB with the doors up, 30.2 MiB with 200
-  connections open (about 7 goroutines and 80 KiB per connection), and a
+  the iOS core: 11.9 MiB at start (3.5 MiB of it the load fixups of
+  `__DATA_CONST`), 14.3 MiB once connected, 30.2 MiB with 200 connections
+  open (about 7 goroutines and 80 KiB per connection), and a
   peak of 31.9 MiB during eight 16 MiB downloads at once, against 38.6 MiB
   for the same load on the desktop core. The extension's Swift and the
   system libraries come on top. A phone decides.
@@ -180,6 +175,5 @@ bottom of Settings (`lib/services/tunnel_notices.dart`).
   two things on a real utun: that closing the core's copy of the descriptor
   wakes the read loop, and that setting the copy non-blocking (which also
   sets the extension's own descriptor, as upstream already does) is safe.
-- No test has run on an IPv6-only network with NAT64. With a NAT64 prefix
-  set, direct UDP to a public IPv4 address is not translated
-  (`windows/core/README.md`, "Not done yet").
+- No test has run on an IPv6-only network with NAT64. What NAT64 does
+  not cover yet is in `windows/core/README.md`, "Not done yet".

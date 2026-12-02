@@ -147,9 +147,9 @@
   "@shareDiagnosticsBody": {
     "description": "Under the Share connection diagnostics switch in Settings. The first sentence names what the switch sends, and is Google Play's disclosure: keep it as it is. The next two say that the switch also lets the app test servers in the background, public servers shared by others among them, and that turning it off stops those tests. Change it whenever the switch starts or stops sending or testing something."
   },
-  "shareDiagnosticsBodyIos": "Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.",
+  "shareDiagnosticsBodyIos": "Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.",
   "@shareDiagnosticsBodyIos": {
-    "description": "shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it. Change it whenever the iOS switch starts or stops sending or testing something."
+    "description": "shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it, except that the iOS app tests no public servers shared by others, so it does not name them. Change it whenever the iOS switch starts or stops sending or testing something."
   },
   "security": "Compliance",
   "privacyDashboard": "Endpoint Analysis",
@@ -166,9 +166,9 @@
   "deleteAccount": "Delete account",
   "deleteAccountSubtitle": "Permanently remove this device and your data",
   "deleteAccountConfirmTitle": "Delete your account?",
-  "deleteAccountConfirmBody": "This removes your device registration, the personal servers created for you, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.",
+  "deleteAccountConfirmBody": "This removes your device registration, the credentials made for this device on our servers, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.",
   "@deleteAccountConfirmBody": {
-    "description": "Body of the Delete account dialog: what deleting removes. The app has no sign-in, so it lists no other account."
+    "description": "Body of the Delete account dialog: what deleting removes. The app has no sign-in, so it lists no other account. The device has credentials on servers Fortiva runs, which many devices use; never say it has servers of its own."
   },
   "deleteAccountConfirmRetention": "Your account record is removed immediately. Copies in backups and anonymous server logs are cleared within {days, plural, one{{days} day} other{{days} days}}.",
   "@deleteAccountConfirmRetention": {
@@ -190,7 +190,10 @@
   "deleteAccountFailed": "Could not delete your account. Check your connection and try again.",
   "homeTapToConnect": "Tap to connect",
   "homeChecking": "Checking connection",
-  "homePreparing": "Setting up your server",
+  "homePreparing": "Setting up your access",
+  "@homePreparing": {
+    "description": "Home status line, and the place on the server card, while the app waits for this device's credentials on our servers. Never say a server is being set up for the user."
+  },
   "homeDisconnecting": "Disconnecting",
   "homeFindingPath": "Finding a path",
   "diagCheckingInternet": "Checking your internet",
@@ -243,9 +246,15 @@
     "description": "Under killSwitchSteps. Says what happens while the setting is on (other apps have no internet until Fortiva connects) and how to undo it. Use the same Android label as killSwitchSteps."
   },
   "yourServer": "YOUR SERVER",
-  "yourServerCaption": "Yours alone. No one else connects through it.",
+  "yourServerCaption": "Run by Fortiva, with credentials for this device alone.",
+  "@yourServerCaption": {
+    "description": "Line under YOUR SERVER on the home card, shown while the card holds one of this device's own servers. The server machine is run by Fortiva and many devices use it; what belongs to this device alone is its credentials on it. Never say the server is the user's alone or that no one else connects through it. Keep it about as long as the English, because the card counts toward the home screen's height."
+  },
   "ourServer": "OUR SERVER",
-  "ourServerCaption": "Run by Fortiva and shared with everyone. Used until your own server is ready.",
+  "ourServerCaption": "Run by Fortiva and shared with everyone. Used until your access is ready.",
+  "@ourServerCaption": {
+    "description": "Line under OUR SERVER on the home card, shown before this device's credentials on our servers arrive. Never say the device gets a server of its own. Keep it about as long as the English, because the card counts toward the home screen's height."
+  },
   "communityServer": "COMMUNITY SERVER",
   "communityServerCaption": "A public server shared by others. Fortiva does not run it.",
   "@communityServerCaption": {
@@ -261,7 +270,10 @@
     }
   },
   "myServersTitle": "Your servers",
-  "myServersExplainer": "Every Fortiva device is given its own server in each location, with credentials that belong to this install alone. No account is needed.",
+  "myServersExplainer": "Every Fortiva device is given its own credentials on our servers in each location. They belong to this install alone. No account is needed.",
+  "@myServersExplainer": {
+    "description": "Note at the top of Your servers. Each device gets its own credentials on servers Fortiva runs, which many devices use. Say the credentials belong to this install alone; never say the device gets a server of its own."
+  },
   "myServersInUse": "In use",
   "myServersEmpty": "No servers assigned yet",
   "myServersRetry": "Try again",
@@ -320,7 +332,10 @@
       }
     }
   },
-  "myServersSubtitle": "The servers provisioned for this device",
+  "myServersSubtitle": "This device's credentials on our servers",
+  "@myServersSubtitle": {
+    "description": "Subtitle of the Your servers row in Settings. The device has credentials on servers Fortiva runs, which many devices use; never say servers were made or set aside for this device."
+  },
   "sharedServersTitle": "Shared servers",
   "sharedServersSubtitle": "Public locations, used as a fallback",
   "tabOfficial": "Our servers",

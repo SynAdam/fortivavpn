@@ -200,6 +200,10 @@ protocol TunnelControlling: AnyObject {
     /// ours that is saved and switched on, iOS's form of Android's consent.
     func vpnPermission(completion: @escaping (Bool) -> Void)
     func setBlockAdult(_ on: Bool, completion: @escaping () -> Void)
+    /// After the account is deleted: stops our tunnel if it is up, then
+    /// saves our configuration without the payload, so it no longer holds
+    /// the link. Nil when that is done or there is no configuration of ours.
+    func forgetPayload(completion: @escaping (FlutterError?) -> Void)
     /// One call to the extension's core, or nil when it is not running or
     /// did not answer in time.
     func send(_ method: String, _ params: [String: Any]?, timeout: TimeInterval, completion: @escaping (CoreAnswer?) -> Void)
@@ -255,18 +259,22 @@ final class TunnelManager: TunnelControlling {
 
     @objc private func statusChanged(_ note: Notification) {
         guard let connection = note.object as? NEVPNConnection, Self.isOurs(connection.manager) else { return }
-        let apply = { [weak self] in
-            guard let self = self else { return }
-            let status = connection.status
-            self.status = status
-            let down = status == .disconnected || status == .invalid
-            let record = down ? TunnelRecordStore.read() : nil
-            if let line = self.tracker.line(for: status, record: record, now: TunnelRecord.nowMs()) {
-                if let record = record { self.markReported(record.startId) }
-                self.send(line)
-            }
+        if Thread.isMainThread {
+            apply(connection.status)
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.apply(connection.status) }
         }
-        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    /// Sends the line for a new status of our configuration, if it has one.
+    private func apply(_ status: NEVPNStatus) {
+        self.status = status
+        let down = status == .disconnected || status == .invalid
+        let record = down ? TunnelRecordStore.read() : nil
+        if let line = tracker.line(for: status, record: record, now: TunnelRecord.nowMs()) {
+            if let record = record { markReported(record.startId) }
+            send(line)
+        }
     }
 
     // MARK: - connect and disconnect
@@ -327,13 +335,15 @@ final class TunnelManager: TunnelControlling {
         }
     }
 
-    /// Lets a stop in progress finish, and stops a tunnel that is up, before
-    /// a new start. The stop for a restart is not sent on the stream.
-    private func waitForStop(_ ours: NETunnelProviderManager?, then next: @escaping () -> Void) {
+    /// Lets a stop in progress finish, and stops a tunnel that is up. The
+    /// stop for a restart before a new start is not sent on the stream; any
+    /// other stop goes out as the app's own, with no reason.
+    private func waitForStop(_ ours: NETunnelProviderManager?, restart: Bool = true,
+                             then next: @escaping () -> Void) {
         guard let connection = ours?.connection else { return next() }
         switch connection.status {
         case .connected, .connecting, .reasserting:
-            tracker.restarting = true
+            if restart { tracker.restarting = true } else { tracker.userStop = true }
             connection.stopVPNTunnel()
         case .disconnecting:
             break
@@ -345,10 +355,13 @@ final class TunnelManager: TunnelControlling {
             let status = connection.status
             if status == .disconnected || status == .invalid || Date() > deadline {
                 self.status = status
-                // The tracker clears `restarting` when the stop's own status
-                // change arrives. Should none arrive, it is cleared here.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    self?.tracker.restarting = false
+                if restart {
+                    // The tracker clears `restarting` when the stop's own
+                    // status change arrives. Should none arrive, it is
+                    // cleared here.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                        self?.tracker.restarting = false
+                    }
                 }
                 return next()
             }
@@ -393,6 +406,49 @@ final class TunnelManager: TunnelControlling {
             ours.protocolConfiguration = config
             ours.saveToPreferences { _ in DispatchQueue.main.async(execute: completion) }
         }
+    }
+
+    // MARK: - After the account is deleted
+
+    /// The configuration stays, switched on or off as it was, so the next
+    /// connect saves over it without the Add VPN Configurations alert. A
+    /// start from Settings then finds no payload and fails (bad_profile).
+    func forgetPayload(completion: @escaping (FlutterError?) -> Void) {
+        generation += 1
+        loadOurs { [weak self] ours, error in
+            guard let self = self else { return completion(nil) }
+            if let error = error {
+                return completion(TunnelErrors.flutter(error, saving: false))
+            }
+            guard let ours = ours else { return completion(nil) }
+            let wasUp = [.connected, .connecting, .reasserting, .disconnecting].contains(ours.connection.status)
+            self.waitForStop(ours, restart: false) {
+                // The stop's line goes out before the answer, so the app
+                // hears that the tunnel is down while the deletion runs.
+                if wasUp { self.apply(ours.connection.status) }
+                self.manager = ours
+                guard Self.removePayload(from: ours) else { return completion(nil) }
+                ours.saveToPreferences { error in
+                    DispatchQueue.main.async {
+                        completion(error.map { TunnelErrors.flutter($0, saving: false) })
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes the payload out of a configuration of ours and keeps the rest:
+    /// the extension it starts, the name Settings shows and whether it is
+    /// switched on. Answers whether there was anything to take out.
+    @discardableResult
+    static func removePayload(from manager: NETunnelProviderManager) -> Bool {
+        guard let config = manager.protocolConfiguration as? NETunnelProviderProtocol,
+              let stored = config.providerConfiguration, !stored.isEmpty else {
+            return false
+        }
+        config.providerConfiguration = nil
+        manager.protocolConfiguration = config
+        return true
     }
 
     // MARK: - Messages to the extension
@@ -454,7 +510,7 @@ final class TunnelManager: TunnelControlling {
     /// The configuration for a connect: our extension, the payload, and a
     /// name in Settings. The server address is a word, not the door's
     /// address, because Settings shows it.
-    private static func configure(_ manager: NETunnelProviderManager, _ payload: TunnelPayload) {
+    static func configure(_ manager: NETunnelProviderManager, _ payload: TunnelPayload) {
         let config = (manager.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()
         config.providerBundleIdentifier = TunnelIds.extensionBundleId
         config.serverAddress = "Fortiva"

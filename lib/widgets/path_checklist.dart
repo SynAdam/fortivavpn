@@ -134,7 +134,8 @@ class PathChecklist extends StatelessWidget {
     final progress = flow.stageProgress;
     final next = flow.nextTryFrom;
     final retryAt = flow.retryAt;
-    final Widget? caption = progress != null
+    // No "Stage 1 of 1": with one stage on screen the line says nothing.
+    final Widget? caption = progress != null && progress.count > 1
         ? _Caption(
             NumberLocalizer.localize(
               l10n.stageProgress(progress.number, progress.count),
@@ -204,13 +205,17 @@ class PathChecklist extends StatelessWidget {
   Widget _gettingServers(BuildContext context, S l10n) {
     final shown = [
       RouteKind.own,
-      RouteKind.community,
+      if (flow.stageAvailable(RouteKind.community)) RouteKind.community,
       if (flow.backupMayRun) RouteKind.backup,
     ];
     return _frame([
-      _Caption(
-        NumberLocalizer.localize(l10n.stageProgress(1, shown.length), context),
-      ),
+      if (shown.length > 1)
+        _Caption(
+          NumberLocalizer.localize(
+            l10n.stageProgress(1, shown.length),
+            context,
+          ),
+        ),
       for (final kind in shown)
         _StageGroup(
           key: ValueKey('stage ${kind.name}'),

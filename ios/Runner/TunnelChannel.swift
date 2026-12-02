@@ -106,6 +106,10 @@ final class TunnelChannel {
         case "setBlockAdult":
             tunnel.setBlockAdult(args["on"] as? Bool ?? false) { reply(nil) }
 
+        case "forgetLink":
+            // After the account is deleted (lib/api/account_service.dart).
+            tunnel.forgetPayload { reply($0) }
+
         case "takeSlot":
             // Enabling our configuration on a tapped connect is the take.
             reply(false)
@@ -194,6 +198,12 @@ final class TunnelChannel {
 
         case "notices":
             background { reply(Notices.text()) }
+
+        case "isTestLab":
+            // A Simulator build registers as a test device, which the
+            // backend leaves out of its counts (lib/services/test_lab.dart).
+            // A phone answers false, as it did with no answer at all.
+            reply(Self.isSimulator)
 
         default:
             // connectPsiphon and forgetPsiphon (no Psiphon on iOS),
@@ -321,4 +331,16 @@ enum Notices {
             .appendingPathComponent("Notices.txt")
         return try? String(contentsOf: url, encoding: .utf8)
     }
+}
+
+extension TunnelChannel {
+    /// Whether this build runs in the iOS Simulator, which cannot run the
+    /// tunnel. Known when the app is compiled.
+    static let isSimulator: Bool = {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return false
+        #endif
+    }()
 }

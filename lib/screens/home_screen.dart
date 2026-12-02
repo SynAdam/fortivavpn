@@ -137,6 +137,15 @@ class HomeScreen extends StatefulWidget {
   /// moment later. App-side timing, not a rule of the service.
   static const tapSheetLate = Duration(seconds: 15);
 
+  /// Whether the server card opens Your servers rather than the community
+  /// list: once the device has servers of its own or its allowance is
+  /// spent, and always where the app uses no community links
+  /// (StoreRules.usesCommunityLinks). See _openServerList.
+  static bool opensOwnServers(DedicatedState dedicated) =>
+      dedicated.hasServers ||
+      dedicated.isBlocked ||
+      !StoreRules.usesCommunityLinks;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -1294,8 +1303,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// only way back onto them; that screen carries the link on to the
   /// shared list, so nothing is unreachable from it.
   void _openServerList() {
-    final dedicated = context.read<DedicatedState>();
-    final useOwn = dedicated.hasServers || dedicated.isBlocked;
+    final useOwn = HomeScreen.opensOwnServers(context.read<DedicatedState>());
     Navigator.push(
       context,
       SlideUpFadeTransition(
@@ -2044,53 +2052,67 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         topBar,
 
-        // The button owns the screen. Everything else is a footnote.
-        //
-        // Centred when it fits and scrolled when it does not. What sits
-        // above the button varies a lot in height: the checklist grows a
-        // row per door, and the error bar below grows with the sentence in
-        // it, which on a short phone in a wordier language left the button
-        // overflowing off the bottom.
-        //
-        // The chatbot button sits in the bottom end corner of this area,
-        // just above the server card and anything over it, and never on
-        // top of the power button or the lines under it. See
-        // CornerButtonLayout.
-        //
-        // The light behind it follows the button's state and leaves the
-        // layout as it is.
+        // Everything under the top bar. While it fits, the button's area
+        // takes the room the parts under it leave, and those parts sit at
+        // the bottom of the screen. When it does not fit, the whole of it
+        // scrolls as one page (_HeroOverFooter). Found 2026-12-02 on a
+        // 375x667 iPhone: the area above the server card scrolled on its
+        // own and was only 140 to 380 tall there, so the checklist ran
+        // under the server card after its first line, the error bar
+        // covered the status line, and with larger text the button itself.
         Expanded(
-          child: StateWash(
-            face: face,
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: CornerButtonLayout(
-                    key: _buttonLayoutKey,
-                    besideWidth: PowerButton.defaultSize,
-                    // The view cuts what it scrolls, so on a short phone a
-                    // button pressed to its top edge lost the top of its
-                    // glow.
-                    topRoom: _glowRoom,
-                    // Draws nothing until the backend says the chat is on,
-                    // and rebuilds on its own.
-                    button: const ChatbotButton(),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [...button, ?checklist],
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: _HeroOverFooter(
+                  // The button owns the screen. Everything else is a
+                  // footnote.
+                  //
+                  // Centred when it fits. What sits above the button
+                  // varies a lot in height: the checklist grows a row per
+                  // door, and the error bar below grows with the sentence
+                  // in it.
+                  //
+                  // The chatbot button sits in the bottom end corner of
+                  // this area, just above the server card and anything
+                  // over it, and never on top of the power button or the
+                  // lines under it. See CornerButtonLayout.
+                  //
+                  // The light behind it follows the button's state and
+                  // leaves the layout as it is.
+                  hero: StateWash(
+                    face: face,
+                    child: CornerButtonLayout(
+                      key: _buttonLayoutKey,
+                      besideWidth: PowerButton.defaultSize,
+                      // The view cuts what it scrolls, so on a short phone
+                      // a button pressed to its top edge lost the top of
+                      // its glow.
+                      topRoom: _glowRoom,
+                      // Draws nothing until the backend says the chat is
+                      // on, and rebuilds on its own.
+                      button: const ChatbotButton(),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [...button, ?checklist],
+                      ),
                     ),
+                  ),
+                  footer: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ...notices,
+                      serverCard,
+                      ...footer,
+                      const SizedBox(height: 16),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ),
-
-        ...notices,
-        serverCard,
-        ...footer,
-        const SizedBox(height: 16),
       ],
     );
   }
@@ -2213,6 +2235,78 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ],
     );
+  }
+}
+
+/// The phone's home screen under the top bar: the [hero] (the power button,
+/// the status line and the checklist) over the [footer] (the notices, the
+/// server card, the data line and the shortcuts).
+///
+/// It goes inside the scroll view that holds both, with the height of that
+/// view as its minimum height. The footer is laid out first, at its own
+/// height. The hero then gets the rest of the view as its minimum height,
+/// as an Expanded would give it, and is as tall as it needs when that is
+/// more. So while everything fits, the hero fills the room and the footer
+/// sits at the bottom of the view, as before. When it does not fit, the
+/// two are taller than the view together and the view scrolls: nothing is
+/// drawn over anything else, and every part can be scrolled to.
+///
+/// The hero reads the room it gets as its view (CornerButtonLayout), so
+/// CornerButtonLayout.fitsWith still tells whether the power button and
+/// the status line fit above the footer.
+class _HeroOverFooter extends MultiChildRenderObjectWidget {
+  _HeroOverFooter({required Widget hero, required Widget footer})
+    : super(children: [hero, footer]);
+
+  @override
+  _RenderHeroOverFooter createRenderObject(BuildContext context) =>
+      _RenderHeroOverFooter();
+}
+
+class _HeroOverFooterParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderHeroOverFooter extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _HeroOverFooterParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _HeroOverFooterParentData> {
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _HeroOverFooterParentData) {
+      child.parentData = _HeroOverFooterParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final hero = firstChild!;
+    final footer = childAfter(hero)!;
+    final width = constraints.maxWidth.isFinite
+        ? constraints.maxWidth
+        : constraints.minWidth;
+    footer.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
+    final room = math.max(0.0, constraints.minHeight - footer.size.height);
+    hero.layout(
+      BoxConstraints(minWidth: width, maxWidth: width, minHeight: room),
+      parentUsesSize: true,
+    );
+    (hero.parentData! as _HeroOverFooterParentData).offset = Offset.zero;
+    (footer.parentData! as _HeroOverFooterParentData).offset = Offset(
+      0,
+      hero.size.height,
+    );
+    size = constraints.constrain(
+      Size(width, hero.size.height + footer.size.height),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }
 

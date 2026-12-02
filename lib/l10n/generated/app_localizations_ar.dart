@@ -336,7 +336,7 @@ class SAr extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'تُرسَل تقارير الاتصال، وشركة الاتصالات والبلد، وطراز الجهاز وإصدار النظام، وما إذا كنت قد رأيت رسائلنا وبطاقة الدعوة أو نقرت عليها. وما دام هذا الخيار مفعّلًا، يختبر التطبيق أيضًا الخوادم في الخلفية، ومنها خوادم عامة يشاركها آخرون. وإيقافه يوقف هذه الاختبارات. لا نرى أبدًا الصفحات التي تفتحها ولا ما ترسله.';
+      'تُرسَل تقارير الاتصال، وشركة الاتصالات والبلد، وطراز الجهاز وإصدار النظام، وما إذا كنت قد رأيت رسائلنا وبطاقة الدعوة أو نقرت عليها. وما دام هذا الخيار مفعّلًا، يختبر التطبيق أيضًا الخوادم في الخلفية. وإيقافه يوقف هذه الاختبارات. لا نرى أبدًا الصفحات التي تفتحها ولا ما ترسله.';
 
   @override
   String get security => 'الأمان';
@@ -386,7 +386,7 @@ class SAr extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'سيؤدي هذا إلى إزالة تسجيل جهازك، والخوادم الخاصة التي أُنشئت لك، ورسائلك في دردشة الدعم. كما سيُمحى سجل الاتصال على هذا الهاتف.\n\nلا يمكن التراجع عن هذا الإجراء. يمكنك البدء من جديد في أي وقت بإعادة فتح التطبيق.';
+      'سيؤدي هذا إلى إزالة تسجيل جهازك، وبيانات الاعتماد التي أُنشئت لهذا الجهاز على خوادمنا، ورسائلك في دردشة الدعم. كما سيُمحى سجل الاتصال على هذا الهاتف.\n\nلا يمكن التراجع عن هذا الإجراء. يمكنك البدء من جديد في أي وقت بإعادة فتح التطبيق.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -429,7 +429,7 @@ class SAr extends S {
   String get homeChecking => 'جارٍ التحقق من الاتصال';
 
   @override
-  String get homePreparing => 'جارٍ إعداد خادمك';
+  String get homePreparing => 'جارٍ إعداد وصولك';
 
   @override
   String get homeDisconnecting => 'جارٍ قطع الاتصال';
@@ -514,14 +514,15 @@ class SAr extends S {
   String get yourServer => 'خادمك';
 
   @override
-  String get yourServerCaption => 'لك وحدك. لا أحد غيرك يتصل عبره.';
+  String get yourServerCaption =>
+      'تديره Fortiva، ببيانات اعتماد لهذا الجهاز وحده.';
 
   @override
   String get ourServer => 'خادمنا';
 
   @override
   String get ourServerCaption =>
-      'تديره Fortiva ومشترك مع الجميع. يُستخدم إلى أن يصبح خادمك جاهزًا.';
+      'تديره Fortiva ومشترك مع الجميع. يُستخدم إلى أن يصبح وصولك جاهزًا.';
 
   @override
   String get communityServer => 'خادم المجتمع';
@@ -540,7 +541,7 @@ class SAr extends S {
 
   @override
   String get myServersExplainer =>
-      'يحصل كل جهاز في Fortiva على خادم خاص به في كل موقع، ببيانات اعتماد تخص هذا التثبيت وحده. لا حاجة إلى حساب.';
+      'يحصل كل جهاز في Fortiva على بيانات اعتماد خاصة به على خوادمنا في كل موقع. وهي تخص هذا التثبيت وحده. لا حاجة إلى حساب.';
 
   @override
   String get myServersInUse => 'قيد الاستخدام';
@@ -605,7 +606,7 @@ class SAr extends S {
   }
 
   @override
-  String get myServersSubtitle => 'الخوادم المخصصة لهذا الجهاز';
+  String get myServersSubtitle => 'بيانات اعتماد هذا الجهاز على خوادمنا';
 
   @override
   String get sharedServersTitle => 'الخوادم المشتركة';

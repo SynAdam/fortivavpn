@@ -338,7 +338,7 @@ class SId extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Mengirim laporan koneksi, operator dan negara Anda, model perangkat dan versi sistem, serta apakah Anda melihat atau mengetuk pesan dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
+      'Mengirim laporan koneksi, operator dan negara Anda, model perangkat dan versi sistem, serta apakah Anda melihat atau mengetuk pesan dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
 
   @override
   String get security => 'Kepatuhan';
@@ -390,7 +390,7 @@ class SId extends S {
 
   @override
   String get deleteAccountConfirmBody =>
-      'Ini akan menghapus pendaftaran perangkat Anda, server pribadi yang dibuat untuk Anda, dan pesan Anda di chat dukungan. Riwayat koneksi di ponsel ini juga dihapus.\n\nTindakan ini tidak bisa dibatalkan. Anda bisa mulai lagi kapan saja dengan membuka kembali aplikasi.';
+      'Ini akan menghapus pendaftaran perangkat Anda, kredensial yang dibuat untuk perangkat ini di server kami, dan pesan Anda di chat dukungan. Riwayat koneksi di ponsel ini juga dihapus.\n\nTindakan ini tidak bisa dibatalkan. Anda bisa mulai lagi kapan saja dengan membuka kembali aplikasi.';
 
   @override
   String deleteAccountConfirmRetention(int days) {
@@ -429,7 +429,7 @@ class SId extends S {
   String get homeChecking => 'Memeriksa koneksi';
 
   @override
-  String get homePreparing => 'Menyiapkan server Anda';
+  String get homePreparing => 'Menyiapkan akses Anda';
 
   @override
   String get homeDisconnecting => 'Memutuskan koneksi';
@@ -517,14 +517,14 @@ class SId extends S {
 
   @override
   String get yourServerCaption =>
-      'Milik Anda sendiri. Tidak ada orang lain yang terhubung lewat server ini.';
+      'Dijalankan oleh Fortiva, dengan kredensial khusus untuk perangkat ini.';
 
   @override
   String get ourServer => 'SERVER KAMI';
 
   @override
   String get ourServerCaption =>
-      'Dijalankan oleh Fortiva dan dipakai bersama semua orang. Digunakan sampai server Anda sendiri siap.';
+      'Dijalankan oleh Fortiva dan dipakai bersama semua orang. Digunakan sampai akses Anda siap.';
 
   @override
   String get communityServer => 'SERVER KOMUNITAS';
@@ -543,7 +543,7 @@ class SId extends S {
 
   @override
   String get myServersExplainer =>
-      'Setiap perangkat Fortiva mendapat server sendiri di setiap lokasi, dengan kredensial yang hanya milik pemasangan ini. Tidak perlu akun.';
+      'Setiap perangkat Fortiva mendapat kredensial sendiri di server kami di setiap lokasi. Kredensial itu hanya milik pemasangan ini. Tidak perlu akun.';
 
   @override
   String get myServersInUse => 'Sedang dipakai';
@@ -608,7 +608,7 @@ class SId extends S {
   }
 
   @override
-  String get myServersSubtitle => 'Server yang disediakan untuk perangkat ini';
+  String get myServersSubtitle => 'Kredensial perangkat ini di server kami';
 
   @override
   String get sharedServersTitle => 'Server bersama';
