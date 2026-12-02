@@ -379,10 +379,10 @@ void main() {
 
     test('off keeps the watch from starting', () async {
       StallWatch.enabled = false;
-      StallWatch.androidOverride = true;
+      StallWatch.supportedOverride = true;
       addTearDown(() {
         StallWatch.enabled = true;
-        StallWatch.androidOverride = null;
+        StallWatch.supportedOverride = null;
       });
       final service = VpnService(
         events: _Reporter(),
@@ -396,8 +396,8 @@ void main() {
     });
 
     test('on, a verified tunnel on Android is watched', () async {
-      StallWatch.androidOverride = true;
-      addTearDown(() => StallWatch.androidOverride = null);
+      StallWatch.supportedOverride = true;
+      addTearDown(() => StallWatch.supportedOverride = null);
       final service = VpnService(
         events: _Reporter(),
         diagnostics: _NoDiagnostics(),

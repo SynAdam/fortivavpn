@@ -1,0 +1,153 @@
+package binding
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/netip"
+	"runtime"
+	"testing"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
+)
+
+func TestBindChecks(t *testing.T) {
+	if r := initBinding(t, map[string]any{"process": "app"}); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	for _, params := range []any{nil, map[string]any{}, map[string]any{"interface": -1}, map[string]any{"interface": 1, "other": true}} {
+		if r := call(t, "bindChecks", params); r.OK || r.Error.Code != "BAD_REQUEST" {
+			t.Errorf("bindChecks %v: %+v %s", params, r.Error, r.Result)
+		}
+	}
+	if r := call(t, "bindChecks", map[string]any{"interface": 0}); !r.OK || string(r.Result) != `{"aroundTunnel":false,"bound":false}` {
+		t.Fatalf("interface 0: %+v %s", r.Error, r.Result)
+	}
+	if engine.CheckInterface() != 0 {
+		t.Fatal("interface 0 left the checks bound")
+	}
+
+	lo, err := net.InterfaceByName(loopbackName())
+	if err != nil {
+		t.Skip("no loopback interface by that name")
+	}
+	r := call(t, "bindChecks", map[string]any{"interface": lo.Index})
+	if runtime.GOOS != "darwin" {
+		if r.OK {
+			t.Fatalf("bound on %s, which cannot bind: %s", runtime.GOOS, r.Result)
+		}
+		return
+	}
+	if !r.OK || string(r.Result) != `{"aroundTunnel":false,"bound":true}` {
+		t.Fatalf("lo0, which has no way out: %+v %s", r.Error, r.Result)
+	}
+	if engine.CheckInterface() != lo.Index {
+		t.Fatalf("bound to %d, want %d", engine.CheckInterface(), lo.Index)
+	}
+	// A new init starts unbound.
+	initBinding(t, map[string]any{"process": "app"})
+	if engine.CheckInterface() != 0 {
+		t.Fatal("init left the checks bound")
+	}
+}
+
+func loopbackName() string {
+	if runtime.GOOS == "darwin" {
+		return "lo0"
+	}
+	return "lo"
+}
+
+func TestMemory(t *testing.T) {
+	if r := initBinding(t, nil); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	r := call(t, "memory", nil)
+	if !r.OK {
+		t.Fatalf("memory: %+v", r.Error)
+	}
+	var m map[string]float64
+	if err := json.Unmarshal(r.Result, &m); err != nil {
+		t.Fatalf("not numbers: %s", r.Result)
+	}
+	if len(m) != 4 {
+		t.Errorf("want heap_mib, stacks_mib, go_mib and goroutines: %s", r.Result)
+	}
+	if m["heap_mib"] <= 0 || m["stacks_mib"] <= 0 || m["goroutines"] < 1 || m["go_mib"] < m["heap_mib"] {
+		t.Errorf("readings that cannot be: %s", r.Result)
+	}
+	if m["heap_mib"]*10 != float64(int(m["heap_mib"]*10)) {
+		t.Errorf("MiB should have one decimal: %v", m["heap_mib"])
+	}
+}
+
+// The checks' resolver keeps only IPv6 answers on a network without IPv4,
+// as the tunnel's own lookups do, and asks the system's resolvers when the
+// interface's own give nothing.
+func TestCheckResolver(t *testing.T) {
+	if r := initBinding(t, map[string]any{"process": "app"}); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	lo, err := net.InterfaceByName(loopbackName())
+	if err != nil {
+		t.Skip("no loopback interface by that name")
+	}
+	resolve := checkResolver(lo.Index)
+	addrs, err := resolve(context.Background(), "localhost")
+	if err != nil || len(addrs) == 0 {
+		t.Fatalf("localhost: %v %v", addrs, err)
+	}
+	for _, a := range addrs {
+		if !a.IsLoopback() {
+			t.Errorf("localhost gave %s", a)
+		}
+	}
+	call(t, "setNat64", map[string]any{"ipv4": false})
+	addrs, err = resolve(context.Background(), "localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has6 := false
+	for _, a := range addrs {
+		has6 = has6 || a.Is6()
+	}
+	for _, a := range addrs {
+		if has6 && a.Is4() {
+			t.Errorf("an IPv4 answer kept on a network without IPv4: %v", addrs)
+		}
+	}
+	if _, err := resolve(context.Background(), "door.invalid"); err == nil {
+		t.Error("a name that resolves nowhere gave an answer")
+	}
+}
+
+// On a Mac the scoped lookup itself answers: localhost on lo0, through
+// the system's DNS service.
+func TestLookupOnInterface(t *testing.T) {
+	if !haveScopedLookup {
+		if _, err := lookupOnInterface(context.Background(), "localhost", 1); err == nil {
+			t.Fatal("a build with no scoped lookup answered one")
+		}
+		return
+	}
+	lo, err := net.InterfaceByName("lo0")
+	if err != nil {
+		t.Skip("no lo0")
+	}
+	addrs, err := lookupOnInterface(context.Background(), "localhost", lo.Index)
+	if err != nil {
+		t.Fatalf("localhost on lo0: %v", err)
+	}
+	want := map[netip.Addr]bool{netip.MustParseAddr("127.0.0.1"): false}
+	for _, a := range addrs {
+		if _, ok := want[a]; ok {
+			want[a] = true
+		}
+	}
+	if !want[netip.MustParseAddr("127.0.0.1")] {
+		t.Errorf("localhost on lo0 gave %v", addrs)
+	}
+	if _, err := lookupOnInterface(context.Background(), "localhost", 0); err == nil {
+		t.Error("no interface should be refused")
+	}
+}

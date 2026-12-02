@@ -92,8 +92,9 @@ class StallFinding {
 /// is none. The constants below are those built-in numbers, which the
 /// background Keeper still uses.
 ///
-/// Counters come from the Android core only. With no reading ([read]
-/// returns null), the watch does nothing.
+/// Counters come from the Android core and from the iOS extension's core
+/// (tunnelStats). With no reading ([read] returns null), the watch does
+/// nothing.
 class StallWatch {
   StallWatch({
     required this.read,
@@ -120,12 +121,28 @@ class StallWatch {
 
   /// Stands in for the platform check in tests, which run on a desktop.
   @visibleForTesting
-  static bool? androidOverride;
+  static bool? supportedOverride;
 
-  /// Whether the watch can run here: only the Android core gives counters,
-  /// and on Android the app is left out of its own tunnel, so the search
-  /// that follows a stall reaches the doors around the dead tunnel.
-  static bool get supported => androidOverride ?? Platform.isAndroid;
+  /// Stands in for the platform in tests, under [supportedOverride].
+  @visibleForTesting
+  static TargetPlatform? platformForTest;
+
+  /// Whether the watch can run here: where the core gives counters, and
+  /// the search that follows a stall reaches the doors around the dead
+  /// tunnel. Android leaves the app out of its own tunnel. On iOS the app's
+  /// door checks are bound to the phone's own interface while the tunnel
+  /// is up (ios/Runner/TunnelChannel.swift, bindChecks). The desktop has
+  /// neither yet.
+  static bool get supported {
+    final fixed = supportedOverride;
+    if (fixed != null) return fixed;
+    final platform = platformForTest;
+    if (platform != null) {
+      return platform == TargetPlatform.android ||
+          platform == TargetPlatform.iOS;
+    }
+    return Platform.isAndroid || Platform.isIOS;
+  }
 
   static const defaultInterval = Duration(minutes: 1);
   static const defaultCheckGap = Duration(seconds: 10);

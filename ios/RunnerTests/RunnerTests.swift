@@ -18,6 +18,8 @@ import XCTest
 final class FakeCore: CoreCalling {
     private let lock = NSLock()
     private(set) var calls: [(method: String, onMain: Bool)] = []
+    /// The parameters of each call, in order.
+    private(set) var sent: [(method: String, params: [String: Any]?)] = []
     var answers: [String: CoreAnswer] = [:]
 
     func initialize(_ params: [String: Any]) -> CoreAnswer {
@@ -29,6 +31,7 @@ final class FakeCore: CoreCalling {
         note(method)
         lock.lock()
         defer { lock.unlock() }
+        sent.append((method, params))
         return answers[method] ?? CoreAnswer(ok: true, result: nil, code: nil, message: nil)
     }
 
@@ -47,6 +50,13 @@ final class FakeCore: CoreCalling {
         lock.lock()
         defer { lock.unlock() }
         return calls.map { $0.method }
+    }
+
+    /// The parameters of every call of one method, in order.
+    func params(of method: String) -> [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return sent.filter { $0.method == method }.map { $0.params ?? [:] }
     }
 }
 
@@ -71,12 +81,20 @@ final class FakeTunnel: TunnelControlling {
 }
 
 final class FakeFacts: NetworkFactsProviding {
+    /// The phone's own interface; nil is no usable network.
+    var interface: Int? = 5
+    /// What the phone's network has, on an IPv6-only network with NAT64.
+    static let ownNetwork: [String: Any] = ["ipv4": false, "prefixes": ["64:ff9b::/96"]]
+
     func diagnostics() -> [String: Any] { ["network": "wifi"] }
     func place(ourTunnelUp: Bool) -> [String: Any] { ["time_zone": "UTC"] }
     func ipv6Route() -> Bool? { true }
     func linkFacts() -> [String: Any] { ["transport": "wifi"] }
     func networkTypes() -> [String] { ["wifi"] }
-    func nat64Params(ourTunnelUp: Bool) -> [String: Any] { ["ipv4": true, "prefixes": [String]()] }
+    func nat64Params(throughTunnel: Bool) -> [String: Any] {
+        throughTunnel ? ["ipv4": true, "prefixes": [String]()] : Self.ownNetwork
+    }
+    func checkInterface() -> Int? { interface }
     func networkKey(saltHex: String?, periodSeconds: Int) -> [String: Any]? { nil }
     func metered() -> Bool? { false }
     func networkName() -> String? { "wifi" }
@@ -451,6 +469,59 @@ final class RecordTests: XCTestCase {
 
 // MARK: - Network facts
 
+final class MemoryRecordTests: XCTestCase {
+    /// The core's "memory" answer goes into the record with its peak, the
+    /// record writes it under snake_case keys, and tunnelStats' block holds
+    /// numbers only (design PR 14).
+    func testTheGoHeapIsKeptWithItsPeak() throws {
+        var record = TunnelRecord(startId: 1, state: TunnelRecord.State.running)
+        XCTAssertNil(record.memory)
+        XCTAssertTrue(record.noteGoMemory(["heap_mib": 6.5, "stacks_mib": 1.0, "go_mib": 12.0, "goroutines": 120]))
+        XCTAssertFalse(record.noteGoMemory(["heap_mib": 5.0, "goroutines": 90]))
+        XCTAssertFalse(record.noteGoMemory(["goroutines": 1]), "no heap, no reading")
+        XCTAssertEqual(record.goHeapMiB, 5.0)
+        XCTAssertEqual(record.goHeapPeakMiB, 6.5)
+        XCTAssertEqual(record.goroutines, 90)
+        record.footprintMiB = 20.1
+        record.footprintPeakMiB = 22.4
+
+        let memory = try XCTUnwrap(record.memory)
+        XCTAssertEqual(Set(memory.keys), ["footprint_mib", "footprint_peak_mib", "go_heap_mib", "go_heap_peak_mib", "goroutines"])
+        for (key, value) in memory {
+            XCTAssertTrue(value is NSNumber, "\(key) is not a number")
+        }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("state.json")
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        for key in ["\"go_heap_mib\"", "\"go_heap_peak_mib\"", "\"goroutines\""] {
+            XCTAssertTrue(text.contains(key), key)
+        }
+        let back = try XCTUnwrap(TunnelRecordStore.read(from: url))
+        XCTAssertEqual(back.goHeapPeakMiB, 6.5)
+        XCTAssertEqual(back.goroutines, 90)
+    }
+}
+
+final class ThroughputSampleTests: XCTestCase {
+    /// Android's shape: nil without headers; the status, the bytes and the
+    /// time since the headers otherwise.
+    func testTheAnswersShape() {
+        let headers = Date(timeIntervalSince1970: 100)
+        XCTAssertNil(ThroughputSample.result(status: 200, bytes: 10, headersAt: nil, now: headers))
+        let ok = ThroughputSample.result(status: 200, bytes: 65_536, headersAt: headers, now: headers.addingTimeInterval(1.5))
+        XCTAssertEqual(ok?["status"] as? Int, 200)
+        XCTAssertEqual(ok?["bytes"] as? Int, 65_536)
+        XCTAssertEqual(ok?["ms"] as? Int, 1500)
+        let refused = ThroughputSample.result(status: 403, bytes: 0, headersAt: headers, now: headers)
+        XCTAssertEqual(refused?["status"] as? Int, 403)
+        XCTAssertEqual(refused?["ms"] as? Int, 1, "never 0 ms, which Dart reads as no reading")
+    }
+}
+
 final class NetworkFactTests: XCTestCase {
     func testTheNat64PrefixIsReadFromASynthesizedAddress() {
         func bytes(_ text: String) -> [UInt8] {
@@ -599,6 +670,107 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(stats?["metered"] as? Bool, false)
     }
 
+    /// While our tunnel is up the app's door checks are bound to the
+    /// phone's own interface and read that network's NAT64 facts; once it
+    /// is down they are unbound. The core hears of the interface only when
+    /// it changes (design PR 13).
+    func testChecksGoAroundTheTunnelWhileItIsUp() {
+        let core = FakeCore()
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": true], code: nil, message: nil)
+        core.answers["realPing"] = CoreAnswer(ok: true, result: 90, code: nil, message: nil)
+        let tunnel = FakeTunnel()
+        let facts = FakeFacts()
+        let channel = TunnelChannel(tunnel: tunnel, core: core, facts: facts)
+
+        // Down: nothing to bind, and the network's own facts.
+        XCTAssertEqual(call(channel, "realPing", ["link": testLink]) as? Int, 90)
+        XCTAssertTrue(core.params(of: "bindChecks").isEmpty)
+        XCTAssertEqual(core.params(of: "setNat64").last?["ipv4"] as? Bool, false)
+
+        // Up: bound to the interface before the check, with the facts of
+        // the network the check now reads.
+        tunnel.isUp = true
+        XCTAssertEqual(call(channel, "realPing", ["link": testLink]) as? Int, 90)
+        XCTAssertEqual(core.params(of: "bindChecks").map { $0["interface"] as? Int }, [5])
+        XCTAssertEqual(core.params(of: "setNat64").last?["ipv4"] as? Bool, false)
+        let order = core.methods.filter { ["bindChecks", "setNat64", "realPing"].contains($0) }
+        XCTAssertEqual(Array(order.suffix(3)), ["bindChecks", "setNat64", "realPing"])
+
+        // The same interface again: no new bindChecks.
+        _ = call(channel, "realPing", ["link": testLink])
+        XCTAssertEqual(core.params(of: "bindChecks").count, 1)
+
+        // Another network while up: bound again, to its interface.
+        facts.interface = 9
+        _ = call(channel, "realPing", ["link": testLink])
+        XCTAssertEqual(core.params(of: "bindChecks").map { $0["interface"] as? Int }, [5, 9])
+
+        // Down again: unbound.
+        tunnel.isUp = false
+        _ = call(channel, "realPing", ["link": testLink])
+        XCTAssertEqual(core.params(of: "bindChecks").map { $0["interface"] as? Int }, [5, 9, 0])
+    }
+
+    /// Up with no interface to bind to, or a core that refuses the binding:
+    /// the checks go through the tunnel, which refuses IPv6, so the core is
+    /// told the network has IPv4.
+    func testUnboundChecksWhileUpKeepIPv4() {
+        let core = FakeCore()
+        core.answers["bindChecks"] = CoreAnswer(ok: false, result: nil, code: "BAD_REQUEST", message: "no")
+        let tunnel = FakeTunnel()
+        tunnel.isUp = true
+        let facts = FakeFacts()
+        let channel = TunnelChannel(tunnel: tunnel, core: core, facts: facts)
+        _ = call(channel, "realPingDetail", ["link": testLink])
+        XCTAssertEqual(core.params(of: "bindChecks").count, 1)
+        XCTAssertEqual(core.params(of: "setNat64").last?["ipv4"] as? Bool, true)
+
+        let none = FakeCore()
+        facts.interface = nil
+        let unbound = TunnelChannel(tunnel: tunnel, core: none, facts: facts)
+        _ = call(unbound, "realPingDetail", ["link": testLink])
+        XCTAssertTrue(none.params(of: "bindChecks").isEmpty)
+        XCTAssertEqual(none.params(of: "setNat64").last?["ipv4"] as? Bool, true)
+    }
+
+    /// checksAroundTunnel is true only while our tunnel is up, the checks
+    /// are bound, and the core found a bound socket leaving on the
+    /// interface; it binds afresh to ask.
+    func testChecksAroundTunnel() {
+        let core = FakeCore()
+        let tunnel = FakeTunnel()
+        let facts = FakeFacts()
+        let channel = TunnelChannel(tunnel: tunnel, core: core, facts: facts)
+        XCTAssertEqual(call(channel, "checksAroundTunnel", nil) as? Bool, false)
+        XCTAssertTrue(core.params(of: "bindChecks").isEmpty)
+
+        tunnel.isUp = true
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": false], code: nil, message: nil)
+        XCTAssertEqual(call(channel, "checksAroundTunnel", nil) as? Bool, false)
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": true], code: nil, message: nil)
+        XCTAssertEqual(call(channel, "checksAroundTunnel", nil) as? Bool, true)
+        XCTAssertEqual(core.params(of: "bindChecks").count, 2, "asked afresh each time")
+
+        facts.interface = nil
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": false, "aroundTunnel": false], code: nil, message: nil)
+        XCTAssertEqual(call(channel, "checksAroundTunnel", nil) as? Bool, false)
+    }
+
+    /// The extension's memory readings reach Dart inside tunnelStats.
+    func testTunnelStatsCarryTheMemoryReadings() {
+        let tunnel = FakeTunnel()
+        let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
+        tunnel.stats = CoreAnswer(ok: true, result: [
+            "bytes_up": 1, "bytes_down": 2,
+            "memory": ["footprint_mib": 21.5, "footprint_peak_mib": 24.0, "go_heap_mib": 6.1, "go_heap_peak_mib": 7.2, "goroutines": 140] as [String: Any],
+        ], code: nil, message: nil)
+        let stats = call(channel, "tunnelStats", nil) as? [String: Any]
+        let memory = stats?["memory"] as? [String: Any]
+        XCTAssertEqual(memory?["footprint_peak_mib"] as? Double, 24.0)
+        XCTAssertEqual(memory?["go_heap_mib"] as? Double, 6.1)
+        XCTAssertEqual(memory?["goroutines"] as? Int, 140)
+    }
+
     /// The verdict rules read vpn_permission; the core's error text never
     /// goes out, because it can name a host.
     func testDiagnostics() {
@@ -739,8 +911,14 @@ final class CoreSliceTests: XCTestCase {
 // MARK: - Logging without credentials (design section 2.18)
 
 final class LoggingTests: XCTestCase {
-    /// No Swift of the app or the extension logs a changing value in public,
-    /// or through NSLog or print, which iOS keeps unredacted.
+    /// What may follow %{public}: a whole number or a decimal, such as the
+    /// footprint in MiB or iOS's stop reason. A string or an object (%@, %s)
+    /// could carry a link, a host or an address, so it never may.
+    static let publicNumber = "%\\{public\\}(?:\\.[0-9])?(?:l{0,2}[diu]|f)"
+
+    /// No Swift of the app or the extension logs a word or an object in
+    /// public, or uses NSLog or print, which iOS keeps unredacted. Numbers
+    /// may be public (ios/DEVICE-TESTS.md reads them).
     func testNoSwiftLogsAValue() throws {
         let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         var checked = 0
@@ -750,7 +928,8 @@ final class LoggingTests: XCTestCase {
             for file in files {
                 let text = try String(contentsOf: url.appendingPathComponent(file), encoding: .utf8)
                 checked += 1
-                XCTAssertFalse(text.contains("%{public}"), "\(file) logs a value in public")
+                let numbersRemoved = text.replacingOccurrences(of: Self.publicNumber, with: "", options: .regularExpression)
+                XCTAssertFalse(numbersRemoved.contains("%{public}"), "\(file) logs a word or an object in public")
                 // A call, not a name that ends in one (readFootprint).
                 for call in ["NSLog", "print", "debugPrint", "dump"] {
                     XCTAssertNil(text.range(of: "(?<![A-Za-z0-9_])\(call)\\(", options: .regularExpression),
@@ -759,5 +938,19 @@ final class LoggingTests: XCTestCase {
             }
         }
         XCTAssertGreaterThanOrEqual(checked, 9)
+    }
+
+    /// The check above lets a public number through and nothing else.
+    func testOnlyANumberMayBePublic() {
+        func left(_ format: String) -> Bool {
+            format.replacingOccurrences(of: Self.publicNumber, with: "", options: .regularExpression)
+                .contains("%{public}")
+        }
+        for number in ["%{public}d", "%{public}ld", "%{public}lld", "%{public}u", "%{public}.1f", "%{public}f"] {
+            XCTAssertFalse(left("footprint \(number) MiB"), number)
+        }
+        for word in ["%{public}@", "%{public}s", "%{public}x", "%{public}{bool}d", "%{public}"] {
+            XCTAssertTrue(left("value \(word)"), word)
+        }
     }
 }

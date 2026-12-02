@@ -134,12 +134,14 @@ func (d nat64Dialer) Dial(ctx context.Context, src xnet.Address, dest xnet.Desti
 func (d nat64Dialer) DestIpAddress() net.IP { return d.next.DestIpAddress() }
 
 // ResetProcess puts back what the engine keeps for the whole process
-// rather than in an Engine: a tunnel descriptor left in the environment and
-// the NAT64 prefix. iOS may start the packet tunnel extension's next
-// tunnel in the same process, and the iOS binding calls it before it makes
-// a new engine. Closing the old engine closes its instances, and with them
-// their door groups (proxy/autoselect keeps every live group in a list).
+// rather than in an Engine: a tunnel descriptor left in the environment,
+// the NAT64 prefix and the door checks' interface. iOS may start the
+// packet tunnel extension's next tunnel in the same process, and the iOS
+// binding calls it before it makes a new engine. Closing the old engine
+// closes its instances, and with them their door groups (proxy/autoselect
+// keeps every live group in a list).
 func ResetProcess() {
 	clearTunFd()
 	setNAT64Prefix(netip.Prefix{})
+	setCheckBinding(0, nil)
 }

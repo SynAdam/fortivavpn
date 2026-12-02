@@ -53,17 +53,32 @@ func (e *Engine) RealPingDetail(ctx context.Context, raw string) map[string]any 
 		out["error"] = "link could not be read"
 		return out
 	}
+	// While the checks are bound to the phone's interface, a door's name
+	// is looked up on that interface's network first (checkbind.go), and
+	// both connections below dial the address.
+	lookupCtx, cancel := context.WithTimeout(ctx, pingTimeout)
+	at, err := checkAddr(lookupCtx, l)
+	cancel()
+	if err != nil {
+		out["error"] = err.Error()
+		out["tcp"], out["tcpMs"] = "dns", int64(0)
+		return out
+	}
+	host := l.Address
+	if at.IsValid() {
+		host = at.String()
+	}
 	type reach struct {
 		outcome string
 		ms      int64
 	}
 	tcp := make(chan reach, 1)
 	go func() {
-		outcome, took := e.tcpReach(ctx, l.Address, l.Port)
+		outcome, took := e.tcpReach(ctx, host, l.Port)
 		tcp <- reach{outcome, took.Milliseconds()}
 	}()
 
-	ms, err := e.ping(ctx, raw)
+	ms, err := e.pingAt(ctx, raw, at)
 	out["ms"] = ms
 	if ms < 0 {
 		out["error"] = shorten(err)
@@ -73,8 +88,27 @@ func (e *Engine) RealPingDetail(ctx context.Context, raw string) map[string]any 
 	return out
 }
 
+// ping checks the door of raw. While the checks are bound to the phone's
+// interface, the door's name is looked up there first, within the
+// check's time.
 func (e *Engine) ping(ctx context.Context, raw string) (int64, error) {
-	cfg, err := config.Ping(raw)
+	l, err := link.Parse(raw)
+	if err != nil {
+		return -1, err
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, pingTimeout)
+	at, err := checkAddr(lookupCtx, l)
+	cancel()
+	if err != nil {
+		return -1, err
+	}
+	return e.pingAt(ctx, raw, at)
+}
+
+// pingAt checks the door of raw, dialling at in place of the link's name
+// when at is valid.
+func (e *Engine) pingAt(ctx context.Context, raw string, at netip.Addr) (int64, error) {
+	cfg, err := config.PingAt(raw, at)
 	if err != nil {
 		return -1, err
 	}
@@ -97,9 +131,10 @@ func (e *Engine) ping(ctx context.Context, raw string) (int64, error) {
 
 // tcpReach opens a plain TCP connection to the door's address and closes it
 // at once. While a tunnel is up it is bound to the physical network like
-// the core's own connections, so it says what that network does. An IPv4
-// address goes to its NAT64 address while one is set, as the core's own
-// connections do (nat64.go).
+// the core's own connections, so it says what that network does: by the
+// engine's Binder on the desktop, and in the iOS app by the checks'
+// binding (checkbind.go). An IPv4 address goes to its NAT64 address while
+// one is set, as the core's own connections do (nat64.go).
 func (e *Engine) tcpReach(ctx context.Context, host string, port int) (string, time.Duration) {
 	if a, err := netip.ParseAddr(host); err == nil {
 		host = nat64Addr(a.Unmap()).String()
@@ -107,6 +142,8 @@ func (e *Engine) tcpReach(ctx context.Context, host string, port int) (string, t
 	dialer := net.Dialer{Timeout: tcpTimeout}
 	if e.opts.Binder != nil {
 		dialer.Control = e.opts.Binder.Control
+	} else if CheckInterface() != 0 {
+		dialer.Control = checkControl
 	}
 	started := time.Now()
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))

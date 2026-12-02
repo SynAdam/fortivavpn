@@ -699,6 +699,10 @@ func (n *lookups) addr(ctx context.Context, host string) (netip.Addr, error) {
 	return a, nil
 }
 
+// PickAddr is the address a door with these addresses is dialled at, as
+// the tunnel picks it (pick). False when there is none.
+func PickAddr(addrs []netip.Addr) (netip.Addr, bool) { return pick(addrs) }
+
 // pick prefers an IPv4 address: the doors' servers answer on IPv4, and an
 // IPv6 path from a PC in Iran is the rarer and less tested one.
 func pick(addrs []netip.Addr) (netip.Addr, bool) {
@@ -801,11 +805,25 @@ func ownNetwork(adapter AdapterSpec) []string {
 // keeps it here: the check runs while the PC's own resolver can answer, and
 // the door alone does not loop through a tunnel.
 func Ping(raw string) (*xray.Config, error) {
+	return PingAt(raw, netip.Addr{})
+}
+
+// PingAt is Ping for a door whose name the caller has looked up: a valid
+// addr is dialled in place of the link's host, which still gives the TLS
+// server name and the plain HTTP Host (link.OutboundAt). A link that names
+// an address dials that address whatever addr is. The iOS app looks names
+// up this way while its checks go around its tunnel (engine/checkbind.go).
+func PingAt(raw string, addr netip.Addr) (*xray.Config, error) {
 	l, err := link.Parse(raw)
 	if err != nil {
 		return nil, err
 	}
-	out, err := l.Outbound(ProxyTag)
+	var out *xray.Outbound
+	if addr.IsValid() && !l.IsIP() {
+		out, err = l.OutboundAt(ProxyTag, addr.Unmap())
+	} else {
+		out, err = l.Outbound(ProxyTag)
+	}
 	if err != nil {
 		return nil, err
 	}

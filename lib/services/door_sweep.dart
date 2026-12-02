@@ -45,7 +45,7 @@ class DoorSweep {
     bool? appBypassesTunnel,
     this.interval = const Duration(hours: 6),
     this.probeTimeout = const Duration(seconds: 6),
-  }) : _appBypassesTunnel = appBypassesTunnel ?? Platform.isAndroid,
+  }) : _appBypassesTunnel = appBypassesTunnel,
        _read = doorReader(probe: probe, read: read),
        _internet = internet ?? _noInternet,
        _reporter = reporter ?? VpnEventReporter(),
@@ -64,8 +64,39 @@ class DoorSweep {
   static const maxDoors = 12;
 
   /// Whether this app's own sockets leave around the tunnel rather than
-  /// through it. True on Android, which excludes the app from the TUN.
-  final bool _appBypassesTunnel;
+  /// through it, as a test sets it. Null reads the platform ([_bypasses]).
+  final bool? _appBypassesTunnel;
+
+  /// Whether the iOS app's door checks go around its tunnel while it is up:
+  /// FortivaCore binds them to the phone's Wi-Fi or cellular interface
+  /// (ios/Runner/TunnelChannel.swift, bindChecks), and the native side has
+  /// just seen a socket bound there leave on it rather than in the tunnel
+  /// (checksAroundTunnel). VpnService sets it once per verified tunnel and
+  /// clears it when the tunnel goes. Until it is true, a check taken while
+  /// connected may go through our own tunnel, so no sweep runs then.
+  static bool iosChecksAroundTunnel = false;
+
+  /// Stands in for the platform in tests, which run on a desktop. Null
+  /// reads the real platform.
+  @visibleForTesting
+  static TargetPlatform? platformForTest;
+
+  /// Whether this app's own sockets leave around the tunnel rather than
+  /// through it. True on Android, which excludes the app from the TUN, and
+  /// on iOS once [iosChecksAroundTunnel] says so.
+  bool get _bypasses {
+    final fixed = _appBypassesTunnel;
+    if (fixed != null) return fixed;
+    final platform =
+        platformForTest ??
+        (Platform.isAndroid
+            ? TargetPlatform.android
+            : Platform.isIOS
+            ? TargetPlatform.iOS
+            : null);
+    return platform == TargetPlatform.android ||
+        (platform == TargetPlatform.iOS && iosChecksAroundTunnel);
+  }
 
   final DoorReader _read;
   final InternetCheck _internet;
@@ -88,13 +119,15 @@ class DoorSweep {
   /// tunnel.
   ///
   /// On Android the app is excluded from the TUN, so its own sockets go
-  /// out on the real network even while a user is connected. iOS has no
-  /// equivalent and we have not confirmed what a probe measures there, so
-  /// there a sweep waits until the tunnel is down. A reading taken through
-  /// our own tunnel says nothing about whether a door is open, and would
-  /// report every door as working.
+  /// out on the real network even while a user is connected. On iOS the
+  /// core binds the app's door checks to the phone's own interface while
+  /// the tunnel is up, and this is true only once a bound socket was seen
+  /// to leave there ([iosChecksAroundTunnel]); until then a sweep waits
+  /// until the tunnel is down. A reading taken through our own tunnel says
+  /// nothing about whether a door is open, and would report every door as
+  /// working.
   bool measuresRealNetwork({required bool connected}) =>
-      _appBypassesTunnel || !connected;
+      _bypasses || !connected;
 
   /// Probe every door in [paths], report the results and return them.
   /// The results are in the order of [paths], the first [maxDoors] of it.

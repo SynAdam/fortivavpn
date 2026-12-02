@@ -148,8 +148,10 @@ func initWith(p InitParams) (map[string]any, error) {
 	state.eng, state.handler = nil, nil
 	engine.ResetProcess()
 	state.ipv4 = true
-	// Once, before anything in this process dials: setNat64 then only
-	// changes the prefix (engine.InstallNAT64).
+	// Once, before anything in this process dials: bindChecks and
+	// setNat64 then only change what the hooks read
+	// (engine.InstallCheckBinding, engine.InstallNAT64).
+	engine.InstallCheckBinding()
 	engine.InstallNAT64()
 
 	if p.MemoryLimitMiB > 0 {
@@ -219,7 +221,8 @@ func crashOutput(dir, process string) (bool, error) {
 }
 
 // Call answers one request in the desktop pipe's framing. Besides the
-// calls of internal/calls (with its IOS set) it has setNat64.
+// calls of internal/calls (with its IOS set) it has setNat64, bindChecks
+// and memory.
 func Call(raw []byte) (out []byte) {
 	var req control.Request
 	defer recoverInto(&out, "call")
@@ -238,8 +241,13 @@ func Call(raw []byte) (out []byte) {
 	if h == nil {
 		return answer(nil, control.Errorf(control.CodeBadRequest, "call FortivaInit first"))
 	}
-	if req.Method == "setNat64" {
+	switch req.Method {
+	case "setNat64":
 		return answer(setNat64(req.Params))
+	case "bindChecks":
+		return answer(bindChecks(req.Params))
+	case "memory":
+		return answer(Memory(), nil)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()

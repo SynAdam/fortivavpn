@@ -17,7 +17,8 @@ protocol NetworkFactsProviding: AnyObject {
     func ipv6Route() -> Bool?
     func linkFacts() -> [String: Any]
     func networkTypes() -> [String]
-    func nat64Params(ourTunnelUp: Bool) -> [String: Any]
+    func nat64Params(throughTunnel: Bool) -> [String: Any]
+    func checkInterface() -> Int?
     func networkKey(saltHex: String?, periodSeconds: Int) -> [String: Any]?
     func metered() -> Bool?
     func networkName() -> String?
@@ -43,7 +44,16 @@ final class TunnelChannel {
     private let checks = DispatchSemaphore(value: 12)
     private let initLock = NSLock()
     private var coreReady = false
-    private var nat64Up: Bool?
+    /// What setNat64 last said: through the tunnel or not. Guarded by
+    /// initLock.
+    private var nat64ThroughTunnel: Bool?
+    /// The interface the core binds the door checks to (bindChecks), 0 for
+    /// none, and whether a socket bound to it leaves on it rather than in
+    /// our tunnel. Guarded by bindLock, which also keeps two checks from
+    /// binding at once.
+    private let bindLock = NSLock()
+    private var boundIndex = 0
+    private var boundAround = false
 
     /// How long the extension has to answer a read (design section 2.7:
     /// "null when there is no answer in 3 s, never zeros").
@@ -120,6 +130,18 @@ final class TunnelChannel {
 
         case "prepareTimedChecks":
             reply(nil)
+
+        case "checksAroundTunnel":
+            // Whether the app's door checks read the phone's own network
+            // while our tunnel is up: they are bound to its interface, and
+            // a socket bound there just now left on it rather than in the
+            // tunnel. Asked afresh each time, because the answer is only
+            // worth something while the tunnel's routes are in place.
+            let up = tunnel.isUp
+            background { [self] in
+                guard up, ensureCore() else { return reply(false) }
+                reply(bindChecks(tunnelUp: true, again: true) && aroundTunnel)
+            }
 
         case "tunnelStats":
             let params: [String: Any]? = args["beat"] as? Bool == true ? ["beat": true] : nil
@@ -221,17 +243,48 @@ final class TunnelChannel {
         return coreReady
     }
 
-    /// Tells the core what the phone's network reaches, when that changed
-    /// since the last check.
-    private func updateNat64(tunnelUp: Bool) {
+    /// Binds the core's door checks to the phone's own interface while our
+    /// tunnel is up, and stops binding them when it is down (design PR 13).
+    /// iOS sends an app's sockets into a VPN tunnel like any other app's;
+    /// bound to the Wi-Fi or cellular interface they go around it, so a
+    /// check reads the door on the phone's network, as Android's do. A
+    /// bindChecks is sent only when the interface changed, or with `again`.
+    /// Answers whether the checks are bound now.
+    @discardableResult
+    private func bindChecks(tunnelUp: Bool, again: Bool = false) -> Bool {
+        let index = tunnelUp ? (facts.checkInterface() ?? 0) : 0
+        bindLock.lock()
+        defer { bindLock.unlock() }
+        if index == boundIndex && !again { return boundIndex > 0 }
+        let answer = core.call("bindChecks", ["interface": index])
+        if answer.ok {
+            boundIndex = index
+            boundAround = index > 0 && answer.map?["aroundTunnel"] as? Bool == true
+        } else {
+            // Not bound: the checks go where the system sends them.
+            boundIndex = 0
+            boundAround = false
+        }
+        return boundIndex > 0
+    }
+
+    private var aroundTunnel: Bool {
+        bindLock.lock()
+        defer { bindLock.unlock() }
+        return boundAround
+    }
+
+    /// Tells the core what the phone's network reaches. Checks that go
+    /// through our tunnel keep IPv4, and the core is told only when that
+    /// changes. Any other check reads the network again, because the
+    /// network can change between checks.
+    private func updateNat64(throughTunnel: Bool) {
         initLock.lock()
-        let changed = nat64Up != tunnelUp
-        nat64Up = tunnelUp
+        let changed = nat64ThroughTunnel != throughTunnel
+        nat64ThroughTunnel = throughTunnel
         initLock.unlock()
-        // Re-read on every check while our tunnel is down: the network can
-        // change between checks.
-        if changed || !tunnelUp {
-            _ = core.call("setNat64", facts.nat64Params(ourTunnelUp: tunnelUp))
+        if changed || !throughTunnel {
+            _ = core.call("setNat64", facts.nat64Params(throughTunnel: throughTunnel))
         }
     }
 
@@ -242,11 +295,14 @@ final class TunnelChannel {
     }
 
     /// One door check through FortivaCore, in the app (design section 2.1).
+    /// While our tunnel is up it goes around it, on the phone's own
+    /// interface (bindChecks).
     private func check(_ method: String, link: String, tunnelUp: Bool) -> Any {
         guard ensureCore() else {
             return method == "realPing" ? -1 : ["ms": -1, "error": "the core did not start"]
         }
-        updateNat64(tunnelUp: tunnelUp)
+        let bound = bindChecks(tunnelUp: tunnelUp)
+        updateNat64(throughTunnel: tunnelUp && !bound)
         let answer = core.call(method, ["link": link])
         if method == "realPing" {
             return (answer.result as? NSNumber)?.intValue ?? -1

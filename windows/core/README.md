@@ -325,6 +325,10 @@ settings and the status. The app checks doors with the same framework.
   IPv6 addresses. The binding puts the translating dialer in place once, at
   `FortivaInit`, before anything dials; `setNat64` then changes only the
   prefix. Direct UDP is not translated (see "Not done yet").
+- **Memory.** The call `memory` answers the Go heap in use, the stacks,
+  everything the runtime has mapped, and the goroutines, read from
+  `runtime/metrics` without stopping the program. The extension reads it
+  every 10 seconds beside its footprint.
 - **No macOS code.** `GOOS=ios` matches the `darwin` build tag, so the
   macOS host files are `darwin && !ios`. A file meant for both names `ios`
   in its constraint (`ios || darwin`), and `check_ios_build.sh` fails on
@@ -529,9 +533,8 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - The build option that dials a backend helper through `dialerProxy` inside
   the iOS extension (see "iOS will dial the helper through `dialerProxy`"
   above).
-- The iOS app does not use the binding yet; the extension and the app move
-  to it in a later change. `realPing` and `realPingDetail` take only the
-  link, not Android's `splitter`, `timeoutMs` and `doorOutbound`.
+- `realPing` and `realPingDetail` take only the link, not Android's
+  `splitter`, `timeoutMs` and `doorOutbound`.
 - The router's agent (`internal/agent`) sends no door outbounds, own doors
   or session settings yet.
 - On iOS with a NAT64 prefix set, direct UDP to a public IPv4 address (the

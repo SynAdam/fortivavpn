@@ -14,9 +14,10 @@ import 'connect_flow.dart';
 /// the one to try first on this network, and runs the search the connect
 /// button runs ([redial], dialServer with `afterStall`). The dead tunnel
 /// stays up while the doors are checked: on Android the app is left out of
-/// its own tunnel, so the checks reach them around it, and the core's
-/// service keeps running for the door that replaces it. A door found open
-/// replaces the tunnel. When none is, the dead tunnel is taken down, so the
+/// its own tunnel, and on iOS the app's door checks are bound to the
+/// phone's own interface while the tunnel is up, so the checks reach the
+/// doors around it, and the core keeps running for the door that replaces
+/// it. A door found open replaces the tunnel. When none is, the dead tunnel is taken down, so the
 /// phone and the screen say what is true while the search keeps trying
 /// (ConnectFlow's retries).
 ///
@@ -33,7 +34,10 @@ import 'connect_flow.dart';
 /// ([ConnectFlow.noteOffline]). That search then ends at no internet, and
 /// its wait asks for the way back every RetrySettings.recheck and tries at
 /// once when it is back. Until 2.2.0 the door was forgotten either way,
-/// and those phones were connected again a median of 15 minutes later.
+/// and those phones were connected again a median of 15 minutes later. On
+/// iOS that question is an ordinary request, which goes through the dead
+/// tunnel, so there it reads as no internet and the dead door is kept
+/// (ios/README.md, "Not done yet").
 ///
 /// A tunnel the stall watch found throttled rather than dead
 /// (StallWatch.triggerThrottle) is left up, its door is not marked failed,

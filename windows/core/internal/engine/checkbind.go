@@ -1,0 +1,150 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"sync"
+	"syscall"
+
+	"github.com/xtls/xray-core/transport/internet"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/link"
+)
+
+// Door checks bound to the phone's own network interface, for a process
+// whose sockets would otherwise enter a VPN tunnel: the iOS app while
+// Fortiva's tunnel is up (design PR 13). Android leaves its app out of
+// its own tunnel, so its checks read the phone's network at all times.
+// On iOS the app's sockets go into the tunnel like any other app's, and a
+// check through a dead tunnel says nothing about the door. Bound to the
+// Wi-Fi or cellular interface with IP_BOUND_IF, a socket uses that
+// interface's routes alone, so the check goes around the tunnel.
+//
+// Names are the other half. The system's resolver sends every lookup into
+// the tunnel while it is up, so a door named by a host would be looked up
+// through the dead tunnel. While the checks are bound, a door's name is
+// looked up with the resolver BindChecks was given (the iOS binding asks
+// the interface's own DNS servers) and the check dials the address.
+//
+// Only the iOS binding binds, and only in the app. The packet tunnel
+// extension needs none of this: iOS never sends an extension's own
+// sockets into its own tunnel. The desktop binds every socket of its
+// service with its own Binder instead.
+var checkBind struct {
+	sync.RWMutex
+	index   int
+	resolve config.Resolver
+}
+
+// installCheckBind registers checkControl once per process.
+var installCheckBind sync.Once
+
+// InstallCheckBinding puts checkControl among the core's dialer hooks for
+// the rest of the process. With no interface set it changes no socket.
+//
+// Call it before InstallNAT64. The core registers a hook either way, and
+// its default dialer runs every hook, under the NAT64 dialer too, which
+// wraps it; but once another system dialer is in place the core reports
+// a hook as unsupported. The iOS binding calls both in Init, in that
+// order.
+func InstallCheckBinding() {
+	installCheckBind.Do(func() {
+		_ = internet.RegisterDialerController(checkControl)
+	})
+}
+
+// errCheckBindUnsupported is BindChecks on a platform whose sockets cannot
+// be bound to an interface by its index.
+var errCheckBindUnsupported = errors.New("door checks cannot be bound to an interface on this platform")
+
+// BindChecks binds every socket the process's door checks open to the
+// interface with this index, or stops binding them with 0. resolve looks
+// a door's name up on that interface's network; nil leaves names to the
+// system's resolver. Loopback addresses are never bound.
+//
+// It applies to checks that start after it returns. The process's other
+// connections are bound too, which is why only a process that runs no
+// tunnel of its own may call it.
+func BindChecks(index int, resolve config.Resolver) error {
+	if index < 0 {
+		return errors.New("an interface index cannot be negative")
+	}
+	if index > 0 && !checkBindSupported {
+		return errCheckBindUnsupported
+	}
+	if index == 0 {
+		resolve = nil
+	}
+	setCheckBinding(index, resolve)
+	return nil
+}
+
+func setCheckBinding(index int, resolve config.Resolver) {
+	checkBind.Lock()
+	checkBind.index, checkBind.resolve = index, resolve
+	checkBind.Unlock()
+}
+
+// CheckInterface is the interface index the checks are bound to, 0 when
+// they are not bound.
+func CheckInterface() int {
+	checkBind.RLock()
+	defer checkBind.RUnlock()
+	return checkBind.index
+}
+
+func checkBinding() (int, config.Resolver) {
+	checkBind.RLock()
+	defer checkBind.RUnlock()
+	return checkBind.index, checkBind.resolve
+}
+
+// checkControl is the dialer hook: it binds a socket to the checks'
+// interface while one is set. A socket to a loopback address is left
+// alone, because bound to Wi-Fi it could not reach the phone itself.
+func checkControl(network, address string, c syscall.RawConn) error {
+	index := CheckInterface()
+	if index == 0 {
+		return nil
+	}
+	if host, _, err := net.SplitHostPort(address); err == nil {
+		if ip, err := netip.ParseAddr(host); err == nil && ip.IsLoopback() {
+			return nil
+		}
+	}
+	var sockErr error
+	if err := c.Control(func(fd uintptr) {
+		sockErr = bindSocket(int(fd), network, index)
+	}); err != nil {
+		return err
+	}
+	return sockErr
+}
+
+// errNameNotFound is a door's name that the checks' resolver answered with
+// no address. The error never names the host: a check's error goes to the
+// app and from there into reports.
+var errNameNotFound = errors.New("the door's name did not resolve on the phone's network")
+
+// checkAddr is the address a door check dials for l: the zero address when
+// it dials the link's own address or name, and while the checks are
+// bound with a resolver and l names a host, that host's address on the
+// bound interface's network.
+func checkAddr(ctx context.Context, l *link.Link) (netip.Addr, error) {
+	index, resolve := checkBinding()
+	if index == 0 || resolve == nil || l.IsIP() {
+		return netip.Addr{}, nil
+	}
+	addrs, err := resolve(ctx, l.Address)
+	if err != nil {
+		return netip.Addr{}, errNameNotFound
+	}
+	a, ok := config.PickAddr(addrs)
+	if !ok {
+		return netip.Addr{}, errNameNotFound
+	}
+	return a, nil
+}

@@ -75,8 +75,9 @@ xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
 and the core request built from it, the interface's routes and resolvers,
 the status lines and failure words, the error codes, the record in the app
 group, the NAT64 prefix reading, the network key, the channel's threading,
-and FortivaCore's simulator slice on the app's door check and the
-extension's start up to the utun. The Go tests of the core run in
+the door checks while connected, the memory readings, the download
+sample's shape, and FortivaCore's simulator slice on the app's door check
+and the extension's start up to the utun. The Go tests of the core run in
 `ios/core/build.sh`. A simulator cannot run a packet tunnel. iOS there
 refuses to read or save a VPN configuration, so a connect with a readable
 link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
@@ -198,11 +199,9 @@ into every app.
   Android only (`PeerPick.supported`).
 - **An invite code entered at install.** iOS has no install referrer; a
   pasted code or an invite link would take its place.
-- **Door checks while connected, and noticing a dead tunnel.** While our
-  tunnel is up the app's own door checks go through it, so the stall watch
-  and the checks beside a dial stay Android only until the checks are bound
-  to the phone's own interface (design PR 13). Until then the app tells
-  the core the network has IPv4 while connected.
+- **Connecting again by itself when the connection stops working.** Part
+  of it still works differently from Android (design PR 13), and it has
+  not run on a phone yet (clients issue #497).
 - **Door checks with Android's arguments.** The core's `realPing` and
   `realPingDetail` take the link only. The splitter, the timeout and the
   door's outbound that Dart sends are not used yet, on iOS or the desktop.

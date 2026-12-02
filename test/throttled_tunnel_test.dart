@@ -301,7 +301,7 @@ void main() {
         statusChannel,
         MockStreamHandler.inline(onListen: (_, _) {}),
       );
-      StallWatch.androidOverride = true;
+      StallWatch.supportedOverride = true;
       reporter = _Reporter();
       service = VpnService(events: reporter, diagnostics: _NoDiagnostics());
       service.debugDoors = [hel1, fsn];
@@ -314,7 +314,7 @@ void main() {
 
     tearDown(() {
       service.dispose();
-      StallWatch.androidOverride = null;
+      StallWatch.supportedOverride = null;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(tunnel, null);

@@ -95,12 +95,26 @@ final class NetworkFacts {
     }
 
     /// The `{"ipv4": ..., "prefixes": [...]}` of setNat64 for the app's own
-    /// door checks. While our tunnel is up the app's sockets go through it,
-    /// and the tunnel refuses IPv6, so the checks keep IPv4 until they are
-    /// bound to the physical interface (design PR 13).
-    func nat64Params(ourTunnelUp: Bool) -> [String: Any] {
-        if ourTunnelUp { return ["ipv4": true, "prefixes": [String]()] }
+    /// door checks. Checks that go through our tunnel keep IPv4, because
+    /// the tunnel refuses IPv6. Checks bound to the phone's own interface
+    /// (design PR 13), and every check while our tunnel is down, read what
+    /// that network has.
+    func nat64Params(throughTunnel: Bool) -> [String: Any] {
+        if throughTunnel { return ["ipv4": true, "prefixes": [String]()] }
         return PhysicalPath.nat64Params(path.current(wait: 1))
+    }
+
+    /// The index of the phone's own interface, Wi-Fi or cellular, that the
+    /// app's door checks bind to while our tunnel is up (bindChecks). The
+    /// path leaves VPN tunnels out, and its first interface is the one the
+    /// system prefers. Nil when there is no usable network.
+    func checkInterface() -> Int? {
+        guard let path = path.current(wait: 1), path.status == .satisfied,
+              let first = path.availableInterfaces.first(where: { $0.type != .other && $0.type != .loopback }),
+              first.index > 0 else {
+            return nil
+        }
+        return first.index
     }
 
     // MARK: - networkKey
@@ -210,18 +224,31 @@ final class NetworkFacts {
     }
 }
 
-/// throughputSample: a plain download in the app, the desktop's shape,
-/// because the app's traffic goes through the tunnel
-/// (lib/services/desktop_tunnel.dart).
+/// throughputSample: a plain download in the app, because the app's traffic
+/// goes through the tunnel. It keeps Android's contract, which the stall
+/// watch's download check and the throughput reading in heartbeats rely on
+/// (lib/services/vpn_service.dart, _stallProbe and _measureThroughput):
+///
+/// - The connection and the page's answer get capMs each, so the headers
+///   must come within twice capMs.
+/// - The bytes get capMs from the moment the headers came, and `ms` counts
+///   from then, so the rate is the tunnel's and not the setup's.
+/// - The answer carries the page's `status`. A page that refused (any
+///   status but 200) lets the stall check fall back to the older check.
+/// - No answer at all is nil.
 final class ThroughputSample: NSObject, URLSessionDataDelegate {
     private let capMs: Int
+    private let want: Int
     private let done: ([String: Any]?) -> Void
+    private let lock = NSLock()
     private var read = 0
-    private var began = Date()
+    private var status: Int?
+    private var headersAt: Date?
     private var finished = false
     private var session: URLSession?
 
-    private init(capMs: Int, done: @escaping ([String: Any]?) -> Void) {
+    private init(bytes: Int, capMs: Int, done: @escaping ([String: Any]?) -> Void) {
+        self.want = bytes
         self.capMs = capMs
         self.done = done
     }
@@ -231,35 +258,72 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
               let url = URL(string: "https://speed.cloudflare.com/__down?bytes=\(bytes)") else {
             return done(nil)
         }
-        let sample = ThroughputSample(capMs: capMs, done: done)
+        let sample = ThroughputSample(bytes: bytes, capMs: capMs, done: done)
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = Double(capMs) / 1000
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         let session = URLSession(configuration: config, delegate: sample, delegateQueue: nil)
         sample.session = session
-        sample.began = Date()
         session.dataTask(with: url).resume()
-        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(capMs)) {
-            sample.finish(cancel: true)
+        // The connection and the answer: capMs each.
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(capMs * 2)) {
+            sample.giveUpWithoutHeaders()
         }
     }
 
+    /// The shape of the answer: nil without headers; otherwise the status,
+    /// the bytes read and the milliseconds since the headers came.
+    static func result(status: Int?, bytes: Int, headersAt: Date?, now: Date) -> [String: Any]? {
+        guard let headersAt = headersAt else { return nil }
+        let ms = max(1, Int(now.timeIntervalSince(headersAt) * 1000))
+        var sample: [String: Any] = ["bytes": bytes, "ms": ms]
+        if let status = status { sample["status"] = status }
+        return sample
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        lock.lock()
+        status = (response as? HTTPURLResponse)?.statusCode
+        headersAt = Date()
+        lock.unlock()
+        // The bytes: capMs from now.
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(capMs)) { [weak self] in
+            self?.finish(cancel: true)
+        }
+        completionHandler(.allow)
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        objc_sync_enter(self)
+        lock.lock()
         read += data.count
-        objc_sync_exit(self)
+        let enough = read >= want
+        lock.unlock()
+        if enough { finish(cancel: true) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         finish(cancel: false)
     }
 
+    private func giveUpWithoutHeaders() {
+        lock.lock()
+        let waiting = headersAt == nil
+        lock.unlock()
+        if waiting { finish(cancel: true) }
+    }
+
     private func finish(cancel: Bool) {
-        objc_sync_enter(self)
-        defer { objc_sync_exit(self) }
-        guard !finished else { return }
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
         finished = true
-        let ms = Int(Date().timeIntervalSince(began) * 1000)
+        let answer = Self.result(status: status, bytes: read, headersAt: headersAt, now: Date())
+        lock.unlock()
         if cancel { session?.invalidateAndCancel() } else { session?.finishTasksAndInvalidate() }
-        done(read > 0 && ms > 0 ? ["bytes": read, "ms": ms] : nil)
+        session = nil
+        done(answer)
     }
 }

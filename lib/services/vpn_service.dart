@@ -25,6 +25,7 @@ import '../utils/tls_fragment.dart';
 import '../utils/vless_link.dart';
 import 'block_adult.dart';
 import 'connect_diagnostics.dart';
+import 'door_sweep.dart';
 import 'failure_verdict.dart';
 import 'keeper.dart';
 import 'permission_failure.dart';
@@ -369,6 +370,7 @@ class VpnService extends ChangeNotifier {
     addListener(_syncHeartbeat);
     addListener(_syncThroughput);
     addListener(_syncStallWatch);
+    addListener(_syncChecksAround);
     _listenToStatusUpdates();
     // Anything queued while the phone was offline goes out at startup.
     unawaited(_events.flush());
@@ -1229,7 +1231,9 @@ class VpnService extends ChangeNotifier {
   /// One check of the stall watch. With a download check set
   /// (StallWatchSettings.probeBytes), the tunnel must bring that many bytes
   /// in time, because a throttled tunnel still answers a 204 page; when the
-  /// download's page itself refuses, the older check decides.
+  /// download's page itself refuses, the older check decides. Wherever the
+  /// watch runs: on iOS the download is the app's own request, which the
+  /// tunnel carries (ios/Runner/NetworkFacts.swift, ThroughputSample).
   ///
   /// The download's time starts once the page's headers have arrived
   /// (MainActivity.throughputSample): the connection to the page and its
@@ -1240,7 +1244,7 @@ class VpnService extends ChangeNotifier {
   /// seconds for the platform.
   Future<bool> _stallProbe() async {
     final settings = StallWatchSettings.current;
-    if (Platform.isAndroid && settings.probeBytes > 0) {
+    if (StallWatch.supported && settings.probeBytes > 0) {
       Map<Object?, Object?>? sample;
       try {
         sample = await _methodChannel
@@ -1282,6 +1286,53 @@ class VpnService extends ChangeNotifier {
     } else {
       _stallWatch.stop();
     }
+  }
+
+  /// Stands in for the platform in tests: whether the app asks the native
+  /// side if its door checks go around the tunnel ([_syncChecksAround]).
+  @visibleForTesting
+  static bool? checksAroundOverride;
+
+  bool get _asksChecksAround => checksAroundOverride ?? Platform.isIOS;
+
+  /// The tunnel [_syncChecksAround] last asked about: its attempt, or ''
+  /// for one with no attempt known. Null while no tunnel is verified.
+  String? _checksAroundFor;
+
+  /// Once per verified tunnel on iOS, asks whether the app's door checks
+  /// go around it (DoorSweep.iosChecksAroundTunnel): the native side binds
+  /// them to the phone's own interface and looks where a bound socket
+  /// leaves. While no tunnel is verified the answer is cleared, because a
+  /// check then reads the phone's network anyway.
+  void _syncChecksAround() {
+    if (!_asksChecksAround) return;
+    if (!isConnected || _isVerifying) {
+      _checksAroundFor = null;
+      DoorSweep.iosChecksAroundTunnel = false;
+      return;
+    }
+    final tunnel = _currentAttemptId ?? '';
+    if (tunnel == _checksAroundFor) return;
+    _checksAroundFor = tunnel;
+    unawaited(_askChecksAround(tunnel));
+  }
+
+  Future<void> _askChecksAround(String tunnel) async {
+    var around = false;
+    try {
+      around =
+          await _methodChannel
+              .invokeMethod<bool>('checksAroundTunnel')
+              .timeout(const Duration(seconds: 5)) ==
+          true;
+    } catch (e) {
+      debugPrint('VpnService: could not ask where door checks go ($e)');
+    }
+    if (_checksAroundFor != tunnel) return;
+    DoorSweep.iosChecksAroundTunnel = around;
+    // For the device test of design PR 13 (ios/README.md): whether this
+    // tunnel's door checks read the phone's network.
+    debugPrint('VpnService: door checks go around the tunnel: $around');
   }
 
   /// The attempt [_checkKeeperFinding] last looked at.
@@ -1374,9 +1425,15 @@ class VpnService extends ChangeNotifier {
   /// stall_trigger "throttle"), and [onThrottle] is told. No drop is filed
   /// here: the tunnel is left alone unless [onThrottle] leaves it
   /// ([leaveThrottled]).
+  ///
+  /// On iOS [onThrottle] is told only once the app's door checks go around
+  /// the tunnel (DoorSweep.iosChecksAroundTunnel). Before that,
+  /// ConnectFlow.checkThrottled would leave every throttled tunnel, which
+  /// iOS builds before the stall watch never did.
   void _throttled(StallFinding finding) {
     if (!isConnected || _isVerifying || _stall != null) return;
     unawaited(_reportThrottle(finding));
+    if (_asksChecksAround && !DoorSweep.iosChecksAroundTunnel) return;
     try {
       onThrottle?.call(finding);
     } catch (e) {
@@ -1620,6 +1677,28 @@ class VpnService extends ChangeNotifier {
     }
   }
 
+  /// The tunnel process's memory, which the iOS extension sends in
+  /// tunnelStats (design PR 14): its footprint, the part iOS holds against
+  /// its 50 MiB, and the Go heap inside it, now and at their peaks. One
+  /// line in the app's log at each beat, for the device memory test. Only
+  /// numbers, and nothing of it goes into the beat.
+  static void _logMemory(Map<String, dynamic> stats) {
+    final memory = stats['memory'];
+    if (memory is! Map) return;
+    String mib(String key) {
+      final value = memory[key];
+      return value is num ? value.toStringAsFixed(1) : '?';
+    }
+
+    final goroutines = memory['goroutines'];
+    debugPrint(
+      'VpnService: tunnel memory: footprint ${mib('footprint_mib')} MiB, '
+      'peak ${mib('footprint_peak_mib')} MiB; Go heap ${mib('go_heap_mib')} '
+      'MiB, peak ${mib('go_heap_peak_mib')} MiB; goroutines '
+      '${goroutines is num ? goroutines.toInt() : '?'}',
+    );
+  }
+
   /// One beat: the tunnel is still up, and this is what it carried since the
   /// last one.
   ///
@@ -1639,6 +1718,7 @@ class VpnService extends ChangeNotifier {
     // this read and hand over its block.
     final stats = await _tunnelStats(beat: true);
     if (stats == null) return;
+    _logMemory(stats);
     final read = (stats['bytes_up'] as num?)?.toInt();
     final readDown = (stats['bytes_down'] as num?)?.toInt();
     if (read == null || readDown == null) return;

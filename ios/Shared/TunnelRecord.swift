@@ -27,6 +27,12 @@ struct TunnelRecord: Codable, Equatable {
     /// highest since the start, in MiB (design section 2.19).
     var footprintMiB: Double?
     var footprintPeakMiB: Double?
+    /// The Go runtime's heap in use in the extension, now and its highest
+    /// since the start, in MiB, and its goroutines now (the core's call
+    /// "memory"). With the footprint they tell the core's share of it.
+    var goHeapMiB: Double?
+    var goHeapPeakMiB: Double?
+    var goroutines: Int?
     /// The core ended the extension's previous run with a crash.
     var lastCrash: Bool?
     /// The time of the last write, in Unix milliseconds.
@@ -42,6 +48,9 @@ struct TunnelRecord: Codable, Equatable {
         case stopCode = "stop_code"
         case footprintMiB = "footprint_mib"
         case footprintPeakMiB = "footprint_peak_mib"
+        case goHeapMiB = "go_heap_mib"
+        case goHeapPeakMiB = "go_heap_peak_mib"
+        case goroutines
         case lastCrash = "last_crash"
         case updatedMs = "updated_ms"
     }
@@ -78,6 +87,32 @@ struct TunnelRecord: Codable, Equatable {
     }
 
     static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    /// The memory readings as the extension's tunnelStats carries them, for
+    /// the app's log line. Numbers only; nil when there is no reading yet.
+    var memory: [String: Any]? {
+        var out: [String: Any] = [:]
+        if let value = footprintMiB { out["footprint_mib"] = value }
+        if let value = footprintPeakMiB { out["footprint_peak_mib"] = value }
+        if let value = goHeapMiB { out["go_heap_mib"] = value }
+        if let value = goHeapPeakMiB { out["go_heap_peak_mib"] = value }
+        if let value = goroutines { out["goroutines"] = value }
+        return out.isEmpty ? nil : out
+    }
+
+    /// Takes the core's answer to "memory" ({heap_mib, goroutines, ...}).
+    /// Answers whether the heap reached a new peak.
+    @discardableResult
+    mutating func noteGoMemory(_ answer: [String: Any]) -> Bool {
+        guard let heap = (answer["heap_mib"] as? NSNumber)?.doubleValue else { return false }
+        goHeapMiB = heap
+        goroutines = (answer["goroutines"] as? NSNumber)?.intValue
+        if heap > (goHeapPeakMiB ?? 0) {
+            goHeapPeakMiB = heap
+            return true
+        }
+        return false
+    }
 }
 
 /// Where a start failed, as `failed:<step>:<reason>` (design section 2.8).

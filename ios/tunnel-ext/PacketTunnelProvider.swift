@@ -317,6 +317,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let answer = core.call(method, request["params"] as? [String: Any])
         var result: Any? = answer.result
+        if answer.ok, method == "tunnelStats", var map = answer.map, let memory = currentRecord().memory {
+            // The memory readings, for the app's log line (design PR 14).
+            // The app keeps them on the phone.
+            map["memory"] = memory
+            result = map
+        }
         if answer.ok, method == "diagnostics", var map = answer.map {
             let current = currentRecord()
             map["footprint_mib"] = current.footprintMiB
@@ -344,9 +350,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func startFootprint() {
         readFootprint()
+        readGoMemory()
         let timer = DispatchSource.makeTimerSource(queue: work)
         timer.schedule(deadline: .now() + Self.footprintEvery, repeating: Self.footprintEvery)
-        timer.setEventHandler { [weak self] in self?.readFootprint() }
+        timer.setEventHandler { [weak self] in
+            self?.readFootprint()
+            self?.readGoMemory()
+        }
         timer.resume()
         footprintTimer = timer
     }
@@ -368,6 +378,27 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if newPeak {
             TunnelRecordStore.write(copy)
             note("footprint peak \(now) MiB")
+        }
+    }
+
+    /// Reads the Go runtime's share with the footprint (design PR 14): the
+    /// heap in use and the goroutines, from the core's call "memory". Each
+    /// reading goes to the unified log as numbers, which is how the device
+    /// memory test reads the core's part of the footprint over time.
+    /// state.json is written when the heap reaches a new peak.
+    private func readGoMemory() {
+        let answer = core.call("memory", nil)
+        guard answer.ok, let memory = answer.map else { return }
+        recordLock.lock()
+        let newPeak = record.noteGoMemory(memory)
+        let copy = record
+        recordLock.unlock()
+        guard let heap = copy.goHeapMiB else { return }
+        os_log("go heap %{public}.1f MiB, peak %{public}.1f MiB, goroutines %{public}ld", log: log, type: .default,
+               heap, copy.goHeapPeakMiB ?? heap, copy.goroutines ?? 0)
+        if newPeak {
+            TunnelRecordStore.write(copy)
+            note("go heap peak \(heap) MiB, goroutines \(copy.goroutines ?? 0)")
         }
     }
 
