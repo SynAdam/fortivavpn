@@ -1,4 +1,4 @@
-// The method channel com.vpn.fortivavpn/tunnel on iOS: the calls and the
+// The method channel fortiva/tunnel on iOS: the calls and the
 // shapes Android and the desktop core answer, so the Dart code written for
 // them runs unchanged (design section 2.7).
 //

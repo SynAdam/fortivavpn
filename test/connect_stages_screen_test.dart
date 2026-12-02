@@ -451,7 +451,7 @@ void main() {
     ) async {
       // The service listens to the platform's status as it starts. Real
       // time runs below, so that listen needs an answer.
-      const status = EventChannel('com.vpn.fortivavpn/tunnel/status');
+      const status = EventChannel('fortiva/tunnel/status');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockStreamHandler(

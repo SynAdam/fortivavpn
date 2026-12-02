@@ -492,7 +492,7 @@ void main() {
   });
 
   group('the tunnel, stopped', () {
-    const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    const channel = MethodChannel('fortiva/tunnel');
     final a = door('edge-a.example', 'xhttp-reality');
     late List<String> calls;
     late _CapturingReporter reporter;

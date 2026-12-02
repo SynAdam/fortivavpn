@@ -408,7 +408,7 @@ void main() {
   });
 
   group('"Test all" reports what it tested', () {
-    const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    const tunnel = MethodChannel('fortiva/tunnel');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

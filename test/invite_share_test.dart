@@ -8,7 +8,7 @@ import 'package:fortiva_vpn/services/invite_share.dart';
 /// Fortiva never uses a government platform: every share sheet hides the
 /// backend's list, or the app's own copy of it.
 void main() {
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   late List<MethodCall> calls;
   late Object? answer;
 

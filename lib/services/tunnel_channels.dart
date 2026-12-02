@@ -11,14 +11,16 @@ import 'desktop_tunnel.dart';
 /// tunnel takes its channel from here, so it never has to ask which platform
 /// it is on, and tests that mock the platform channel keep working.
 abstract final class TunnelChannels {
-  static const _methodName = 'com.vpn.fortivavpn/tunnel';
-  static const _statusName = 'com.vpn.fortivavpn/tunnel/status';
+  /// The names Android's MainActivity and AppEngine, and iOS's AppDelegate,
+  /// register the two channels under.
+  static const methodName = 'fortiva/tunnel';
+  static const statusName = 'fortiva/tunnel/status';
 
   static MethodChannel get method => DesktopCore.active
       ? DesktopTunnel.instance.method
-      : const MethodChannel(_methodName);
+      : const MethodChannel(methodName);
 
   static EventChannel get status => DesktopCore.active
       ? DesktopTunnel.instance.status
-      : const EventChannel(_statusName);
+      : const EventChannel(statusName);
 }

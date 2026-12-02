@@ -368,10 +368,7 @@ void main() {
   });
 
   test('the platform channel name is the tunnel channel', () {
-    expect(tunnelChannel.name, 'com.vpn.fortivavpn/tunnel');
-    expect(
-      const MethodChannel('com.vpn.fortivavpn/tunnel').name,
-      tunnelChannel.name,
-    );
+    expect(tunnelChannel.name, 'fortiva/tunnel');
+    expect(const MethodChannel('fortiva/tunnel').name, tunnelChannel.name);
   });
 }

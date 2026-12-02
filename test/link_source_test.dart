@@ -205,7 +205,7 @@ void main() {
   });
 
   group('the events of an attempt', () {
-    const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    const channel = MethodChannel('fortiva/tunnel');
     late _CapturingReporter reporter;
     late VpnService service;
 

@@ -105,7 +105,7 @@ class _Prompt extends InvitePrompt {
 }
 
 void main() {
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   late List<MethodCall> shares;
   late String shareAnswer;
   late InviteEvents events;

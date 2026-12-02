@@ -48,7 +48,7 @@ import io.flutter.plugin.common.MethodChannel
  */
 object AppEngine {
     private const val TAG = "FortivaVPN"
-    private const val EVENT_CHANNEL = "com.vpn.fortivavpn/tunnel/status"
+    private const val EVENT_CHANNEL = "fortiva/tunnel/status"
 
     // A cross-process broadcast round trip takes milliseconds. Anything
     // beyond this is the service being gone, and the caller skips a beat

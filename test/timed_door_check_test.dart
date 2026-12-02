@@ -31,7 +31,7 @@ Server door(String host, String door) => Server(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final began = CheckTimeline(began: DateTime(2026, 10, 16, 8));

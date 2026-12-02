@@ -63,7 +63,7 @@ class _Diagnostics extends ConnectDiagnostics {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
   const door = Server(
     id: 'dedicated-0',
     name: 'Fortiva DE',

@@ -186,7 +186,7 @@ cannot be added still runs without them, and the log says so.
 `{"v":1,"method":"…","params":{…}}` and the answer
 `{"ok":true,"result":…}` or `{"ok":false,"error":{"code":"…","message":"…"}}`.
 Where a call has a twin on the app's mobile channel
-(`com.vpn.fortivavpn/tunnel`) it has that name and that shape.
+(`fortiva/tunnel`) it has that name and that shape.
 
 | Method | Params | Result |
 |---|---|---|

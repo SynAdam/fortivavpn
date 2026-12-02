@@ -85,7 +85,7 @@ class _OwnSelected extends FakeDedicated {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
   late List<Map<String, Object?>> replies;
   final timers = <Timer>[];
   final made = <VpnService>[];

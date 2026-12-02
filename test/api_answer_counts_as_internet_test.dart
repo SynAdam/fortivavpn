@@ -222,7 +222,7 @@ void main() {
     });
 
     group('in the service', () {
-      const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+      const channel = MethodChannel('fortiva/tunnel');
       final server = Server.fromConnectionUri(
         'vless://u@edge.example:443?type=tcp&security=reality'
         '&sni=www.samsung.com&pbk=key#Edge',

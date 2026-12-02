@@ -21,7 +21,7 @@ serve a notarized disk image.
   Windows. It has no tunnel code of its own:
   [`lib/services/desktop_tunnel.dart`](../lib/services/desktop_tunnel.dart)
   answers the calls the mobile platforms answer over
-  `com.vpn.fortivavpn/tunnel` by asking the core over its socket, as it
+  `fortiva/tunnel` by asking the core over its socket, as it
   does on Windows over the pipe.
 - **The core** is in the app, at `Contents/MacOS/fortiva-core`, with the
   routing data in `Contents/Resources`. `windows/core/build.sh macos` builds

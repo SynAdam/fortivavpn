@@ -5,7 +5,7 @@ import 'package:fortiva_vpn/services/network_types.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

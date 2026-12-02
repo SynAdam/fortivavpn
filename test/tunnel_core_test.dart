@@ -151,8 +151,8 @@ void main() {
   }
 
   group('the connect the platform is asked for', () {
-    const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
-    const statusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+    const channel = MethodChannel('fortiva/tunnel');
+    const statusChannel = EventChannel('fortiva/tunnel/status');
     late List<MethodCall> calls;
 
     setUp(() {

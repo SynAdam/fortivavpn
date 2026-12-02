@@ -24,8 +24,8 @@ import 'helpers/app_theme.dart';
 /// digits, that Persian draws in Vazirmatn, and that the screens draw no
 /// frames at rest. What the screens measure and save is unchanged.
 void main() {
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
-  const statusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+  const tunnel = MethodChannel('fortiva/tunnel');
+  const statusChannel = EventChannel('fortiva/tunnel/status');
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});

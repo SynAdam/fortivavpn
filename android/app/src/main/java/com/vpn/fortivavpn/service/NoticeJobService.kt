@@ -194,7 +194,7 @@ class NoticeJobService : JobService() {
         private const val TAG = "FortivaNotices"
 
         /** Shared with lib/services/notice_channel.dart. */
-        const val CHANNEL = "com.vpn.fortivavpn/notices"
+        const val CHANNEL = "fortiva/notices"
 
         const val ENTRY_LIBRARY = "package:fortiva_vpn/services/notice_pull.dart"
         const val ENTRY_FUNCTION = "noticePullMain"

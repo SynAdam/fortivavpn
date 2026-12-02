@@ -463,8 +463,8 @@ Future<void> waitSeconds(WidgetTester tester, int seconds) async {
 }
 
 /// The tunnel channel the screen and the share method talk to.
-const tunnelChannel = MethodChannel('com.vpn.fortivavpn/tunnel');
-const tunnelStatusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+const tunnelChannel = MethodChannel('fortiva/tunnel');
+const tunnelStatusChannel = EventChannel('fortiva/tunnel/status');
 
 /// Mock the tunnel channels. [calls] hears every method call.
 void mockTunnel(List<MethodCall> calls, {Object? share = 'sheet'}) {

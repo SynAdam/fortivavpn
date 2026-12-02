@@ -25,7 +25,7 @@ const _tls =
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;

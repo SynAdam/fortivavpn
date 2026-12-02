@@ -72,7 +72,7 @@ import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     private val TAG = "FortivaVPN"
-    private val CHANNEL = "com.vpn.fortivavpn/tunnel"
+    private val CHANNEL = "fortiva/tunnel"
 
     // Pending connection state for permission flow
     private var pendingConnectLink: String? = null

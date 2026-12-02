@@ -341,8 +341,8 @@ const _allCodes = [
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
-  const statusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+  const tunnel = MethodChannel('fortiva/tunnel');
+  const statusChannel = EventChannel('fortiva/tunnel/status');
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});

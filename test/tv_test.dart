@@ -28,8 +28,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// a layout that fits a TV's 540 pixels of height, and links opened on the
 /// TV when anything there can open them, else shown as a QR code.
 
-const _tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
-const _statusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+const _tunnel = MethodChannel('fortiva/tunnel');
+const _statusChannel = EventChannel('fortiva/tunnel/status');
 const _launcher = MethodChannel('plugins.flutter.io/url_launcher');
 
 /// A TV's screen: 1920 by 1080 pixels, 960 by 540 in logical pixels.

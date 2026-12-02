@@ -82,7 +82,7 @@ Server _own(String host, String door) => Server(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
   final a = _own('edge-a.example', 'xhttp-reality');
   final b = _own('edge-b.example', 'ws-tls');
   final idA = 'a' * 32;

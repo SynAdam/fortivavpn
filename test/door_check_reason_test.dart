@@ -23,7 +23,7 @@ Server door(String host, String door) => Server(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final cdn = door('198.51.100.215', 'ws-tls');

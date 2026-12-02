@@ -130,7 +130,7 @@ platform, built on [Xray-core](https://github.com/XTLS/Xray-core).
 ```mermaid
 flowchart TB
     app["<b>Flutter app</b> (lib/)<br/>screens, widgets, Provider state, api/"]
-    channel(["MethodChannel<br/>com.vpn.fortivavpn/tunnel"])
+    channel(["MethodChannel<br/>fortiva/tunnel"])
     app --> channel
     channel --> android
     channel --> ios

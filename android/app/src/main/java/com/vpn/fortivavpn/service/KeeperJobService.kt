@@ -232,7 +232,7 @@ class KeeperJobService : JobService() {
         private const val TAG = "FortivaKeeper"
 
         /** Shared with lib/services/keeper.dart. */
-        const val CHANNEL = "com.vpn.fortivavpn/keeper"
+        const val CHANNEL = "fortiva/keeper"
 
         const val ENTRY_LIBRARY = "package:fortiva_vpn/services/keeper.dart"
         const val ENTRY_FUNCTION = "keeperMain"

@@ -1,3 +1,5 @@
+import '../core/android_package.dart';
+
 /// Takes every line that names a site or an address out of the technical
 /// log before a connection report carries it.
 ///
@@ -62,8 +64,8 @@ class LogPrivacy {
     'failed to configure app in vpn',
   ];
 
-  /// The app's package name, which shows in its own file paths.
-  static const _ownName = 'com.vpn.fortivavpn';
+  /// The app's package name, which shows in its own file paths on Android.
+  static final _ownName = androidPackage;
 
   /// `logcat -v time`: "10-07 09:16:12.345 I/GoLog   ( 4242): message".
   static final _logcatHeader = RegExp(

@@ -119,8 +119,8 @@ class _FakeVpn extends VpnService {
 }
 
 void main() {
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
-  const statusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+  const tunnel = MethodChannel('fortiva/tunnel');
+  const statusChannel = EventChannel('fortiva/tunnel/status');
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});

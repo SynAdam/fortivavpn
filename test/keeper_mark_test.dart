@@ -16,7 +16,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 /// dropped event and no notification.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
   late VpnService service;
 
   setUp(() {

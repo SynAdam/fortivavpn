@@ -7,7 +7,7 @@ import ServiceManagement
 /// (lib/services/desktop_tunnel.dart). This is only the part Dart cannot do:
 /// adding the daemon and sending the person to where macOS lets them allow it.
 ///
-/// Channel com.vpn.fortivavpn/daemon:
+/// Channel fortiva/daemon:
 ///
 ///   status        "enabled", "requiresApproval", "notRegistered" or "notFound"
 ///   register      adds the daemon and answers the status after; macOS then
@@ -15,7 +15,7 @@ import ServiceManagement
 ///   openSettings  opens System Settings at Login Items & Extensions, where
 ///                 the daemon is allowed
 enum TunnelDaemon {
-  static let channelName = "com.vpn.fortivavpn/daemon"
+  static let channelName = "fortiva/daemon"
   static let plistName = "com.vpn.fortivavpn.tunnel.plist"
 
   private static var service: SMAppService { SMAppService.daemon(plistName: plistName) }

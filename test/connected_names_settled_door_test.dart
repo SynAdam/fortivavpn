@@ -77,7 +77,7 @@ class _Diag extends ConnectDiagnostics {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
   final t0 = DateTime.utc(2026, 11, 4, 10, 18, 14).millisecondsSinceEpoch;
   late List<Map<String, Object?>> replies;
   late _Reporter reporter;

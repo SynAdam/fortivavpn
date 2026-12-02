@@ -12,6 +12,7 @@ import '../../data/models/billing.dart';
 import '../../services/play_billing.dart';
 import '../../services/play_signature.dart';
 import '../../services/vpn_event_reporter.dart';
+import '../android_package.dart';
 import '../form_factor.dart';
 import '../store_rules.dart';
 import 'dedicated_state.dart';
@@ -164,7 +165,7 @@ class BillingState extends ChangeNotifier {
       'https://play.google.com/store/account/subscriptions';
 
   /// This app on Google Play, for [playSubscriptionsPage].
-  static const playPackage = 'com.vpn.fortivavpn';
+  static final playPackage = androidPackage;
 
   /// How long offer events wait on the phone before they are sent, so they
   /// go in one call at most this often. Leaving the app sends them at once.

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../services/review_ask_report.dart';
 import '../../services/vpn_event_reporter.dart';
 import '../../services/tunnel_channels.dart';
+import '../android_package.dart';
 
 /// Asks people the app works for to rate it on Google Play, through Play's
 /// own in-app review card. See clients #191.
@@ -255,7 +256,7 @@ class ReviewPrompt extends ChangeNotifier {
     try {
       await launchUrl(
         Uri.parse(
-          'https://play.google.com/store/apps/details?id=com.vpn.fortivavpn',
+          'https://play.google.com/store/apps/details?id=$androidPackage',
         ),
         mode: LaunchMode.externalApplication,
       );

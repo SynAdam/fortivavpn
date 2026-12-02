@@ -304,7 +304,7 @@ void main() {
   test('the core waits as long as the candidate gets', () async {
     // It used to wait 3 s while the report said "no data within 8s".
     TestWidgetsFlutterBinding.ensureInitialized();
-    const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    const tunnel = MethodChannel('fortiva/tunnel');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final args = <Object?>[];

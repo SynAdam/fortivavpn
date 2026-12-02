@@ -8,7 +8,7 @@ import Foundation
 import NetworkExtension
 
 /// Turns NEVPNStatus changes into the lines the status stream carries
-/// (`com.vpn.fortivavpn/tunnel/status`), in Android's words. Kept apart
+/// (`fortiva/tunnel/status`), in Android's words. Kept apart
 /// from NetworkExtension so the tests can drive it.
 struct StatusTracker {
     /// The person stopped the tunnel: the next "disconnected" has no reason.

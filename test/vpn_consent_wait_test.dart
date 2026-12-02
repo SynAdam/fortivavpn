@@ -92,7 +92,7 @@ class _FakeVpn extends VpnService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

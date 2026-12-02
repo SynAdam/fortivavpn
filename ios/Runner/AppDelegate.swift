@@ -31,11 +31,11 @@ import UIKit
         // (TunnelManager), as Android names and answers them.
         let channel = TunnelChannel()
         tunnelChannel = channel
-        FlutterMethodChannel(name: "com.vpn.fortivavpn/tunnel", binaryMessenger: messenger)
+        FlutterMethodChannel(name: "fortiva/tunnel", binaryMessenger: messenger)
             .setMethodCallHandler { call, result in
                 channel.handle(call.method, call.arguments, result)
             }
-        FlutterEventChannel(name: "com.vpn.fortivavpn/tunnel/status", binaryMessenger: messenger)
+        FlutterEventChannel(name: "fortiva/tunnel/status", binaryMessenger: messenger)
             .setStreamHandler(self)
     }
 

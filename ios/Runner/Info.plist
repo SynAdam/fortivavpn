@@ -91,7 +91,5 @@
 	<false/>
 	<key>FortivaAppGroup</key>
 	<string>$(FORTIVA_APP_GROUP)</string>
-	<key>FortivaVPNBuildIdentifier</key>
-	<string>fortiva-secure-2026</string>
 </dict>
 </plist>

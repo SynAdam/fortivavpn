@@ -31,9 +31,7 @@ enum MacDaemonState {
 /// app itself may ask macOS for, and open the settings where the person
 /// allows it. macOS asks once, the first time.
 class MacDaemon {
-  const MacDaemon([
-    this._channel = const MethodChannel('com.vpn.fortivavpn/daemon'),
-  ]);
+  const MacDaemon([this._channel = const MethodChannel('fortiva/daemon')]);
 
   final MethodChannel _channel;
 

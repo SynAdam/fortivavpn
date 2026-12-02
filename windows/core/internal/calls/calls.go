@@ -4,7 +4,7 @@
 // reaches every platform at once.
 //
 // Where a call has a twin on the app's mobile channel
-// (com.vpn.fortivavpn/tunnel) it has that name and answers in that shape,
+// (fortiva/tunnel) it has that name and answers in that shape,
 // so the app passes it through.
 package calls
 

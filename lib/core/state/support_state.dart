@@ -15,6 +15,7 @@ import '../../data/models/support_chat.dart';
 import '../../services/connect_diagnostics.dart';
 import '../../services/device_place.dart';
 import '../../services/failure_verdict.dart';
+import '../../services/tunnel_channels.dart';
 import '../../services/vpn_event_reporter.dart';
 import '../form_factor.dart';
 import 'message_state.dart';
@@ -1293,7 +1294,7 @@ class SupportState extends ChangeNotifier {
   /// report reads them. Never throws.
   static Future<Map<String, dynamic>> phoneFacts() async {
     try {
-      const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+      const channel = MethodChannel(TunnelChannels.methodName);
       final report = ConnectDiagnostics(channel: channel).platformReport();
       final place = DevicePlace(channel: channel).read();
       return factsFrom(await report, await place);

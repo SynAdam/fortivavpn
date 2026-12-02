@@ -48,7 +48,7 @@ Future<void> keeperMain() async {
 
 /// What the keeper's engine asks KeeperJobService.
 abstract final class KeeperChannel {
-  static const _channel = MethodChannel('com.vpn.fortivavpn/keeper');
+  static const _channel = MethodChannel('fortiva/keeper');
 
   /// The tunnel's SOCKS port and its credentials while a tunnel is up,
   /// else null.

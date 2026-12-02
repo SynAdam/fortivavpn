@@ -55,7 +55,7 @@ class _Diagnostics extends ConnectDiagnostics {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
   const offline = {'control': 'fail', 'control_home': 'fail'};
   const blocked = {
     'control': 'ok',

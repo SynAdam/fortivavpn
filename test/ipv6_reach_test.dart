@@ -18,7 +18,7 @@ void main() {
   tearDown(NetworkKeys.resetForTest);
 
   group('the platform', () {
-    const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    const channel = MethodChannel('fortiva/tunnel');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late List<String> asked;

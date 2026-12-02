@@ -228,7 +228,7 @@ void main() {
   });
 
   group('the service', () {
-    const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    const channel = MethodChannel('fortiva/tunnel');
     late PlatformException refusal;
 
     setUp(() {

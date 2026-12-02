@@ -17,7 +17,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 /// phone remembers of each network (backend issue #365, items 3, 4 and 9).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const tunnel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const tunnel = MethodChannel('fortiva/tunnel');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const on = {'network_keys': true, 'network_key_days': 7};

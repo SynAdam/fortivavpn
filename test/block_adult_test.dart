@@ -205,8 +205,8 @@ ConnectFlow _flowFor(_FakeVpn vpn, {ConnectTraces? traces}) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
-  const statusChannel = EventChannel('com.vpn.fortivavpn/tunnel/status');
+  const channel = MethodChannel('fortiva/tunnel');
+  const statusChannel = EventChannel('fortiva/tunnel/status');
   late List<MethodCall> calls;
 
   setUpAll(

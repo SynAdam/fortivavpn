@@ -106,7 +106,7 @@ class _FakeDiagnostics extends ConnectDiagnostics {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+  const channel = MethodChannel('fortiva/tunnel');
 
   late List<MethodCall> calls;
   late List<Map<String, Object?>?> replies;

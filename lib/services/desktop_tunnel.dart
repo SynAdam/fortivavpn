@@ -8,14 +8,15 @@ import 'package:win32_registry/win32_registry.dart';
 import '../utils/core_resolvers.dart';
 import 'block_adult.dart';
 import 'mac_daemon.dart';
+import 'tunnel_channels.dart';
 import 'tunnel_pipe.dart';
 
 /// The desktop clients' side of the tunnel service (windows/core): a Windows
 /// service on Windows, a launchd daemon on macOS.
 ///
 /// The rest of the app reaches the tunnel through the method channel
-/// `com.vpn.fortivavpn/tunnel` and the event channel
-/// `com.vpn.fortivavpn/tunnel/status`, whose native code Android and iOS
+/// [TunnelChannels.methodName] and the event channel
+/// [TunnelChannels.statusName], whose native code Android and iOS
 /// register. The desktops have no native tunnel code of their own: the
 /// tunnel is a separate process that runs with the rights a tunnel needs.
 /// [method] and [status] are those two channels in name only. They answer
@@ -409,7 +410,7 @@ class DesktopTunnel {
 }
 
 class _TunnelMethodChannel extends MethodChannel {
-  _TunnelMethodChannel(this._tunnel) : super('com.vpn.fortivavpn/tunnel');
+  _TunnelMethodChannel(this._tunnel) : super(TunnelChannels.methodName);
 
   final DesktopTunnel _tunnel;
 
@@ -419,8 +420,7 @@ class _TunnelMethodChannel extends MethodChannel {
 }
 
 class _TunnelStatusChannel extends EventChannel {
-  _TunnelStatusChannel(this._tunnel)
-    : super('com.vpn.fortivavpn/tunnel/status');
+  _TunnelStatusChannel(this._tunnel) : super(TunnelChannels.statusName);
 
   final DesktopTunnel _tunnel;
 

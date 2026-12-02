@@ -29,7 +29,7 @@ enum NoticePermission {
 /// engines, the app's and the background check's; each answers only the
 /// calls its side has.
 abstract final class NoticeChannel {
-  static const _channel = MethodChannel('com.vpn.fortivavpn/notices');
+  static const _channel = MethodChannel('fortiva/notices');
 
   // ── the background check's engine ──────────────────────────────────
 
