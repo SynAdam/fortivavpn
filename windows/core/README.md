@@ -547,8 +547,11 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - The app's reach checks while the tunnel looks stalled run inside the
   tunnel on Windows, so a dead door reads as "offline". They need a pipe call
   that runs them on the physical network, as `realPingDetail` does.
-- Each lookup is a UDP session of its own through the door, held for the
-  core's idle time. Android asks the core's resolver instead.
+- Each lookup is a UDP session of its own, held for the core's idle time
+  after its answer. The iOS core ends one soon after its last answer
+  (`ios/core/patches/xray-tun-lookup-flows.patch`). Windows still holds
+  it, which costs memory but does not end the tunnel there. Android asks
+  the core's resolver instead.
 - Closing the window leaves the tunnel up, with no tray icon, and a second
   copy of the app can start.
 - The service's stop closes the pipe before the tunnel reports `killed`, so

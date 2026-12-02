@@ -1,0 +1,605 @@
+Xray-core: a lookup through the TUN inbound ends soon after its answer
+
+iOS ends a packet tunnel extension that uses more than 50 MiB. Each
+lookup a phone sends comes from a source port of its own, so the TUN
+inbound sees each one as a UDP flow of its own. A flow kept its
+goroutines, its queue of 1,024 packets and its outbound connection for
+the session's idle time after the answer: 300 s by default, and up to
+twice that, because the idle timer checks once per period. On a
+transport that keeps a write buffer for each stream, each held flow also
+held that buffer. In a test on a Mac with the extension's settings,
+steady browsing held several hundred lookup flows at once and the core
+passed 50 MiB within minutes. With no lookups, the same traffic stayed
+under 30 MiB.
+
+A UDP flow to port 53 now counts its queries and answers. Once every
+query has an answer, the flow ends when it has had no packet either way
+for 1 s, which is 1 to 2 s after its last answer. While a query still
+waits for its answer, it ends after 20 s with no packet, 20 to 40 s
+after its last one. A new query on the flow makes it wait for that
+answer again. Ending the flow cancels the context the outbound runs in,
+so the outbound connection closes and the flow's goroutines and queue
+are freed. A later query from the same port opens a new flow. TCP, and
+UDP to other ports, keep the idle time.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh). It changes
+proxy/tun/handler.go and adds proxy/tun/handler_lookup.go and its test,
+proxy/tun/handler_lookup_test.go. Written for Fortiva. Mozilla Public
+License 2.0, as the file it changes.
+
+--- a/proxy/tun/handler.go
++++ b/proxy/tun/handler.go
+@@ -203,9 +203,17 @@
+ 	})
+ 	errors.LogInfo(ctx, "processing from ", source, " to ", destination)
+ 
++	reader, writer := buf.NewReader(conn), buf.NewWriter(conn)
++	// Fortiva iOS (ios/core/patches/xray-tun-lookup-flows.patch): a lookup
++	// ends soon after its last answer, not after the idle time.
++	if isLookup(destination) {
++		var stop func()
++		reader, writer, stop = endLookupAfterAnswer(ctx, cancel, reader, writer)
++		defer stop()
++	}
+ 	link := &transport.Link{
+-		Reader: &buf.TimeoutWrapperReader{Reader: buf.NewReader(conn)},
+-		Writer: buf.NewWriter(conn),
++		Reader: &buf.TimeoutWrapperReader{Reader: reader},
++		Writer: writer,
+ 	}
+ 	if err := t.dispatcher.DispatchLink(ctx, destination, link); err != nil {
+ 		errors.LogError(ctx, errors.New("connection closed").Base(err))
+--- /dev/null
++++ b/proxy/tun/handler_lookup.go
+@@ -0,0 +1,131 @@
++package tun
++
++// Fortiva iOS (ios/core/patches/xray-tun-lookup-flows.patch): a UDP flow to
++// port 53 ends soon after its last answer.
++//
++// iOS ends a packet tunnel extension that uses more than 50 MiB. Each
++// lookup comes from a source port of its own, so the inbound sees each one
++// as a flow of its own. A flow kept its goroutines, its packet queue and
++// its outbound connection open for the session's idle time (300 s by
++// default) after the answer, so steady use could hold hundreds of them at
++// once. Other flows keep the idle time.
++
++import (
++	"context"
++	"sync"
++	"time"
++
++	"github.com/xtls/xray-core/common"
++	"github.com/xtls/xray-core/common/buf"
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/signal"
++)
++
++// Variables, so the tests can shorten them.
++var (
++	// lookupWait is how long a lookup flow with a query still unanswered
++	// stays open with no packet either way. It ends 1 to 2 times this
++	// after its last packet.
++	lookupWait = 20 * time.Second
++	// lookupQuiet is how long a flow whose queries have all been answered
++	// stays open with no packet either way. It ends 1 to 2 times this
++	// after its last answer. A query from the same port before that uses
++	// the same flow, which then waits for its answer again; a later one
++	// opens a new flow.
++	lookupQuiet = time.Second
++)
++
++// isLookup reports whether a flow is a lookup: UDP to port 53.
++func isLookup(dest net.Destination) bool {
++	return dest.Network == net.Network_UDP && dest.Port == 53
++}
++
++// endLookupAfterAnswer wraps a lookup flow's reader and writer, so the flow
++// ends once it has had no packet for lookupWait while a query waits for its
++// answer, or for lookupQuiet once every query has one. Ending it calls
++// cancel: the outbound runs in that context, so its connection closes and
++// HandleConnection returns. stop releases the timer when the flow ends for
++// another reason.
++func endLookupAfterAnswer(ctx context.Context, cancel context.CancelFunc, r buf.Reader, w buf.Writer) (buf.Reader, buf.Writer, func()) {
++	f := &lookupFlow{
++		timer: signal.CancelAfterInactivity(ctx, cancel, lookupWait),
++		wait:  lookupWait,
++		quiet: lookupQuiet,
++	}
++	stop := func() { f.timer.SetTimeout(0) }
++	return &lookupReader{Reader: r, flow: f}, &lookupWriter{Writer: w, flow: f}, stop
++}
++
++// lookupFlow counts a flow's queries that have no answer yet, and sets its
++// timer to match.
++type lookupFlow struct {
++	timer       *signal.ActivityTimer
++	wait, quiet time.Duration
++
++	mu       sync.Mutex
++	pending  int
++	answered bool // every query so far has had an answer
++}
++
++func (f *lookupFlow) queries(n int) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	f.pending += n
++	if f.answered {
++		f.answered = false
++		f.timer.SetTimeout(f.wait)
++		return
++	}
++	f.timer.Update()
++}
++
++func (f *lookupFlow) answers(n int) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	f.pending = max(f.pending-n, 0)
++	if f.pending == 0 && !f.answered {
++		f.answered = true
++		f.timer.SetTimeout(f.quiet)
++		return
++	}
++	f.timer.Update()
++}
++
++// lookupReader passes each query on unchanged, its UDP address included.
++type lookupReader struct {
++	buf.Reader
++	flow *lookupFlow
++}
++
++func (r *lookupReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
++	mb, err := r.Reader.ReadMultiBuffer()
++	if len(mb) > 0 {
++		r.flow.queries(len(mb))
++	}
++	return mb, err
++}
++
++// lookupWriter passes each answer on unchanged, its UDP address included.
++type lookupWriter struct {
++	buf.Writer
++	flow *lookupFlow
++}
++
++func (w *lookupWriter) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	n := len(mb)
++	err := w.Writer.WriteMultiBuffer(mb)
++	if n > 0 {
++		w.flow.answers(n)
++	}
++	return err
++}
++
++// Close and Interrupt reach the flow's own writer, as they do without the
++// wrapper: the outbound handler closes the link's writer when it is done.
++func (w *lookupWriter) Close() error {
++	return common.Close(w.Writer)
++}
++
++func (w *lookupWriter) Interrupt() {
++	common.Interrupt(w.Writer)
++}
+--- /dev/null
++++ b/proxy/tun/handler_lookup_test.go
+@@ -0,0 +1,417 @@
++package tun
++
++// Fortiva iOS (ios/core/patches/xray-tun-lookup-flows.patch): a UDP flow to
++// port 53 ends soon after its last answer, and other flows keep the idle
++// time.
++
++import (
++	"context"
++	"net"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common"
++	"github.com/xtls/xray-core/common/buf"
++	xnet "github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/features/routing"
++	"github.com/xtls/xray-core/transport"
++)
++
++const (
++	testLookupWait  = time.Second
++	testLookupQuiet = 100 * time.Millisecond
++	// timerSlack covers the scheduler on a busy machine and -race.
++	timerSlack = 300 * time.Millisecond
++	// slowAnswer is how late the fake outbound answers a query that starts
++	// with "slow": longer than an answered flow stays open.
++	slowAnswer = 4 * testLookupQuiet
++)
++
++// Documentation addresses only.
++var (
++	lookupPhone    = xnet.ParseAddress("192.0.2.10")
++	lookupResolver = xnet.ParseAddress("198.51.100.53")
++)
++
++// fakeFlow is one flow the fake outbound was given.
++type fakeFlow struct {
++	ctx     context.Context
++	dest    xnet.Destination
++	queries atomic.Int32
++}
++
++// lookupDispatcher stands in for routing and the outbound. It answers each
++// packet when answer is set, a packet that starts with "slow" only after
++// slowAnswer, and holds the flow until its context ends, as an outbound
++// does.
++type lookupDispatcher struct {
++	answer  bool
++	flows   chan *fakeFlow
++	running sync.WaitGroup
++}
++
++func (d *lookupDispatcher) Type() interface{} { return routing.DispatcherType() }
++func (d *lookupDispatcher) Start() error      { return nil }
++func (d *lookupDispatcher) Close() error      { return nil }
++func (d *lookupDispatcher) Dispatch(context.Context, xnet.Destination) (*transport.Link, error) {
++	return nil, nil
++}
++
++func (d *lookupDispatcher) DispatchLink(ctx context.Context, dest xnet.Destination, link *transport.Link) error {
++	d.running.Add(1)
++	f := &fakeFlow{ctx: ctx, dest: dest}
++	go func() {
++		defer d.running.Done()
++		for {
++			mb, err := link.Reader.ReadMultiBuffer()
++			if err != nil {
++				return
++			}
++			for _, b := range mb {
++				f.queries.Add(1)
++				if !d.answer {
++					continue
++				}
++				a := buf.New()
++				a.Write([]byte("answer to "))
++				a.Write(b.Bytes())
++				a.UDP = b.UDP
++				if strings.HasPrefix(string(b.Bytes()), "slow") {
++					d.running.Add(1)
++					go func() {
++						defer d.running.Done()
++						select {
++						case <-time.After(slowAnswer):
++							link.Writer.WriteMultiBuffer(buf.MultiBuffer{a})
++						case <-ctx.Done():
++							a.Release()
++						}
++					}()
++					continue
++				}
++				if err := link.Writer.WriteMultiBuffer(buf.MultiBuffer{a}); err != nil {
++					buf.ReleaseMulti(mb)
++					return
++				}
++			}
++			buf.ReleaseMulti(mb)
++		}
++	}()
++	d.flows <- f
++	<-ctx.Done()
++	return nil
++}
++
++type lookupTest struct {
++	t       *testing.T
++	handler *Handler
++	udp     *udpConnectionHandler
++	d       *lookupDispatcher
++	answers chan string
++	ended   chan struct{}
++	// seen counts the flows the test took from the outbound, endedSoFar
++	// the ends it read.
++	seen, endedSoFar int
++}
++
++// newLookupTest sets the short times and makes a handler whose UDP flows
++// come from the inbound's own UDP handler, as from the stack.
++func newLookupTest(t *testing.T, answer bool) *lookupTest {
++	wait, quiet := lookupWait, lookupQuiet
++	lookupWait, lookupQuiet = testLookupWait, testLookupQuiet
++	t.Cleanup(func() { lookupWait, lookupQuiet = wait, quiet })
++
++	ctx, cancel := context.WithCancel(context.Background())
++	lt := &lookupTest{
++		t:       t,
++		d:       &lookupDispatcher{answer: answer, flows: make(chan *fakeFlow, 16)},
++		answers: make(chan string, 16),
++		ended:   make(chan struct{}, 16),
++	}
++	lt.handler = &Handler{ctx: ctx, config: &Config{}, dispatcher: lt.d}
++	lt.udp = newUdpConnectionHandler(func(conn net.Conn, dest xnet.Destination) {
++		lt.handler.HandleConnection(conn, dest)
++		lt.ended <- struct{}{}
++	}, func(data []byte, _ xnet.Destination, _ xnet.Destination) error {
++		lt.answers <- string(data)
++		return nil
++	})
++	// Runs before the times are put back: every flow ends first.
++	t.Cleanup(func() {
++		cancel()
++		deadline := time.After(5 * time.Second)
++		for i := lt.endedSoFar; i < lt.seen; i++ {
++			select {
++			case <-lt.ended:
++			case <-deadline:
++				t.Fatalf("%d flows did not end after the test", lt.seen-i)
++			}
++		}
++		lt.d.running.Wait()
++	})
++	return lt
++}
++
++func (lt *lookupTest) query(srcPort, dstPort int, payload string) {
++	lt.udp.HandlePacket(xnet.UDPDestination(lookupPhone, xnet.Port(srcPort)),
++		xnet.UDPDestination(lookupResolver, xnet.Port(dstPort)), []byte(payload))
++}
++
++// handle runs a connection that is not UDP through the handler.
++func (lt *lookupTest) handle(conn net.Conn, dest xnet.Destination) {
++	go func() {
++		lt.handler.HandleConnection(conn, dest)
++		lt.ended <- struct{}{}
++	}()
++}
++
++func (lt *lookupTest) nextFlow() *fakeFlow {
++	lt.t.Helper()
++	select {
++	case f := <-lt.d.flows:
++		lt.seen++
++		return f
++	case <-time.After(2 * time.Second):
++		lt.t.Fatal("no flow reached the outbound")
++		return nil
++	}
++}
++
++func (lt *lookupTest) noNewFlow() {
++	lt.t.Helper()
++	select {
++	case f := <-lt.d.flows:
++		lt.seen++
++		lt.t.Fatalf("a second flow to %v reached the outbound", f.dest)
++	default:
++	}
++}
++
++func (lt *lookupTest) answer() string {
++	lt.t.Helper()
++	select {
++	case a := <-lt.answers:
++		return a
++	case <-time.After(2 * time.Second):
++		lt.t.Fatal("no answer came back")
++		return ""
++	}
++}
++
++// waitEnd waits up to limit for a flow to end and says how long it took.
++func (lt *lookupTest) waitEnd(limit time.Duration) time.Duration {
++	lt.t.Helper()
++	start := time.Now()
++	select {
++	case <-lt.ended:
++		lt.endedSoFar++
++		return time.Since(start)
++	case <-time.After(limit):
++		lt.t.Fatalf("the flow was still open %v later", limit)
++		return 0
++	}
++}
++
++func (lt *lookupTest) noEnd() {
++	lt.t.Helper()
++	select {
++	case <-lt.ended:
++		lt.endedSoFar++
++		lt.t.Fatal("a flow ended")
++	default:
++	}
++}
++
++func TestLookupFlowTimes(t *testing.T) {
++	if lookupWait != 20*time.Second || lookupQuiet != time.Second {
++		t.Errorf("lookupWait %v and lookupQuiet %v, want 20s and 1s", lookupWait, lookupQuiet)
++	}
++}
++
++func TestLookupEndsSoonAfterItsAnswer(t *testing.T) {
++	lt := newLookupTest(t, true)
++	lt.query(50001, 53, "q1")
++	f := lt.nextFlow()
++	if got := lt.answer(); got != "answer to q1" {
++		t.Fatalf("answer %q", got)
++	}
++	took := lt.waitEnd(2*testLookupQuiet + timerSlack)
++	if took < testLookupQuiet-10*time.Millisecond {
++		t.Errorf("the flow ended %v after its answer, before the quiet time of %v", took, testLookupQuiet)
++	}
++	if f.ctx.Err() == nil {
++		t.Error("the outbound's context is still open after the flow ended")
++	}
++}
++
++func TestLookupWithoutAnswerEndsAfterTheWait(t *testing.T) {
++	lt := newLookupTest(t, false)
++	lt.query(50002, 53, "q1")
++	f := lt.nextFlow()
++	took := lt.waitEnd(2*testLookupWait + timerSlack)
++	if took < testLookupWait-10*time.Millisecond {
++		t.Errorf("an unanswered lookup ended after %v, before the wait of %v", took, testLookupWait)
++	}
++	if f.ctx.Err() == nil {
++		t.Error("the outbound's context is still open after the flow ended")
++	}
++	if n := f.queries.Load(); n != 1 {
++		t.Errorf("the outbound read %d queries, want 1", n)
++	}
++}
++
++func TestLookupQueriesKeepAnUnansweredFlow(t *testing.T) {
++	lt := newLookupTest(t, false)
++	lt.query(50007, 53, "q1")
++	f := lt.nextFlow()
++	// Past the earliest end of a flow with one query.
++	time.Sleep(testLookupWait + testLookupWait/2)
++	lt.noEnd()
++	lt.query(50007, 53, "q2")
++	time.Sleep(testLookupWait / 2)
++	lt.noEnd()
++	lt.noNewFlow()
++	if n := f.queries.Load(); n != 2 {
++		t.Errorf("the flow carried %d queries, want 2", n)
++	}
++}
++
++func TestLookupSecondQueryKeepsTheFlow(t *testing.T) {
++	lt := newLookupTest(t, true)
++	lt.query(50003, 53, "q1")
++	f := lt.nextFlow()
++	if got := lt.answer(); got != "answer to q1" {
++		t.Fatalf("answer %q", got)
++	}
++	lt.query(50003, 53, "q2")
++	if got := lt.answer(); got != "answer to q2" {
++		t.Fatalf("answer %q", got)
++	}
++	lt.noNewFlow()
++	if n := f.queries.Load(); n != 2 {
++		t.Errorf("the flow carried %d queries, want 2", n)
++	}
++	lt.waitEnd(2*testLookupQuiet + timerSlack)
++}
++
++// Two queries on one port, the first answered last: the flow stays open
++// until both have answers.
++func TestLookupWaitsForEveryAnswer(t *testing.T) {
++	lt := newLookupTest(t, true)
++	lt.query(50008, 53, "slow q1")
++	f := lt.nextFlow()
++	lt.query(50008, 53, "q2")
++	if got := lt.answer(); got != "answer to q2" {
++		t.Fatalf("answer %q", got)
++	}
++	if got := lt.answer(); got != "answer to slow q1" {
++		t.Fatalf("answer %q", got)
++	}
++	lt.noNewFlow()
++	if n := f.queries.Load(); n != 2 {
++		t.Errorf("the flow carried %d queries, want 2", n)
++	}
++	lt.waitEnd(2*testLookupQuiet + timerSlack)
++}
++
++// A query after every earlier one was answered: the flow waits for its
++// answer again, past the quiet time.
++func TestLookupQueryAfterTheAnswersWaitsAgain(t *testing.T) {
++	lt := newLookupTest(t, true)
++	lt.query(50009, 53, "q1")
++	lt.nextFlow()
++	if got := lt.answer(); got != "answer to q1" {
++		t.Fatalf("answer %q", got)
++	}
++	lt.query(50009, 53, "slow q2")
++	if got := lt.answer(); got != "answer to slow q2" {
++		t.Fatalf("answer %q", got)
++	}
++	lt.noNewFlow()
++	lt.waitEnd(2*testLookupQuiet + timerSlack)
++}
++
++func TestOtherFlowsKeepTheIdleTime(t *testing.T) {
++	lt := newLookupTest(t, true)
++
++	lt.query(50004, 5353, "q1")
++	udp := lt.nextFlow()
++	if got := lt.answer(); got != "answer to q1" {
++		t.Fatalf("answer %q", got)
++	}
++
++	app, stack := net.Pipe()
++	defer app.Close()
++	lt.handle(&tcpPipeConn{Conn: stack}, xnet.TCPDestination(lookupResolver, 53))
++	tcp := lt.nextFlow()
++
++	// Longer than any lookup flow lives.
++	time.Sleep(2*testLookupWait + timerSlack)
++	lt.noEnd()
++	if udp.ctx.Err() != nil {
++		t.Error("a UDP flow to port 5353 ended like a lookup")
++	}
++	if tcp.ctx.Err() != nil {
++		t.Error("a TCP flow to port 53 ended like a lookup")
++	}
++}
++
++func TestLookupAfterTheEndOpensANewFlow(t *testing.T) {
++	lt := newLookupTest(t, true)
++	lt.query(50005, 53, "q1")
++	first := lt.nextFlow()
++	lt.answer()
++	lt.waitEnd(2*testLookupQuiet + timerSlack)
++
++	lt.query(50005, 53, "q2")
++	second := lt.nextFlow()
++	if second == first {
++		t.Fatal("the query went to the flow that had ended")
++	}
++	if got := lt.answer(); got != "answer to q2" {
++		t.Fatalf("answer %q", got)
++	}
++	lt.waitEnd(2*testLookupQuiet + timerSlack)
++}
++
++// The outbound handler closes or interrupts the link's writer when it is
++// done. Through the wrapper that still reaches the flow's own writer.
++func TestLookupWriterPassesCloseOn(t *testing.T) {
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	inner := &closeCounter{}
++	_, w, stop := endLookupAfterAnswer(ctx, cancel, nil, inner)
++	defer stop()
++	common.Close(w)
++	common.Interrupt(w)
++	if inner.closed != 1 || inner.interrupted != 1 {
++		t.Errorf("the flow's writer was closed %d and interrupted %d times, want 1 and 1", inner.closed, inner.interrupted)
++	}
++}
++
++type closeCounter struct {
++	closed, interrupted int
++}
++
++func (c *closeCounter) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	buf.ReleaseMulti(mb)
++	return nil
++}
++func (c *closeCounter) Close() error { c.closed++; return nil }
++func (c *closeCounter) Interrupt()   { c.interrupted++ }
++
++// tcpPipeConn is one end of a pipe with TCP addresses, as the stack gives.
++type tcpPipeConn struct {
++	net.Conn
++}
++
++func (c *tcpPipeConn) LocalAddr() net.Addr {
++	return &net.TCPAddr{IP: net.IPv4(198, 51, 100, 53), Port: 53}
++}
++
++func (c *tcpPipeConn) RemoteAddr() net.Addr {
++	return &net.TCPAddr{IP: net.IPv4(192, 0, 2, 10), Port: 50006}
++}

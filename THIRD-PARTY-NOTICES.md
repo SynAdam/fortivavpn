@@ -236,8 +236,8 @@ its tunnel extension run it.
 ### Xray-core: MPL-2.0
 
 The same pinned commit and the same `android/core/patches` as the Android
-core (see above), and four patches of the iOS build in
-`ios/core/patches/`. All four are Mozilla Public License 2.0 and were
+core (see above), and five patches of the iOS build in
+`ios/core/patches/`. All five are Mozilla Public License 2.0 and were
 written for Fortiva:
 
 - `xray-nogpl-ss2022.patch` builds Shadowsocks 2022 only without the
@@ -256,6 +256,10 @@ written for Fortiva:
 - `xray-tun-tcp-memory.patch` gives the TUN inbound's TCP connections
   smaller buffers and takes at most 512 of them at once. It changes
   `proxy/tun/stack_gvisor.go` and adds `proxy/tun/stack_gvisor_memory_test.go`.
+- `xray-tun-lookup-flows.patch` makes a UDP flow to port 53 through the
+  TUN inbound end soon after its last answer. It changes
+  `proxy/tun/handler.go` and adds `proxy/tun/handler_lookup.go` and
+  `proxy/tun/handler_lookup_test.go`.
 
 The patch files are the source of every Xray-core file we change, and they
 are published with this repository.

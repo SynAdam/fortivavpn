@@ -45,6 +45,7 @@ and published with the rest of this folder.
 | `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. The servers have no IPv6 to send traffic out from. |
 | `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
 | `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 512 connections at once (upstream: 65,535). iOS ends an extension over 50 MiB. The numbers are a starting point for the memory test on a phone. |
+| `xray-tun-lookup-flows.patch` | A UDP flow to port 53 through the TUN inbound counts its queries and answers. Once every query has an answer, it ends after 1 s with no packet either way; while one still waits, after 20 s. Upstream keeps it for the idle time, 300 s by default. Each lookup comes from a port of its own, and in a test on a Mac the lookups held this way took the core past the 50 MiB at which iOS ends the extension. TCP, and UDP to other ports, keep the idle time. |
 
 ## What build.sh checks
 
