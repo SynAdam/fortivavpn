@@ -21,23 +21,28 @@ copy. [`../README.md`](../README.md) says how to build the app.
 | | |
 |---|---|
 | Binding | [`windows/core/apple`](../../windows/core/apple) (C functions) and [`windows/core/internal/binding`](../../windows/core/internal/binding) (what they do) |
-| Core | Xray-core at the commit `android/core/stage-xray.sh` pins, with [`android/core/patches`](../../android/core/patches), then [`patches`](patches) on top |
+| Core | Xray-core at the commit `android/core/stage-xray.sh` pins, with [`android/core/patches`](../../android/core/patches), then the `xray-*.patch` files of [`patches`](patches) on top |
+| golang.org/x/net | the version `windows/core/go.mod` pins, with the `x-net-*.patch` files of [`patches`](patches) |
 | Build tag | `fortiva_nogpl` |
 | Go | the toolchain `windows/core/go.mod` pins |
 | Xcode | 27.1 or later, with the iPhone and simulator SDKs |
 | Slices | `ios-arm64` (iPhone and iPad) and `ios-arm64-simulator`, minimum iOS 15.0 |
 
 [`stage.sh`](stage.sh) copies Android's patched core to `ios/core/.src/xray-core`
-and applies this folder's patches there, so Android's staged source and its
-`.aar` stay as they are. It also writes `ios/core/.src/go.ios.mod`, a copy of
-`windows/core/go.mod` whose `replace` points at the iOS copy. Every Go command
+and applies this folder's `xray-*.patch` files there, so Android's staged
+source and its `.aar` stay as they are. It copies golang.org/x/net from the
+Go module cache to `ios/core/.src/x-net`, after checking it against
+`windows/core/go.sum`, and applies the `x-net-*.patch` files there. It also
+writes `ios/core/.src/go.ios.mod`, a copy of `windows/core/go.mod` whose
+`replace` lines point at the two iOS copies. Every Go command
 for the iOS build runs from `windows/core` with
 `-modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl`.
 
 ## The iOS patches
 
-Each patch says why at its top. They are MPL-2.0, like the files they change,
-and published with the rest of this folder.
+Each patch says why at its top. Each has the licence of the files it
+changes: the `xray-*.patch` files are MPL-2.0, and the `x-net-*.patch` file
+is BSD-3-Clause. They are published with the rest of this folder.
 
 | Patch | What it does |
 |---|---|
@@ -46,13 +51,15 @@ and published with the rest of this folder.
 | `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
 | `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 512 connections at once (upstream: 65,535). iOS ends an extension over 50 MiB. The numbers are a starting point for the memory test on a phone. |
 | `xray-tun-lookup-flows.patch` | A UDP flow to port 53 through the TUN inbound counts its queries and answers. Once every query has an answer, it ends after 1 s with no packet either way; while one still waits, after 20 s. Upstream keeps it for the idle time, 300 s by default. Each lookup comes from a port of its own, and in a test on a Mac the lookups held this way took the core past the 50 MiB at which iOS ends the extension. TCP, and UDP to other ports, keep the idle time. |
+| `x-net-http2-write-scratch.patch` | golang.org/x/net's HTTP/2 client reads each request body into a buffer of at most 16 KiB (upstream: as large as the server's largest frame, up to 512 KiB) and keeps it until the body ends. A request body of unknown length can stay open for minutes. In a test on a Mac with the extension's settings, these buffers were up to three quarters of the core's heap under heavy browsing, and the core peaked at 67 MiB. With the patch it peaked at 36 to 38 MiB, and a long upload or download ran as fast as before. |
 
 ## What build.sh checks
 
 It refuses to finish when:
 
 - `windows/core`'s Go tests fail on the iOS core, or the patched packages'
-  tests fail;
+  tests fail (Xray-core's, and golang.org/x/net's `http2`), or `go.ios.mod`
+  does not build golang.org/x/net from the iOS copy;
 - a call through the C interface does not answer as it should
   ([`abi_check.c`](abi_check.c), run on this Mac against a macOS build of
   the same binding);

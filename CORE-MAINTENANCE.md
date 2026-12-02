@@ -13,7 +13,7 @@ current it is, and when we move it.
 | Artifact | `android/app/libs/libv2ray.aar` | `FortivaCore.xcframework`, built from source by the app's build, never committed |
 | Reproducible | yes, `android/core/build-in-linux.sh` | yes, `ios/core/build.sh` (`dist/checksums.txt`) |
 | Pinned in | `android/core/go.mod` + `go.sum`, `android/core/stage-xray.sh`, the toolchain in `android/core/Dockerfile` | Android's pin and patches, `windows/core/go.mod` + `go.sum` and its toolchain |
-| Patches | `android/core/patches/` (the `autoselect` outbound, its calmer failover, the backend's stability penalty, the sinkhole dial, the WireGuard close, the gRPC clients' close) | Android's, then `ios/core/patches/` |
+| Patches | `android/core/patches/` (the `autoselect` outbound, its calmer failover, the backend's stability penalty, the sinkhole dial, the WireGuard close, the gRPC clients' close) | Android's, then `ios/core/patches/` (Xray-core, and one for golang.org/x/net) |
 
 Android terminates VLESS in Xray-core and hands plaintext to a local SOCKS5
 inbound on `:10808`, which `tun2socks` bridges to the TUN device. The
@@ -128,5 +128,10 @@ Android's patches. Both are gone. The app and its tunnel extension run
 FortivaCore, the shared Go core of `windows/core` for iOS, which
 `ios/core/build.sh` builds on Android's pinned Xray-core with Android's
 patches and the iOS patches in `ios/core/patches/`. Bumping Xray-core moves
-FortivaCore with Android, and its patches must still apply. See
+FortivaCore with Android, and its patches must still apply. The iOS build
+also patches golang.org/x/net (`ios/core/patches/x-net-http2-write-scratch.patch`,
+which caps the HTTP/2 client's memory per request body), so bumping x/net in
+`windows/core/go.mod` needs that patch to apply too. Moving the Go toolchain
+to 1.27 needs a look first: there x/net's HTTP/2 client wraps net/http's, the
+patched file is no longer built, and the patch's test fails to say so. See
 [`ios/core/README.md`](ios/core/README.md).

@@ -236,9 +236,9 @@ its tunnel extension run it.
 ### Xray-core: MPL-2.0
 
 The same pinned commit and the same `android/core/patches` as the Android
-core (see above), and five patches of the iOS build in
-`ios/core/patches/`. All five are Mozilla Public License 2.0 and were
-written for Fortiva:
+core (see above), and five patches of the iOS build, the `xray-*.patch`
+files in `ios/core/patches/`. All five are Mozilla Public License 2.0 and
+were written for Fortiva:
 
 - `xray-nogpl-ss2022.patch` builds Shadowsocks 2022 only without the
   `fortiva_nogpl` tag, which the iOS build sets, so that sing and
@@ -263,6 +263,17 @@ written for Fortiva:
 
 The patch files are the source of every Xray-core file we change, and they
 are published with this repository.
+
+### golang.org/x/net: BSD-3-Clause
+
+The version pinned in `windows/core/go.mod`, Copyright 2009 The Go Authors,
+with one patch of the iOS build, `ios/core/patches/x-net-http2-write-scratch.patch`.
+It is under the BSD 3-Clause License, like the file it changes, and was
+written for Fortiva. It makes the HTTP/2 client read a request body into a
+buffer of at most 16 KiB, where upstream uses up to 512 KiB, to save memory.
+It changes `http2/transport.go` and adds `http2/transport_write_scratch_test.go`.
+The patch file is the source of the file we change, and it is published with
+this repository.
 
 ### Go modules
 

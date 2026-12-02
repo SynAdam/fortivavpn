@@ -1,0 +1,243 @@
+golang.org/x/net: an HTTP/2 request body is written 16 KiB at a time
+
+iOS ends a packet tunnel extension that uses more than 50 MiB. The
+HTTP/2 client of golang.org/x/net reads each request body into a scratch
+buffer as large as the server's largest frame, up to 512 KiB, and keeps
+that buffer until the body ends. A request body of unknown length, such
+as a streamed upload, can stay open for minutes, so each such stream
+held up to 512 KiB, most of it never written to, and the Go runtime
+counts all of it against the extension's memory limit. Under heavy
+browsing on a Mac with the extension's settings, these buffers were the
+largest part of the core's heap.
+
+The buffer is now at most 16 KiB, HTTP/2's default frame size, which
+every server accepts. A body still goes out in full; it is read and
+sent in pieces of at most 16 KiB.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh stages this
+module in ios/core/.src/x-net, and ios/core/.src/go.ios.mod replaces
+golang.org/x/net with it). It changes http2/transport.go and adds
+http2/transport_write_scratch_test.go, which ios/core/build.sh runs. It
+holds for x/net's own HTTP/2 client, which Go 1.26 builds; under Go 1.27
+x/net wraps net/http's HTTP/2 instead, and the test fails to say so.
+Written for Fortiva. BSD 3-Clause License, as the file it changes
+(golang.org/x/net's LICENSE).
+
+--- a/http2/transport.go
++++ b/http2/transport.go
+@@ -1477,9 +1477,15 @@
+ // outgoing request bodies to read/write to/from.
+ //
+ // It returns max(1, min(peer's advertised max frame size,
+-// Request.ContentLength+1, 512KB)).
++// Request.ContentLength+1, 16KB)).
++//
++// Fortiva iOS (ios/core/patches/x-net-http2-write-scratch.patch): at most
++// 16 KiB, where upstream allows 512 KiB. A request body of unknown length
++// holds this buffer for as long as it stays open, so each such stream
++// held up to 512 KiB, and iOS ends a packet tunnel extension that uses
++// more than 50 MiB. 16 KiB is HTTP/2's default frame size.
+ func (cs *clientStream) frameScratchBufferLen(maxFrameSize int) int {
+-	const max = 512 << 10
++	const max = 16 << 10
+ 	n := int64(maxFrameSize)
+ 	if n > max {
+ 		n = max
+@@ -1494,7 +1500,7 @@
+ 	if n < 1 {
+ 		return 1
+ 	}
+-	return int(n) // doesn't truncate; max is 512K
++	return int(n) // doesn't truncate; max is 16K
+ }
+ 
+ // Seven bufPools manage different frame sizes. This helps to avoid scenarios where long-running
+--- /dev/null
++++ b/http2/transport_write_scratch_test.go
+@@ -0,0 +1,186 @@
++// Copyright 2026 The Fortiva Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++// Fortiva iOS (ios/core/patches/x-net-http2-write-scratch.patch): the
++// Transport reads a request body into a scratch buffer of at most 16 KiB,
++// even when the server accepts frames of 1 MiB. Each read of the body
++// becomes at most one DATA frame here, so the largest DATA frame on the
++// wire is the size of that buffer.
++
++package http2_test
++
++import (
++	"bytes"
++	"context"
++	"crypto/tls"
++	"fmt"
++	"io"
++	"net"
++	"net/http"
++	"strings"
++	"testing"
++	"time"
++
++	"golang.org/x/net/http2"
++	"golang.org/x/net/http2/hpack"
++)
++
++const fortivaScratchMax = 16 << 10
++
++// fortivaFrameServer accepts one HTTP/2 connection without TLS. It allows
++// frames and flow control windows of 1 MiB and answers 200 to each request
++// once it ends. For the first request with a body, it sends the size of
++// each DATA frame and the body it read, and stops.
++func fortivaFrameServer(t *testing.T) (addr string, frames <-chan []int, body <-chan []byte) {
++	t.Helper()
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { ln.Close() })
++	framesc := make(chan []int, 1)
++	bodyc := make(chan []byte, 1)
++	go func() {
++		defer close(framesc)
++		defer close(bodyc)
++		c, err := ln.Accept()
++		if err != nil {
++			return
++		}
++		defer c.Close()
++		_ = c.SetDeadline(time.Now().Add(20 * time.Second))
++		preface := make([]byte, len(http2.ClientPreface))
++		if _, err := io.ReadFull(c, preface); err != nil || string(preface) != http2.ClientPreface {
++			return
++		}
++		fr := http2.NewFramer(c, c)
++		fr.SetMaxReadFrameSize(1 << 20)
++		_ = fr.WriteSettings(
++			http2.Setting{ID: http2.SettingMaxFrameSize, Val: 1 << 20},
++			http2.Setting{ID: http2.SettingInitialWindowSize, Val: 1 << 20},
++		)
++		_ = fr.WriteWindowUpdate(0, 1<<20)
++		answer := func(stream uint32) {
++			var hb bytes.Buffer
++			_ = hpack.NewEncoder(&hb).WriteField(hpack.HeaderField{Name: ":status", Value: "200"})
++			_ = fr.WriteHeaders(http2.HeadersFrameParam{
++				StreamID: stream, BlockFragment: hb.Bytes(), EndStream: true, EndHeaders: true,
++			})
++		}
++		var sizes []int
++		var got bytes.Buffer
++		for {
++			f, err := fr.ReadFrame()
++			if err != nil {
++				return
++			}
++			switch f := f.(type) {
++			case *http2.SettingsFrame:
++				if !f.IsAck() {
++					_ = fr.WriteSettingsAck()
++				}
++			case *http2.HeadersFrame:
++				if f.StreamEnded() {
++					answer(f.StreamID)
++				}
++			case *http2.DataFrame:
++				sizes = append(sizes, len(f.Data()))
++				got.Write(f.Data())
++				if f.StreamEnded() {
++					answer(f.StreamID)
++					framesc <- sizes
++					bodyc <- got.Bytes()
++					return
++				}
++			}
++		}
++	}()
++	return ln.Addr().String(), framesc, bodyc
++}
++
++func fortivaPost(t *testing.T, addr string, body io.Reader, contentLength int64) {
++	t.Helper()
++	tr := &http2.Transport{
++		AllowHTTP: true,
++		DialTLSContext: func(ctx context.Context, network, _ string, _ *tls.Config) (net.Conn, error) {
++			var d net.Dialer
++			return d.DialContext(ctx, network, addr)
++		},
++	}
++	defer tr.CloseIdleConnections()
++	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
++	defer cancel()
++	// A first request on the connection, so the Transport has read the
++	// server's settings, with its 1 MiB frames, before the body is sent.
++	for _, b := range []io.Reader{nil, body} {
++		method := "GET"
++		if b != nil {
++			method = "POST"
++		}
++		req, err := http.NewRequestWithContext(ctx, method, "http://upload.test/", b)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if b != nil {
++			req.ContentLength = contentLength
++		}
++		res, err := tr.RoundTrip(req)
++		if err != nil {
++			t.Fatalf("%s: %v", method, err)
++		}
++		res.Body.Close()
++		if res.StatusCode != 200 {
++			t.Fatalf("%s: status %d", method, res.StatusCode)
++		}
++	}
++}
++
++func fortivaCheckFrames(t *testing.T, frames <-chan []int, body <-chan []byte, want []byte, wantLargest int) {
++	t.Helper()
++	sizes, got := <-frames, <-body
++	if !bytes.Equal(got, want) {
++		t.Fatalf("the server read %d bytes, not the %d sent", len(got), len(want))
++	}
++	largest := 0
++	for _, n := range sizes {
++		largest = max(largest, n)
++	}
++	if largest != wantLargest {
++		t.Fatalf("largest DATA frame %d bytes over %d frames, want %d. Either this copy of "+
++			"x/net lacks ios/core/patches/x-net-http2-write-scratch.patch, or the Go version "+
++			"(1.27 or later) makes x/net's Transport wrap net/http's HTTP/2, which the patch "+
++			"does not change", largest, len(sizes), wantLargest)
++	}
++}
++
++// A body of unknown length, as a streaming upload sends it: one write of
++// 256 KiB leaves the Transport's reads, so its DATA frames, at the size of
++// its buffer. Upstream sends one frame of 256 KiB.
++func TestFortivaWriteScratchUnknownLength(t *testing.T) {
++	addr, frames, body := fortivaFrameServer(t)
++	want := bytes.Repeat([]byte("0123456789abcdef"), 256<<10/16)
++	pr, pw := io.Pipe()
++	go func() {
++		_, _ = pw.Write(want)
++		_ = pw.Close()
++	}()
++	fortivaPost(t, addr, pr, -1)
++	fortivaCheckFrames(t, frames, body, want, fortivaScratchMax)
++}
++
++// A body of known length, larger than the buffer: the same.
++func TestFortivaWriteScratchKnownLength(t *testing.T) {
++	addr, frames, body := fortivaFrameServer(t)
++	want := []byte(strings.Repeat("x", 100<<10))
++	fortivaPost(t, addr, bytes.NewReader(want), int64(len(want)))
++	fortivaCheckFrames(t, frames, body, want, fortivaScratchMax)
++}
++
++// A short body of known length still goes in one frame of its own size.
++func TestFortivaWriteScratchShortBody(t *testing.T) {
++	addr, frames, body := fortivaFrameServer(t)
++	want := []byte(fmt.Sprintf("%0*d", 1000, 7))
++	fortivaPost(t, addr, bytes.NewReader(want), int64(len(want)))
++	fortivaCheckFrames(t, frames, body, want, len(want))
++}
