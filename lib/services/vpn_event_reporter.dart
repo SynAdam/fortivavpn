@@ -353,7 +353,7 @@ class VpnEventReporter {
   /// own. While the flush is stopped, for example by the backend's limit
   /// on probe uploads, a test point phone starts dropping its oldest
   /// pieces in its fifth round. Each upload is at most [probeUploadBytes]
-  /// unless one row is larger on its own, as an F&F experiment row is, so
+  /// unless one row is larger on its own, as a row with a finalmask is, so
   /// the stored queue stays at about 130 KB at most.
   static const maxQueuedProbeBatches = 120;
 
@@ -1055,11 +1055,10 @@ class VpnEventReporter {
   /// Every other event keeps the log, without the lines that name a site
   /// or an address (LogPrivacy). The native side leaves those lines out
   /// where it reads the log, and this runs the same filter again. No
-  /// backend rule reads the log, but the team reads it by hand. The lines
-  /// that showed the 2026-09-13 DNS sinkhole ("dialing TCP to
-  /// tcp:10.10.34.x") and DNS over TLS (":853") are left out now, and the
-  /// native summary line counts them instead. The backend trims a log that
-  /// is too long.
+  /// backend rule reads the log, but the team reads it by hand. Lines that
+  /// name the address of a dial, and lines of DNS over TLS (":853"), are
+  /// left out now, and the native summary line counts them instead. The
+  /// backend trims a log that is too long.
   static Map<String, dynamic>? _diagFor(
     VpnEventType type,
     Map<String, dynamic>? diag,

@@ -126,7 +126,7 @@ Server _door(String id, String uri, String door, int serverId) => Server(
 
 /// The incident's doors, all closed on that wifi. The Cloudflare door is
 /// dialled at a Cloudflare address and names the server only in its TLS
-/// handshake, which is what the carrier filtered.
+/// handshake.
 final _reality = _door(
   'r11',
   'vless://u@edge-11.example:443?type=xhttp&security=reality#r11',
@@ -826,8 +826,9 @@ void main() {
     });
 
     // The incident, tap after tap: every own door closed, our shared link
-    // on the same filtered name, and one public link deep in the saved
-    // list that works. Each tap must get further down the list.
+    // on the same name as the closed Cloudflare door, and one public link
+    // deep in the saved list that works. Each tap must get further down
+    // the list.
     test('taps in a row work down the saved list until one connects', () async {
       final links = [
         for (var i = 0; i < 20; i++) 'vless://u@p$i.example:443?type=tcp#P$i',

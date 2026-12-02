@@ -54,7 +54,7 @@ core leaves that code out (`ss2022.go`).
 The configuration holds the doors (one door, or an `autoselect` group with
 `exits`, `penalties` and a 10 minute dwell), the routing rules (`routing` in
 [`internal/config/config.go`](internal/config/config.go)), route-only
-sniffing with the sinkhole patch, and the TUN inbound. Lookups go through the
+sniffing with the core patch `xray-sinkhole.patch`, and the TUN inbound. Lookups go through the
 tunnel. The parity test (`internal/config/parity_test.go`) builds the
 configuration for a fixed set of inputs and compares it with the Android
 app's output for the same inputs.
@@ -172,7 +172,7 @@ puts Windows Filtering Platform filters on it ([`internal/firewall`](internal/fi
 | Filter | Why |
 |---|---|
 | IPv6 into the tunnel is refused when a program connects | The TUN inbound finishes a TCP handshake before the connection is routed. IPv6 then reached the `block` outbound, which wrote a plain-text 403 where the TLS reply should be: the browser saw a connection that worked and a broken page, with nothing to make it try IPv4. That is how Google, Yahoo and Bing failed to open for a user in 2.3.0. |
-| Port 53, UDP and TCP, is refused except through the tunnel and to the PC itself | Windows sends each lookup to every network's resolvers and takes the first answer. On an Iranian network that answer forces SafeSearch on Google and Bing, gives a filtered name the filter's address (IPv6 included, which the sinkhole patch does not cover) and tells the network every name. |
+| Port 53, UDP and TCP, is refused except through the tunnel and to the PC itself | Windows sends each lookup to every network's resolvers and takes the first answer, which is usually the physical network's own. That network then answers for every name and sees every name. |
 
 Nothing else is filtered: the local network, printers and the router's page
 stay reachable. The filters are in a dynamic WFP session of their own, so
@@ -345,13 +345,13 @@ The packet path runs on a Mac without a phone:
 datagram socket pair, which carries packets as a utun does, and runs a
 client network stack on the other end. It checks lookups over TCP and UDP
 through the door, that QUIC is refused, and that a TLS connection to an
-address of Iran's sinkhole reaches its name through the door. On the iOS
+address in 10.10.34.0/24 reaches the name in its hello through the door. On the iOS
 core it also checks that IPv6 is refused at once and a dual-stack name then
 loads over IPv4, that a closed tunnel closes its copy, that a panic after
 the inbound is in closes the tunnel, and that five starts on one descriptor
 each carry traffic. Two cases need addresses a test may not name and are
 left to the device tests: a lookup to a resolver the app did not set, and
-an Iranian address going direct. `tunfd_root_darwin_test.go`
+an address of geoip:ir going direct. `tunfd_root_darwin_test.go`
 does the same on a real utun, as root:
 `sudo FORTIVA_UTUN_TEST=1 go test ./internal/engine -run Utun` (with the
 `-modfile` and `-tags` above for the iOS core).

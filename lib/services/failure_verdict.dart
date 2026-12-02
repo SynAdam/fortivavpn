@@ -34,8 +34,8 @@ enum FailureVerdict {
   /// server is either blocked on this network or down.
   serverUnreachable,
 
-  /// TCP opened and the TLS handshake was cut. The signature of a filter
-  /// reading the handshake rather than a server that is merely off.
+  /// TCP opened and then the TLS handshake was cut. A server that is off
+  /// does not open TCP at all.
   blockedTls,
 
   /// Every probe passed and the tunnel still carried nothing.
@@ -58,8 +58,8 @@ enum FailureVerdict {
 /// the server was dialled by address, so there was no name to resolve.
 const _dnsOk = {'ok', 'skipped'};
 
-/// A handshake that was cut rather than refused. Both are what a filter
-/// reading TLS looks like from here.
+/// A handshake that was cut rather than refused: reset, or no answer in
+/// time.
 const _tlsCut = {'reset', 'timeout'};
 
 final _deviceError = RegExp(r'permission|always[- ]on', caseSensitive: false);

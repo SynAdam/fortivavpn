@@ -229,7 +229,7 @@ struct StartFailure: Equatable {
     static let configError = StartFailure(step: "core", reason: "config_error")
     /// The core did not start.
     static let startupFailed = StartFailure(step: "core", reason: "startup_failed")
-    /// No door answered the check fetch.
+    /// The core could not verify the connection.
     static let verifyFailed = StartFailure(step: "core", reason: "verify_failed")
     /// setTunnelNetworkSettings failed.
     static let establishError = StartFailure(step: "interface", reason: "establish_error")

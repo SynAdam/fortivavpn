@@ -146,8 +146,7 @@ struct TunnelPayload {
 
     /// The resolvers the tunnel asks, as the core chooses them
     /// (config.dnsServers): the person's, each once, or the default. The
-    /// extension hands these to iOS, and the core sends port 53 to them
-    /// through the doors.
+    /// extension hands these to iOS.
     var resolvers: [String] {
         var out: [String] = []
         for server in dns where !out.contains(server) {
@@ -168,8 +167,8 @@ struct TunnelPayload {
         let servers = dns
         if !servers.isEmpty { out["dns"] = servers }
         if blockAdult { out["blockAdult"] = true }
-        // The backend's outbound of each door as JSON text, "" for a door
-        // without one. The core checks each before it dials a door with it.
+        // Outbounds as JSON text, one per entry, "" for an entry without
+        // one. The core checks each one before it uses it.
         if let list = arguments["doorOutbounds"] as? [Any],
            list.contains(where: { ($0 as? String).map { !$0.isEmpty } ?? false }) {
             out["doorOutbounds"] = list
@@ -217,13 +216,11 @@ extension TunnelPayload {
     /// The interface: IPv4 and IPv6 routes into the tunnel, the resolvers,
     /// and the MTU (design sections 2.9 and 2.10).
     ///
-    /// Every IPv4 address enters the tunnel, the local networks too: the
-    /// core sends geoip:private direct, and its sinkhole fix works only on
-    /// what enters. No door gets a route of its own, because the
-    /// extension's own sockets do not enter its tunnel. IPv6 enters too and
-    /// the core refuses it at once with a reset, so nothing leaves over
-    /// IPv6 outside the tunnel and apps fall back to IPv4. Every lookup goes
-    /// to the tunnel's resolvers, which the core sends through the doors.
+    /// Every IPv4 and IPv6 address enters the tunnel, the local networks
+    /// too, and no route is left out. The extension's own sockets do not
+    /// enter its tunnel. The core answers IPv6 with a reset at once, so
+    /// apps fall back to IPv4 and nothing leaves over IPv6 outside the
+    /// tunnel. Every lookup goes to the tunnel's resolvers.
     var networkSettings: NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: TunnelInterface.remoteAddress)
         let ipv4 = NEIPv4Settings(addresses: [TunnelInterface.ipv4Address], subnetMasks: [TunnelInterface.ipv4Mask])

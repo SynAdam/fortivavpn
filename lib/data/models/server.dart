@@ -87,10 +87,9 @@ class Server {
   final bool isDedicated;
 
   /// Which door this link goes through: "tcp-reality", "ws-tls" and so on,
-  /// as the backend labels them. A server offers several doors and a
-  /// censor blocks them separately, so the same server appears once per
-  /// door in the list the diagnosis walks. Null for shared and community
-  /// links, which carry no such label.
+  /// as the backend labels them. A server offers several doors, so the
+  /// same server appears once per door in the list the diagnosis walks.
+  /// Null for shared and community links, which carry no such label.
   final String? door;
 
   /// The backend's short name for the door, "Reality over XHTTP".

@@ -17,17 +17,10 @@ import 'server_clock.dart';
 
 export 'local_socks.dart';
 
-/// A relay: a server outside Iran that passes the app's calls on to the
-/// backend.
-///
-/// The backend sits behind Cloudflare, and a carrier can cut part of the
-/// connections to it: a phone then fetches the app config and never
-/// manages to register, upload its failed connect or upload its door
-/// checks, so its failure never reaches the live page. A relay is
-/// a second way in that does not start on Cloudflare. It is dialled by
-/// address, so there is no name for a resolver to poison, and its
-/// certificate is pinned, so nothing between the phone and the relay can
-/// stand in for it.
+/// A relay: a server that passes the app's calls on to the backend, a
+/// second way to reach it. It is dialled by address, and its certificate
+/// is pinned, so nothing between the phone and the relay can stand in for
+/// it.
 class ApiRelay {
   const ApiRelay({required this.url, required this.pin});
 
@@ -550,14 +543,8 @@ class ApiRelays {
 
 /// The name the app puts in its hello to a relay.
 ///
-/// A relay is dialled by address, and when Dart dials an address it puts
-/// that address in the hello as the name. A line test on Hamrah Aval mobile
-/// data on 2026-10-09 showed that it cuts an IPv4 hello whose name is an
-/// address, and one with no name at all: the app's own client never got an
-/// answer from a relay over IPv4 there. The same relay answered with this
-/// name on the same line. The relay serves the same certificate whatever
-/// the name, and the pin decides, so the name only changes what the network
-/// sees.
+/// A relay is dialled by address. It serves the same certificate whatever
+/// the name, and the pin decides.
 const relayServerName = 'www.samsung.com';
 
 /// A client that sends every request to a relay and accepts only the

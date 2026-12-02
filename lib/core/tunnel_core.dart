@@ -7,9 +7,8 @@ import 'desktop_core.dart';
 /// Which platforms run a tunnel core that does what Android's core does with
 /// a connect, in one place, so a new platform changes one line here.
 ///
-/// These cores hold the dialled door and its standby doors as one group,
-/// split the TLS hello of a link that names `fragment`, and hold our own
-/// doors behind a community link and move back to them:
+/// These cores read every part of a connect that Android's core reads, so
+/// Dart sends them the same connect:
 ///
 /// - Android's core.
 /// - The desktop core (windows/core), on Windows and macOS ([DesktopCore]).

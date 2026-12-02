@@ -61,9 +61,9 @@ class StandbyDoors {
   /// the group. Without another server, its own doors may take every slot.
   ///
   /// The dialled server's doors are ordered by address (see [_ownInOrder]),
-  /// because a censor blocks an address and every door dialled at it fails
-  /// together. Other servers' doors keep the order [paths] has them in,
-  /// which is the backend's order for this carrier.
+  /// because the doors dialled at one address tend to fail together. Other
+  /// servers' doors keep the order [paths] has them in, which is the
+  /// backend's order for this carrier.
   ///
   /// When [ipv6] is false the phone has no IPv6 on this network, and doors
   /// dialled at an IPv6 address are left out. TCI home wifi has none, and

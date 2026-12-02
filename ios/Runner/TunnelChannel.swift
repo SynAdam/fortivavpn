@@ -2,7 +2,7 @@
 // shapes Android and the desktop core answer, so the Dart code written for
 // them runs unchanged (design section 2.7).
 //
-// Work that blocks (FortivaCore's door checks, network lookups, waiting on
+// Work that blocks (FortivaCore's link checks, network lookups, waiting on
 // the extension) runs on background queues, and every answer goes back to
 // Flutter on the main thread.
 
@@ -40,17 +40,16 @@ final class TunnelChannel {
     private let core: CoreCalling
     private let facts: NetworkFactsProviding
     private let work: DispatchQueue
-    /// The app checks up to 12 doors at once (engine/ping.go); more wait.
+    /// Up to 12 checks run at once (engine/ping.go); more wait.
     private let checks = DispatchSemaphore(value: 12)
     private let initLock = NSLock()
     private var coreReady = false
     /// What setNat64 last said: through the tunnel or not. Guarded by
     /// initLock.
     private var nat64ThroughTunnel: Bool?
-    /// The interface the core binds the door checks to (bindChecks), 0 for
-    /// none, and whether a socket bound to it leaves on it rather than in
-    /// our tunnel. Guarded by bindLock, which also keeps two checks from
-    /// binding at once.
+    /// The interface index last sent with bindChecks, 0 for none, and the
+    /// core's `aroundTunnel` answer to it. Guarded by bindLock, which also
+    /// keeps two bindChecks calls from running at once.
     private let bindLock = NSLock()
     private var boundIndex = 0
     private var boundAround = false
@@ -136,11 +135,10 @@ final class TunnelChannel {
             reply(nil)
 
         case "checksAroundTunnel":
-            // Whether the app's door checks read the phone's own network
-            // while our tunnel is up: they are bound to its interface, and
-            // a socket bound there just now left on it rather than in the
-            // tunnel. Asked afresh each time, because the answer is only
-            // worth something while the tunnel's routes are in place.
+            // True while our tunnel is up, when a fresh bindChecks
+            // succeeded and the core answered `aroundTunnel`. Asked afresh
+            // each time, because the answer holds only for the tunnel as it
+            // is now.
             let up = tunnel.isUp
             background { [self] in
                 guard up, ensureCore() else { return reply(false) }
@@ -254,8 +252,8 @@ final class TunnelChannel {
         work.async(execute: block)
     }
 
-    /// FortivaInit in the app, once: no routing data (door checks use
-    /// none), no memory limit, crash traces in the app's own folder.
+    /// FortivaInit in the app, once: no asset folder, no memory limit,
+    /// crash traces in the app's own folder.
     private func ensureCore() -> Bool {
         initLock.lock()
         defer { initLock.unlock() }
@@ -269,13 +267,10 @@ final class TunnelChannel {
         return coreReady
     }
 
-    /// Binds the core's door checks to the phone's own interface while our
-    /// tunnel is up, and stops binding them when it is down (design PR 13).
-    /// iOS sends an app's sockets into a VPN tunnel like any other app's;
-    /// bound to the Wi-Fi or cellular interface they go around it, so a
-    /// check reads the door on the phone's network, as Android's do. A
-    /// bindChecks is sent only when the interface changed, or with `again`.
-    /// Answers whether the checks are bound now.
+    /// Sends the core's bindChecks: the interface from checkInterface while
+    /// our tunnel is up, 0 when it is down. It is sent only when the
+    /// interface changed, or with `again`. Answers whether the checks are
+    /// bound now.
     @discardableResult
     private func bindChecks(tunnelUp: Bool, again: Bool = false) -> Bool {
         let index = tunnelUp ? (facts.checkInterface() ?? 0) : 0
@@ -300,10 +295,9 @@ final class TunnelChannel {
         return boundAround
     }
 
-    /// Tells the core what the phone's network reaches. Checks that go
-    /// through our tunnel keep IPv4, and the core is told only when that
-    /// changes. Any other check reads the network again, because the
-    /// network can change between checks.
+    /// Sends setNat64 before a check. With `throughTunnel` it is sent only
+    /// when that flag changed; otherwise the network is read again each
+    /// time, because it can change between checks.
     private func updateNat64(throughTunnel: Bool) {
         initLock.lock()
         let changed = nat64ThroughTunnel != throughTunnel
@@ -320,9 +314,8 @@ final class TunnelChannel {
         core.call("checkLink", ["link": link]).ok
     }
 
-    /// One door check through FortivaCore, in the app (design section 2.1).
-    /// While our tunnel is up it goes around it, on the phone's own
-    /// interface (bindChecks).
+    /// One check of a link through FortivaCore, in the app (design section
+    /// 2.1): realPing or realPingDetail.
     private func check(_ method: String, link: String, tunnelUp: Bool) -> Any {
         guard ensureCore() else {
             return method == "realPing" ? -1 : ["ms": -1, "error": "the core did not start"]

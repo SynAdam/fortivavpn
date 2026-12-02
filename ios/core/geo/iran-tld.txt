@@ -1,12 +1,10 @@
 # Iran's top-level domains, added to geosite CATEGORY-IR of the iOS
-# routing data (windows/core/cmd/geobuild) as domain rules, so every name
-# under them goes direct.
+# routing data (windows/core/cmd/geobuild) as domain rules.
 #
 # Written by hand from a public fact: the IANA Root Zone Database lists
 # these two country-code top-level domains for Iran on 2026-11-30.
 # v2fly/domain-list-community holds both too; geobuild adds them so the
-# list keeps them whatever that source does. The tunnel's rule also names
-# domain:ir itself (windows/core/internal/config/config.go).
+# list keeps them whatever that source does.
 #
 # One name per line, in its ASCII (punycode) form.
 

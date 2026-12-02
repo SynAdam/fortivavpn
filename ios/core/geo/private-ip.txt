@@ -1,7 +1,7 @@
 # geoip PRIVATE of the iOS routing data (windows/core/cmd/geobuild).
 #
-# The addresses that are not on the public internet. The tunnel sends them
-# direct (geoip:private in windows/core/internal/config/config.go).
+# The addresses that are not on the public internet (geoip:private in
+# windows/core/internal/config/config.go).
 #
 # Written by hand from public facts: the IANA IPv4 and IPv6
 # Special-Purpose Address Registries (RFC 6890) and the IANA multicast

@@ -45,8 +45,7 @@ type Filters struct {
 //   - Lookups (port 53, UDP and TCP) go only through the tunnel, to the
 //     resolvers the adapter hands out. Windows also asks the resolvers of the
 //     physical network, at the same time, and takes the first answer, which
-//     there is the network's own: a filtered name gets the filter's address,
-//     and the network sees every name.
+//     there is the network's own, and the network sees every name.
 //
 // The service's own traffic is never filtered on the physical network: its
 // doors, on whatever port, and what it sends straight out. Into its own

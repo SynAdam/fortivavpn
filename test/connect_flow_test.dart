@@ -968,8 +968,7 @@ void main() {
     });
 
     // Our own shared link on a server reaches it under the same name as
-    // that server's Cloudflare door. A carrier that filters the name
-    // closes both.
+    // that server's Cloudflare door.
     test('under the name of an own door found closed go after the '
         'others', () async {
       final cdnDoor = Server(

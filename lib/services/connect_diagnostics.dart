@@ -302,7 +302,7 @@ class ConnectDiagnostics {
   /// keeps searching (ConnectStage.cutOff). The sites are tried at once.
   /// Any answer counts, a redirect or an error page too: over HTTPS with
   /// the certificate checked it can only come from the site itself, so a
-  /// captive portal or a block page does not pass.
+  /// captive portal or any page put in its place does not pass.
   ///
   /// Run only after the sites abroad failed, never on its own: a phone
   /// that reaches them says nothing to a site inside the country. No
@@ -371,8 +371,7 @@ class ConnectDiagnostics {
     return 'fail';
   }
 
-  /// `reset` when the handshake was cut mid-way (the censorship signature),
-  /// otherwise `handshake`.
+  /// `reset` when the handshake was cut mid-way, otherwise `handshake`.
   static String classifyTlsError(HandshakeException e) {
     final msg = e.message.toLowerCase();
     if (msg.contains('reset') ||

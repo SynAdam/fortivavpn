@@ -143,7 +143,7 @@ void main() {
   });
 
   group('strategy', () {
-    test('reads every knob a censor could be reacting to', () {
+    test('reads every setting inside the link', () {
       final s = VlessLink.strategy(
         'vless://u@edge.example.com:443'
         '?type=ws&security=tls&sni=edge.example.com&fp=chrome'

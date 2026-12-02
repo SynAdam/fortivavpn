@@ -1,5 +1,5 @@
 // The Swift side of FortivaCore, the shared Go tunnel core
-// (windows/core/apple, built by ios/core/build.sh). The app checks doors
+// (windows/core/apple, built by ios/core/build.sh). The app checks links
 // with it and the packet tunnel extension runs the tunnel with it. This
 // file is compiled into both targets.
 
@@ -59,8 +59,8 @@ enum CoreCode {
     static let timeout = "TIMEOUT"
     static let `internal` = "INTERNAL"
     /// A call made on the main thread. The core's calls block for seconds
-    /// (prepare looks names up and fetches through the doors; a door check
-    /// lasts up to its timeout), so a call there would freeze the app and
+    /// (prepare and the link checks wait on the network, up to their
+    /// timeouts), so a call there would freeze the app and
     /// iOS's watchdog could end it. The bridge refuses it instead.
     static let mainThread = "MAIN_THREAD"
 }

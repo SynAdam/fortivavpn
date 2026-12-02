@@ -148,13 +148,12 @@ class PingService {
   /// experiment's test arm, or a promoted split), that split is sent in
   /// place of the app's ([TlsFragment.doorSpec]). A TLS door test retries
   /// its dial through the splitter of the newest core. On 2026-10-12, with
-  /// the pinned core and a filter that reset any first segment over 100
-  /// bytes, a door whose own split was `tlshello,200-400,1-2` read open in
-  /// 5 of 5 runs when a Reality test beside it carried the app's 10-20
-  /// split, and closed in 5 of 5 alone or when that test carried the
-  /// door's split. Its tunnel dials with its own split only, so that door
-  /// was dialled and reset, and the experiment counted the app's split as
-  /// the test arm's.
+  /// the pinned core, a door whose own split was `tlshello,200-400,1-2`
+  /// read open in 5 of 5 runs when a Reality test beside it carried the
+  /// app's 10-20 split, and closed in 5 of 5 alone or when that test
+  /// carried the door's split. Its tunnel dials with its own split only, so
+  /// that door's tunnel failed, and the experiment counted the app's split
+  /// as the test arm's.
   ///
   /// `doorOutbound` is the backend's own outbound for the door, when the
   /// door has one and is dialled as the backend wrote its link

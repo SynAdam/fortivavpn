@@ -3,7 +3,7 @@ import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/utils/tls_fragment.dart';
 import 'package:fortiva_vpn/utils/vless_link.dart';
 
-// The CDN links Hamrah Aval and TCI reset by server name in September 2026.
+// A TLS link over WebSocket, which TlsFragment adds its split to.
 const cdn =
     'vless://00000000-0000-4000-8000-000000000000@198.51.100.215:443'
     '?encryption=none&security=tls&sni=files.example.site&type=ws'
@@ -112,7 +112,7 @@ void main() {
     expect(TlsFragment.apply(ff, spec: spec, android: true), ff);
   });
 
-  test('a test point writes F&F as mask, suites, unsafe and no split', () {
+  test('a test point writes ff as mask, suites, unsafe and no split', () {
     final ff = TlsFragment.withSpec(cdn, TlsFragment.ffSpec);
     expect(VlessLink.param(ff, 'fp'), 'unsafe');
     expect(VlessLink.param(ff, 'fragment'), 'off');
@@ -125,7 +125,7 @@ void main() {
     expect(ff, endsWith('#Fortiva%20DE'));
   });
 
-  test('the strategy reports the F&F settings', () {
+  test('the strategy reports the ff settings', () {
     final ff = TlsFragment.withSpec(cdn, TlsFragment.ffSpec);
     final strategy = VlessLink.strategy(ff);
     expect(strategy, containsPair('fm', isNotEmpty));

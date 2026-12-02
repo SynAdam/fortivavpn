@@ -619,8 +619,7 @@ void main() {
       c.close();
     });
 
-    // Hamrah Aval cuts an IPv4 hello whose name is an address, and Dart puts
-    // the address there unless told otherwise.
+    // Dart puts the address in the hello as the name unless told otherwise.
     test('the hello to a relay address carries the neutral name', () async {
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final hello = Completer<List<int>>();

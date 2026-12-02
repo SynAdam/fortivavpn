@@ -13,10 +13,9 @@ import 'vpn_event_reporter.dart';
 
 /// Measures links an operator wants tested, from the network this phone is on.
 ///
-/// The one reading the backend cannot take for itself. Its own probes sit
-/// outside Iran, so they can only say a server is up; whether a link survives
-/// the filtering between an Iranian carrier and that server is a fact only a
-/// phone in Iran can establish. This is how it is asked.
+/// The one reading the backend cannot take for itself: whether a link works
+/// from the network a phone is on. Only a phone on that network can tell.
+/// This is how it is asked.
 ///
 /// What it does not do matters as much as what it does. A candidate is never
 /// connected through, never added to the server list, and never shown to the

@@ -268,7 +268,7 @@ final class ForgetPayloadTests: XCTestCase {
         return manager
     }
 
-    /// The parts of the connect that name a door.
+    /// The parts of the connect that name a server.
     let doorParts = [testLink, testAlternate, "192.0.2.1", "198.51.100.1", "00000000-0000-4000-8000-000000000001"]
 
     func testTheLinkIsTakenOutAndTheConfigurationStaysOurs() throws {
@@ -281,7 +281,7 @@ final class ForgetPayloadTests: XCTestCase {
         let config = try XCTUnwrap(manager.protocolConfiguration as? NETunnelProviderProtocol)
         XCTAssertNil(config.providerConfiguration)
         // What the extension reads at a start: nothing, so a start from
-        // Settings fails rather than dial the old door.
+        // Settings fails rather than use the old link.
         XCTAssertNil(TunnelPayload(providerConfiguration: config.providerConfiguration))
         // Still ours and still switched on, so the next connect saves over
         // it without the Add VPN Configurations alert.
@@ -327,7 +327,7 @@ final class NetworkSettingsTests: XCTestCase {
         let ipv4 = try XCTUnwrap(settings.ipv4Settings)
         XCTAssertEqual(ipv4.addresses, ["10.102.111.2"])
         XCTAssertEqual(ipv4.includedRoutes?.map { $0.destinationAddress }, ["0.0.0.0"])
-        // The local networks enter too: no excluded route, no door route.
+        // The local networks enter too: no excluded route.
         XCTAssertEqual(ipv4.excludedRoutes?.count ?? 0, 0)
         let ipv6 = try XCTUnwrap(settings.ipv6Settings)
         XCTAssertEqual(ipv6.addresses, ["fd66:6f72:7469:7661::2"])
@@ -983,8 +983,8 @@ final class NetworkFactTests: XCTestCase {
     }
 
     /// An IPv6-only network whose reading finds no prefix keeps translating
-    /// IPv4 door addresses: through the last prefix read, or the well-known
-    /// one when none was read.
+    /// IPv4 addresses: through the last prefix read, or the well-known one
+    /// when none was read.
     func testAReadingWithoutAPrefixKeepsTranslationOn() {
         var memory = Nat64Memory()
         var params = memory.params(ipv6Only: true, read: [])
@@ -1119,10 +1119,10 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(tunnel.forgets, 2)
     }
 
-    /// While our tunnel is up the app's door checks are bound to the
-    /// phone's own interface and read that network's NAT64 facts; once it
-    /// is down they are unbound. The core hears of the interface only when
-    /// it changes (design PR 13).
+    /// While our tunnel is up the channel sends bindChecks with the phone's
+    /// interface and that network's NAT64 facts before a check; once it is
+    /// down it sends interface 0. bindChecks goes out only when the
+    /// interface changes.
     func testChecksGoAroundTheTunnelWhileItIsUp() {
         let core = FakeCore()
         core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": true], code: nil, message: nil)
@@ -1161,8 +1161,7 @@ final class ChannelTests: XCTestCase {
     }
 
     /// Up with no interface to bind to, or a core that refuses the binding:
-    /// the checks go through the tunnel, which refuses IPv6, so the core is
-    /// told the network has IPv4.
+    /// setNat64 says the network has IPv4.
     func testUnboundChecksWhileUpKeepIPv4() {
         let core = FakeCore()
         core.answers["bindChecks"] = CoreAnswer(ok: false, result: nil, code: "BAD_REQUEST", message: "no")
@@ -1182,9 +1181,9 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(none.params(of: "setNat64").last?["ipv4"] as? Bool, true)
     }
 
-    /// checksAroundTunnel is true only while our tunnel is up, the checks
-    /// are bound, and the core found a bound socket leaving on the
-    /// interface; it binds afresh to ask.
+    /// checksAroundTunnel is true only while our tunnel is up, bindChecks
+    /// succeeded, and the core answered `aroundTunnel` true; it sends
+    /// bindChecks afresh to ask.
     func testChecksAroundTunnel() {
         let core = FakeCore()
         let tunnel = FakeTunnel()
@@ -1370,9 +1369,9 @@ final class CoreSliceTests: XCTestCase {
 
     /// The extension's start up to the utun, with the request the payload
     /// builds from Dart's connect arguments: the core reads every field,
-    /// builds the door group with the shipped routing data, starts it, and
-    /// reports that no door answered, the failure the extension turns into
-    /// failed:core:verify_failed.
+    /// builds its configuration with the shipped routing data, starts it,
+    /// and reports that the connection could not be verified, the failure
+    /// the extension turns into failed:core:verify_failed.
     func testTheExtensionsPrepare() throws {
         let payload = try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))
         let (initAnswer, prepared, stopped) = onBackground { () -> (CoreAnswer, CoreAnswer, CoreAnswer) in

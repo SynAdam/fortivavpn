@@ -128,9 +128,8 @@ type AdapterSpec struct {
 //   - tunnelIPv4 is in 10.102.111.0/30. The block is the private 10.0.0.0/8
 //     (RFC 1918), and 102 and 111 are "f" and "o". A /30 holds the two ends
 //     of a point-to-point link and nothing more, so it overlaps as few real
-//     hosts as a network can. It is outside 10.10.34.0/24, where Iran's
-//     filter answers, and outside 100.64.0.0/10 (RFC 6598), where carriers
-//     put their own NAT.
+//     hosts as a network can. It is outside 10.10.34.0/24, and outside
+//     100.64.0.0/10 (RFC 6598), where carriers put their own NAT.
 //   - tunnelIPv6 is in fd66:6f72:7469:7661::/126, a unique local network
 //     whose bytes after fd spell "fortiva". As the tunnel's IPv6 source
 //     address it also makes Windows prefer IPv4 for everything while the
@@ -349,10 +348,10 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 
 	built.Config = &xray.Config{
 		// The "diagnostics" call reads the log's tail to tell why a connect
-		// failed, and the core writes dial failures and the filter's
-		// sinkhole address at info. The access log, which would name every
-		// site, stays off. The app strips each line that names a site or an
-		// address before a report carries it (lib/services/log_privacy.dart).
+		// failed, and the core writes dial failures at info. The access
+		// log, which would name every site, stays off. The app strips each
+		// line that names a site or an address before a report carries it
+		// (lib/services/log_privacy.dart).
 		Log: &xray.Log{LogLevel: "info", Access: "none"},
 		// The counters the engine reads per door (tunnelStats).
 		Stats: &xray.Empty{},
@@ -448,8 +447,8 @@ func (b *Built) group(req Request) xray.Outbound {
 			Initial:          b.Doors[0],
 			ProbeURL:         ProbeURL,
 			FallbackProbeURL: FallbackProbeURL,
-			// On Iranian mobile networks a Cloudflare door and a direct door
-			// kept trading places with a shorter dwell (2026-10-02).
+			// With a shorter dwell two doors kept trading places
+			// (2026-10-02).
 			MinDwell:  "10m",
 			Exits:     b.exits(req.Exits),
 			Penalties: b.penalties(req.Penalties, own),
@@ -569,9 +568,8 @@ func tunInbound(adapter AdapterSpec, resolvers []string) xray.Inbound {
 		},
 		// Route-only: the name the sniffer reads decides the route, but the
 		// connection still goes to the address the app asked for, because a
-		// Telegram fake-TLS proxy shows a name that is not its own. The
-		// sinkhole patch makes the one exception, for the addresses Iran's
-		// filter hands out.
+		// Telegram fake-TLS proxy shows a name that is not its own. One
+		// patch of the core (xray-sinkhole.patch) makes the one exception.
 		Sniffing: &xray.Sniffing{Enabled: true, DestOverride: []string{"http", "tls"}, RouteOnly: true},
 	}
 }
@@ -704,7 +702,7 @@ func (n *lookups) addr(ctx context.Context, host string) (netip.Addr, error) {
 func PickAddr(addrs []netip.Addr) (netip.Addr, bool) { return pick(addrs) }
 
 // pick prefers an IPv4 address: the doors' servers answer on IPv4, and an
-// IPv6 path from a PC in Iran is the rarer and less tested one.
+// IPv6 path is the rarer and less tested one.
 func pick(addrs []netip.Addr) (netip.Addr, bool) {
 	for _, a := range addrs {
 		if a = a.Unmap(); a.Is4() {
@@ -748,20 +746,18 @@ func dnsServers(requested []string, fallback string) ([]string, error) {
 //  1. Lookups sent to the tunnel's resolvers go to the doors. No rule comes
 //     before it, so no lookup can leave outside the tunnel.
 //  2. Refusals, before every rule that lets a connection out, so they hold
-//     for private and Iranian destinations too. The adapter's own network
-//     is refused, or as a private address it would go direct and come back
+//     for the direct destinations too. The adapter's own network is
+//     refused, or as a private address it would go direct and come back
 //     into the tunnel. QUIC is refused because the sniffer reads names from
 //     http and tls only: the rules below would see a QUIC connection by its
 //     address alone. Refused everywhere, QUIC makes every browser fall back
 //     to TCP the same way, where the name is read. With blockAdult, adult
 //     sites are refused as well.
-//  3. Direct, one rule for addresses and one for names: private ones, which
-//     are the local network, and Iranian ones. Iranian sites work without
-//     the tunnel, often refuse foreign addresses, and should not use the
-//     allowance. All of them go direct, so their order changes nothing.
-//  4. IPv6 is refused. It comes after the direct rules, so private and
-//     Iranian IPv6 still go direct. The servers have no IPv6 to send the
-//     rest out from, and refusing it at once makes an app that tried IPv6
+//  3. Direct, one rule for addresses and one for names, each for the lists
+//     it names. All of them go direct, so their order changes nothing.
+//  4. IPv6 is refused. It comes after the direct rules, so IPv6 they name
+//     still goes direct. The servers have no IPv6 to send the rest out
+//     from, and refusing it at once makes an app that tried IPv6
 //     fall back to IPv4 instead of waiting.
 func routing(resolvers []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
 	lookups := xray.Rule{Type: "field", IP: resolvers, Port: "53", OutboundTag: ProxyTag}

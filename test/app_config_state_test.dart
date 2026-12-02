@@ -9,7 +9,7 @@ import 'package:fortiva_vpn/utils/standby_doors.dart';
 import 'package:fortiva_vpn/utils/tls_fragment.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// The CDN link the filter resets by server name when the hello is whole.
+// A TLS link over WebSocket, which TlsFragment adds its split to.
 const cdn =
     'vless://00000000-0000-4000-8000-000000000000@198.51.100.215:443'
     '?encryption=none&security=tls&sni=files.example.site&type=ws'

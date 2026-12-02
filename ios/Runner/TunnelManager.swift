@@ -770,7 +770,7 @@ final class TunnelManager: TunnelControlling {
     }
 
     /// The configuration for a connect: our extension, the payload, and a
-    /// name in Settings. The server address is a word, not the door's
+    /// name in Settings. The server address is a word, not a real
     /// address, because Settings shows it.
     static func configure(_ manager: NETunnelProviderManager, _ payload: TunnelPayload) {
         let config = (manager.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()

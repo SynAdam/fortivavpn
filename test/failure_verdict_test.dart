@@ -106,7 +106,7 @@ void main() {
       );
     });
 
-    test('a cut handshake is filtering', () {
+    test('a cut handshake is blockedTls', () {
       for (final tls in ['reset', 'timeout']) {
         expect(
           verdictFor(
@@ -127,10 +127,10 @@ void main() {
       );
     });
 
-    test('a refused handshake is not called filtering', () {
+    test('a refused handshake is not blockedTls', () {
       // "handshake" is a certificate or protocol disagreement, which is
-      // our own misconfiguration and not a censor. Claiming filtering
-      // there would send the user to try servers that will all fail.
+      // our own misconfiguration. Calling it blockedTls there would send
+      // the user to try servers that will all fail.
       expect(
         verdictFor(
           diag: {'control': 'ok', 'dns': 'ok', 'tcp': 'ok', 'tls': 'handshake'},

@@ -103,8 +103,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             note("the core ended the last run with a crash")
         }
 
-        // The network's facts before the doors are dialled: on an IPv6-only
-        // network with NAT64, IPv4 door addresses go through its prefix.
+        // The network's NAT64 facts go to the core before prepare: on an
+        // IPv6-only network, IPv4 addresses are reached through its prefix.
         let monitor = PhysicalPath(label: "com.example.fortivavpn.tunnel-ext.path")
         monitor.onChange = { [weak self] path in self?.work.async { self?.pathChanged(path) } }
         path = monitor
@@ -135,8 +135,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         note("doors ready: \(doors)")
         os_log("doors ready: %ld", log: log, type: .default, doors)
 
-        // A stop that came while the doors were made: the interface is not
-        // set up for a tunnel that is already stopping.
+        // A stop that came during prepare: the interface is not set up for
+        // a tunnel that is already stopping.
         if isStopRequested {
             _ = core.call("stop", nil)
             return endReplaced(done)
@@ -279,8 +279,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     // MARK: - Path changes, sleep and wake
 
-    /// A new network: its NAT64 facts, then the door group measures every
-    /// door again (engine.NetworkChanged).
+    /// A new network: its NAT64 facts, then the core's networkChanged call.
     private func pathChanged(_ newPath: Network.NWPath) {
         guard running, newPath.status == .satisfied else { return }
         _ = applyNat64(newPath)
@@ -292,8 +291,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Tells the core the network's NAT64 facts for a path and answers the
     /// parameters sent. When an IPv6-only network's reading found no prefix,
     /// the core gets the last one read or the well-known one
-    /// (Nat64Memory), so IPv4 door addresses stay reachable, and the
-    /// reading runs once more a moment later.
+    /// (Nat64Memory), so IPv4 addresses stay reachable, and the reading
+    /// runs once more a moment later.
     private func applyNat64(_ newPath: Network.NWPath?) -> [String: Any] {
         nat64Reading += 1
         let reading = nat64Reading
@@ -309,8 +308,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     /// The second reading, unless the path changed or the tunnel stopped
-    /// since. A prefix found now replaces the one guessed, and the doors
-    /// are measured again through it.
+    /// since. A prefix found now replaces the one guessed, and the core is
+    /// told the network changed.
     private func readNat64Again(_ reading: Int) {
         guard reading == nat64Reading, let monitor = path, let current = monitor.current() else { return }
         let params = nat64.params(current)

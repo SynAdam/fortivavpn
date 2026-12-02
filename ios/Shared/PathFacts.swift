@@ -93,7 +93,7 @@ final class PhysicalPath {
 /// network change the system may not have learned the new network's prefix
 /// yet, and while our tunnel is up the lookup can see the tunnel's own IPv4
 /// address and answer the plain IPv4 literal. With no prefix the core
-/// translates nothing, and every door dialled by an IPv4 address fails. So
+/// translates nothing, and every connection to an IPv4 address fails. So
 /// a reading that finds none keeps the last prefix this memory read, or,
 /// when it has read none, uses the well-known prefix 64:ff9b::/96 (RFC
 /// 6052), which many NAT64 networks use.

@@ -95,19 +95,16 @@ final class NetworkFacts {
     }
 
     /// The `{"ipv4": ..., "prefixes": [...]}` of setNat64 for the app's own
-    /// door checks. Checks that go through our tunnel keep IPv4, because
-    /// the tunnel refuses IPv6. Checks bound to the phone's own interface
-    /// (design PR 13), and every check while our tunnel is down, read what
-    /// that network has.
+    /// checks. With `throughTunnel` it is IPv4 with no prefix, because the
+    /// tunnel refuses IPv6. Otherwise it is what the phone's network has.
     func nat64Params(throughTunnel: Bool) -> [String: Any] {
         if throughTunnel { return ["ipv4": true, "prefixes": [String]()] }
         return PhysicalPath.nat64Params(path.current(wait: 1))
     }
 
-    /// The index of the phone's own interface, Wi-Fi or cellular, that the
-    /// app's door checks bind to while our tunnel is up (bindChecks). The
-    /// path leaves VPN tunnels out, and its first interface is the one the
-    /// system prefers. Nil when there is no usable network.
+    /// The index of the phone's own interface, Wi-Fi or cellular, for
+    /// bindChecks. The path leaves VPN tunnels out, and its first interface
+    /// is the one the system prefers. Nil when there is no usable network.
     func checkInterface() -> Int? {
         guard let path = path.current(wait: 1), path.status == .satisfied,
               let first = path.availableInterfaces.first(where: { $0.type != .other && $0.type != .loopback }),
@@ -224,17 +221,14 @@ final class NetworkFacts {
     }
 }
 
-/// throughputSample: a plain download in the app, because the app's traffic
-/// goes through the tunnel. It keeps Android's contract, which the stall
-/// watch's download check and the throughput reading in heartbeats rely on
-/// (lib/services/vpn_service.dart, _stallProbe and _measureThroughput):
+/// throughputSample: a plain download in the app, with the answer Android
+/// gives (lib/services/vpn_service.dart reads it):
 ///
 /// - The connection and the page's answer get capMs each, so the headers
 ///   must come within twice capMs.
 /// - The bytes get capMs from the moment the headers came, and `ms` counts
-///   from then, so the rate is the tunnel's and not the setup's.
-/// - The answer carries the page's `status`. A page that refused (any
-///   status but 200) lets the stall check fall back to the older check.
+///   from then, so the rate is the download's and not the setup's.
+/// - The answer carries the page's `status`.
 /// - No answer at all is nil.
 final class ThroughputSample: NSObject, URLSessionDataDelegate {
     private let capMs: Int

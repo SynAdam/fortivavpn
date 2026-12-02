@@ -103,8 +103,8 @@ func inboundConfig(in xray.Inbound) (*core.InboundHandlerConfig, error) {
 }
 
 // httpThrough returns a client whose every connection goes through inst's
-// routing, which for anything but Iranian and private addresses is its
-// "proxy" outbound.
+// routing, which for anything the direct rules do not name is its "proxy"
+// outbound.
 //
 // Keep-alive stays on, which is Go's default. With it off, the request says
 // "Connection: close", so the test site closes its
@@ -134,8 +134,8 @@ func httpThrough(inst *core.Instance, timeout time.Duration) *http.Client {
 }
 
 // probe fetches url through inst and returns how long it took. Only 204 and
-// 200 count: a captive portal or a filter page answers too, with something
-// else.
+// 200 count: a captive portal, or any page put in its place, answers too,
+// with something else.
 func probe(ctx context.Context, inst *core.Instance, url string, timeout time.Duration) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

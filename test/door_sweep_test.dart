@@ -133,8 +133,7 @@ void main() {
 
   test('records nothing when the phone has no internet', () async {
     // Otherwise a phone that simply dropped off the network reports every
-    // door as blocked, which reads exactly like a carrier that started
-    // filtering all of them.
+    // door as closed.
     final r = _Recorder();
     await sweep(
       probe: (_) async => -1,

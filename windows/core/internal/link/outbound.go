@@ -281,12 +281,10 @@ func (l *Link) secure(stream *xray.StreamSettings) error {
 			ServerName:  l.tlsName(),
 			Fingerprint: q["fp"],
 			ALPN:        alpn,
-			// Encrypted Client Hello hides the server name inside the hello,
-			// for a filter that no longer passes split hellos.
+			// Encrypted Client Hello, from the link's ech parameter.
 			ECHConfigList: strings.TrimSpace(q["ech"]),
-			// The channels' "F&F" for Irancell: Go's own TLS (fingerprint
-			// "unsafe") offering these suites, its hello cut by the
-			// finalmask below.
+			// The link's cipher suites (cs), which Go's own TLS
+			// (fingerprint "unsafe") offers, with the finalmask below.
 			CipherSuites: strings.TrimSpace(q["cs"]),
 		}
 		if fm := q["fm"]; fm != "" {
@@ -449,10 +447,11 @@ func fragmentMask(value string) json.RawMessage {
 }
 
 // finalMask checks a link's fm parameter. Fortiva sends exactly one kind:
-// TCP masks of type "fragment" (the F&F in lib/utils/tls_fragment.dart and
-// the backend's door experiments). Anything else is refused rather than
-// handed to a core that runs as SYSTEM: the finalmask types include raw ICMP
-// and DNS transports that have no business in a door.
+// TCP masks of type "fragment" (TlsFragment.ffMask in
+// lib/utils/tls_fragment.dart, and links from the backend). Anything else
+// is refused rather than handed to a core that runs as SYSTEM: the
+// finalmask types include raw ICMP and DNS transports that have no business
+// in a door.
 func finalMask(raw string) (json.RawMessage, error) {
 	var mask struct {
 		TCP []struct {

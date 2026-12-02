@@ -2,12 +2,10 @@
 /// published, the keys it is checked and opened with, and the API relays a
 /// phone tries before the backend has sent its own list.
 ///
-/// This is the public copy of the file, and it is empty on purpose. The
-/// relays and the fallback file are ways around censorship, and an address
-/// that is easy to find is easy to block, so the values in the builds we
-/// ship are not published here. A build from this source works the same
-/// way, except that it has no relay to try and no fallback file to read
-/// until the backend answers.
+/// This is the public copy of the file, and it is empty on purpose: the
+/// values in the builds we ship are not published here. A build from this
+/// source works the same way, except that it has no relay to try and no
+/// fallback file to read until the backend answers.
 ///
 /// To use your own, fill these in. The fallback file format is described
 /// at openSealed in lib/api/bootstrap.dart.

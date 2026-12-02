@@ -1830,8 +1830,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
 
       // Connected, but the phone asks its own DNS provider instead of the
-      // tunnel, so filtered sites fail with "DNS address could not be
-      // found" while everything else works.
+      // tunnel, so some sites fail with "DNS address could not be found"
+      // while everything else works.
       if (isConnected &&
           vpn.privateDnsHost != null &&
           vpn.privateDnsHost != _privateDnsDismissed)

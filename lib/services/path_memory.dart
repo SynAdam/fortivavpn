@@ -15,13 +15,13 @@ import 'network_keys.dart';
 ///
 /// Memory is per network, not per phone. A phone on Irancell at work and
 /// on home wifi at night keeps two entries, because the door that is open
-/// on one is routinely blocked on the other. The key is whatever
+/// on one is often closed on the other. The key is whatever
 /// [ConnectFlow] can read about the network: the transport and the carrier.
 ///
 /// Alongside the remembered door, a count of how many times each door
 /// failed today on this network. A door that failed three times is skipped
-/// in the next diagnosis and tried again tomorrow, so a censor's morning
-/// does not cost every connect of the day three seconds. The backend can
+/// in the next diagnosis and tried again tomorrow, so a bad morning does
+/// not cost every connect of the day three seconds. The backend can
 /// set both numbers instead ([SkipSettings]), and then the skip ends a set
 /// time after the door's latest failure.
 ///

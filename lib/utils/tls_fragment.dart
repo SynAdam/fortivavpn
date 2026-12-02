@@ -3,9 +3,6 @@ import 'vless_link.dart';
 
 /// Asks the core to send the TLS hello in small, spaced-out TCP segments.
 ///
-/// A filter can reset the TLS handshake on our CDN links by the server
-/// name. Split into segments, the name is not whole in any one packet.
-///
 /// The backend sets it in its remote config with a spec such as
 /// `tlshello,10-20,10-20`: which packets, the segment sizes in bytes and
 /// the gaps in ms. An empty spec turns it off. The app adds it to a TLS
@@ -17,10 +14,8 @@ class TlsFragment {
 
   /// What the app splits with until the backend has answered.
   ///
-  /// The same value the backend serves. A launch that cannot reach the
-  /// backend is the one that needs the split most: a phone whose config
-  /// request never arrived would dial the CDN link with a whole hello, and
-  /// the filter resets that.
+  /// The same value the backend serves, so a phone whose config request
+  /// never arrived still dials a TLS link with the split.
   static const builtIn = 'tlshello,10-20,1-2';
 
   /// The spec in force, or empty for off: the backend's last answer, kept
@@ -116,16 +111,15 @@ class TlsFragment {
     return _withParams(uri, {'fragment': spec});
   }
 
-  /// The spec a test point uses for the channels' "F&F", which a public
-  /// config channel reported as getting through to Cloudflare: the core
-  /// cuts the hello into TLS records itself ([ffMask]) and dials with
-  /// Go's own TLS (fingerprint `unsafe`) offering [ffCipherSuites].
+  /// The spec a test point uses for a link with a finalmask: the core cuts
+  /// the hello into TLS records itself ([ffMask]) and dials with Go's own
+  /// TLS (fingerprint `unsafe`) offering [ffCipherSuites].
   static const ffSpec = 'ff';
 
   /// The finalmask, percent-encoded: an empty TLS record, one of 104 bytes,
   /// then single bytes, all in one write; then the first write after the
-  /// hello cut into up to 11 pieces. Taken from the published configs of
-  /// the channel that reported it (patterniha/Free-Configs).
+  /// hello cut into up to 11 pieces. Taken from the configs published at
+  /// patterniha/Free-Configs.
   static final ffMask = Uri.encodeComponent(
     '{"tcp":[{"type":"fragment","settings":{"packets":"tlshello",'
     '"lengths":["0","104","1"],"delays":["0"],"maxSplit":"0"}},'

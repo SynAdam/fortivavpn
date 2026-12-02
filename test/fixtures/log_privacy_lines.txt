@@ -6,9 +6,9 @@
 # prints it. "drop" lines must never leave the phone. The line types are the
 # ones found in the technical logs of connected and dropped events on
 # 2026-10-11, and in the core's and the app's code. The sites and addresses
-# are example names and documentation addresses. 10.10.34.35 and
-# 2001:4188:2:600:10:10:34:36 are the sinkhole addresses Iran's filter answers
-# with.
+# are example names and documentation addresses, apart from 10.10.34.35 and
+# 2001:4188:2:600:10:10:34:36, the two addresses LogPrivacy.kt on Android
+# counts on their own.
 #
 # The core's line for each connection's site name.
 drop 10-11 09:16:12.345 I/GoLog   ( 4242): [Info] [1406141838] app/dispatcher: sniffed domain: example.com

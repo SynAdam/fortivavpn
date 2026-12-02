@@ -310,7 +310,8 @@ func TestBadLinkIsRefused(t *testing.T) {
 }
 
 func TestFinalMaskDoor(t *testing.T) {
-	// The F&F test points use: a finalmask, Go's own TLS and its suites.
+	// TlsFragment.ffSpec in lib/utils/tls_fragment.dart: a finalmask, Go's
+	// own TLS and its suites.
 	fm := `{"tcp":[{"type":"fragment","settings":{"packets":"tlshello","lengths":["0","104","1"],"delays":["0"],"maxSplit":"0"}},` +
 		`{"type":"fragment","settings":{"packets":"1-1","lengths":["114","1"],"delays":["1"],"maxSplit":"11"}}]}`
 	raw := "vless://11111111-2222-3333-4444-555555555555@198.51.100.215:443?type=ws&security=tls" +

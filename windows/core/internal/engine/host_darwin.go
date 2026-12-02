@@ -34,13 +34,12 @@ var macIPv6Halves = []string{"::/1", "8000::/1"}
 // MacHost is the macOS Host. The core's utun inbound adds the interface and
 // the IPv4 routes, and leaves the rest to the system:
 //
-//   - The resolvers. macOS asks the network's own (the router's, an Iranian
+//   - The resolvers. macOS asks the network's own (the router's, the
 //     ISP's), which are on the local network and so never reach the
-//     tunnel's routes: the lookups would leave the tunnel and filtered names
-//     would get the filter's answers. Each network service with a device
-//     (Wi-Fi, Ethernet, an iPhone over USB) is pointed at the tunnel's
-//     resolvers, whose packets the first routing rule sends through the
-//     tunnel, as Windows does with the adapter's.
+//     tunnel's routes: the lookups would leave the tunnel. Each network
+//     service with a device (Wi-Fi, Ethernet, an iPhone over USB) is
+//     pointed at the tunnel's resolvers, whose packets the first routing
+//     rule sends through the tunnel, as Windows does with the adapter's.
 //   - IPv6, refused (macIPv6Halves).
 type MacHost struct {
 	mu    sync.Mutex
@@ -174,8 +173,8 @@ func (h *MacHost) Down() error {
 	return errors.Join(errs...)
 }
 
-// flushCache drops the answers the system kept from before the change: a
-// name the filter answered for stays broken until it expires otherwise.
+// flushCache drops the answers the system kept from before the change, so
+// the next lookup of each name goes to the resolvers set now.
 func (h *MacHost) flushCache() {
 	_, _ = h.run("/usr/bin/dscacheutil", "-flushcache")
 	_, _ = h.run("/usr/bin/killall", "-HUP", "mDNSResponder")

@@ -399,15 +399,15 @@ func TestAPanicAfterTheInboundClosesTheTunnel(t *testing.T) {
 }
 
 // The rest of the packet path the extension depends on: lookups over UDP,
-// QUIC refused, a name behind Iran's sinkhole, and IPv6 refused fast
-// enough for a dual-stack name to load at once.
+// QUIC refused, a name an app holds at an address in 10.10.34.0/24, and
+// IPv6 refused fast enough for a dual-stack name to load at once.
 //
 // Two cases of the design's list cannot run here, because tests may name
 // only documentation addresses and the routing data counts every
 // documentation range as private, which goes direct: a lookup to a
 // resolver the request does not name, which goes to the doors only
-// because a public address does; and an Iranian address going direct
-// (geoip:ir). The device tests cover them.
+// because a public address does; and an address of geoip:ir going direct.
+// The device tests cover them.
 
 // udpEcho answers every datagram to addr, the web server's address, with
 // the same bytes, so that a door that sends everything to the web server
@@ -507,13 +507,12 @@ func TestTheRestOfThePacketPath(t *testing.T) {
 		}
 	})
 
-	// Iran's filter answers a blocked name with an address in
-	// 10.10.34.0/24, and an app that looked the name up before the tunnel
-	// came up still holds it. The core dials the name its TLS hello
-	// carries instead, through the door (android/core/patches/
+	// An app that looked a name up before the tunnel came up can hold an
+	// address in 10.10.34.0/24 for it. The core dials the name its TLS
+	// hello carries instead, through the door (android/core/patches/
 	// xray-sinkhole.patch). The door sends it to the web server, which
 	// answers the TLS hello with plain HTTP.
-	t.Run("a sinkhole address reaches its name through the door", func(t *testing.T) {
+	t.Run("an address in 10.10.34.x reaches its name through the door", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		conn, err := dial(ctx, s, netip.MustParseAddrPort("10.10.34.35:443"))

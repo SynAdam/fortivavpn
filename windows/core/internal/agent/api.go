@@ -29,8 +29,7 @@ import (
 const DefaultBase = "https://api.fortivavpn.com"
 
 // relayServerName is the name put in the TLS hello to a relay, as
-// relayServerName in lib/api/api_routes.dart says why: a hello naming an
-// address, or nothing, was cut on one Iranian network. The pin decides.
+// relayServerName in lib/api/api_routes.dart. The pin decides.
 const relayServerName = "www.samsung.com"
 
 // callTimeout bounds one route of one call, as ApiConfig.timeout.

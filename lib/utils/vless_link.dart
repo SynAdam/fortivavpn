@@ -184,7 +184,8 @@ class VlessLink {
   static String transport(String uri) =>
       (param(uri, 'type') ?? 'tcp').toLowerCase();
 
-  /// Every knob inside the link that a censor could be reacting to.
+  /// The settings inside the link that can differ from one attempt to the
+  /// next.
   ///
   /// The door id says `ws-tls`. It does not say which SNI the handshake
   /// carried, which TLS fingerprint the core imitated, or what it

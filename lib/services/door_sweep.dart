@@ -151,8 +151,7 @@ class DoorSweep {
       if (!force && !await _due(network)) return const [];
 
       // Without this a phone that simply lost its connection reports every
-      // door as blocked, which reads exactly like a carrier that started
-      // filtering all of them.
+      // door as closed.
       if (!await _internet()) return const [];
 
       final doors = paths.take(maxDoors).toList();

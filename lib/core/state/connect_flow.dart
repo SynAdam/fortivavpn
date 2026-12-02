@@ -3434,9 +3434,8 @@ class ConnectFlow extends ChangeNotifier {
   ///
   /// 1. Doors the background sweep on [network] found open within
   ///    [LastPassSettings.sweptOpenFor].
-  /// 2. One door at each address no row has dialled yet. A censor blocks
-  ///    an address, and every door dialled at it fails with it, so each
-  ///    address gets a check before any address gets a second one.
+  /// 2. One door at each address no row has dialled yet, so each address
+  ///    gets a check before any address gets a second one.
   /// 3. The other doors at an address that already has a row.
   /// 4. [failed], the remembered door whose tunnel failed on this tap.
   ///
@@ -3529,9 +3528,8 @@ class ConnectFlow extends ChangeNotifier {
     return spent ? TraceReason.allowance : TraceReason.budget;
   }
 
-  /// What a censor blocks [door] by: the address it dials, or for a door
-  /// behind Cloudflare, whose address every such door shares, the name it
-  /// asks for.
+  /// The address [door] counts under: the name a TLS link asks for, or
+  /// else the address it dials.
   static String _addressOf(Server door) {
     final uri = door.connectionUri;
     final name = VlessLink.security(uri) == 'tls'
@@ -3930,7 +3928,7 @@ class ConnectFlow extends ChangeNotifier {
   /// A phone on home wifi had 156 public links saved and every tap checked
   /// the same few at the top. Our own two shared links went first, and they
   /// reach our servers under the same Cloudflare names as the device's own
-  /// doors that the carrier was filtering.
+  /// doors, which had just failed.
   Future<List<Server>> _sharedCandidates(
     List<Server> shared,
     Server? picked,
@@ -4621,8 +4619,8 @@ class ConnectFlow extends ChangeNotifier {
   /// Since 1.7.1 the fetch runs beside the door checks, so a tap can have
   /// rows and a failed fetch. Rows with no door open then stay on the
   /// phone. On an offline phone every check fails, and its rows would read
-  /// like a carrier that started blocking every door, which is why
-  /// DoorSweep.run makes the same fetch before it reports anything.
+  /// like every door closed on that network, which is why DoorSweep.run
+  /// makes the same fetch before it reports anything.
   ///
   /// Rows with a door open are queued at once, before the dial, as in
   /// 1.7.0. Found 2026-10-12 in review: the search returns as soon as a
