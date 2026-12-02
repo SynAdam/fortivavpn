@@ -49,10 +49,13 @@ enum TunnelIds {
 /// The interface the extension gives the tunnel (design section 2.9). The
 /// addresses sit inside the networks of the core's iOS adapter
 /// (config.IOSAdapter in windows/core/internal/config/config.go), so the
-/// core's rule that refuses the interface's own network matches them.
+/// core's rule that refuses the interface's own network matches them. As on
+/// macOS, the core's IPv4 address is the far end and the interface takes the
+/// next one. TestTheIOSExtensionSitsInsideTheTunnelNetworks in that package
+/// checks these constants.
 enum TunnelInterface {
-    static let remoteAddress = "10.10.14.1"
-    static let ipv4Address = "10.10.14.2"
+    static let remoteAddress = "10.102.111.1"
+    static let ipv4Address = "10.102.111.2"
     static let ipv4Mask = "255.255.255.252"
     static let ipv6Address = "fd66:6f72:7469:7661::2"
     static let ipv6PrefixLength = 126

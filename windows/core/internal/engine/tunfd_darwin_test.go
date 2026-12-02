@@ -48,10 +48,11 @@ import (
 // tunfd_root_darwin_test.go does the same on a real utun, as root.
 
 // The client's addresses: inside config.IOSAdapter's networks, as the
-// extension would set them.
+// extension would set them. farIPv4 is the other end of the IPv4 pair.
 var (
-	clientIPv4 = netip.MustParseAddr("10.10.14.2")
-	clientIPv6 = netip.MustParseAddr("fd66:6f72:7469:7661::2")
+	farIPv4    = netip.MustParsePrefix(config.IOSAdapter.Address[0]).Addr()
+	clientIPv4 = farIPv4.Next()
+	clientIPv6 = netip.MustParsePrefix(config.IOSAdapter.Address[1]).Addr().Next()
 )
 
 // tunPair returns the inbound's end and the client's end of a datagram

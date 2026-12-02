@@ -51,10 +51,16 @@ core leaves that code out (`ss2022.go`).
 
 ## What differs from Android, and why
 
-The configuration is Android's, with its default settings (the only ones it
-uses): the `white_iran` routing, route-only sniffing, the sinkhole patch, the
-`autoselect` door group with `exits`, `penalties` and a 10 minute dwell,
-lookups sent through the tunnel. The differences:
+The configuration holds the doors (one door, or an `autoselect` group with
+`exits`, `penalties` and a 10 minute dwell), the routing rules (`routing` in
+[`internal/config/config.go`](internal/config/config.go)), route-only
+sniffing with the sinkhole patch, and the TUN inbound. Lookups go through the
+tunnel. The parity test (`internal/config/parity_test.go`) builds the
+configuration for a fixed set of inputs and compares it with the Android
+app's output for the same inputs.
+`internal/config/testdata/parity_gaps.json` lists every difference with its
+reason, and the test fails on a difference that is not listed. The
+differences that come from how the platforms work:
 
 - **No SOCKS inbound.** Android needs one for tun2socks; here the TUN inbound
   feeds the core directly, so no program on the PC can find or use a local
@@ -106,8 +112,8 @@ lookups sent through the tunnel. The differences:
   http header's path is one path; a Shadowsocks plugin the core cannot run
   refuses the link, since its server cannot be reached without it; and no
   user level, gRPC keepalive or mKCP tuning is written. The TLS server name
-  is the link's `sni`, then the Host of a ws, httpupgrade or xhttp request
-  (Fortiva's rule in `lib/utils/vless_link.dart`), then the server's name.
+  is the link's `sni`, then the Host of a ws, httpupgrade or xhttp request,
+  which a CDN routes by, then the server's name.
   The routing rules are in Fortiva's own order (`routing` in
   [`internal/config/config.go`](internal/config/config.go)). Where this
   differs from Android, `internal/config/testdata/parity_gaps.json` lists

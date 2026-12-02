@@ -106,8 +106,8 @@ func inboundConfig(in xray.Inbound) (*core.InboundHandlerConfig, error) {
 // routing, which for anything but Iranian and private addresses is its
 // "proxy" outbound.
 //
-// Keep-alive stays on, as in Android's door check (CheckDoorTimed). With it
-// off, the request says "Connection: close", so the test site closes its
+// Keep-alive stays on, which is Go's default. With it off, the request says
+// "Connection: close", so the test site closes its
 // connection right after the answer, and the door closes its WebSocket
 // behind it. The core reads that normal close as an error
 // (transport/internet/websocket/connection.go), and the VLESS outbound then

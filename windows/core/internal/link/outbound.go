@@ -337,12 +337,15 @@ func withMasks(own, link json.RawMessage) (json.RawMessage, error) {
 // a domain name, or "" when none is:
 //
 //  1. The link's sni.
-//  2. The Host of the request a ws, httpupgrade or xhttp door sends
-//     (requestHost). This step is Fortiva's own rule for which server a TLS
-//     link reaches: its sni, else its host (VlessLink.endpoint in
-//     lib/utils/vless_link.dart). A door behind a CDN can be dialled at a
-//     CDN address with its own name only in that Host, and the CDN answers
-//     with the certificate for that name.
+//  2. The Host of the HTTP request a ws, httpupgrade or xhttp door sends
+//     (requestHost). The reason is a TLS door behind a CDN: the CDN routes
+//     such a request by its Host, so the door can be dialled at a CDN
+//     address with its own name only in that Host, and the CDN then
+//     answers with the certificate for that name. Other transports have no
+//     Host that a CDN routes by, so this step skips them. A REALITY door
+//     cannot sit behind a CDN, because a CDN ends the TLS itself. Fortiva
+//     uses the same step for REALITY by choice, so that the server name a
+//     link gets does not depend on whether its security is tls or reality.
 //  3. The server the link dials, which is what discussion 716 reuses when
 //     sni is missing.
 //

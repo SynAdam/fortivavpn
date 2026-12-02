@@ -80,7 +80,7 @@ func TestUtunCarriesThePacketPath(t *testing.T) {
 	fd, name := openUtun(t)
 	// What the extension's NEPacketTunnelNetworkSettings would set, for
 	// documentation addresses only.
-	run(t, "ifconfig", name, "inet", clientIPv4.String(), "10.10.14.1", "up")
+	run(t, "ifconfig", name, "inet", clientIPv4.String(), farIPv4.String(), "up")
 	run(t, "ifconfig", name, "inet6", clientIPv6.String(), "prefixlen", "126")
 	run(t, "route", "-n", "add", "-host", resolver, "-interface", name)
 	run(t, "route", "-n", "add", "-inet6", "2001:db8::/32", "-interface", name)

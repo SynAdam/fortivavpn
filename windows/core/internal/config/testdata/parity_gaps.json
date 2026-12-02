@@ -61,7 +61,7 @@
     },
     {
       "id": "*",
-      "path": "config.routing.rules[ip=10.10.14.0/30,224.0.0.0/4,255.255.255.255/32 -> block]",
+      "path": "config.routing.rules[ip=10.102.111.0/30,224.0.0.0/4,255.255.255.255/32 -> block]",
       "category": "routing",
       "reason": "Go refuses traffic to the adapter's own network, multicast and broadcast, which looped into the tunnel on Windows (config.go, routing)."
     },

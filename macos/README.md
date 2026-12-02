@@ -51,8 +51,8 @@ serve a notarized disk image.
 ## What the Mac does around the tunnel
 
 Xray's `tun` inbound makes the `utun` interface (the first free one from
-`utun10`), gives it 10.10.14.2 with 10.10.14.1 at the far end, and routes
-both IPv4 halves to it. The rest is the core's
+`utun10`), gives it 10.102.111.2 with 10.102.111.1 at the far end
+(`config.MacAdapter`), and routes both IPv4 halves to it. The rest is the core's
 ([`internal/engine/host_darwin.go`](../windows/core/internal/engine/host_darwin.go),
 [`bind_darwin.go`](../windows/core/internal/engine/bind_darwin.go)):
 

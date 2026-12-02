@@ -161,7 +161,7 @@ func TestSingleDoor(t *testing.T) {
 	if rules[0].Port != "53" || !reflect.DeepEqual(rules[0].IP, []string{DefaultDNS}) || rules[0].OutboundTag != "proxy" {
 		t.Errorf("first rule should send lookups through the tunnel: %+v", rules[0])
 	}
-	if want := []string{"10.10.14.0/30", "224.0.0.0/4", "255.255.255.255/32"}; !reflect.DeepEqual(rules[1].IP, want) || rules[1].OutboundTag != "block" {
+	if want := []string{"10.102.111.0/30", "224.0.0.0/4", "255.255.255.255/32"}; !reflect.DeepEqual(rules[1].IP, want) || rules[1].OutboundTag != "block" {
 		t.Errorf("second rule should refuse the adapter's own network, want %v: %+v", want, rules[1])
 	}
 	if last := rules[len(rules)-1]; !reflect.DeepEqual(last.IP, []string{"::/0"}) || last.OutboundTag != "block" {
@@ -481,7 +481,7 @@ func TestARouterWithoutIPv6GetsAnInterfaceWithoutIPv6(t *testing.T) {
 	}
 	loadInbound(t, built.Tun)
 	tun := built.Tun.Settings.(xray.TunSettings)
-	if !reflect.DeepEqual(tun.Gateway, []string{"10.10.14.1/30"}) || !reflect.DeepEqual(tun.AutoSystemRoutingTable, []string{"0.0.0.0/1", "128.0.0.0/1"}) {
+	if !reflect.DeepEqual(tun.Gateway, []string{"10.102.111.1/30"}) || !reflect.DeepEqual(tun.AutoSystemRoutingTable, []string{"0.0.0.0/1", "128.0.0.0/1"}) {
 		t.Fatalf("address %v routes %v, want IPv4 only", tun.Gateway, tun.AutoSystemRoutingTable)
 	}
 	// The router's own adapter, and Windows', keep IPv6.
@@ -534,7 +534,7 @@ func TestMacAdapterCarriesIPv4Only(t *testing.T) {
 			}
 		}
 	}
-	if len(MacAdapter.Routes) != 2 || MacAdapter.Address[0] != "10.10.14.1/30" {
+	if len(MacAdapter.Routes) != 2 || MacAdapter.Address[0] != "10.102.111.1/30" {
 		t.Errorf("MacAdapter = %+v, want Windows's IPv4 address and both IPv4 halves", MacAdapter)
 	}
 }

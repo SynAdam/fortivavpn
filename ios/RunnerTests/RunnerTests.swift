@@ -187,7 +187,7 @@ final class NetworkSettingsTests: XCTestCase {
     func testEverythingEntersTheTunnelAndTheResolversAreTheCores() throws {
         let settings = try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments())).networkSettings
         let ipv4 = try XCTUnwrap(settings.ipv4Settings)
-        XCTAssertEqual(ipv4.addresses, ["10.10.14.2"])
+        XCTAssertEqual(ipv4.addresses, ["10.102.111.2"])
         XCTAssertEqual(ipv4.includedRoutes?.map { $0.destinationAddress }, ["0.0.0.0"])
         // The local networks enter too: no excluded route, no door route.
         XCTAssertEqual(ipv4.excludedRoutes?.count ?? 0, 0)

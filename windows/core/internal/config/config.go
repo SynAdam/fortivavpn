@@ -1,12 +1,14 @@
-// Package config builds the Xray configuration the desktop and router
+// Package config builds the Xray configuration the desktop, router and iOS
 // tunnels run.
 //
-// It holds what the Android app's tunnel holds for the same connect with its
-// default settings, the only ones phones use: the same doors, door group,
-// routing and sniffing, field by field, except where the platforms differ on
-// purpose. The parity test (parity_test.go, testdata/README.md) compares the
-// two for a fixed set of inputs and lists every difference with its reason.
-// The differences that matter most:
+// A configuration holds the doors (one door, or an autoselect group that
+// moves to a working door), the routing rules (routing), the sniffing and
+// the TUN inbound. The parity test (parity_test.go, testdata/README.md)
+// builds it for a fixed set of inputs and compares the output with the
+// Android app's output for the same inputs. testdata/parity_gaps.json lists
+// every difference between the two outputs with its reason, and the test
+// fails on a difference that is not listed. The differences that matter
+// most:
 //
 //   - Android's SOCKS inbound and tun2socks are replaced by the core's own
 //     TUN inbound. No local proxy port is opened, so no other program on the
@@ -109,21 +111,52 @@ type AdapterSpec struct {
 	Routes  []string
 }
 
-// Adapter is how the Wintun adapter is named and addressed. The addresses
-// are only there so routes have an interface to point at; nothing is
-// addressed to them. The IPv4 one is Android's tunnel address. The IPv6 one
-// is a unique local address, which also makes Windows prefer IPv4 for
-// everything while the tunnel is up (RFC 6724 rule 5: a ULA source does not
-// match a global destination's label).
+// The tunnel interface's addresses on every platform. Each one is written as
+// the core's TUN inbound takes it: an address with the length of its
+// network's prefix. Windows and the router give the interface these
+// addresses. macOS and iOS use the IPv4 one as the far end of a
+// point-to-point link and give the interface the next address (MacAdapter,
+// and TunnelInterface in the iOS extension). The addresses exist only so
+// that routes have an interface to point at. Nothing is addressed to them,
+// and the routing refuses the IPv4 network (ownNetwork).
+//
+// No format or RFC picks these addresses. Any private network works if
+// nothing a device needs to reach uses it. Fortiva chose two networks whose
+// bytes spell its own name in ASCII, so a person reading a routing table can
+// tell whose they are:
+//
+//   - tunnelIPv4 is in 10.102.111.0/30. The block is the private 10.0.0.0/8
+//     (RFC 1918), and 102 and 111 are "f" and "o". A /30 holds the two ends
+//     of a point-to-point link and nothing more, so it overlaps as few real
+//     hosts as a network can. It is outside 10.10.34.0/24, where Iran's
+//     filter answers, and outside 100.64.0.0/10 (RFC 6598), where carriers
+//     put their own NAT.
+//   - tunnelIPv6 is in fd66:6f72:7469:7661::/126, a unique local network
+//     whose bytes after fd spell "fortiva". As the tunnel's IPv6 source
+//     address it also makes Windows prefer IPv4 for everything while the
+//     tunnel is up (RFC 6724, destination rule 5: a unique local source does
+//     not match a global destination's label).
+//
+// The iOS extension must set its interface's addresses inside these
+// networks. TestTheIOSExtensionSitsInsideTheTunnelNetworks checks its Swift
+// constants.
+const (
+	tunnelIPv4 = "10.102.111.1/30"
+	tunnelIPv6 = "fd66:6f72:7469:7661::1/126"
+)
+
+// Adapter is the Wintun adapter of the Windows build: its name, the
+// description Windows shows for it, its addresses and its routes. The
+// routes cover each address family as two halves, not as one default
+// route. A more specific route wins over a default route whatever the
+// metrics are, and the physical interface keeps its own default route,
+// which the core's sockets use.
 var Adapter = AdapterSpec{
 	Name:    "Fortiva",
 	Desc:    "Fortiva Tunnel",
 	MTU:     1500,
-	Address: []string{"10.10.14.1/30", "fd66:6f72:7469:7661::1/126"},
-	// Halves rather than default routes: being more specific, they win over
-	// any other default route whatever its metric, and they leave the
-	// physical interface's own default route alone for the core to use.
-	Routes: []string{"0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"},
+	Address: []string{tunnelIPv4, tunnelIPv6},
+	Routes:  []string{"0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"},
 }
 
 // RouterAdapter is the TUN interface of the router build (cmd/fortiva-router).
@@ -143,12 +176,13 @@ var RouterAdapter = AdapterSpec{
 
 // MacAdapter is the utun interface of the macOS build. The core names a
 // utun "utunN" and nothing else, so the engine fills Name with a free
-// number at each connect (engine.MacAdapter). On macOS the core takes the
-// first IPv4 prefix as the point-to-point pair (10.10.14.1 the far end,
-// 10.10.14.2 the Mac) and gives the interface a link-local IPv6 address of
-// its own. The tunnel carries IPv4 alone: IPv6 is refused in the routing
-// table while it is up (engine/host_darwin.go), as on the router, where
-// routing it in made the core answer every IPv6 connection with an HTTP 403.
+// number at each connect (engine.MacAdapter). On macOS the core makes a
+// point-to-point pair of the first IPv4 address: that address is the far
+// end and the next one is the Mac's own (10.102.111.1 and 10.102.111.2).
+// It gives the interface a link-local IPv6 address of its own. The tunnel
+// carries IPv4 alone: IPv6 is refused in the routing table while it is up
+// (engine/host_darwin.go), as on the router, where routing it in made the
+// core answer every IPv6 connection with an HTTP 403.
 var MacAdapter = AdapterSpec{
 	MTU:     1500,
 	Address: Adapter.Address,
