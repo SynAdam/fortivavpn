@@ -37,7 +37,7 @@ const _sentBy = {
   // The backend places the device in a country from the time zone.
   'CoarseLocation': [
     ('lib/services/device_place.dart', "'time_zone'"),
-    ('ios/Runner/AppDelegate.swift', 'out["time_zone"]'),
+    ('ios/Runner/NetworkFacts.swift', '["time_zone": TimeZone.current'),
   ],
   // Whether a message or the invite card was seen, tapped or closed.
   'ProductInteraction': [

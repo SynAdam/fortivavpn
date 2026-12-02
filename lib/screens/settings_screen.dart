@@ -27,6 +27,7 @@ import '../data/models/version_info.dart';
 import '../services/block_adult.dart';
 import '../services/notice_channel.dart';
 import '../services/session_tracker.dart';
+import '../services/tunnel_notices.dart';
 import '../services/vpn_event_reporter.dart';
 import '../services/vpn_service.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -119,6 +120,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         actions: [
+          // The licences of what the iOS tunnel is built from
+          // (TunnelNotices). The label is Flutter's own, in every language.
+          if (TunnelNotices.shown)
+            TextButton(
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'Fortiva VPN',
+                applicationVersion: _appVersion,
+              ),
+              child: Text(
+                MaterialLocalizations.of(context).viewLicensesButtonLabel,
+              ),
+            ),
           TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context),

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/services/ipv6_reach.dart';
 import 'package:fortiva_vpn/services/network_keys.dart';
@@ -12,8 +13,44 @@ DoorReading v4(bool ok, [String? error]) =>
     (host: '203.0.113.10', ok: ok, error: error);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(NetworkKeys.resetForTest);
+
+  group('the platform', () {
+    const channel = MethodChannel('com.vpn.fortivavpn/tunnel');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<String> asked;
+
+    setUp(() {
+      asked = [];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        asked.add(call.method);
+        return false;
+      });
+    });
+    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    // Android and iOS both answer ipv6Route from the phone's own network.
+    test('a platform that answers is asked', () async {
+      expect(await Ipv6Reach.platformRoute(answers: true), isFalse);
+      expect(asked, ['ipv6Route']);
+    });
+
+    test('elsewhere nothing is asked and nothing is known', () async {
+      expect(await Ipv6Reach.platformRoute(answers: false), isNull);
+      expect(asked, isEmpty);
+    });
+
+    test('a platform error is not known, not no', () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => throw PlatformException(code: 'EXCEPTION'),
+      );
+      expect(await Ipv6Reach.platformRoute(answers: true), isNull);
+    });
+  });
 
   test('after an account deletion an old Wi-Fi key is not kept', () async {
     NetworkKeys.close();

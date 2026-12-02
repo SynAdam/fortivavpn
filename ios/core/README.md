@@ -11,9 +11,10 @@ with it. It replaces LibXray and hev-socks5-tunnel
 ios/core/build.sh      # builds ios/core/dist/FortivaCore.xcframework, about a minute
 ```
 
-The app does not link it yet. The extension and the app move to it in a later
-change (design PR 11). Until then the app links LibXray, which
-[`libxray/build.sh`](libxray/build.sh) rebuilds.
+The app's Xcode build runs it by itself when `dist` is missing or its
+inputs changed ([`xcode.sh`](xcode.sh), [`inputs.sh`](inputs.sh)), embeds
+the framework once in the app, and links the extension against the same
+copy. [`../README.md`](../README.md) says how to build the app.
 
 ## What it is built from
 
@@ -86,7 +87,7 @@ extension's build, how to rebuild them, and their memory cost.
 
 The public copy refuses Git LFS pointers and files larger than GitHub takes,
 and the build needs only this repository, Go and Xcode. The Mac that builds
-an iOS release runs `build.sh` first. `dist/checksums.txt` records the SHA-256
+an iOS release builds it as part of the app's build (`ios/build.sh`). `dist/checksums.txt` records the SHA-256
 of each slice: two builds of the same commit with the same Go and Xcode give
 the same binaries, so a second Mac can check a release build.
 
@@ -119,9 +120,9 @@ door addresses are dialled through the network's prefix.
 
 ### Rules for the app and the extension
 
-These go on the checklists of the change that moves the app to FortivaCore
-(design PR 11) and of the change that binds the app's door checks to the
-physical interface (design PR 13).
+The app and the extension follow these since they moved to FortivaCore
+(design PR 11). The change that binds the app's door checks to the
+physical interface (design PR 13) changes the third.
 
 - **Never on the main thread.** `FortivaInit`, `FortivaCall` and
   `FortivaAttachTun` block until they answer. `prepare` can take more than
@@ -131,7 +132,9 @@ physical interface (design PR 13).
 - **One process name each.** The extension passes `"process": "extension"`
   and the app `"process": "app"`. The crash files in `stateDir` carry the
   name (`core-crash-extension.txt`, `core-crash-extension-last.txt`), so the
-  two can share the app group's folder.
+  two could share a folder. Each passes a folder of its own under
+  Application Support instead, because the app group holds only
+  `state.json`; the extension puts `lastCrash` into that record.
 - **`setNat64` in the app.** The prefix applies to every dial in the
   process, the app's door checks included. While our tunnel is up, the
   app's sockets go through the tunnel, which refuses IPv6. Until the
@@ -140,16 +143,21 @@ physical interface (design PR 13).
   translated to IPv6 and refused. The extension's own sockets do not enter
   its tunnel, so it sends what its path says.
 
+## Licence notices in the app
+
+[`notices.sh`](notices.sh) writes `Notices.txt` into the framework: the
+routing data's credits and licences, every Go module of the build with the
+full text of its licence and NOTICE files, the Go standard library's
+licence and the GNU GPL 3.0, which juju/ratelimit's LGPL-3.0 asks to travel
+with it. The tunnel channel answers `notices` with that text, and the app
+shows it on Flutter's licences page, opened from the licence dialog at the
+bottom of Settings (`lib/services/tunnel_notices.dart`).
+
 ## Not done yet
 
-- The extension and the app do not use FortivaCore yet (design PR 11).
 - No iOS release may include FortivaCore until the `windows/core` packages
   it is built from are under the iOS terms ([`LICENSING.md`](../../LICENSING.md),
   "The shared code").
-- The app must carry the iOS section of
-  [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) inside it, with the
-  texts of the MPL-2.0, the Apache License 2.0 and the LGPL-3.0 and GPL-3.0
-  that juju/ratelimit's licence asks for (design PR 11).
 - The memory of the TUN inbound inside the extension's 50 MiB has not been
   measured on a phone. On a Mac, `footprint_darwin_test.go` in
   `windows/core/internal/engine` runs the core in a process of its own with
@@ -167,10 +175,6 @@ physical interface (design PR 13).
   the protocols Fortiva dials would load less type data and fewer fixups.
 - Apple's own validation of the framework has not been run, because it sends
   the build to Apple.
-- The extension does not bundle the routing data yet. The files are built
-  and committed in [`geo/`](geo); the Xcode build that bundles them (design
-  PR 11) must also run `ios/core/check_geo.sh` on the built app, the
-  extension included, and fail with it ([`geo/README.md`](geo/README.md)).
 - `tunfd_root_darwin_test.go` in `windows/core/internal/engine` runs the
   packet path on a real utun, as root; it has not been run yet. Run
   `sudo FORTIVA_UTUN_TEST=1 go test ./internal/engine -run Utun -count=1`

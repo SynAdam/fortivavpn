@@ -5,9 +5,9 @@ keeps its own licence, and those licences apply to the distributed app.
 
 **The platforms differ.** The Android, Windows and macOS builds contain
 GPL-3.0 code and are GPL-3.0 as a whole. The iOS build is not GPL, so it may
-contain none. The iOS builds made so far did: their LibXray core
-carries sing and sing-shadowsocks (see iOS below). FortivaCore, the iOS
-tunnel core that replaces it, leaves them out. See `LICENSING.md` for what
+contain none. The iOS builds made before FortivaCore did: their LibXray
+core carried sing and sing-shadowsocks (see iOS below). FortivaCore, the
+iOS tunnel core that replaced it, leaves them out. See `LICENSING.md` for what
 that means for each build.
 
 ---
@@ -230,7 +230,7 @@ into it, and neither is Psiphon.
 `ios/core/build.sh` builds `FortivaCore.xcframework` from source: the iOS
 binding in `windows/core/apple` and the `windows/core` packages it runs
 (`LICENSING.md`, "The shared code"), with Xray-core and the Go modules
-below. The app moves to it from LibXray in a later change.
+below. The app and its tunnel extension run it.
 
 ### Xray-core: MPL-2.0
 
@@ -339,15 +339,17 @@ tunnel's routing rules name.
   and the IANA root zone database (`ios/core/geo/private-ip.txt` and
   `iran-tld.txt`).
 
-The iOS app must show this notice, the DB-IP attribution included, with
-the rest of this section (design PR 11).
+The iOS app shows this notice, the DB-IP attribution included, with the
+rest of this section and the full text of each licence, on its licences
+page (`ios/core/notices.sh` writes the text into the framework).
 
-## LibXray / Xray-core, in the iOS builds made so far
+## LibXray / Xray-core, in the iOS builds made before FortivaCore
 
-`ios/Frameworks/LibXray.xcframework` (Git LFS) is the tunnel core of the
-iOS builds made so far. `ios/core/libxray/build.sh` builds it from stock
-upstream libXray v26.7.28, which pins the same Xray-core commit Android
-pins, without Fortiva's patches.
+`ios/Frameworks/LibXray.xcframework` (Git LFS) was the tunnel core of the
+iOS builds made before FortivaCore. `ios/core/libxray/build.sh` built it
+from stock upstream libXray v26.7.28, which pins the same Xray-core commit
+Android pins, without Fortiva's patches. Both left the repository when the
+app moved to FortivaCore.
 
 - Xray-core: Mozilla Public License 2.0, https://github.com/XTLS/Xray-core.
   We ship its files unmodified in LibXray.
@@ -359,23 +361,22 @@ pins, without Fortiva's patches.
   https://github.com/SagerNet/sing-shadowsocks. We found these versions in
   the iPhone binary of each LibXray this repository has held, committed on
   2026-02-01, 2026-02-19 and 2026-08-24. These are GPL code in an iOS
-  build, which `LICENSING.md` does not allow. LibXray goes when the app
-  moves to FortivaCore.
+  build, which `LICENSING.md` does not allow. No build with FortivaCore
+  contains them.
 
 ## FortivaNetBridge / Tun2SocksKit: MIT
 
-`ios/FortivaNetBridge/` is a vendored fork of **Tun2SocksKit**, a Swift
-packaging of **hev-socks5-tunnel**. It bridges the TUN device to the local
-SOCKS5 inbound that Xray-core serves, the role `libtun2socks.so` plays on
-Android. It goes with LibXray, because FortivaCore's TUN inbound takes the
-packets itself.
+`ios/FortivaNetBridge/` was a vendored fork of **Tun2SocksKit**, a Swift
+packaging of **hev-socks5-tunnel**, in the iOS builds made before
+FortivaCore. It bridged the TUN device to the local SOCKS5 inbound that
+Xray-core served, the role `libtun2socks.so` plays on Android. It left with
+LibXray, because FortivaCore's TUN inbound takes the packets itself.
 
 - Tun2SocksKit: MIT, https://github.com/EbrahimTahernejad/Tun2SocksKit
 - hev-socks5-tunnel: MIT, https://github.com/heiher/hev-socks5-tunnel
 
-`Package.swift` pulls the `HevSocks5Tunnel` binary target from a pinned
-release URL with a recorded SHA-256 checksum, so this dependency is verified
-at fetch time even though it is prebuilt.
+Its `Package.swift` pulled the `HevSocks5Tunnel` binary target from a
+pinned release URL with a recorded SHA-256 checksum.
 
 ---
 

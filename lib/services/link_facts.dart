@@ -16,12 +16,17 @@ import 'tunnel_channels.dart';
 /// them. The app is left out of its own tunnel, so this is the line under
 /// the tunnel even while a user is connected.
 ///
-/// System reads only: nothing is sent to read them. Android only; the
-/// other platforms send none of the three, as older apps do.
+/// System reads only: nothing is sent to read them. Android gives all
+/// three. iOS gives only `transport`, read from the phone's own network
+/// without VPN tunnels, because iOS tells an app neither the link's MTU
+/// nor a Private DNS mode. The other platforms send none, as older apps
+/// do.
 class LinkFacts {
+  /// [android] stands in for the platform check in tests: true for a
+  /// platform that answers.
   LinkFacts({MethodChannel? channel, bool? android})
     : _channel = channel ?? TunnelChannels.method,
-      _android = android ?? Platform.isAndroid;
+      _answers = android ?? (Platform.isAndroid || Platform.isIOS);
 
   static const timeout = Duration(seconds: 1);
 
@@ -29,13 +34,13 @@ class LinkFacts {
   static const _transports = {'wifi', 'cellular', 'ethernet', 'other'};
 
   final MethodChannel _channel;
-  final bool _android;
+  final bool _answers;
 
   /// The facts the platform gave, under the names a door-check row uses.
   /// A fact the platform did not give, or gave in a shape the backend
   /// would not accept, is left out. Never throws.
   Future<Map<String, Object>> read() async {
-    if (!_android) return const {};
+    if (!_answers) return const {};
     try {
       final raw = await _channel
           .invokeMethod<Map<Object?, Object?>>('linkFacts')

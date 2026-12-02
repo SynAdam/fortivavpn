@@ -45,6 +45,7 @@ import 'services/vpn_service.dart';
 import 'services/speed_test_service.dart';
 import 'services/session_tracker.dart';
 import 'services/test_point.dart';
+import 'services/tunnel_notices.dart';
 import 'services/variant_tests.dart';
 import 'screens/home_screen.dart';
 import 'screens/language_setup_screen.dart';
@@ -92,6 +93,9 @@ void main() async {
   // Which relay works, and which fails, is kept per network, under the key
   // the door memory uses. Read only when a call needs a relay.
   ApiRelays.networkKey = ConnectFlow.currentNetworkKey;
+  // The iOS tunnel's licence notices, on the licences page. Read only when
+  // the page opens.
+  TunnelNotices.register();
 
   runApp(FortivaVpnApp(localeState: localeState));
 }

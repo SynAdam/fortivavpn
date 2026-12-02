@@ -34,11 +34,12 @@ type Options struct {
 	Version string
 	// Place answers "place". Nil leaves the call out.
 	Place func() map[string]any
-	// IOS selects the iOS extension's calls: "prepare" and "stop" in place
-	// of "connect", "watch" and "disconnect", and "networkChanged". The
-	// extension starts a tunnel in two steps, and the second step takes a
-	// file descriptor, so it is a function of the binding of its own
-	// (FortivaAttachTun) rather than a call.
+	// IOS selects the iOS calls: "prepare" and "stop" in place of
+	// "connect", "watch" and "disconnect", "networkChanged", and
+	// "checkLink" for the app's connect. The extension starts a tunnel in
+	// two steps, and the second step takes a file descriptor, so it is a
+	// function of the binding of its own (FortivaAttachTun) rather than a
+	// call.
 	IOS bool
 }
 
@@ -186,6 +187,22 @@ func iosCall(eng *engine.Engine, method string, params json.RawMessage) (any, er
 	case "networkChanged":
 		eng.NetworkChanged()
 		return nil, nil
+
+	case "checkLink":
+		// Whether the core can read a link and make its outbound, without
+		// dialling it: the app's connect refuses a link it cannot read
+		// before it asks iOS for anything. The answer never quotes the
+		// link.
+		var p struct {
+			Link string `json:"link"`
+		}
+		if err := Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if _, err := config.Ping(p.Link); err != nil {
+			return nil, control.Errorf(control.CodeInvalidLink, "the link could not be read")
+		}
+		return map[string]any{"readable": true}, nil
 	}
 	return nil, control.Errorf(control.CodeUnknownMethod, "%s", method)
 }

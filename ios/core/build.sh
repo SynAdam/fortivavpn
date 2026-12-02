@@ -10,6 +10,9 @@
 #                             stripped
 #   checksums.txt             what it was built from, and the SHA-256 of each
 #                             binary, to compare with a second build
+#   inputs.sha256             inputs.sh's sum of the sources, written last,
+#                             once every check passed; xcode.sh builds again
+#                             when the sources no longer match it
 #
 #   ios/core/build.sh
 #
@@ -37,7 +40,7 @@ readonly MODFILE="$HERE/.src/go.ios.mod"
 readonly TAGS="fortiva_nogpl"
 readonly MIN_IOS="15.0"
 readonly NAME="FortivaCore"
-readonly BUNDLE_ID="com.vpn.fortivavpn.FortivaCore"
+readonly BUNDLE_ID="com.example.fortivavpn.FortivaCore"
 readonly OUT="$HERE/dist"
 readonly EXPORTS=(_FortivaInit _FortivaCall _FortivaAttachTun _FortivaFree)
 
@@ -58,6 +61,11 @@ if [[ -z "${GOTOOLCHAIN:-}" ]]; then
 fi
 # Only what this script passes.
 export GOFLAGS=""
+# An SDK or deployment target from the caller (an Xcode build phase sets
+# them) would make clang build the Mac's cgo objects for another platform,
+# and Go's build cache would keep those objects as the Mac's.
+unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET TVOS_DEPLOYMENT_TARGET \
+  WATCHOS_DEPLOYMENT_TARGET XROS_DEPLOYMENT_TARGET CC CXX CFLAGS LDFLAGS CPATH LIBRARY_PATH
 
 sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
 size() { du -sh "$1" | cut -f1 | tr -d ' '; }
@@ -71,6 +79,11 @@ trap 'rm -rf "$work"' EXIT
 
 # --- 1. the core ---------------------------------------------------------------
 ./stage.sh
+# The sum of the sources this build starts from (xcode.sh).
+inputs=$(./inputs.sh)
+# The licence notices of everything the framework holds, which the app
+# carries and shows (notices.sh).
+./notices.sh "$work/Notices.txt" || die "the notices could not be written"
 
 # --- 2. tests ------------------------------------------------------------------
 log "testing windows/core on the iOS core"
@@ -151,6 +164,7 @@ framework module $NAME {
 }
 EOF
   cp PrivacyInfo.xcprivacy "$fw/"
+  cp "$work/Notices.txt" "$fw/"
   plist="$fw/Info.plist"
   plutil -create xml1 "$plist"
   plutil -insert CFBundleDevelopmentRegion -string en "$plist"
@@ -244,3 +258,5 @@ for slice in ios-arm64 ios-arm64-simulator; do
 done
 printf '  %-22s %s\n' "$NAME.xcframework" "$(size "$OUT/$NAME.xcframework")"
 cat "$OUT/checksums.txt"
+# Last: a build that stopped on the way is never taken as current.
+echo "$inputs" > "$OUT/inputs.sha256"

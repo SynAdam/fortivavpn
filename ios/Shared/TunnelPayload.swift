@@ -1,0 +1,224 @@
+// What the app hands the packet tunnel extension, and the fixed names both
+// processes share. Compiled into the app and the extension.
+
+import Foundation
+import NetworkExtension
+
+/// The identifiers the app and the extension share. The app group comes
+/// from the target's Info.plist (`FortivaAppGroup`, set from the
+/// FORTIVA_APP_GROUP build setting), so moving to another group is a change
+/// of one build setting.
+enum TunnelIds {
+    /// The extension's bundle identifier: the app's own, then ".tunnel-ext".
+    static var extensionBundleId: String {
+        let main = Bundle.main.bundleIdentifier ?? ""
+        if main.hasSuffix(".tunnel-ext") { return main }
+        return main + ".tunnel-ext"
+    }
+
+    static var appGroup: String? {
+        let value = Bundle.main.object(forInfoDictionaryKey: "FortivaAppGroup") as? String
+        guard let group = value, !group.isEmpty, !group.contains("$(") else { return nil }
+        return group
+    }
+
+    /// The app group's folder, or nil when the group is missing (a build
+    /// signed without it).
+    static var groupFolder: URL? {
+        guard let group = appGroup else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    }
+
+    /// A folder of this process's own, outside the app group, for the core's
+    /// crash traces: the app group holds only state.json.
+    static func privateFolder(_ name: String) -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// The app's version and build, for the core's hello and diagnostics.
+    static var version: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let short = info["CFBundleShortVersionString"] as? String ?? "0"
+        let build = info["CFBundleVersion"] as? String ?? "0"
+        return "\(short)+\(build)"
+    }
+}
+
+/// The interface the extension gives the tunnel (design section 2.9). The
+/// addresses sit inside the networks of the core's iOS adapter
+/// (config.IOSAdapter in windows/core/internal/config/config.go), so the
+/// core's rule that refuses the interface's own network matches them.
+enum TunnelInterface {
+    static let remoteAddress = "10.10.14.1"
+    static let ipv4Address = "10.10.14.2"
+    static let ipv4Mask = "255.255.255.252"
+    static let ipv6Address = "fd66:6f72:7469:7661::2"
+    static let ipv6PrefixLength = 126
+    /// Android's and the desktop's MTU.
+    static let mtu = 1500
+}
+
+/// The connect call's arguments, as Dart sent them
+/// (lib/services/vpn_service.dart), stored whole in the VPN configuration
+/// as one versioned JSON object. A start the app did not make (the
+/// Settings switch, a start by iOS) rebuilds the same tunnel from it.
+struct TunnelPayload {
+    static let version = 1
+    /// The key in NETunnelProviderProtocol.providerConfiguration.
+    static let key = "payload"
+
+    /// The resolver the tunnel asks when the person chose none, and the one
+    /// it asks while adult sites are blocked: config.DefaultDNS and
+    /// config.FamilyDNS.
+    static let defaultDNS = "1.1.1.1"
+    static let familyDNS = "1.1.1.3"
+
+    /// The connect arguments.
+    let arguments: [String: Any]
+
+    /// Reads the connect call's arguments. Nil when there is no link or a
+    /// value JSON cannot hold.
+    init?(arguments raw: Any?) {
+        guard let map = raw as? [String: Any],
+              let link = map["link"] as? String,
+              !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              JSONSerialization.isValidJSONObject(map) else {
+            return nil
+        }
+        arguments = map
+    }
+
+    /// Reads the payload a VPN configuration holds. Nil when it is missing,
+    /// of another version, or has no link.
+    init?(providerConfiguration: [String: Any]?) {
+        guard let text = providerConfiguration?[Self.key] as? String,
+              let data = text.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let map = object as? [String: Any],
+              (map["v"] as? Int) == Self.version else {
+            return nil
+        }
+        self.init(arguments: map["connect"])
+    }
+
+    /// What goes into providerConfiguration.
+    var providerConfiguration: [String: Any] {
+        let object: [String: Any] = ["v": Self.version, "connect": arguments]
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+        return [Self.key: String(data: data, encoding: .utf8) ?? ""]
+    }
+
+    var link: String { arguments["link"] as? String ?? "" }
+
+    /// Whether this connect may take the VPN slot from another app's VPN.
+    var takeSlot: Bool { arguments["take_slot"] as? Bool ?? false }
+
+    var blockAdult: Bool { arguments["block_adult"] as? Bool ?? false }
+
+    /// The same payload with the setting to block adult content changed.
+    func settingBlockAdult(_ on: Bool) -> TunnelPayload {
+        var map = arguments
+        if on { map["block_adult"] = true } else { map.removeValue(forKey: "block_adult") }
+        return TunnelPayload(arguments: map) ?? self
+    }
+
+    /// The DNS screen's resolvers. Dart sends them as "ip,ip".
+    var dns: [String] {
+        if let text = arguments["dns"] as? String {
+            return text.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
+        if let list = arguments["dns"] as? [String] {
+            return list.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        return []
+    }
+
+    /// The resolvers the tunnel asks, as the core chooses them
+    /// (config.dnsServers): the person's, each once, or the default. The
+    /// extension hands these to iOS, and the core sends port 53 to them
+    /// through the doors. A resolver that is not an IPv4 address makes the
+    /// core refuse the start, so it never reaches iOS.
+    var resolvers: [String] {
+        var out: [String] = []
+        for server in dns where Self.isIPv4(server) && !out.contains(server) {
+            out.append(server)
+        }
+        if out.isEmpty { out = [blockAdult ? Self.familyDNS : Self.defaultDNS] }
+        return out
+    }
+
+    /// The request of the core's "prepare" (config.Request in
+    /// windows/core/internal/config), built from the connect arguments as
+    /// the desktop builds it (lib/services/desktop_tunnel.dart).
+    var coreRequest: [String: Any] {
+        var out: [String: Any] = ["link": link]
+        if let list = arguments["alternates"] as? [Any], !list.isEmpty { out["alternates"] = list }
+        if let list = arguments["exits"] as? [Any], !list.isEmpty { out["exits"] = list }
+        if let list = arguments["penalties"] as? [Any], !list.isEmpty { out["penalties"] = list }
+        let servers = dns
+        if !servers.isEmpty { out["dns"] = servers }
+        if blockAdult { out["blockAdult"] = true }
+        // The backend's outbound of each door as JSON text, "" for a door
+        // without one. The core checks each before it dials a door with it.
+        if let list = arguments["doorOutbounds"] as? [Any],
+           list.contains(where: { ($0 as? String).map { !$0.isEmpty } ?? false }) {
+            out["doorOutbounds"] = list
+        }
+        if let list = arguments["own_doors"] as? [Any], !list.isEmpty { out["ownDoors"] = list }
+        if let every = Self.int(arguments["move_back_every_s"]) { out["moveBackEverySec"] = every }
+        // The backend's session readings; zero is off.
+        if let ms = Self.int(arguments["session_sample_ms"]), ms > 0 { out["sessionSampleMs"] = ms }
+        if let ms = Self.int(arguments["session_stall_ms"]), ms > 0 { out["sessionStallMs"] = ms }
+        if let bytes = Self.int(arguments["session_busy_bytes"]), bytes > 0 { out["sessionBusyBytes"] = bytes }
+        return out
+    }
+
+    /// An integer the codec or JSON gave, never a Bool.
+    static func int(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {
+            return nil
+        }
+        return number.intValue
+    }
+
+    static func isIPv4(_ text: String) -> Bool {
+        var address = in_addr()
+        return text.withCString { inet_pton(AF_INET, $0, &address) } == 1
+    }
+}
+
+extension TunnelPayload {
+    /// The interface: IPv4 and IPv6 routes into the tunnel, the resolvers,
+    /// and the MTU (design sections 2.9 and 2.10).
+    ///
+    /// Every IPv4 address enters the tunnel, the local networks too: the
+    /// core sends geoip:private direct, and its sinkhole fix works only on
+    /// what enters. No door gets a route of its own, because the
+    /// extension's own sockets do not enter its tunnel. IPv6 enters too and
+    /// the core refuses it at once with a reset, so nothing leaves over
+    /// IPv6 outside the tunnel and apps fall back to IPv4. Every lookup goes
+    /// to the tunnel's resolvers, which the core sends through the doors.
+    var networkSettings: NEPacketTunnelNetworkSettings {
+        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: TunnelInterface.remoteAddress)
+        let ipv4 = NEIPv4Settings(addresses: [TunnelInterface.ipv4Address], subnetMasks: [TunnelInterface.ipv4Mask])
+        ipv4.includedRoutes = [NEIPv4Route.default()]
+        ipv4.excludedRoutes = []
+        settings.ipv4Settings = ipv4
+        let ipv6 = NEIPv6Settings(
+            addresses: [TunnelInterface.ipv6Address],
+            networkPrefixLengths: [NSNumber(value: TunnelInterface.ipv6PrefixLength)]
+        )
+        ipv6.includedRoutes = [NEIPv6Route.default()]
+        ipv6.excludedRoutes = []
+        settings.ipv6Settings = ipv6
+        let dns = NEDNSSettings(servers: resolvers)
+        dns.matchDomains = [""]
+        settings.dnsSettings = dns
+        settings.mtu = NSNumber(value: TunnelInterface.mtu)
+        return settings
+    }
+}

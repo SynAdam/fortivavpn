@@ -18,7 +18,9 @@
 # It also fails when a line of geo-sources.txt names the GPL source
 # (Loyalsoldier or v2ray-rules-dat). windows/core/cmd/geobuild builds the
 # iOS files, ios/core/geo/geoip.dat and geosite.dat, and writes their
-# lines. Folders named .src (staged sources) are skipped.
+# lines. Folders named .src (staged sources) are skipped, and so is
+# Flutter.framework/icudtl.dat, Flutter's Unicode data, which every
+# Flutter app carries and which is not routing data.
 #
 # ios/core/build.sh runs it on ios/ and on the framework it builds. The
 # Xcode build of the app runs it on the app bundle, the extension's
@@ -71,7 +73,7 @@ for folder in "$@"; do
       printf '  refused: %s has no permissive source in ios/core/geo-sources.txt\n' "$file"
       refused=$((refused + 1))
     fi
-  done < <(find "$folder" -name .src -prune -o -type f -iname '*.dat' -print0)
+  done < <(find "$folder" -name .src -prune -o -type f -iname '*.dat' -not -path '*/Flutter.framework/icudtl.dat' -print0)
 done
 
 if [[ $refused -gt 0 ]]; then

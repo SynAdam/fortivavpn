@@ -77,6 +77,8 @@ windows/core/dist/
 # ios/core/build.sh makes
 ios/core/.src/
 ios/core/dist/
+# The lock ios/core/xcode.sh holds while it builds the core
+ios/core/dist.lock/
 # What router/build.sh makes
 router/dist/
 # The installer, when iscc runs without /DOutDir

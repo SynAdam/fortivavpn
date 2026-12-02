@@ -79,8 +79,9 @@ sing-shadowsocks, Xray-core and LibXray as built into that build. Email
 admin@fortivavpn.com and name the build. This offer is valid for three
 years from the date you received that build.
 
-**The fix.** The iOS tunnel moves to FortivaCore, which `ios/core/build.sh`
-builds from source with the `fortiva_nogpl` build tag. The tag leaves
+**The fix.** The iOS tunnel runs FortivaCore, which `ios/core/build.sh`
+builds from source with the `fortiva_nogpl` build tag, and LibXray has left
+the repository. The tag leaves
 Shadowsocks 2022 out of Xray-core
 (`ios/core/patches/xray-nogpl-ss2022.patch`), so sing and sing-shadowsocks
 are not in the build, and the iOS app cannot use Shadowsocks 2022 links.

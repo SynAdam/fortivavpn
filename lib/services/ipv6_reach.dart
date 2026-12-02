@@ -18,8 +18,8 @@ typedef DoorReading = ({String host, bool ok, String? error});
 /// it cannot (see StandbyDoors.pick). Two sources answer, and neither sends
 /// anything over the network:
 ///
-/// 1. The platform: on Android, whether the phone's network has a global
-///    IPv6 address and an IPv6 default route ([platformRoute]).
+/// 1. The platform: on Android and iOS, whether the phone's network has a
+///    global IPv6 address and an IPv6 default route ([platformRoute]).
 /// 2. The last door checks on this network ([learn]). A door dialled at an
 ///    IPv6 address fails at once with "tcp unreachable" on a network with
 ///    no IPv6 route, as on a home line with no IPv6.
@@ -109,11 +109,12 @@ class Ipv6Reach {
 
   /// Asks the platform whether the phone's network has an IPv6 route.
   ///
-  /// Only Android answers (MainActivity.ipv6Route). It reads the network's
-  /// own settings and sends nothing. Null on other platforms, and when the
-  /// platform cannot tell.
-  static Future<bool?> platformRoute() async {
-    if (!Platform.isAndroid) return null;
+  /// Android (MainActivity.ipv6Route) and iOS (the phone's own network as
+  /// NWPathMonitor sees it, without VPN tunnels) answer. Both read the
+  /// network's own settings and send nothing. Null on other platforms, and
+  /// when the platform cannot tell.
+  static Future<bool?> platformRoute({@visibleForTesting bool? answers}) async {
+    if (!(answers ?? (Platform.isAndroid || Platform.isIOS))) return null;
     try {
       return await TunnelChannels.method.invokeMethod<bool>('ipv6Route');
     } catch (_) {

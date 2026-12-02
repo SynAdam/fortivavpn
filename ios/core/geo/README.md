@@ -50,16 +50,20 @@ pins. [`geo-sources.txt`](../geo-sources.txt) records each file's SHA-256,
 and [`check_geo.sh`](../check_geo.sh) refuses any `.dat` file that is not
 on that record.
 
-The tunnel extension's build (design PR 11) must:
+The tunnel extension's build does three things with them (design PR 11):
 
-1. Copy `ios/core/geo/geoip.dat` and `ios/core/geo/geosite.dat` into the
-   extension's bundle, as resources of the tunnel extension target.
-2. Pass the folder that holds them, the extension bundle's resource path, as
-   `assetDir` to `FortivaInit`. `FortivaInit` refuses a folder without both
-   files, and a tunnel cannot start without them. The app's own
-   `FortivaInit` does not need them: door checks use no routing.
-3. Run `ios/core/check_geo.sh` on the built app, the extension included, in
-   a build phase, and fail the build when it exits non-zero.
+1. `ios/Runner.xcodeproj` copies `ios/core/geo/geoip.dat` and
+   `ios/core/geo/geosite.dat` into the extension's bundle, as resources of
+   the `tunnel-ext` target.
+2. The extension passes its bundle's resource path as `assetDir` to
+   `FortivaInit` (`ios/tunnel-ext/PacketTunnelProvider.swift`).
+   `FortivaInit` refuses a folder without both files, and a tunnel cannot
+   start without them. The app's own `FortivaInit` passes none: door checks
+   use no routing.
+3. The app's "Embed FortivaCore" build phase (`ios/core/xcode.sh embed`)
+   runs `ios/core/check_geo.sh` on the built app, the extension included,
+   and fails the build when it exits non-zero. `ios/scan_build.sh` runs it
+   again on the finished app.
 
 ## Building them again
 

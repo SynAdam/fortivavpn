@@ -75,6 +75,18 @@ func TestIOSCalls(t *testing.T) {
 	if got, err := ios(ctx, "networkChanged", nil); got != nil || err != nil {
 		t.Fatalf("networkChanged: %v %v", got, err)
 	}
+	if _, err := ios(ctx, "checkLink", json.RawMessage(`{"link":"not a link"}`)); code(err) != control.CodeInvalidLink {
+		t.Fatalf("checkLink with a bad link: %v, want %s", err, control.CodeInvalidLink)
+	}
+	// A readable link is read and not dialled: 192.0.2.1 is a documentation
+	// address nothing answers on.
+	good := `{"link":"vless://00000000-0000-4000-8000-000000000001@192.0.2.1:443?security=tls&sni=example.net&type=ws&path=%2F#x"}`
+	if got, err := ios(ctx, "checkLink", json.RawMessage(good)); err != nil || got.(map[string]any)["readable"] != true {
+		t.Fatalf("checkLink with a good link: %v %v", got, err)
+	}
+	if _, err := handler(false)(ctx, "checkLink", json.RawMessage(good)); code(err) != control.CodeUnknownMethod {
+		t.Fatalf("desktop checkLink: %v, want %s", err, control.CodeUnknownMethod)
+	}
 	if got, err := ios(ctx, "realPing", json.RawMessage(`{"link":"not a link"}`)); err != nil || got.(int64) != -1 {
 		t.Fatalf("realPing with a bad link: %v %v, want -1", got, err)
 	}

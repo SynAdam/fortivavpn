@@ -26,10 +26,15 @@ void main() {
       ...keysIn(path, RegExp(r'''out\["([a-z0-9_]+)"\]\s*=''')),
   };
 
-  Set<String> iosKeys() => keysIn(
-    'ios/Runner/AppDelegate.swift',
-    RegExp(r'''out\["([a-z0-9_]+)"\]\s*='''),
-  );
+  // NetworkFacts reads the phone and its network; TunnelChannel adds what
+  // the tunnel and its record say.
+  Set<String> iosKeys() => {
+    for (final path in [
+      'ios/Runner/NetworkFacts.swift',
+      'ios/Runner/TunnelChannel.swift',
+    ])
+      ...keysIn(path, RegExp(r'''out\["([a-z0-9_]+)"\]\s*=''')),
+  };
 
   /// Facts iOS reports that Android has no counterpart for.
   ///
@@ -40,6 +45,17 @@ void main() {
     // 5G is a distinction the transport alone cannot make, and Android
     // does not read it today.
     'radio',
+    // The packet tunnel extension's memory as iOS counts it, at its
+    // highest since the start. iOS ends an extension above 50 MiB, and
+    // Android's VPN service has no such limit.
+    'footprint_peak_mib',
+    // The tunnel core ended the extension's last run with a crash. On
+    // Android the tunnel runs in the app's own process, whose crashes the
+    // system reports.
+    'core_crash',
+    // Where the last start failed, as step:reason, when the extension
+    // does not answer. The desktop core sends the same key.
+    'failure',
   };
 
   test('the scan finds both maps, so an empty result is not a pass', () {

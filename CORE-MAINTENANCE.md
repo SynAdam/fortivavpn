@@ -9,17 +9,17 @@ current it is, and when we move it.
 | | Android | iOS |
 |---|---|---|
 | Core | Xray-core | Xray-core |
-| Binding | [2dust/AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) | [XTLS/libXray](https://github.com/XTLS/libXray), stock upstream |
-| Artifact | `android/app/libs/libv2ray.aar` | `ios/Frameworks/LibXray.xcframework` (Git LFS) |
-| Reproducible | yes, `android/core/build-in-linux.sh` | yes, `ios/core/` |
-| Pinned in | `android/core/go.mod` + `go.sum`, `android/core/stage-xray.sh`, the toolchain in `android/core/Dockerfile` | `LIBXRAY_TAG` in `ios/core/libxray/build.sh`, `ios/core/libxray/checksums.txt` |
-| Patches | `android/core/patches/` (the `autoselect` outbound, its calmer failover, the backend's stability penalty, the sinkhole dial, the WireGuard close, the gRPC clients' close) | none |
+| Binding | [2dust/AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) | `windows/core/apple`, the shared Go core of `windows/core` |
+| Artifact | `android/app/libs/libv2ray.aar` | `FortivaCore.xcframework`, built from source by the app's build, never committed |
+| Reproducible | yes, `android/core/build-in-linux.sh` | yes, `ios/core/build.sh` (`dist/checksums.txt`) |
+| Pinned in | `android/core/go.mod` + `go.sum`, `android/core/stage-xray.sh`, the toolchain in `android/core/Dockerfile` | Android's pin and patches, `windows/core/go.mod` + `go.sum` and its toolchain |
+| Patches | `android/core/patches/` (the `autoselect` outbound, its calmer failover, the backend's stability penalty, the sinkhole dial, the WireGuard close, the gRPC clients' close) | Android's, then `ios/core/patches/` |
 
-Both platforms terminate VLESS in Xray-core and hand plaintext to a local
-SOCKS5 inbound on `:10808`, which `tun2socks` (Android) / `hev-socks5-tunnel`
-(iOS) bridges to the TUN device. The Windows tunnel service (`windows/core`)
-builds Android's pinned source with Android's patches, and has no SOCKS
-inbound: Xray's own TUN inbound takes the packets.
+Android terminates VLESS in Xray-core and hands plaintext to a local SOCKS5
+inbound on `:10808`, which `tun2socks` bridges to the TUN device. The
+Windows tunnel service and the iOS extension run the shared Go core of
+`windows/core` on Android's pinned source with Android's patches, and have
+no SOCKS inbound: Xray's own TUN inbound takes the packets.
 
 ## Why currency matters here
 
@@ -123,16 +123,10 @@ Android now builds Xray-core from pinned, checksum-verified sources, and
 ## iOS
 
 iOS used to run a libXray fork that nobody had the source for, six months
-behind and outside this policy. `ios/core/libxray/build.sh` now builds it
-from stock upstream libXray at a pinned tag, on the same Xray-core commit
-Android pins, and refuses a build that carries the fork's symbols. Android's
-patches are not applied to it. The Swift call sites still use the fork's
-seven flat entry points, which `ios/Runner/LibXrayCompat.swift` maps onto
-upstream's single `LibXrayInvoke`.
-
-Its replacement is built: `ios/core/build.sh` makes FortivaCore, the shared
-Go core of `windows/core` for iOS, on Android's pinned Xray-core with
-Android's patches and three iOS patches (`ios/core/patches/`). The app moves
-to it in a later change, and LibXray goes then. Bumping Xray-core moves
+behind and outside this policy, and then stock upstream libXray without
+Android's patches. Both are gone. The app and its tunnel extension run
+FortivaCore, the shared Go core of `windows/core` for iOS, which
+`ios/core/build.sh` builds on Android's pinned Xray-core with Android's
+patches and the iOS patches in `ios/core/patches/`. Bumping Xray-core moves
 FortivaCore with Android, and its patches must still apply. See
 [`ios/core/README.md`](ios/core/README.md).
