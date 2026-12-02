@@ -245,10 +245,15 @@ into every app.
   Premium and no box for a code until it sells through in-app purchase,
   which comes in the next release. It needs StoreKit in the app and an App
   Store rail in the backend.
-- **Premium days from invites.** The backend still adds Premium days to
-  an iOS device when a friend it invited qualifies, as on every platform.
-  The iOS app does not mention them. Whether an iOS device should earn them
-  before the app sells Premium is not decided.
+- **Premium days from invites.** Since 2026-12-02 the backend holds the
+  Premium days an invite earns for an iOS build below its setting
+  `IOS_PREMIUM_MIN_APP_VERSION` (backend PR 790). The setting is empty, so
+  every iOS build is below it and no iOS device gets these days yet. The
+  invite's data bonus is paid as on every platform, and the iOS app does
+  not mention the Premium days. The held days are paid once the setting
+  names an iOS build that sells Premium through in-app purchase. Before the
+  setting is filled, check whether App Review accepts Premium days for
+  invites in an app that sells through in-app purchase.
 - **Support chat answers about Premium: check on a real iPhone.** Since
   2026-12-02 the assistant that answers the chat knows the device is an
   iPhone or iPad. Asked about Premium, it is to say that Premium is not in

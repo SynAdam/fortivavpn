@@ -103,10 +103,11 @@ class ConnectDiagnostics {
     final report = await _nativeReport();
     if (report.containsKey('resolver')) return report;
 
-    // The platform answers with the resolver the core is really running
-    // with, defaults included. Where there is no native side to ask, the
-    // user's own setting is the most that can honestly be said, and a
-    // guess at the core's default would go stale the day it changes.
+    // Android answers with the resolver its core is really running with,
+    // defaults included. iOS and the desktop answer without one, and
+    // without a native side there is no answer at all. Then the user's own
+    // setting is the most that can honestly be said, and a guess at the
+    // core's default would go stale the day it changes.
     final configured = await _configuredResolver();
     if (configured == null) return report;
     return {...report, 'resolver': configured};
@@ -122,7 +123,7 @@ class ConnectDiagnostics {
       if (raw == null) return {};
       return raw.map((k, v) => MapEntry(k.toString(), v));
     } on MissingPluginException {
-      return {}; // iOS has no native side for this yet
+      return {}; // nothing answers the channel here, as in a test
     } catch (_) {
       return {};
     }
