@@ -50,11 +50,15 @@ into every app.
   an iOS device when a friend it invited qualifies, as on every platform.
   The iOS app does not mention them. Whether an iOS device should earn them
   before the app sells Premium is not decided.
-- **Support chat answers about Premium.** The app no longer suggests the
-  question, but the assistant that answers the chat does not yet know the
-  device is an iPhone. Asked about Premium, it can still name Google Play,
-  a Premium key or the box for a code, which the iOS app does not have.
-  This must be fixed before the first App Store submission.
+- **Support chat answers about Premium: check on a real iPhone.** Since
+  2026-12-02 the assistant that answers the chat knows the device is an
+  iPhone or iPad. Asked about Premium, it is to say that Premium is not in
+  the iOS app yet and explain the free daily data, and never name Google
+  Play, a price, a Premium key or the box for a code. No answer from it
+  has been read on an iPhone yet. Before the first App Store submission,
+  ask "How do I get Premium?" in English and in Persian on the test iPhone,
+  and check that each answer says that and is not the reply that it has no
+  answer.
 - **Help a friend connect.** The QR codes are drawn by Android's encoder
   (the `qrModules` call), which iOS does not answer, and the screen's steps
   promise codes. The Settings row is hidden on iOS

@@ -16,6 +16,7 @@ import '../../services/connect_diagnostics.dart';
 import '../../services/device_place.dart';
 import '../../services/failure_verdict.dart';
 import '../../services/vpn_event_reporter.dart';
+import '../form_factor.dart';
 import 'message_state.dart';
 
 /// What became of a message the user sent.
@@ -164,6 +165,7 @@ class SupportState extends ChangeNotifier {
     String? Function()? problem,
     bool Function()? searching,
     List<Map<String, Object>> Function()? recentTaps,
+    bool Function()? tv,
     String Function()? language,
     DateTime Function()? clock,
     bool Function()? foreground,
@@ -180,6 +182,7 @@ class SupportState extends ChangeNotifier {
        _problem = problem ?? (() => null),
        _searching = searching ?? (() => false),
        _recentTaps = recentTaps ?? (() => const []),
+       _tv = tv ?? (() => FormFactor.isTv),
        _language = language ?? (() => MessageState.appLanguage(null)),
        _clock = clock ?? DateTime.now,
        _foreground = foreground ?? _appInForeground,
@@ -283,6 +286,9 @@ class SupportState extends ChangeNotifier {
   /// How the latest taps ended (ConnectFlow.recentTaps). None when not
   /// given.
   final List<Map<String, Object>> Function() _recentTaps;
+
+  /// Whether the app runs on a TV ([FormFactor.isTv]).
+  final bool Function() _tv;
   final String Function() _language;
   final DateTime Function() _clock;
   final bool Function() _foreground;
@@ -1208,6 +1214,11 @@ class SupportState extends ChangeNotifier {
   /// copy of the app, not about the phone's settings, so it goes with
   /// every message. The backend files it with the phone's facts
   /// (phone.play_billing).
+  ///
+  /// `tv` is true on a TV, sent with the phone facts. A TV registers as an
+  /// Android device, so without it the assistant could tell a TV with no
+  /// SIM to switch to mobile data. It is left out on a phone, and its
+  /// platform the backend reads from the device's own record.
   Future<Map<String, dynamic>> _context() async {
     var connected = false;
     try {
@@ -1222,6 +1233,7 @@ class SupportState extends ChangeNotifier {
     Map<String, dynamic>? facts;
     String? problem;
     var taps = const <Map<String, Object>>[];
+    var tv = false;
     try {
       if (await _sharing()) {
         facts = await (_phoneFacts ??= _phone()).timeout(
@@ -1230,6 +1242,9 @@ class SupportState extends ChangeNotifier {
         );
         problem = _problem();
         taps = _recentTaps();
+        try {
+          tv = _tv();
+        } catch (_) {}
       }
     } catch (e) {
       debugPrint('SupportState: message sent without the phone facts ($e)');
@@ -1243,6 +1258,7 @@ class SupportState extends ChangeNotifier {
       if (facts != null) ...{
         'problem': problem,
         if (taps.isNotEmpty) 'recent_taps': taps,
+        if (tv) 'tv': true,
         ...facts,
       },
     };

@@ -182,6 +182,7 @@ void main() {
     Future<bool> Function()? playBilling,
     bool Function()? searching,
     List<Map<String, Object>> Function()? recentTaps,
+    bool Function()? tv,
   }) => SupportState(
     service: backend,
     deviceId: () async => 'DEV-1',
@@ -198,6 +199,7 @@ void main() {
     problem: () => problem,
     searching: searching,
     recentTaps: recentTaps,
+    tv: tv ?? () => false,
     language: () => 'fa',
     clock: () => now,
     foreground: () => true,
@@ -403,6 +405,51 @@ void main() {
         'android': '14',
         'phone': {'vpn_permission': true},
       });
+      s.dispose();
+    });
+
+    // A TV registers as an Android device, so only the app can say it is
+    // one: the assistant must not tell a TV to switch to mobile data.
+    test('on a TV, with sharing on, a message says it is a TV', () async {
+      final s = make(tv: () => true);
+      await s.checkStatus(force: true);
+      await s.send('nothing opens');
+      expect(backend.sent.single['context']['tv'], isTrue);
+      s.dispose();
+    });
+
+    test('on a phone a message carries no tv', () async {
+      final s = make();
+      await s.checkStatus(force: true);
+      await s.send('nothing opens');
+      expect(
+        (backend.sent.single['context'] as Map).containsKey('tv'),
+        isFalse,
+      );
+      s.dispose();
+    });
+
+    test('with sharing off a TV says nothing of being one', () async {
+      sharing = false;
+      final s = make(tv: () => true);
+      await s.checkStatus(force: true);
+      await s.send('nothing opens');
+      expect(
+        (backend.sent.single['context'] as Map).containsKey('tv'),
+        isFalse,
+      );
+      s.dispose();
+    });
+
+    test('a TV check that throws sends the message all the same', () async {
+      final s = make(tv: () => throw StateError('no channel'));
+      await s.checkStatus(force: true);
+      final result = await s.send('سلام');
+      expect(result.outcome, SupportSendOutcome.sent);
+      expect(
+        (backend.sent.single['context'] as Map).containsKey('tv'),
+        isFalse,
+      );
       s.dispose();
     });
 
