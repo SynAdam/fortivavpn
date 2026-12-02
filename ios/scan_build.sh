@@ -10,7 +10,11 @@
 #     and the GPL routing data of the other builds (Loyalsoldier, and
 #     check_geo.sh on the app);
 #   - a path of the machine that built it, /Users/<name> or /home/<name>
-#     (a release is built in /Users/Shared, ios/build.sh).
+#     (a release is built in /Users/Shared, ios/build.sh);
+#   - a Mach-O binary that imports mach_vm_region or proc_regionfilename
+#     (nm -u). The iOS SDK declares neither, and Apple's upload check for
+#     non-public APIs may refuse an app that calls them. Go's profile
+#     writer does (ios/core/patches/xray-metrics-no-pprof.patch).
 #
 #   bash ios/scan_build.sh build/ios/iphoneos/Runner.app
 #
@@ -65,6 +69,27 @@ if [[ -n "$homes" ]]; then
   found=1
 else
   printf '  no home folder path\n'
+fi
+# Functions the iOS SDK does not declare, imported by any Mach-O file.
+undeclared=(_mach_vm_region _proc_regionfilename)
+binaries=0
+imports=""
+while IFS= read -r -d '' f; do
+  kind=$(file -b "$f" 2>/dev/null || true)
+  [[ "$kind" == *Mach-O* ]] || continue
+  binaries=$((binaries + 1))
+  imported=$(nm -u "$f" 2>/dev/null | awk '{print $NF}' || true)
+  for symbol in "${undeclared[@]}"; do
+    if grep -qxF "$symbol" <<<"$imported"; then
+      imports+="    ${f#"$target"/}: ${symbol#_}"$'\n'
+    fi
+  done
+done < <(find "$target" -type f -print0)
+if [[ -n "$imports" ]]; then
+  printf '  found an import the iOS SDK does not declare:\n%s' "$imports"
+  found=1
+else
+  printf '  no import of %s in %d Mach-O files\n' "$(printf '%s ' "${undeclared[@]#_}" | sed 's/ $//; s/ / or /')" "$binaries"
 fi
 bash "$here/core/check_geo.sh" "$target" || found=1
 

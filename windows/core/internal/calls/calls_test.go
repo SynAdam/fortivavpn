@@ -6,8 +6,6 @@ import (
 	"errors"
 	"testing"
 
-	_ "github.com/xtls/xray-core/main/distro/all"
-
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 )

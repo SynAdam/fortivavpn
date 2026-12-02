@@ -14,7 +14,9 @@ import (
 	"testing"
 
 	"github.com/xtls/xray-core/core"
-	_ "github.com/xtls/xray-core/main/distro/all"
+	// The test doors are started from JSON text. The binding itself reads
+	// no configuration file and needs no loader.
+	_ "github.com/xtls/xray-core/main/json"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 )

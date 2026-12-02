@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/xtls/xray-core/core"
+	// The WebSocket door below is started from JSON text. The engine
+	// itself reads no configuration file and needs no loader.
+	_ "github.com/xtls/xray-core/main/json"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 )

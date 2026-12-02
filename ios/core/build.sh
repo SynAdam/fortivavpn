@@ -23,7 +23,10 @@
 # It refuses a framework that holds GPL code (sagernet/sing), a path of the
 # machine that built it, or a slice for the wrong platform, or that lacks
 # REALITY, Vision, the autoselect outbound, the TUN inbound, the finalmask
-# fragment or one of the four functions. It also runs windows/core's Go
+# fragment or one of the four functions. It refuses a binding that links
+# main/distro/all or net/http/pprof, and a framework that calls
+# mach_vm_region or proc_regionfilename, which the iOS SDK does not declare
+# (patches/xray-metrics-no-pprof.patch). It also runs windows/core's Go
 # tests and the patches' own tests on the iOS copy of the core (Xray-core's
 # patched packages, and golang.org/x/net's http2 package), calls each
 # function through the C interface on this Mac, and links a test program
@@ -44,6 +47,10 @@ readonly NAME="FortivaCore"
 readonly BUNDLE_ID="com.example.fortivavpn.FortivaCore"
 readonly OUT="$HERE/dist"
 readonly EXPORTS=(_FortivaInit _FortivaCall _FortivaAttachTun _FortivaFree)
+# Functions the iOS SDK does not declare, which Go's profile writer calls
+# (runtime/pprof/vminfo_darwin.go). Apple's upload check for non-public APIs
+# may refuse a binary that imports them.
+readonly UNDECLARED=(_mach_vm_region _proc_regionfilename)
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -97,6 +104,16 @@ named=$(./licence_hold.sh --packages | LC_ALL=C sort)
 [[ -n "$imported" && "$imported" == "$named" ]] || \
   die "the binding is built from these windows/core packages: $(echo $imported); licence_hold.sh names: $(echo $named). Update licence_hold.sh, and LICENSING.md's \"The shared code\", to match"
 
+# The binding registers only the Xray-core features the engine imports
+# (windows/core/internal/engine/features.go), and links no Go profiler.
+log "checking that the binding links no Xray-core distro and no net/http/pprof"
+deps=$(cd "$CORE" && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 go list -modfile="$MODFILE" -tags "$TAGS" -deps ./apple) \
+  || die "go list failed on the binding"
+if grep -E '^github\.com/xtls/xray-core/main/distro/' <<<"$deps"; then
+  die "the binding links a main/distro package; import features in windows/core/internal/engine/features.go"
+fi
+grep -qxF "net/http/pprof" <<<"$deps" && die "the binding links net/http/pprof (ios/core/patches/xray-metrics-no-pprof.patch)"
+
 # --- 2. tests ------------------------------------------------------------------
 log "testing windows/core on the iOS core"
 (cd "$CORE" && ./stage.sh >/dev/null && go test -modfile="$MODFILE" -tags "$TAGS" -count=1 ./... | grep -v 'no test files') \
@@ -105,7 +122,8 @@ log "testing windows/core on the iOS core"
 # TUN inbound's tests. The rest of infra/conf's tests need upstream's test
 # data, which the module does not carry.
 log "testing the patched packages in the iOS core"
-(cd .src/xray-core && go test -tags "$TAGS" -count=1 -run Shadowsocks ./infra/conf && go test -tags "$TAGS" -count=1 ./proxy/tun) \
+(cd .src/xray-core && go test -tags "$TAGS" -count=1 -run Shadowsocks ./infra/conf \
+  && go test -tags "$TAGS" -count=1 ./proxy/tun ./app/metrics) \
   || die "the iOS core's own tests fail"
 # The x/net patch's own test, with the rest of x/net's HTTP/2 tests, on the
 # copy go.ios.mod builds the framework from.
@@ -206,6 +224,10 @@ EOF
   [[ "$build" == "$want $MIN_IOS " ]] || die "$slice: built for platform and minimum '$build', want '$want $MIN_IOS'"
   exported=$(nm -gU "$bin" | awk '{print $3}' | sort | tr '\n' ' ')
   [[ "$exported" == "$(printf '%s\n' "${EXPORTS[@]}" | sort | tr '\n' ' ')" ]] || die "$slice: exports $exported"
+  undefined=$(nm -u "$bin" | awk '{print $NF}') || die "$slice: nm -u failed"
+  for symbol in "${UNDECLARED[@]}"; do
+    grep -qxF "$symbol" <<<"$undefined" && die "$slice: the framework imports $symbol, which the iOS SDK does not declare"
+  done
   strings -a "$dir/libfortivacore.a" > "$dir/strings"
   strings -a "$bin" >> "$dir/strings"
   # sing and sing-shadowsocks are GPL-3.0 (ios/core/patches/xray-nogpl-ss2022.patch).

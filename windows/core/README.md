@@ -232,10 +232,18 @@ GOFLAGS=-tags=fortiva_nogpl ./check_ios_build.sh                     # builds an
 
 `check_ios_build.sh` compiles the binding and every package it runs for the
 iPhone and the iOS simulator, with the iOS copy of the core, links the
-binding into a C archive for each, fails when a macOS file reaches the iOS
-build, and fails while a GPL module is in that build, naming the imports
-that bring it in. Without the tag it fails on sing and sing-shadowsocks,
-which the tag leaves out.
+binding into a C archive for each, fails when the binding links a
+`main/distro` package of Xray-core or `net/http/pprof`, fails when a macOS
+file reaches the iOS build, and fails while a GPL module is in that build,
+naming the imports that bring it in. Without the tag it fails on sing and
+sing-shadowsocks, which the tag leaves out.
+
+The binding imports the Xray-core features listed in
+`internal/engine/features.go` and no `main/distro` package. `infra/conf`,
+which reads the configurations, also imports the configuration types of
+most other features, and those features register too. Removing a line from
+`features.go` therefore does not by itself remove a feature from the iOS
+build.
 
 `build.sh` refuses to emit a core that is not a Windows executable for the
 architecture asked for, was not built from `android/core/.src/xray-core`, or

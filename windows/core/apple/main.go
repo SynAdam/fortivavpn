@@ -12,6 +12,11 @@
 //
 // It lives in windows/core because Go lets only code inside windows/core
 // import windows/core/internal.
+//
+// It imports no Xray-core feature of its own: the engine imports the ones
+// its configurations use (internal/engine/features.go), and nothing else
+// may be added here. ios/core/build.sh refuses a build that links
+// main/distro/all or Go's net/http/pprof.
 package main
 
 /*
@@ -21,8 +26,6 @@ import "C"
 
 import (
 	"unsafe"
-
-	_ "github.com/xtls/xray-core/main/distro/all"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/binding"
 )

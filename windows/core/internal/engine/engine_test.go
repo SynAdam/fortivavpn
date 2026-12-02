@@ -21,7 +21,6 @@ import (
 	"time"
 
 	xlog "github.com/xtls/xray-core/common/log"
-	_ "github.com/xtls/xray-core/main/distro/all"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"

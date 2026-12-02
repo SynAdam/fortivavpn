@@ -53,7 +53,9 @@ it keeps the pub cache in `/Users/Shared/fortiva-ios-pub-cache` and Xcode's
 intermediates in the clone's `build/ios/obj`. It then runs
 `ios/scan_build.sh` on the app, which refuses the names listed in
 `tool/ios_scan_names.txt` (left out of the public copy), GPL code (sing,
-Psiphon, the GPL routing data) and a home folder path.
+Psiphon, the GPL routing data), a home folder path, and a binary that
+imports `mach_vm_region` or `proc_regionfilename`, which the iOS SDK does
+not declare.
 
 ### The licence hold
 

@@ -10,8 +10,9 @@
 # binding (apple, internal/binding) and everything it runs:
 # internal/calls, internal/link, internal/config, internal/xray,
 # internal/engine, internal/control and internal/nat64, with every package
-# they import, plus Xray-core as pinned (main/distro/all, which registers
-# every protocol, as cmd/fortiva-core does).
+# they import. That includes the Xray-core features the engine imports
+# (internal/engine/features.go); the binding imports no main/distro
+# package.
 #
 # Steps:
 #   1. Stage the iOS copy of the core (ios/core/stage.sh).
@@ -23,19 +24,24 @@
 #      simulator, and print the platform each object in it is marked with
 #      (2 is iOS, 7 is the iOS simulator). Xcode refuses an archive whose
 #      objects are marked for different platforms.
-#   4. Fail when a file of our own packages is built for iOS only because
+#   4. Fail when the binding links a main/distro package of Xray-core, which
+#      registers every feature, or net/http/pprof, whose profile writer calls
+#      functions the iOS SDK does not declare
+#      (ios/core/patches/xray-metrics-no-pprof.patch).
+#   5. Fail when a file of our own packages is built for iOS only because
 #      GOOS=ios also matches the darwin build tag: macOS code, which must
 #      be marked darwin && !ios (design section 2.2 item 7). A file meant
 #      for both names ios in its constraint: ios || darwin.
-#   5. List every module in the iOS build graph with its licence, and fail
+#   6. List every module in the iOS build graph with its licence, and fail
 #      when a GPL or AGPL module is in it, with the chain of imports that
 #      pulls it in.
 #
 #   GOFLAGS=-tags=fortiva_nogpl ./check_ios_build.sh   the build the framework is made from
 #   ./check_ios_build.sh                               fails: lists the GPL code the tag leaves out
 #
-# Exits 1 when a package does not compile or link, a macOS file reaches the
-# iOS build, or a GPL module is in the build. Steps 2 (with cgo) and 3 need
+# Exits 1 when a package does not compile or link, the binding links a
+# distro or net/http/pprof, a macOS file reaches the iOS build, or a GPL
+# module is in the build. Steps 2 (with cgo) and 3 need
 # Xcode, and are skipped without it. GOFLAGS is passed through, with
 # -modfile added.
 #
@@ -67,7 +73,6 @@ readonly PKGS=(
   ./internal/engine
   ./internal/control
   ./internal/nat64
-  github.com/xtls/xray-core/main/distro/all
 )
 
 failed=0
@@ -174,7 +179,17 @@ fi
 
 main_module=$(go list -m)
 
-# --- 4. macOS code in the iOS build ------------------------------------------
+# --- 4. what the binding links -------------------------------------------------
+log "Xray-core distros and Go's net/http/pprof in the binding"
+deps=$(CGO_ENABLED=1 go list -deps "$BINDING")
+linked=$(grep -E '^(github\.com/xtls/xray-core/main/distro/.*|net/http/pprof)$' <<<"$deps" || true)
+if [[ -n "$linked" ]]; then
+  fail "the binding links: $(echo $linked)"
+else
+  printf '  none\n'
+fi
+
+# --- 5. macOS code in the iOS build ------------------------------------------
 log "our files built for iOS only because ios matches the darwin build tag"
 mac_files=0
 while read -r dir files; do
@@ -194,7 +209,7 @@ else
   printf '  none\n'
 fi
 
-# --- 5. licences --------------------------------------------------------------
+# --- 6. licences --------------------------------------------------------------
 # licence_of DIR: the licences of the licence files at the top of DIR,
 # recognised by their text.
 licence_of() {
