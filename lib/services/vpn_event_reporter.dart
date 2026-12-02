@@ -1239,19 +1239,24 @@ class VpnEventReporter {
     int? bytesUp,
     int? bytesDown,
     DateTime? at,
+    bool networkNow = true,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(sharePrefKey) == false) return null;
     // Read before queueing: this is the moment the fact is true. A batch
     // flushed hours later says nothing about what the phone was on when
     // the tunnel died. A second at most, so the row is stored before the
-    // app can be closed.
-    final network =
-        await _networkType()
-            .then<String?>((v) => v)
-            .timeout(const Duration(seconds: 1), onTimeout: () => null) ??
-        _string(diag?['network']);
-    final carrier = _string(diag?['carrier']) ?? _string(diag?['sim_carrier']);
+    // app can be closed. Not for an event found later ([recordFound]): the
+    // network now need not be the one it happened on.
+    final network = !networkNow
+        ? null
+        : await _networkType()
+                  .then<String?>((v) => v)
+                  .timeout(const Duration(seconds: 1), onTimeout: () => null) ??
+              _string(diag?['network']);
+    final carrier = !networkNow
+        ? null
+        : _string(diag?['carrier']) ?? _string(diag?['sim_carrier']);
     return <String, dynamic>{
       'type': type.wire,
       'app_version': await _appVersion(),
@@ -1302,6 +1307,57 @@ class VpnEventReporter {
     int? bytesUp,
     int? bytesDown,
     DateTime? at,
+  }) => _record(
+    type,
+    serverHost: serverHost,
+    door: door,
+    attemptId: attemptId,
+    strategy: strategy,
+    duration: duration,
+    error: error,
+    diag: diag,
+    bytesUp: bytesUp,
+    bytesDown: bytesDown,
+    at: at,
+  );
+
+  /// [record] for an event the app learned of only later: one that
+  /// happened at [at] while the app was closed, such as a tunnel iOS ended
+  /// then (VpnService, the drop found at launch). The row names no network
+  /// and no carrier, because the phone may be on another network now.
+  ///
+  /// Answers whether the event is settled: queued, or not to be sent
+  /// because the person has sharing off. False when it could not be
+  /// queued, so the caller can offer it again later. Never throws.
+  Future<bool> recordFound(
+    VpnEventType type, {
+    required DateTime at,
+    Duration? duration,
+    String? error,
+    Map<String, dynamic>? diag,
+  }) => _record(
+    type,
+    duration: duration,
+    error: error,
+    diag: diag,
+    at: at,
+    networkNow: false,
+  );
+
+  /// [record], answering whether the event is settled ([recordFound]).
+  Future<bool> _record(
+    VpnEventType type, {
+    String? serverHost,
+    String? door,
+    String? attemptId,
+    Map<String, dynamic>? strategy,
+    Duration? duration,
+    String? error,
+    Map<String, dynamic>? diag,
+    int? bytesUp,
+    int? bytesDown,
+    DateTime? at,
+    bool networkNow = true,
   }) async {
     try {
       final filling = _filling;
@@ -1319,8 +1375,9 @@ class VpnEventReporter {
         bytesUp: bytesUp,
         bytesDown: bytesDown,
         at: at,
+        networkNow: networkNow,
       );
-      if (event == null) return;
+      if (event == null) return true;
       await _serialized(() async {
         final queue = await _load();
         if (held != null) {
@@ -1338,10 +1395,11 @@ class VpnEventReporter {
       });
     } catch (e) {
       debugPrint('VpnEventReporter: could not queue event: $e');
-      return;
+      return false;
     }
     // Fire and forget. A failure leaves the queue intact for the next flush.
     unawaited(_flushAll(queuedEvent: true));
+    return true;
   }
 
   /// Send everything queued: the waiting door checks first, then the

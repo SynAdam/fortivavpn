@@ -34,6 +34,13 @@ struct StatusTracker {
         startSince = now
     }
 
+    /// Whether `status` ends a tunnel that was up without the person or a
+    /// restart stopping it: a drop. Asked before `line(for:)`, which moves
+    /// the tracker on.
+    func isDrop(_ status: NEVPNStatus) -> Bool {
+        (status == .disconnected || status == .invalid) && connected && !userStop && !restarting
+    }
+
     /// The line for a new status, or nil when there is nothing to send.
     /// `record` is the extension's state.json, read when the tunnel went
     /// down.
@@ -95,11 +102,25 @@ struct StatusTracker {
         case .disconnecting:
             return emit("disconnecting") ?? "disconnecting"
         default:
-            if let record = record, record.state == TunnelRecord.State.running,
-               record.startId != reportedStartId {
+            if Self.endedUnreported(status: status, record: record, reportedStartId: reportedStartId) {
                 return emit("disconnected:\(StopReason.killed)") ?? "disconnected"
             }
             return emit("disconnected") ?? "disconnected"
+        }
+    }
+
+    /// Whether the launch finds a tunnel that ended with no stop and that
+    /// no line reported yet: iOS says it is down while the extension's
+    /// record still says running and holds no stop code. A tunnel the
+    /// person stopped has a record with a stop code, so it never counts.
+    static func endedUnreported(status: NEVPNStatus, record: TunnelRecord?, reportedStartId: Int64?) -> Bool {
+        switch status {
+        case .connected, .reasserting, .connecting, .disconnecting:
+            return false
+        default:
+            guard let record = record else { return false }
+            return record.state == TunnelRecord.State.running && record.stopCode == nil
+                && record.startId != reportedStartId
         }
     }
 
@@ -108,7 +129,11 @@ struct StatusTracker {
     /// how the record's tunnel ended. A tunnel that is up or on its way at
     /// launch has not ended yet: if iOS ends it later, for example while the
     /// app is closed, the next launch must still read disconnected:killed.
-    static func reportedAtLaunch(status: NEVPNStatus, record: TunnelRecord?) -> Int64? {
+    /// A tunnel that ended with no stop is kept as reported only once Dart
+    /// has filed it as a drop (StatusFlow.filedAtLaunch), so a launch that
+    /// ends before then leaves it for the next one.
+    static func reportedAtLaunch(status: NEVPNStatus, record: TunnelRecord?, reportedStartId: Int64?) -> Int64? {
+        if endedUnreported(status: status, record: record, reportedStartId: reportedStartId) { return nil }
         switch status {
         case .connected, .reasserting, .connecting, .disconnecting:
             return nil
@@ -151,6 +176,189 @@ struct StatusTracker {
         if line == last && !line.hasPrefix("failed") { return nil }
         last = line
         return line
+    }
+}
+
+/// The ends of tunnels the app reports as drops, with what the extension's
+/// record says about each (TunnelRecord.endFacts). Dart takes each once:
+/// "tunnelEnd" for a drop it saw while it ran, "tunnelEndAtLaunch" for a
+/// tunnel that ended with no stop while the app was closed or suspended.
+/// Kept apart from NetworkExtension so the tests can drive it.
+struct TunnelEnds {
+    /// The record read when a tunnel that was up went down while the app
+    /// ran, and when that was (Unix ms).
+    private(set) var seen: (record: TunnelRecord, at: Int64)?
+    /// A tunnel that the launch found ended with no stop and not reported,
+    /// until Dart takes it.
+    private(set) var atLaunch: TunnelRecord?
+    /// The start id of that tunnel, from the launch until Dart says it
+    /// filed the drop (filedAtLaunch), or until another start is kept as
+    /// reported (`reported`).
+    private(set) var pending: Int64?
+
+    /// A tunnel that was up went down (StatusTracker.isDrop).
+    mutating func dropped(record: TunnelRecord?, at: Int64) {
+        seen = record.map { ($0, at) }
+    }
+
+    /// A new start: an end seen before it is not this start's.
+    mutating func startBegan() {
+        seen = nil
+    }
+
+    /// What the launch found (StatusTracker.endedUnreported).
+    mutating func launched(status: NEVPNStatus, record: TunnelRecord?, reportedStartId: Int64?) {
+        let ended = StatusTracker.endedUnreported(status: status, record: record, reportedStartId: reportedStartId)
+        atLaunch = ended ? record : nil
+        pending = ended ? record?.startId : nil
+    }
+
+    /// The facts of the drop seen last, once.
+    mutating func takeSeen() -> [String: Any]? {
+        guard let end = seen else { return nil }
+        seen = nil
+        return end.record.endFacts(now: end.at)
+    }
+
+    /// The facts of the tunnel the launch found ended, once, counted to
+    /// `now`, with when it ended in Unix ms (`ended_ms`, the record's last
+    /// sign of life). Dart files the drop at that time, so the same end
+    /// given again after a launch that did not file it carries the same
+    /// time, and the backend stores it once. A drop Dart files while it
+    /// runs is the end of a tunnel that was up during this launch, so it
+    /// is never this one.
+    mutating func takeAtLaunch(now: Int64) -> [String: Any]? {
+        guard let record = atLaunch else { return nil }
+        atLaunch = nil
+        var facts = record.endFacts(now: now)
+        facts["ended_ms"] = record.lastAliveMs
+        return facts
+    }
+
+    /// Dart has filed the drop that takeAtLaunch gave it: the start id to
+    /// keep as reported, once, or nil.
+    mutating func filedAtLaunch() -> Int64? {
+        guard atLaunch == nil, let startId = pending else { return nil }
+        pending = nil
+        return startId
+    }
+
+    /// The start id now kept as reported. When it is another start's,
+    /// state.json no longer holds the record the launch found, so that
+    /// record's start id must not take its place later.
+    mutating func reported(_ startId: Int64) {
+        if startId != pending { pending = nil }
+    }
+}
+
+/// Where the app keeps the start id of the last tunnel whose end it
+/// reported, so that no later launch reports that end again.
+protocol ReportedStartKeeping: AnyObject {
+    var startId: Int64? { get set }
+}
+
+/// The start id in UserDefaults, which outlive a launch.
+final class SavedReportedStart: ReportedStartKeeping {
+    private static let key = "fortiva_reported_start_id"
+
+    var startId: Int64? {
+        get { UserDefaults.standard.object(forKey: Self.key) as? Int64 }
+        set { UserDefaults.standard.set(newValue, forKey: Self.key) }
+    }
+}
+
+/// When the phone last started, from iOS's kern.boottime.
+enum BootTime {
+    /// In Unix milliseconds, or nil when iOS does not answer. Read on the
+    /// phone only: nothing read from it is sent.
+    static func ms() -> Int64? {
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.stride
+        guard sysctl(&mib, u_int(mib.count), &boot, &size, nil, 0) == 0, boot.tv_sec > 0 else { return nil }
+        return Int64(boot.tv_sec) * 1000 + Int64(boot.tv_usec) / 1000
+    }
+}
+
+/// What TunnelManager does with the status of our configuration, kept
+/// apart from NetworkExtension so the tests can drive it: the line for each
+/// status, the ends of tunnels Dart files as drops (TunnelEnds), and the
+/// start id kept as reported.
+struct StatusFlow {
+    var tracker = StatusTracker()
+    private(set) var ends = TunnelEnds()
+    let reported: ReportedStartKeeping
+
+    init(reported: ReportedStartKeeping) {
+        self.reported = reported
+    }
+
+    /// At launch, before a connect can start a new record: keeps a tunnel
+    /// that ended with no stop while the app was away, for
+    /// "tunnelEndAtLaunch". `bootMs` is when the phone last started.
+    mutating func noteLaunch(status: NEVPNStatus, record: TunnelRecord?, bootMs: Int64?) {
+        ends.launched(status: status, record: record, reportedStartId: reportedId(record, bootMs: bootMs))
+    }
+
+    /// The first line at launch, sent unless a connect or disconnect since
+    /// owns the status. Keeps as reported the record whose end the line
+    /// reports (StatusTracker.reportedAtLaunch).
+    mutating func launchLine(status: NEVPNStatus, record: TunnelRecord?, bootMs: Int64?) -> String {
+        let reportedId = reportedId(record, bootMs: bootMs)
+        let line = tracker.initialLine(status: status, record: record, reportedStartId: reportedId)
+        if let startId = StatusTracker.reportedAtLaunch(status: status, record: record, reportedStartId: reportedId) {
+            keep(startId)
+        }
+        return line
+    }
+
+    /// The line for a new status while the app runs, or nil. A tunnel that
+    /// was up and went down without a stop by the person or a restart is
+    /// kept for "tunnelEnd". A record read when the tunnel went down is
+    /// kept as reported once its line goes out, so the next launch does not
+    /// file it again, except the one the launch found, which waits until
+    /// Dart has filed it.
+    mutating func changed(to status: NEVPNStatus, record: TunnelRecord?, now: Int64) -> String? {
+        if tracker.isDrop(status) { ends.dropped(record: record, at: now) }
+        guard let line = tracker.line(for: status, record: record, now: now) else { return nil }
+        if let record = record, record.startId != ends.pending { keep(record.startId) }
+        return line
+    }
+
+    /// A start the app made.
+    mutating func beginStart(now: Int64) {
+        tracker.beginStart(now: now)
+        ends.startBegan()
+    }
+
+    mutating func takeSeen() -> [String: Any]? {
+        ends.takeSeen()
+    }
+
+    mutating func takeAtLaunch(now: Int64) -> [String: Any]? {
+        ends.takeAtLaunch(now: now)
+    }
+
+    /// Dart has queued the drop that takeAtLaunch gave it, so its start is
+    /// kept as reported and no later launch files it again. A launch that
+    /// ends before this leaves it for the next one.
+    mutating func filedAtLaunch() {
+        if let startId = ends.filedAtLaunch() { reported.startId = startId }
+    }
+
+    private mutating func keep(_ startId: Int64) {
+        reported.startId = startId
+        ends.reported(startId)
+    }
+
+    /// The start id to take as reported: the one kept, or the record's own
+    /// when its last sign of life came before the phone's current boot.
+    /// Then the phone was switched off or restarted, or its battery ran
+    /// out, with the tunnel up. iOS did not end that tunnel on its own, so
+    /// it is not filed as a drop.
+    func reportedId(_ record: TunnelRecord?, bootMs: Int64?) -> Int64? {
+        if let record = record, let boot = bootMs, record.lastAliveMs < boot { return record.startId }
+        return reported.startId
     }
 }
 
@@ -207,6 +415,15 @@ protocol TunnelControlling: AnyObject {
     /// One call to the extension's core, or nil when it is not running or
     /// did not answer in time.
     func send(_ method: String, _ params: [String: Any]?, timeout: TimeInterval, completion: @escaping (CoreAnswer?) -> Void)
+    /// What the record says about the tunnel whose drop the status stream
+    /// sent last, once, or nil (TunnelEnds.takeSeen).
+    func takeEnd(completion: @escaping ([String: Any]?) -> Void)
+    /// What the record says about a tunnel that ended with no stop while
+    /// the app was away, once per launch, or nil (TunnelEnds.takeAtLaunch).
+    func takeEndAtLaunch(completion: @escaping ([String: Any]?) -> Void)
+    /// Dart has queued the drop takeEndAtLaunch gave it, so no later
+    /// launch gives it again (StatusFlow.filedAtLaunch).
+    func endAtLaunchFiled()
 }
 
 /// The VPN configuration of this app (NETunnelProviderManager). Every
@@ -220,15 +437,17 @@ final class TunnelManager: TunnelControlling {
     private(set) var lastLine: String?
 
     private var manager: NETunnelProviderManager?
-    private var tracker = StatusTracker()
+    private var flow = StatusFlow(reported: SavedReportedStart())
     private var status: NEVPNStatus = .invalid
     /// Moved on by every connect and disconnect, so a status read begun
     /// before one is not sent after it.
     private var generation = 0
     private var awaitingPermission = false
     private var started = false
-
-    private static let reportedKey = "fortiva_reported_start_id"
+    /// Whether start() has read the status and the record at launch, and
+    /// the calls waiting for that.
+    private var launchRead = false
+    private var afterLaunchRead: [() -> Void] = []
 
     var isUp: Bool { [.connected, .connecting, .reasserting].contains(status) }
 
@@ -245,15 +464,17 @@ final class TunnelManager: TunnelControlling {
             if self.manager == nil { self.manager = ours }
             let status = ours?.connection.status ?? .invalid
             self.status = status
+            let record = TunnelRecordStore.read()
+            let boot = BootTime.ms()
+            // Read before a connect can start a new record.
+            self.flow.noteLaunch(status: status, record: record, bootMs: boot)
+            self.launchRead = true
+            let waiting = self.afterLaunchRead
+            self.afterLaunchRead = []
+            waiting.forEach { $0() }
             // A connect or disconnect since owns the status.
             guard generation == self.generation else { return }
-            let record = TunnelRecordStore.read()
-            let reported = UserDefaults.standard.object(forKey: Self.reportedKey) as? Int64
-            let line = self.tracker.initialLine(status: status, record: record, reportedStartId: reported)
-            if let startId = StatusTracker.reportedAtLaunch(status: status, record: record) {
-                self.markReported(startId)
-            }
-            self.send(line)
+            self.send(self.flow.launchLine(status: status, record: record, bootMs: boot))
         }
     }
 
@@ -271,8 +492,7 @@ final class TunnelManager: TunnelControlling {
         self.status = status
         let down = status == .disconnected || status == .invalid
         let record = down ? TunnelRecordStore.read() : nil
-        if let line = tracker.line(for: status, record: record, now: TunnelRecord.nowMs()) {
-            if let record = record { markReported(record.startId) }
+        if let line = flow.changed(to: status, record: record, now: TunnelRecord.nowMs()) {
             send(line)
         }
     }
@@ -316,7 +536,7 @@ final class TunnelManager: TunnelControlling {
                                     return completion(TunnelErrors.flutter(error, saving: false))
                                 }
                                 self.manager = ours
-                                self.tracker.beginStart(now: TunnelRecord.nowMs())
+                                self.flow.beginStart(now: TunnelRecord.nowMs())
                                 do {
                                     guard let session = ours.connection as? NETunnelProviderSession else {
                                         throw NEVPNError(.configurationInvalid)
@@ -324,7 +544,7 @@ final class TunnelManager: TunnelControlling {
                                     try session.startTunnel(options: nil)
                                     completion(nil)
                                 } catch {
-                                    self.tracker.startSince = nil
+                                    self.flow.tracker.startSince = nil
                                     completion(TunnelErrors.flutter(error, saving: false))
                                 }
                             }
@@ -343,7 +563,7 @@ final class TunnelManager: TunnelControlling {
         guard let connection = ours?.connection else { return next() }
         switch connection.status {
         case .connected, .connecting, .reasserting:
-            if restart { tracker.restarting = true } else { tracker.userStop = true }
+            if restart { flow.tracker.restarting = true } else { flow.tracker.userStop = true }
             connection.stopVPNTunnel()
         case .disconnecting:
             break
@@ -360,7 +580,7 @@ final class TunnelManager: TunnelControlling {
                     // status change arrives. Should none arrive, it is
                     // cleared here.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                        self?.tracker.restarting = false
+                        self?.flow.tracker.restarting = false
                     }
                 }
                 return next()
@@ -372,7 +592,7 @@ final class TunnelManager: TunnelControlling {
 
     func disconnect(completion: @escaping () -> Void) {
         generation += 1
-        tracker.userStop = true
+        flow.tracker.userStop = true
         loadOurs { ours, _ in
             ours?.connection.stopVPNTunnel()
             completion()
@@ -483,15 +703,57 @@ final class TunnelManager: TunnelControlling {
         if let manager = manager { deliver(manager) } else { loadOurs { ours, _ in deliver(ours) } }
     }
 
+    // MARK: - Ends of tunnels
+
+    func takeEnd(completion: @escaping ([String: Any]?) -> Void) {
+        guard let facts = flow.takeSeen() else { return completion(nil) }
+        withDisconnectCode(facts, completion)
+    }
+
+    func takeEndAtLaunch(completion: @escaping ([String: Any]?) -> Void) {
+        let take = { [weak self] in
+            guard let self = self, let facts = self.flow.takeAtLaunch(now: TunnelRecord.nowMs()) else {
+                return completion(nil)
+            }
+            self.withDisconnectCode(facts, completion)
+        }
+        if launchRead { take() } else { afterLaunchRead.append(take) }
+    }
+
+    func endAtLaunchFiled() {
+        flow.filedAtLaunch()
+    }
+
+    /// The facts with iOS's own code for the last disconnect of our
+    /// configuration (NEVPNConnectionError, iOS 16 and later), 0 when iOS
+    /// has none. Only the number, never the error's text.
+    private func withDisconnectCode(_ facts: [String: Any], _ completion: @escaping ([String: Any]?) -> Void) {
+        guard #available(iOS 16.0, *), let connection = manager?.connection else { return completion(facts) }
+        let lock = NSLock()
+        var answered = false
+        let finish: (Int?) -> Void = { code in
+            lock.lock()
+            let first = !answered
+            answered = true
+            lock.unlock()
+            guard first else { return }
+            var out = facts
+            if let code = code { out["ne_error_code"] = code }
+            DispatchQueue.main.async { completion(out) }
+        }
+        connection.fetchLastDisconnectError { error in
+            guard let error = error else { return finish(0) }
+            let ns = error as NSError
+            finish(ns.domain == NEVPNConnectionErrorDomain ? ns.code : nil)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
+    }
+
     // MARK: - Helpers
 
     private func send(_ line: String) {
         lastLine = line
         onLine?(line)
-    }
-
-    private func markReported(_ startId: Int64) {
-        UserDefaults.standard.set(startId, forKey: Self.reportedKey)
     }
 
     /// Our configuration, or nil when none is saved. Calls back on main.

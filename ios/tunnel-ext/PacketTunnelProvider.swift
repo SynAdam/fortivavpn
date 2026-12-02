@@ -29,6 +29,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var record = TunnelRecord(startId: 0, state: TunnelRecord.State.stopped)
     private var path: PhysicalPath?
     private var footprintTimer: DispatchSourceTimer?
+    /// How often the memory is read, on `work` only.
+    private var pace = FootprintPace()
+    /// The peaks last written to the lines, so a footprint that climbs at
+    /// the fast pace does not fill them. On `work` only.
+    private var notedPeaks = (footprint: 0.0, goHeap: 0.0)
+    /// When state.json was last written. Guarded by `recordLock`.
+    private var savedMs: Int64 = 0
     /// Whether a tunnel is up. Read and written on `work` only.
     private var running = false
     /// NetworkExtension asked for a stop since the current start began.
@@ -47,11 +54,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let lines = LineRing(capacity: 60)
 
     /// The core's memory settings in the extension (design section 2.19):
-    /// iOS ends a packet tunnel extension above 50 MiB.
+    /// iOS ends a packet tunnel extension above 50 MiB. How often the
+    /// footprint is read is FootprintPace.
     static let memoryLimitMiB = 30
     static let gcPercent = 10
-    /// How often the footprint is read.
-    static let footprintEvery: TimeInterval = 10
+    /// A new peak goes to the lines when it is this much above the last one
+    /// written there.
+    static let peakNoteStepMiB = 1.0
     /// How long after a NAT64 reading that found no prefix it is read again.
     static let nat64ReadAgainAfter: TimeInterval = 3
 
@@ -163,7 +172,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             if isStopRequested { return endReplaced(done) }
             return fail(.startError, done)
         }
-        updateRecord { $0.state = TunnelRecord.State.running }
+        // Not over a stop that came after the check above: that record must
+        // keep saying stopped, or the app would take it for a kill.
+        updateRecord { if $0.stoppedMs == nil { $0.state = TunnelRecord.State.running } }
         running = true
         note("connected")
         os_log("connected", log: log, type: .default)
@@ -219,23 +230,43 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         recordLock.lock()
         stopRequested = true
         recordLock.unlock()
+        // The stop goes into state.json at once, not only when `work` gets
+        // to it: `work` can be busy in a core call, and iOS can end the
+        // extension before the stop's turn comes. A record left at running
+        // would read at the app's next launch as a tunnel that ended with no
+        // stop, and the app would file it as a drop.
+        writeStop(reason.rawValue, onlyWhileActive: true)
         messages.async { _ = self.core.call("stop", nil) }
         work.async {
-            let word = StopReason.word(rawValue: reason.rawValue)
-            self.updateRecord {
-                $0.stopCode = reason.rawValue
-                // A start that failed keeps its step and reason: the app
-                // reports that failure, not the stop that followed it.
-                guard $0.state != TunnelRecord.State.failed else { return }
-                $0.state = TunnelRecord.State.stopped
-                $0.stopReason = word
-            }
+            self.writeStop(reason.rawValue, onlyWhileActive: false)
             self.note("stop \(reason.rawValue)")
             os_log("stop %ld", log: self.log, type: .default, reason.rawValue)
             self.stopWatching()
             _ = self.core.call("stop", nil)
             completionHandler()
         }
+    }
+
+    /// Writes iOS's stop into the record: its number, when it came and,
+    /// unless the start failed, the state stopped with Android's word for
+    /// it. With `onlyWhileActive`, nothing is written unless the record in
+    /// memory is of a start that is under way or up. A stop that comes
+    /// before this process's start has run then leaves state.json alone,
+    /// where the last start's record stays until the start writes its own.
+    private func writeStop(_ code: Int, onlyWhileActive: Bool) {
+        recordLock.lock()
+        defer { recordLock.unlock() }
+        let active = record.state == TunnelRecord.State.starting || record.state == TunnelRecord.State.running
+        if onlyWhileActive && !active { return }
+        record.stopCode = code
+        if record.stoppedMs == nil { record.stoppedMs = TunnelRecord.nowMs() }
+        // A start that failed keeps its step and reason: the app reports
+        // that failure, not the stop that followed it.
+        if record.state != TunnelRecord.State.failed {
+            record.state = TunnelRecord.State.stopped
+            record.stopReason = StopReason.word(rawValue: code)
+        }
+        save(record)
     }
 
     private func stopWatching() {
@@ -361,67 +392,92 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     // MARK: - Footprint (design section 2.19)
 
     private func startFootprint() {
-        readFootprint()
-        readGoMemory()
+        pace = FootprintPace()
+        notedPeaks = (0, 0)
         let timer = DispatchSource.makeTimerSource(queue: work)
-        timer.schedule(deadline: .now() + Self.footprintEvery, repeating: Self.footprintEvery)
-        timer.setEventHandler { [weak self] in
-            self?.readFootprint()
-            self?.readGoMemory()
-        }
-        timer.resume()
+        timer.setEventHandler { [weak self] in self?.readMemory() }
         footprintTimer = timer
+        readMemory()
+        schedule(timer)
+        timer.resume()
     }
 
-    /// Reads the footprint. state.json is written only when the peak rises,
-    /// so a steady tunnel does not write the file every 10 seconds; the
-    /// current reading goes out with diagnostics.
-    private func readFootprint() {
-        guard let now = Footprint.mib() else { return }
-        var newPeak = false
+    private func schedule(_ timer: DispatchSourceTimer) {
+        let every = DispatchTimeInterval.seconds(pace.every)
+        timer.schedule(deadline: .now() + every, repeating: every)
+    }
+
+    /// Reads the footprint and the Go runtime's share of it (design PR 14):
+    /// the heap in use, all the memory the runtime holds and the
+    /// goroutines, from the core's call "memory". Each reading goes to the
+    /// unified log as numbers, which is how the device memory test reads
+    /// the core's part of the footprint over time.
+    ///
+    /// The reading and its time go into the record. state.json gets them at
+    /// each reading near the limit, and otherwise with a new peak or every
+    /// 30 s (FootprintPace), so after iOS ends the extension the file holds
+    /// a reading taken shortly before. The current reading also goes out
+    /// with diagnostics and tunnelStats.
+    private func readMemory() {
+        let footprint = Footprint.mib()
+        let goAnswer = core.call("memory", nil)
+        let paceChanged = footprint.map { pace.note($0) } ?? false
         recordLock.lock()
-        record.footprintMiB = now
-        if now > (record.footprintPeakMiB ?? 0) {
-            record.footprintPeakMiB = now
+        let now = TunnelRecord.nowMs()
+        var newPeak = false
+        if let mib = footprint {
+            record.footprintMiB = mib
+            record.footprintMs = now
+            record.footprintEverySeconds = pace.every
+            if mib > (record.footprintPeakMiB ?? 0) {
+                record.footprintPeakMiB = mib
+                newPeak = true
+            }
+        }
+        if goAnswer.ok, let memory = goAnswer.map, record.noteGoMemory(memory) {
             newPeak = true
         }
         let copy = record
-        recordLock.unlock()
-        if newPeak {
-            TunnelRecordStore.write(copy)
-            note("footprint peak \(now) MiB")
+        if pace.writes(newPeak: newPeak, sinceWriteMs: now - savedMs) {
+            save(copy)
         }
-    }
-
-    /// Reads the Go runtime's share with the footprint (design PR 14): the
-    /// heap in use and the goroutines, from the core's call "memory". Each
-    /// reading goes to the unified log as numbers, which is how the device
-    /// memory test reads the core's part of the footprint over time.
-    /// state.json is written when the heap reaches a new peak.
-    private func readGoMemory() {
-        let answer = core.call("memory", nil)
-        guard answer.ok, let memory = answer.map else { return }
-        recordLock.lock()
-        let newPeak = record.noteGoMemory(memory)
-        let copy = record
         recordLock.unlock()
-        guard let heap = copy.goHeapMiB else { return }
-        os_log("go heap %{public}.1f MiB, peak %{public}.1f MiB, goroutines %{public}ld", log: log, type: .default,
-               heap, copy.goHeapPeakMiB ?? heap, copy.goroutines ?? 0)
-        if newPeak {
-            TunnelRecordStore.write(copy)
-            note("go heap peak \(heap) MiB, goroutines \(copy.goroutines ?? 0)")
+
+        if let heap = copy.goHeapMiB, goAnswer.ok {
+            os_log("go heap %{public}.1f MiB, peak %{public}.1f MiB, goroutines %{public}ld", log: log, type: .default,
+                   heap, copy.goHeapPeakMiB ?? heap, copy.goroutines ?? 0)
+        }
+        if let peak = copy.footprintPeakMiB, peak >= notedPeaks.footprint + Self.peakNoteStepMiB {
+            notedPeaks.footprint = peak
+            note("footprint peak \(peak) MiB")
+        }
+        if let peak = copy.goHeapPeakMiB, peak >= notedPeaks.goHeap + Self.peakNoteStepMiB {
+            notedPeaks.goHeap = peak
+            note("go heap peak \(peak) MiB, goroutines \(copy.goroutines ?? 0)")
+        }
+        if paceChanged, let timer = footprintTimer, let mib = footprint {
+            schedule(timer)
+            note("footprint every \(pace.every) s from \(mib) MiB")
+            os_log("footprint every %ld s from %.1f MiB", log: log, type: .default, pace.every, mib)
         }
     }
 
     // MARK: - Record and lines
 
+    /// Changes the record and writes it. The write happens under the lock,
+    /// so two writes from different queues land in the order of their
+    /// changes and the file never goes back to an older record.
     private func updateRecord(_ change: (inout TunnelRecord) -> Void) {
         recordLock.lock()
+        defer { recordLock.unlock() }
         change(&record)
-        let copy = record
-        recordLock.unlock()
+        save(record)
+    }
+
+    /// Writes `copy` to state.json. Called with `recordLock` held.
+    private func save(_ copy: TunnelRecord) {
         TunnelRecordStore.write(copy)
+        savedMs = TunnelRecord.nowMs()
     }
 
     private var isStopRequested: Bool {

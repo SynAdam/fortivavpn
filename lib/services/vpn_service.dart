@@ -94,6 +94,51 @@ Map<String, String> nativeStartFailure(String? reason) {
 /// has no equivalent of the Android callbacks, so every drop there is this.
 const dropReasonUnknown = 'unknown';
 
+/// What the platform says when the tunnel ended with no stop: on iOS, the
+/// extension's record still said running, so iOS ended it, for example for
+/// its memory.
+const dropReasonKilled = 'killed';
+
+/// The numbers iOS's extension record gives about a tunnel that ended
+/// ([tunnelEndFacts]). See TunnelRecord.endFacts in
+/// ios/Shared/TunnelRecord.swift. `ended_ms`, when the tunnel ended in Unix
+/// milliseconds, comes only with a drop found at launch and is that row's
+/// time, not part of its diag.
+const tunnelEndNumbers = {
+  'ended_ms',
+  'stop_code',
+  'ne_error_code',
+  'ran_s',
+  'alive_age_s',
+  'footprint_age_s',
+  'footprint_every_s',
+  'footprint_mib',
+  'footprint_peak_mib',
+  'go_heap_mib',
+  'go_heap_peak_mib',
+  'go_mib',
+  'goroutines',
+};
+
+/// What iOS's native side said about a tunnel that ended (the channel's
+/// "tunnelEnd" and "tunnelEndAtLaunch"), as a drop's diag carries it: the
+/// numbers of [tunnelEndNumbers] and the record's state as a short
+/// lower-case word. Nothing else passes, so no id, address, host or link
+/// can reach the report. Empty for anything that is not such an answer.
+Map<String, Object> tunnelEndFacts(Object? answer) {
+  if (answer is! Map) return const {};
+  final out = <String, Object>{};
+  for (final key in tunnelEndNumbers) {
+    final value = answer[key];
+    if (value is num && value.isFinite) out[key] = value;
+  }
+  final state = answer['record_state'];
+  if (state is String && RegExp(r'^[a-z][a-z0-9_]{0,31}$').hasMatch(state)) {
+    out['record_state'] = state;
+  }
+  return out;
+}
+
 /// What the app files when it found the tunnel up and carrying nothing
 /// ([StallWatch]). The app itself ends such a session, by moving to another
 /// door or taking the tunnel down.
@@ -145,10 +190,6 @@ class VpnService extends ChangeNotifier {
   /// Neither the watchdog here nor the connect flow's deadline counts that
   /// time: it is the user reading, not the tunnel failing to start.
   bool _awaitingPermission = false;
-
-  /// Why the platform said the tunnel went away, carried from the status
-  /// stream to the event the drop is reported as. Cleared once reported.
-  String? _dropReason;
 
   /// A start that has said nothing for this long is not coming back on its
   /// own. Generous: the core stops the old tunnel, rebuilds the config and
@@ -373,9 +414,81 @@ class VpnService extends ChangeNotifier {
     addListener(_syncStallWatch);
     addListener(_syncChecksAround);
     _listenToStatusUpdates();
+    // A tunnel iOS ended while the app was closed or suspended.
+    if (_readsTunnelEnds) unawaited(_reportEndAtLaunch());
     // Anything queued while the phone was offline goes out at startup.
     unawaited(_events.flush());
   }
+
+  /// Stands in for the platform in tests: whether the native side keeps a
+  /// record of how each tunnel ended for its drop ([reportDrop],
+  /// [_reportEndAtLaunch]). iOS does (TunnelEnds in
+  /// ios/Runner/TunnelManager.swift).
+  @visibleForTesting
+  static bool? tunnelEndsOverride;
+
+  bool get _readsTunnelEnds => tunnelEndsOverride ?? Platform.isIOS;
+
+  /// What the native side says about the tunnel that ended, taken once by
+  /// [method], or empty when it has nothing or does not answer.
+  Future<Map<String, Object>> _tunnelEnd(String method) async {
+    try {
+      final answer = await _methodChannel
+          .invokeMethod<Object?>(method)
+          .timeout(const Duration(seconds: 5));
+      return tunnelEndFacts(answer);
+    } catch (e) {
+      debugPrint('VpnService: $method: $e');
+      return const {};
+    }
+  }
+
+  /// Files the drop of a tunnel that iOS ended with no stop while the app
+  /// was closed or suspended, which no status line could report as it
+  /// happened. The native side never gives one the person stopped. A drop
+  /// this run saw goes through [reportDrop] instead and is never given
+  /// here.
+  ///
+  /// The row carries the facts and is stamped with when the tunnel ended
+  /// (`ended_ms`), and has no server, door, attempt or network: those of
+  /// this launch need not be the tunnel's. Not an outcome for [onOutcome]:
+  /// the app did not see it.
+  ///
+  /// Once the row is queued, the native side is told
+  /// ("tunnelEndAtLaunchFiled"), and no later launch gives it again. A
+  /// launch that ends before then gives it again at the next one, with the
+  /// same time, and the backend keeps one row of a type and time.
+  Future<void> _reportEndAtLaunch() async {
+    final facts = await _tunnelEnd('tunnelEndAtLaunch');
+    if (facts.isEmpty) return;
+    final ended = facts.remove('ended_ms');
+    final ran = facts['ran_s'];
+    final ago = facts['alive_age_s'];
+    final settled = await _events.recordFound(
+      VpnEventType.dropped,
+      at: ended is num
+          ? DateTime.fromMillisecondsSinceEpoch(ended.round(), isUtc: true)
+          : DateTime.now().subtract(_secondsOf(ago) ?? Duration.zero),
+      duration: _secondsOf(ran),
+      error: dropReasonKilled,
+      diag: {
+        ...facts,
+        'drop_reason': dropReasonKilled,
+        'found_at_launch': true,
+      },
+    );
+    if (!settled) return;
+    try {
+      await _methodChannel
+          .invokeMethod<void>('tunnelEndAtLaunchFiled')
+          .timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('VpnService: tunnelEndAtLaunchFiled: $e');
+    }
+  }
+
+  static Duration? _secondsOf(Object? seconds) =>
+      seconds is num ? Duration(milliseconds: (seconds * 1000).round()) : null;
 
   /// Reports transitions to the backend; see VpnEventReporter for why every
   /// call is fire-and-forget.
@@ -895,8 +1008,10 @@ class VpnService extends ChangeNotifier {
       _updateStatus(VpnStatus.error, native: nativeStartFailure(line.reason));
       return;
     }
-    if (line.reason != null) _dropReason = line.reason;
-    _updateStatus(_parseStatus(line.status));
+    // The reason is this line's only. A line that ends no tunnel here, such
+    // as iOS's "disconnected:killed" at launch while nothing is up, must not
+    // lend it to a later drop that the platform could not explain.
+    _updateStatus(_parseStatus(line.status), dropReason: line.reason);
   }
 
   /// Whether a connect of this app waits for its start: from [connect]
@@ -1052,10 +1167,12 @@ class VpnService extends ChangeNotifier {
   }
 
   /// Update status and notify listeners. [native] is what the platform
-  /// said about a failed start ([nativeStartFailure]).
+  /// said about a failed start ([nativeStartFailure]), and [dropReason] why
+  /// it said the tunnel went away, for the drop this status may report.
   void _updateStatus(
     VpnStatus newStatus, {
     Map<String, String> native = const {},
+    String? dropReason,
   }) {
     // Must come first. The guards below deliberately drop the stale
     // "disconnected" that trails a teardown, and a failed start used to arrive
@@ -1150,7 +1267,7 @@ class VpnService extends ChangeNotifier {
         // and which of the four things it was decides what to fix, so the
         // reason travels both as the error string the digest groups on and
         // as a field the rules can read.
-        final reason = _dropReason ?? dropReasonUnknown;
+        final reason = dropReason ?? dropReasonUnknown;
         final host = _currentServerHost;
         final uri = _currentUri;
         final duration = _currentConnection?.duration;
@@ -1184,7 +1301,6 @@ class VpnService extends ChangeNotifier {
           }
         }
       }
-      _dropReason = null;
       _stall = null;
       _userDisconnecting = false;
       _currentConnection = null;
@@ -2700,6 +2816,10 @@ class VpnService extends ChangeNotifier {
     final door = _currentDoor;
     final attemptId = _currentAttemptId;
     final strategy = _currentStrategy;
+    // On iOS, what the extension's record says about the tunnel: iOS's stop
+    // code, its memory and when it last ran. Taken before the diagnosis,
+    // while it is still this drop's.
+    final end = _readsTunnelEnds ? _tunnelEnd('tunnelEnd') : null;
     // Asked beside the diagnosis, which takes seconds of its own.
     final replaced = reason == dropReasonRevoked ? _anotherVpnCameUp() : null;
     final diag = await diagnose(host, uri) ?? <String, dynamic>{};
@@ -2714,7 +2834,7 @@ class VpnService extends ChangeNotifier {
       serverHost: host,
       duration: duration,
       error: why,
-      diag: {...diag, 'drop_reason': why},
+      diag: {...diag, ...?await end, 'drop_reason': why},
     );
   }
 
@@ -2924,7 +3044,6 @@ class VpnService extends ChangeNotifier {
 
     // Set connecting state immediately
     _userDisconnecting = false;
-    _dropReason = null;
     _currentServerHost = _hostOf(server);
     // Dialled as the probes dial it, so the fragment the link carries is
     // in the strategy the reports record.

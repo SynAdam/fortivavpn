@@ -158,6 +158,22 @@ final class TunnelChannel {
                 }
             }
 
+        case "tunnelEnd":
+            // What the extension's record says about the tunnel whose drop
+            // the status stream sent last, for that drop's report. Numbers
+            // and the state word only (TunnelRecord.endFacts).
+            tunnel.takeEnd { reply($0) }
+
+        case "tunnelEndAtLaunch":
+            // The same for a tunnel that ended with no stop while the app
+            // was away, with when it ended. A launch gives it until Dart
+            // says it has queued the drop.
+            tunnel.takeEndAtLaunch { reply($0) }
+
+        case "tunnelEndAtLaunchFiled":
+            tunnel.endAtLaunchFiled()
+            reply(nil)
+
         case "throughputSample":
             guard let bytes = args["bytes"] as? Int, let capMs = args["capMs"] as? Int else { return reply(nil) }
             ThroughputSample.run(bytes: bytes, capMs: capMs) { reply($0) }

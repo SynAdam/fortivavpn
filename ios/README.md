@@ -133,10 +133,11 @@ xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
 and the core request built from it, the tunnel interface's settings, the
 status lines and failure words, the error codes, the record in the app
 group, the NAT64 prefix reading, the network key, the channel's threading,
-the memory readings, and FortivaCore's simulator slice on the app's link
-check and the extension's start up to the utun. The Go tests of the core
-run in `ios/core/build.sh`. A simulator cannot run a packet tunnel. iOS
-there refuses to read or save a VPN configuration, so a connect with a readable
+the memory readings and their pace, the drop reports, and FortivaCore's
+simulator slice on the app's link check and the extension's start up to the
+utun. The Go tests of the core run in `ios/core/build.sh`. A simulator
+cannot run a packet tunnel. iOS there refuses to read or save a VPN
+configuration, so a connect with a readable
 link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
 `disconnected`, and the app shows its error bar.
 
@@ -177,10 +178,26 @@ link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
   iOS's status into Android's words. After a relaunch it reads the real
   state, and a tunnel iOS ended with no stop record reads
   `disconnected:killed`.
+- **Drop reports.** A drop the app sees carries what `state.json` says
+  about that tunnel (`tunnelEnd`): iOS's stop code when iOS stopped it, the
+  last memory reading and its age, and how long the tunnel ran. A tunnel
+  iOS ended with no stop while the app was closed or suspended is filed at
+  the next launch (`tunnelEndAtLaunch`), with the same numbers, at the
+  time it ended. Each launch gives it again until Dart has queued the row
+  (`tunnelEndAtLaunchFiled`), and a copy has the same time, so the backend
+  keeps one. A tunnel the person stopped is never filed this way, and
+  neither is one that was up when the phone was switched off or restarted:
+  its record's last write came before the phone's current boot, which the
+  app reads on the phone only. Only numbers and the record's state word
+  are sent.
 - **Logging.** Swift logs fixed words and numbers only, and the app
   group holds only `state.json` with words and numbers.
-- **Memory.** The extension reads its `phys_footprint` every 10 seconds and
-  keeps the peak in `state.json` and its log lines. Diagnostics carry both.
+- **Memory.** The extension reads its `phys_footprint` and the Go
+  runtime's memory every 10 seconds, and every second once the footprint
+  passes 30 MiB, until it falls below 25 MiB or has stayed at or below
+  30 MiB for a minute. `state.json` keeps the last reading with its time
+  and the peaks: every reading at the fast pace, and otherwise a new peak
+  or one reading every 30 seconds. Diagnostics carry the readings.
 
 ## The first release is free only
 

@@ -20,18 +20,27 @@ struct TunnelRecord: Codable, Equatable {
     var step: String?
     var reason: String?
     /// For a stopped tunnel: Android's word for why (StopReason), nil for a
-    /// stop the person made, and iOS's own number for it.
+    /// stop the person made, and iOS's own number for it
+    /// (NEProviderStopReason), with when the stop reached the extension, in
+    /// Unix milliseconds.
     var stopReason: String?
     var stopCode: Int?
-    /// The extension's memory as iOS counts it (phys_footprint), now and its
-    /// highest since the start, in MiB (design section 2.19).
+    var stoppedMs: Int64?
+    /// The extension's memory as iOS counts it (phys_footprint), at the last
+    /// reading and its highest since the start, in MiB (design section
+    /// 2.19), when that reading was taken, in Unix milliseconds, and how
+    /// many seconds after it the next reading was due (FootprintPace).
     var footprintMiB: Double?
     var footprintPeakMiB: Double?
+    var footprintMs: Int64?
+    var footprintEverySeconds: Int?
     /// The Go runtime's heap in use in the extension, now and its highest
-    /// since the start, in MiB, and its goroutines now (the core's call
+    /// since the start, in MiB, all the memory the Go runtime holds (heap,
+    /// stacks and its own), and its goroutines now (the core's call
     /// "memory"). With the footprint they tell the core's share of it.
     var goHeapMiB: Double?
     var goHeapPeakMiB: Double?
+    var goMiB: Double?
     var goroutines: Int?
     /// The core ended the extension's previous run with a crash.
     var lastCrash: Bool?
@@ -46,10 +55,14 @@ struct TunnelRecord: Codable, Equatable {
         case reason
         case stopReason = "stop_reason"
         case stopCode = "stop_code"
+        case stoppedMs = "stopped_ms"
         case footprintMiB = "footprint_mib"
         case footprintPeakMiB = "footprint_peak_mib"
+        case footprintMs = "footprint_ms"
+        case footprintEverySeconds = "footprint_every_s"
         case goHeapMiB = "go_heap_mib"
         case goHeapPeakMiB = "go_heap_peak_mib"
+        case goMiB = "go_mib"
         case goroutines
         case lastCrash = "last_crash"
         case updatedMs = "updated_ms"
@@ -96,22 +109,112 @@ struct TunnelRecord: Codable, Equatable {
         if let value = footprintPeakMiB { out["footprint_peak_mib"] = value }
         if let value = goHeapMiB { out["go_heap_mib"] = value }
         if let value = goHeapPeakMiB { out["go_heap_peak_mib"] = value }
+        if let value = goMiB { out["go_mib"] = value }
         if let value = goroutines { out["goroutines"] = value }
         return out.isEmpty ? nil : out
     }
 
-    /// Takes the core's answer to "memory" ({heap_mib, goroutines, ...}).
-    /// Answers whether the heap reached a new peak.
+    /// Takes the core's answer to "memory" ({heap_mib, go_mib, goroutines,
+    /// ...}). Answers whether the heap reached a new peak.
     @discardableResult
     mutating func noteGoMemory(_ answer: [String: Any]) -> Bool {
         guard let heap = (answer["heap_mib"] as? NSNumber)?.doubleValue else { return false }
         goHeapMiB = heap
+        goMiB = (answer["go_mib"] as? NSNumber)?.doubleValue
         goroutines = (answer["goroutines"] as? NSNumber)?.intValue
         if heap > (goHeapPeakMiB ?? 0) {
             goHeapPeakMiB = heap
             return true
         }
         return false
+    }
+}
+
+extension TunnelRecord {
+    /// When the extension was last known to run: when iOS's stop reached
+    /// it, or else the last write of the file.
+    var lastAliveMs: Int64 { stoppedMs ?? updatedMs }
+
+    /// What the app sends with a drop about the tunnel this record is of
+    /// (the channel's "tunnelEnd" and "tunnelEndAtLaunch"): numbers and the
+    /// state word only, never the start id. Every age is counted to `now`,
+    /// when the app learned that the tunnel had ended.
+    ///
+    /// - record_state: the state the extension last wrote. "running" means
+    ///   it ended with no stop from iOS: a kill or a crash.
+    /// - stop_code: iOS's NEProviderStopReason number, when iOS stopped it.
+    /// - ran_s: from the start to the last sign of life (lastAliveMs).
+    /// - alive_age_s: from that last sign of life to `now`.
+    /// - footprint_age_s, footprint_every_s: the age of the last memory
+    ///   reading, and how many seconds after it the next one was due.
+    /// - the memory readings (`memory`).
+    func endFacts(now: Int64) -> [String: Any] {
+        var out: [String: Any] = memory ?? [:]
+        out["record_state"] = state
+        if let code = stopCode { out["stop_code"] = code }
+        out["ran_s"] = Self.seconds(lastAliveMs - startId)
+        out["alive_age_s"] = Self.seconds(now - lastAliveMs)
+        if let at = footprintMs { out["footprint_age_s"] = Self.seconds(now - at) }
+        if let every = footprintEverySeconds { out["footprint_every_s"] = every }
+        return out
+    }
+
+    /// Milliseconds as seconds to one decimal, never below zero (the phone's
+    /// clock can move back).
+    static func seconds(_ ms: Int64) -> Double {
+        (Double(max(0, ms)) / 100).rounded() / 10
+    }
+}
+
+/// How often the extension reads its memory (design section 2.19): every
+/// 10 s, and every second once the footprint passes 30 MiB, until it falls
+/// below 25 MiB or has stayed at or below 30 MiB for a minute. iOS ends the
+/// extension above about 50 MiB without a stop, so near that limit the last
+/// reading in state.json is at most about a second older than the end, and
+/// a footprint that settles between 25 and 30 MiB does not keep the file
+/// written every second.
+struct FootprintPace: Equatable {
+    static let slow = 10
+    static let fast = 1
+    static let fastAboveMiB = 30.0
+    static let slowBelowMiB = 25.0
+    /// At the fast pace, this many readings in a row at or below
+    /// fastAboveMiB bring the slow pace back: a minute.
+    static let calmReadings = 60
+    /// At the slow pace a reading goes into state.json when it is a new peak
+    /// or when this long has passed since the file was last written, so a
+    /// steady tunnel does not write it every 10 seconds.
+    static let writeEveryMs: Int64 = 30_000
+
+    /// Seconds from one reading to the next.
+    private(set) var every = FootprintPace.slow
+    /// Readings in a row at or below fastAboveMiB at the fast pace.
+    private var calm = 0
+
+    /// Takes a reading, in MiB. Answers whether the pace changed.
+    mutating func note(_ mib: Double) -> Bool {
+        let before = every
+        if mib > Self.fastAboveMiB {
+            every = Self.fast
+            calm = 0
+        } else if mib < Self.slowBelowMiB {
+            every = Self.slow
+            calm = 0
+        } else if every == Self.fast {
+            calm += 1
+            if calm >= Self.calmReadings {
+                every = Self.slow
+                calm = 0
+            }
+        }
+        return every != before
+    }
+
+    /// Whether the reading just taken goes into state.json: every reading at
+    /// the fast pace, a new peak, or a reading `writeEveryMs` or more after
+    /// the last write.
+    func writes(newPeak: Bool, sinceWriteMs: Int64) -> Bool {
+        every == Self.fast || newPeak || sinceWriteMs >= Self.writeEveryMs
     }
 }
 
@@ -165,7 +268,8 @@ struct StartFailure: Equatable {
 
 /// Android's words for why a tunnel went down, from iOS's stop reason
 /// (NEProviderStopReason). Read by number, so a reason newer than the SDK
-/// still maps.
+/// still maps. Many numbers share the word killed, so a drop also carries
+/// the number itself (TunnelRecord.endFacts, stop_code).
 enum StopReason {
     static let revoked = "revoked"
     static let replaced = "replaced"
