@@ -22,6 +22,7 @@ const _labels = {
   'PerformanceData': 'Diagnostics, Performance Data',
   'OtherDiagnosticData': 'Diagnostics, Other Diagnostic Data',
   'CustomerSupport': 'User Content, Customer Support',
+  'OtherDataTypes': 'Other Data, Other Data Types',
 };
 
 const _purposes = {
@@ -61,6 +62,8 @@ const _sentBy = {
   ],
   // The support chat stores what the user writes.
   'CustomerSupport': [('lib/api/support_service.dart', '/support')],
+  // The invite code a person enters under "Have an invite code?".
+  'OtherDataTypes': [('lib/api/referral_service.dart', '/referral/claim')],
 };
 
 /// The plist in [xml] as Dart values: a dict is a Map, an array a List,
