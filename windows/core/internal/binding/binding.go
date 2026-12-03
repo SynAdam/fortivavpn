@@ -150,9 +150,12 @@ func initWith(p InitParams) (map[string]any, error) {
 	state.ipv4 = true
 	// Once, before anything in this process dials: bindChecks and
 	// setNat64 then only change what the hooks read
-	// (engine.InstallCheckBinding, engine.InstallNAT64).
+	// (engine.InstallCheckBinding, engine.InstallNAT64), and the timed
+	// door checks see their own connections (engine.InstallDoorTrace,
+	// the same dialer as the NAT64 one).
 	engine.InstallCheckBinding()
 	engine.InstallNAT64()
+	engine.InstallDoorTrace()
 
 	if p.MemoryLimitMiB > 0 {
 		debug.SetMemoryLimit(int64(p.MemoryLimitMiB) << 20)

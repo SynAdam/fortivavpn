@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/xtls/xray-core/transport/internet"
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 )
@@ -390,7 +389,7 @@ func NewBinder(onChange func()) (Binder, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := internet.RegisterDialerController(b.Control); err != nil {
+	if err := registerDialerHook(b.Control); err != nil {
 		return nil, err
 	}
 	return b, nil

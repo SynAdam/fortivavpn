@@ -94,15 +94,18 @@ func TestIOSCalls(t *testing.T) {
 // link, on the desktop pipe and on iOS alike, and still refuse a field
 // they do not have.
 func TestTheChecksTakeTheAppsArguments(t *testing.T) {
+	// The timed check needs the engine's dialer, which the desktop service
+	// and the iOS binding put in place as they start.
+	engine.InstallDoorTrace()
 	ctx := context.Background()
-	params := json.RawMessage(`{"link":"not a link","doorOutbound":"{\"outbound\":{}}","splitter":"tlshello,10-20,1-2","timeoutMs":1000}`)
+	params := json.RawMessage(`{"link":"not a link","doorOutbound":"{\"outbound\":{}}","splitter":"tlshello,10-20,1-2","timeoutMs":1000,"timed":true}`)
 	for _, ios := range []bool{false, true} {
 		h := handler(ios)
 		got, err := h(ctx, "realPingDetail", params)
 		if err != nil {
 			t.Fatalf("ios %v: realPingDetail with the app's arguments: %v", ios, err)
 		}
-		if detail := got.(map[string]any); detail["ms"] != int64(-1) || detail["error"] != "link could not be read" {
+		if detail := got.(map[string]any); detail["ms"] != int64(-1) || detail["error"] != "link could not be read" || detail["timed"] != true {
 			t.Errorf("ios %v: %v", ios, detail)
 		}
 		if got, err := h(ctx, "realPing", params); err != nil || got.(int64) != -1 {

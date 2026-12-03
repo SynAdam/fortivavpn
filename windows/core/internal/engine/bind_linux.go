@@ -8,7 +8,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/xtls/xray-core/transport/internet"
 	"golang.org/x/sys/unix"
 )
 
@@ -210,7 +209,7 @@ func defaultRouteDevice(skip string) string {
 // RouterWAN before it calls this.
 func NewBinder(onChange func()) (Binder, error) {
 	b := NewLinuxBinder(onChange, RouterWAN, RouterAdapterName)
-	if err := internet.RegisterDialerController(b.Control); err != nil {
+	if err := registerDialerHook(b.Control); err != nil {
 		return nil, err
 	}
 	// A program that was killed while a tunnel was up left IPv6 refused.

@@ -8,8 +8,6 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/xtls/xray-core/transport/internet"
-
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/link"
 )
@@ -45,14 +43,13 @@ var installCheckBind sync.Once
 // InstallCheckBinding puts checkControl among the core's dialer hooks for
 // the rest of the process. With no interface set it changes no socket.
 //
-// Call it before InstallNAT64. The core registers a hook either way, and
-// its default dialer runs every hook, under the NAT64 dialer too, which
-// wraps it; but once another system dialer is in place the core reports
-// a hook as unsupported. The iOS binding calls both in Init, in that
-// order.
+// It may come before or after the engine's dialer (InstallNAT64,
+// InstallDoorTrace): the core registers a hook either way, and its default
+// dialer, which the engine's dialer wraps, runs every hook
+// (registerDialerHook). The iOS binding calls it first in Init.
 func InstallCheckBinding() {
 	installCheckBind.Do(func() {
-		_ = internet.RegisterDialerController(checkControl)
+		_ = registerDialerHook(checkControl)
 	})
 }
 

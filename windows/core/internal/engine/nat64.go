@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/netip"
 	"sync"
-	"sync/atomic"
 
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/transport/internet"
@@ -38,31 +37,18 @@ var nat64State struct {
 	prefix netip.Prefix
 }
 
-// installNAT64 puts nat64Dialer in front of the core's system dialer
-// once, and nat64Installed says that it has. The core keeps one system
-// dialer for the process; instances do not replace it when they start
-// (internet.InitSystemDialer sets other tables).
-var (
-	installNAT64   sync.Once
-	nat64Installed atomic.Bool
-)
-
-// InstallNAT64 puts nat64Dialer in front of the core's system dialer for
-// the rest of the process. With no prefix set, it passes every connection
-// through unchanged.
+// InstallNAT64 puts the engine's system dialer in front of the core's for
+// the rest of the process (installDialer), which holds nat64Dialer. With
+// no prefix set, it passes every connection through unchanged.
 //
 // It must run before any instance starts or any door is checked: the core
 // reads its system dialer on every dial without a lock, so replacing it
 // while a dial runs is a data race on a two-word interface value, which
 // can crash the process. The iOS binding calls it in Init, and doorsweep
-// before its first door. The desktop never calls it: its binders register
-// a dialer hook, which the core reports as unsupported once another system
-// dialer is in place, although the hook still runs.
+// before its first door. The desktop service installs the same dialer for
+// its timed door checks (InstallDoorTrace) and never sets a prefix.
 func InstallNAT64() {
-	installNAT64.Do(func() {
-		internet.UseAlternativeSystemDialer(nat64Dialer{next: &internet.DefaultSystemDialer{}})
-		nat64Installed.Store(true)
-	})
+	installDialer()
 }
 
 // SetNAT64 sets the network's NAT64 prefix, or turns the translation off
@@ -75,7 +61,7 @@ func SetNAT64(prefix netip.Prefix) error {
 		if err := nat64.Valid(prefix); err != nil {
 			return err
 		}
-		if !nat64Installed.Load() {
+		if !dialerInstalled.Load() {
 			return errors.New("the NAT64 dialer is not installed: call InstallNAT64 before anything dials")
 		}
 		prefix = prefix.Masked()

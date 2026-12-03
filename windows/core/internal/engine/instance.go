@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -133,32 +132,17 @@ func httpThrough(inst *core.Instance, timeout time.Duration) *http.Client {
 	}
 }
 
-// probe fetches url through inst and returns how long it took. Only 204 and
-// 200 count: a captive portal, or any page put in its place, answers too,
-// with something else.
+// probe fetches url through inst once and returns how long it took
+// (fetchOnce).
 func probe(ctx context.Context, inst *core.Instance, url string, timeout time.Duration) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0, err
-	}
 	client := httpThrough(inst, timeout)
 	// The connection stays open after the answer (see httpThrough); this
 	// closes it, so no probe leaves one behind in a tunnel that keeps
 	// running.
 	defer client.CloseIdleConnections()
-	start := time.Now()
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("probe answered HTTP %d", resp.StatusCode)
-	}
-	return time.Since(start), nil
+	return fetchOnce(ctx, client, url)
 }
 
 // verify checks that traffic flows through inst before the PC's traffic is

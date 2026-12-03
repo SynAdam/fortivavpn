@@ -150,6 +150,11 @@ type pathResult struct {
 	// when the check failed (realPingDetail's "tcp" and "tcpMs").
 	TCP   string `json:"tcp,omitempty"`
 	TCPMs int64  `json:"tcpMs,omitempty"`
+	// ColdMs and Phase, for the check: the timed check's first request
+	// alone, when it was answered, and how far the check got
+	// (engine.Check.Timed), as Android's check reports them.
+	ColdMs *int64 `json:"coldMs,omitempty"`
+	Phase  string `json:"phase,omitempty"`
 }
 
 // The values of result.DoorOutbound for a door whose line carries the
@@ -378,8 +383,13 @@ func (s sweeper) sweep(d door) result {
 		Link:         d.Link,
 		DoorOutbound: outboundText(d.DoorOutbound),
 		Splitter:     s.o.splitter,
+		Timed:        true,
 	})
 	check := &pathResult{}
+	if cold, ok := detail["coldMs"].(int64); ok {
+		check.ColdMs = &cold
+	}
+	check.Phase, _ = detail["phase"].(string)
 	if ms, _ := detail["ms"].(int64); ms >= 0 {
 		check.OK, check.Ms = true, ms
 	} else {

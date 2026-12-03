@@ -18,6 +18,7 @@ import '../../services/connect_trace.dart';
 import '../../services/psiphon_entries.dart';
 import '../../services/stall_watch.dart';
 import '../../services/tunnel_channels.dart';
+import '../tunnel_core.dart';
 import '../../utils/standby_doors.dart';
 import '../../utils/tls_fragment.dart';
 
@@ -342,16 +343,17 @@ class AppConfigState extends ChangeNotifier {
     }
   }
 
-  /// Ask Android to turn the timed door check on in this run when
-  /// [settings] want it. Android reads the saved settings once, as the app
-  /// starts, so a run that started without them, as a fresh install's first
-  /// run does, checked doors without timings until the next start
-  /// (DoorChecks.prepareLater). A run that has the timed check already, or
-  /// a platform without it, does nothing.
+  /// Ask the tunnel's platform to turn the timed door check on in this run
+  /// when [settings] want it. Android reads the saved settings once, as the
+  /// app starts, so a run that started without them, as a fresh install's
+  /// first run does, checked doors without timings until the next start
+  /// (DoorChecks.prepareLater). iOS and the desktop can time every check
+  /// from the start and answer at once. A run that has the timed check
+  /// already does nothing, and a platform without a tunnel core
+  /// ([TunnelCore]) is not asked.
   @visibleForTesting
   static Future<void> askForTimedChecks(ConnectionData settings) async {
-    if (!settings.timedChecks ||
-        defaultTargetPlatform != TargetPlatform.android) {
+    if (!settings.timedChecks || !TunnelCore.sameAsAndroid) {
       return;
     }
     try {

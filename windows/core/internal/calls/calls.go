@@ -78,8 +78,8 @@ func Handler(o Options) control.Handler {
 			return eng.Stats(p.Beat), nil
 
 		case "realPing", "realPingDetail":
-			// {link, doorOutbound?, splitter?, timeoutMs?}, as the app sends
-			// them to Android (engine.Check).
+			// {link, doorOutbound?, splitter?, timeoutMs?, timed?}, as the
+			// app sends them to Android (engine.Check).
 			var p engine.Check
 			if err := Decode(params, &p); err != nil {
 				return nil, err

@@ -28,6 +28,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// The engine's dialer, as the desktop service and the iOS binding put
+	// it in place before anything dials. The timed checks need it.
+	InstallDoorTrace()
 	// A test built for another PC, as the Windows e2e workflow builds them,
 	// is told where the routing data is.
 	if dir := os.Getenv("XRAY_LOCATION_ASSET"); dir != "" {

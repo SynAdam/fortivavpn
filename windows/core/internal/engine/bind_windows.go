@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/xtls/xray-core/transport/internet"
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
@@ -229,7 +228,7 @@ func NewBinder(onChange func()) (Binder, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := internet.RegisterDialerController(b.Control); err != nil {
+	if err := registerDialerHook(b.Control); err != nil {
 		return nil, err
 	}
 	return b, nil

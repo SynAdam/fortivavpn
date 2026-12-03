@@ -1105,20 +1105,29 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(call(channel, "realPing", args) as? Int, 80)
         for method in ["realPingDetail", "realPing"] {
             let sent = core.params(of: method).last ?? [:]
-            XCTAssertEqual(Set(sent.keys), ["link", "doorOutbound", "splitter", "timeoutMs"], method)
+            XCTAssertEqual(Set(sent.keys), ["link", "doorOutbound", "splitter", "timeoutMs", "timed"], method)
             XCTAssertEqual(sent["link"] as? String, testLink)
             XCTAssertEqual(sent["doorOutbound"] as? String, outbound)
             XCTAssertEqual(sent["splitter"] as? String, "tlshello,10-20,1-2")
             XCTAssertEqual(sent["timeoutMs"] as? Int, 8000)
+            XCTAssertEqual(sent["timed"] as? Bool, true)
         }
 
-        // What Dart leaves out or sends empty is left out.
-        _ = call(channel, "realPing", ["link": testLink, "doorOutbound": "", "splitter": ""])
+        // What Dart leaves out or sends empty or false is left out.
+        _ = call(channel, "realPing", ["link": testLink, "doorOutbound": "", "splitter": "", "timed": false])
         XCTAssertEqual(Set((core.params(of: "realPing").last ?? [:]).keys), ["link"])
 
         // No link, no check: nothing reaches the core.
         XCTAssertEqual(call(channel, "realPing", ["doorOutbound": outbound]) as? Int, -1)
         XCTAssertEqual(core.params(of: "realPing").count, 2)
+    }
+
+    /// Dart asks every platform with the core to prepare the timed check.
+    /// On iOS nothing is left to do, and the answer says so at once.
+    func testPrepareTimedChecksAnswersAtOnce() {
+        let core = FakeCore()
+        let channel = TunnelChannel(tunnel: FakeTunnel(), core: core, facts: FakeFacts())
+        XCTAssertNil(call(channel, "prepareTimedChecks", nil))
     }
 
     /// The real bridge refuses the main thread rather than block it.
@@ -1387,6 +1396,30 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertNotNil(map["error"] as? String)
         XCTAssertNotNil(map["elapsedMs"] as? Int)
         XCTAssertNotNil(map["tcp"] as? String)
+    }
+
+    /// The real core's timed check, as Dart asks for it once the backend
+    /// turns timed checks on: Android's timeline comes back. Nothing answers
+    /// on a documentation address, so the check reads closed at its TCP
+    /// connection, and its error names no address.
+    func testTheAppsTimedDoorCheckGivesAndroidsTimeline() {
+        let link = "vless://00000000-0000-4000-8000-000000000003@192.0.2.3:443?security=none&type=tcp&encryption=none#door"
+        let detail = onBackground { () -> CoreAnswer in
+            _ = self.initCore(assets: false)
+            _ = self.core.call("setNat64", ["ipv4": true, "prefixes": [String]()])
+            return self.core.call("realPingDetail", ["link": link, "timeoutMs": 1000, "timed": true])
+        }
+        XCTAssertTrue(detail.ok, detail.message ?? "")
+        let map = detail.map ?? [:]
+        XCTAssertEqual(map["ms"] as? Int, -1)
+        XCTAssertEqual(map["timed"] as? Bool, true)
+        XCTAssertEqual(map["phase"] as? String, "tcp")
+        let dials = map["dials"] as? Int ?? 0
+        XCTAssertGreaterThanOrEqual(dials, 1)
+        XCTAssertEqual(map["dialFails"] as? Int, dials)
+        XCTAssertNotNil(map["bootMs"] as? Int)
+        XCTAssertNil(map["dialMs"])
+        XCTAssertFalse((map["error"] as? String ?? "").contains("192.0.2"), map["error"] as? String ?? "")
     }
 
     /// The real core takes the check's arguments besides the link. Nothing

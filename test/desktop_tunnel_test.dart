@@ -297,14 +297,91 @@ void main() {
           'doorOutbound': outbound,
           'splitter': 'tlshello,10-20,1-2',
           'timeoutMs': 8000,
+          'timed': true,
         }, reason: method);
       }
       await channel.invokeMethod<int>('realPing', {
         'link': 'l',
         'doorOutbound': '',
         'splitter': '',
+        'timed': false,
       });
       expect(service.requests.last['params'], {'link': 'l'});
+    });
+
+    test('a timed check comes back with its timeline as the service '
+        'answers it', () async {
+      final timeline = {
+        'ms': 42,
+        'elapsedMs': 300,
+        'timed': true,
+        'phase': 'ok',
+        'bootMs': 3,
+        'coldMs': 120,
+        'dialMs': 20,
+        'firstByteMs': 40,
+        'tlsMs': 60,
+        'replyMs': 110,
+        'bytesOut': 2100,
+        'bytesIn': 2600,
+        'dials': 1,
+        'dialFails': 0,
+      };
+      service = await FakeService.start((method, params) => timeline);
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      expect(
+        await channel.invokeMethod<Object?>('realPingDetail', {
+          'link': 'l',
+          'timed': true,
+        }),
+        timeline,
+      );
+    });
+
+    test('a service that has the outbound but not the timed check is asked '
+        'again without it, then with the link alone', () async {
+      service = await FakeService.start((method, params) {
+        if (params.containsKey('timed')) {
+          throw const TunnelCallException(
+            'BAD_REQUEST',
+            'params: json: unknown field "timed"',
+          );
+        }
+        return {'ms': 60};
+      });
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      final args = {
+        'link': 'l',
+        'doorOutbound': '{"outbound":{}}',
+        'timeoutMs': 8000,
+        'timed': true,
+      };
+      expect(await channel.invokeMethod<Object?>('realPingDetail', args), {
+        'ms': 60,
+      });
+      expect(service.requests.map((r) => r['params']).toList(), [
+        {
+          'link': 'l',
+          'doorOutbound': '{"outbound":{}}',
+          'timeoutMs': 8000,
+          'timed': true,
+        },
+        {'link': 'l', 'doorOutbound': '{"outbound":{}}', 'timeoutMs': 8000},
+      ]);
+      expect(DesktopTunnel.olderCheckParams({'link': 'l', 'timed': true}), {
+        'link': 'l',
+      });
+      expect(DesktopTunnel.olderCheckParams({'link': 'l', 'timeoutMs': 1}), {
+        'link': 'l',
+      });
+      expect(DesktopTunnel.olderCheckParams({'link': 'l'}), isNull);
+    });
+
+    test('preparing the timed check asks the service nothing', () async {
+      service = await FakeService.start((method, params) => null);
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      expect(await channel.invokeMethod<Object?>('prepareTimedChecks'), isNull);
+      expect(service.requests, isEmpty);
     });
 
     test('a service older than the app gets the link alone', () async {
@@ -328,6 +405,22 @@ void main() {
       );
       expect(service.requests.map((r) => r['params']).toList(), [
         {'link': 'l', 'doorOutbound': '{"outbound":{}}', 'timeoutMs': 8000},
+        {'link': 'l'},
+      ]);
+
+      // A timed check steps down twice to reach it.
+      service.requests.clear();
+      expect(
+        await channel.invokeMethod<Object?>('realPingDetail', {
+          'link': 'l',
+          'timeoutMs': 8000,
+          'timed': true,
+        }),
+        70,
+      );
+      expect(service.requests.map((r) => r['params']).toList(), [
+        {'link': 'l', 'timeoutMs': 8000, 'timed': true},
+        {'link': 'l', 'timeoutMs': 8000},
         {'link': 'l'},
       ]);
     });

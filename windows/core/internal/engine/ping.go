@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,13 +21,16 @@ import (
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/link"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/xray"
 )
 
 // Door checks, as Android's realPing and realPingDetail make them: the door
-// alone in its own instance, one request through it, 3 seconds at most
-// unless the app asks for another wait. Without the cap a TLS failure holds
-// a check for about ten seconds, and the app checks up to twelve doors at
-// once.
+// alone in its own instance, two requests through it, the second on the
+// first one's connection, and the faster of the two as the result. The
+// whole check, the start of its instance included, has 3 seconds unless
+// the app asks for another wait, and the door reads open only when both
+// requests ended within it. Without the cap a TLS failure holds a check
+// for about ten seconds, and the app checks up to twelve doors at once.
 const (
 	pingTimeout = 3 * time.Second
 	// minPingTimeout and maxPingTimeout hold the wait the app asks for, as
@@ -57,6 +64,11 @@ type Check struct {
 	// TimeoutMs is how long the check waits for data. Without it the check
 	// waits 3 seconds; a value is held between 1 and 20 seconds.
 	TimeoutMs *int64 `json:"timeoutMs,omitempty"`
+	// Timed asks for the timed check: the answer also says how far the
+	// check got, with "timed" true, the timeline and "phase" (timeline).
+	// It needs the engine's dialer (InstallDoorTrace); without it the
+	// check runs as an untimed one and its answer has no "timed".
+	Timed bool `json:"timed,omitempty"`
 }
 
 // wait is how long c waits for data.
@@ -91,7 +103,7 @@ func (e *Engine) CheckDoor(ctx context.Context, c Check) int64 {
 // address, "tcp" and "tcpMs": how a plain TCP connection to the same
 // address went. When that fails too, the address is blocked on this
 // network; when it connects, what was cut is the handshake after it
-// (DoorCheck on Android).
+// (DoorCheck on Android). A timed check (Check.Timed) adds its timeline.
 func (e *Engine) CheckDoorDetail(ctx context.Context, c Check) map[string]any {
 	return e.check(ctx, c, true)
 }
@@ -106,32 +118,35 @@ func (e *Engine) CheckDoorDetail(ctx context.Context, c Check) map[string]any {
 // dial that door at all (config.buildDoor). The fall back is not logged:
 // the app checks up to twelve doors at once, and the log is the tunnel's
 // too.
-func (e *Engine) check(ctx context.Context, c Check, detail bool) map[string]any {
+func (e *Engine) check(parent context.Context, c Check, detail bool) map[string]any {
 	started := time.Now()
 	out := map[string]any{"ms": int64(-1)}
 	defer func() { out["elapsedMs"] = time.Since(started).Milliseconds() }()
 	wait := c.wait()
+	// One wait for all of it: the names, the instance and both requests.
+	ctx, cancel := context.WithDeadline(parent, started.Add(wait))
+	defer cancel()
+
+	var tl *timeline
+	if c.Timed && dialerInstalled.Load() {
+		tl = &timeline{}
+		defer func() { tl.write(out) }()
+	}
 
 	l, err := link.Parse(c.Link)
 	if err != nil {
 		out["error"] = "link could not be read"
 		return out
 	}
-	// The names one check needs, the outbound's and the link's, are looked
-	// up within one wait. While the checks are bound to the phone's
-	// interface, they are looked up on that interface's network first
-	// (checkbind.go), and the check dials the address.
-	lookupCtx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
 
-	if door := e.doorCheck(lookupCtx, l, c); door != nil {
-		if inst, err := startInstance(door.Config); err == nil {
-			e.measure(ctx, inst, door.Host, door.Port, wait, detail, out)
+	if door := e.doorCheck(ctx, l, c, tl); door != nil {
+		if inst, err := tl.boot(door.Config); err == nil {
+			e.measure(ctx, parent, inst, door.Host, door.Port, wait, detail, out, tl)
 			return out
 		}
 	}
 
-	at, err := checkAddr(lookupCtx, l)
+	at, err := e.linkAddr(ctx, l, tl)
 	if err != nil {
 		out["error"] = err.Error()
 		if detail {
@@ -146,52 +161,91 @@ func (e *Engine) check(ctx context.Context, c Check, detail bool) map[string]any
 	cfg, err := config.PingAt(c.Link, at)
 	var inst *core.Instance
 	if err == nil {
-		inst, err = startInstance(cfg)
+		inst, err = tl.boot(cfg)
 	}
 	if err != nil {
 		out["error"] = shorten(err)
 		if detail {
-			outcome, took := e.tcpReach(ctx, host, l.Port)
+			outcome, took := e.tcpReach(parent, host, l.Port)
 			out["tcp"], out["tcpMs"] = outcome, took.Milliseconds()
 		}
 		return out
 	}
-	e.measure(ctx, inst, host, l.Port, wait, detail, out)
+	e.measure(ctx, parent, inst, host, l.Port, wait, detail, out, tl)
 	return out
 }
 
 // doorCheck is what the check of c dials with the backend's outbound, or
 // nil when c has none or it cannot be used. Its server names are looked up
 // as the link's are: on the checks' interface while they are bound, and
-// otherwise as the tunnel looks its doors up.
-func (e *Engine) doorCheck(ctx context.Context, l *link.Link, c Check) *config.DoorCheck {
+// otherwise as the tunnel looks its doors up. A timed check times the
+// lookups.
+func (e *Engine) doorCheck(ctx context.Context, l *link.Link, c Check, tl *timeline) *config.DoorCheck {
 	if strings.TrimSpace(c.DoorOutbound) == "" {
 		return nil
 	}
 	if _, err := l.Outbound(config.ProxyTag); err != nil {
 		return nil
 	}
-	resolve := e.opts.Resolve
+	resolve := e.lookups()
 	if index, bound := checkBinding(); index > 0 && bound != nil {
 		resolve = bound
 	}
-	if resolve == nil {
-		resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		}
-	}
-	door, err := config.PingDoor(ctx, c.DoorOutbound, c.Splitter, resolve)
+	door, err := config.PingDoor(ctx, c.DoorOutbound, c.Splitter, tl.timedResolver(resolve))
 	if err != nil {
+		tl.forgetLookups()
 		return nil
 	}
 	return door
 }
 
-// measure fetches the check's URL through inst within wait, closes inst,
-// and writes the outcome to out. With detail, a plain TCP connection to
-// host and port runs beside the fetch, and a failed check says how it
-// went. A port of 0 leaves it out.
-func (e *Engine) measure(ctx context.Context, inst *core.Instance, host string, port int, wait time.Duration, detail bool, out map[string]any) {
+// lookups is how the engine looks a door's name up: the tunnel's resolver,
+// or the system's.
+func (e *Engine) lookups() config.Resolver {
+	if e.opts.Resolve != nil {
+		return e.opts.Resolve
+	}
+	return func(ctx context.Context, host string) ([]netip.Addr, error) {
+		return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	}
+}
+
+// linkAddr is the address the check of l dials in place of its host, or
+// the zero address when the core dials the link's own address or name.
+// While the checks are bound, a name is looked up on the bound interface's
+// network (checkAddr). Otherwise an untimed check leaves the name to the
+// core, and a timed one looks it up as the tunnel looks its doors up, so
+// the lookup is timed, and dials the address the tunnel would pick.
+func (e *Engine) linkAddr(ctx context.Context, l *link.Link, tl *timeline) (netip.Addr, error) {
+	if tl == nil {
+		return checkAddr(ctx, l)
+	}
+	if l.IsIP() {
+		return netip.Addr{}, nil
+	}
+	resolve := e.lookups()
+	if index, bound := checkBinding(); index > 0 && bound != nil {
+		resolve = bound
+	}
+	began := time.Now()
+	addrs, err := resolve(ctx, l.Address)
+	tl.looked(time.Since(began))
+	if err != nil {
+		return netip.Addr{}, errNameNotFound
+	}
+	a, ok := config.PickAddr(addrs)
+	if !ok {
+		return netip.Addr{}, errNameNotFound
+	}
+	return a, nil
+}
+
+// measure runs the two requests through inst within ctx, closes inst, and
+// writes the outcome to out. With detail, a plain TCP connection to host
+// and port runs beside them, and a failed check says how it went. A port
+// of 0 leaves it out. That connection has its own wait (tcpTimeout), on
+// parent, as before the check had one wait for everything.
+func (e *Engine) measure(ctx, parent context.Context, inst *core.Instance, host string, port int, wait time.Duration, detail bool, out map[string]any, tl *timeline) {
 	defer inst.Close()
 	type reach struct {
 		outcome string
@@ -201,11 +255,11 @@ func (e *Engine) measure(ctx context.Context, inst *core.Instance, host string, 
 	if detail && host != "" && port > 0 {
 		tcp = make(chan reach, 1)
 		go func() {
-			outcome, took := e.tcpReach(ctx, host, port)
+			outcome, took := e.tcpReach(parent, host, port)
 			tcp <- reach{outcome, took.Milliseconds()}
 		}()
 	}
-	ms, err := e.fetch(ctx, inst, wait)
+	ms, err := e.fetch(ctx, inst, wait, tl)
 	out["ms"] = ms
 	if ms >= 0 {
 		return
@@ -217,12 +271,49 @@ func (e *Engine) measure(ctx context.Context, inst *core.Instance, host string, 
 	}
 }
 
-// fetch requests the check's URL through inst and returns how long it
-// took in milliseconds, or -1 and why when no answer came within wait.
-func (e *Engine) fetch(ctx context.Context, inst *core.Instance, wait time.Duration) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	took, err := probe(ctx, inst, e.opts.PingURL, wait)
+// fetch requests the check's URL through inst twice, the second time on
+// the first request's connection when the door keeps it open, and returns
+// the faster of the two in milliseconds. It returns -1 and why when either
+// failed or did not end before ctx's deadline, which is the check's wait.
+// A timed check also records the timeline.
+func (e *Engine) fetch(ctx context.Context, inst *core.Instance, wait time.Duration, tl *timeline) (int64, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(wait)
+	}
+	client := httpThrough(inst, max(time.Until(deadline), time.Millisecond))
+	defer client.CloseIdleConnections()
+
+	reqCtx, trace := ctx, (*doorTrace)(nil)
+	if tl != nil {
+		trace = newDoorTrace()
+		reqCtx = trace.context(ctx)
+	}
+	var reply struct {
+		sync.Mutex
+		at time.Time
+	}
+	firstCtx := httptrace.WithClientTrace(reqCtx, &httptrace.ClientTrace{
+		GotFirstResponseByte: func() {
+			reply.Lock()
+			if reply.at.IsZero() {
+				reply.at = time.Now()
+			}
+			reply.Unlock()
+		},
+	})
+	first := time.Now()
+	cold, err := fetchOnce(firstCtx, client, e.opts.PingURL)
+	coldOK, warm := err == nil, cold
+	if coldOK {
+		warm, err = fetchOnce(reqCtx, client, e.opts.PingURL)
+	}
+	if tl != nil {
+		reply.Lock()
+		replied := reply.at
+		reply.Unlock()
+		tl.fetched(trace.end(), first, replied, cold, coldOK, ctx.Err() != nil)
+	}
 	if err != nil {
 		// The HTTP client's own timeouts are the same wait, and one of them
 		// can fire a moment before the deadline does.
@@ -232,7 +323,171 @@ func (e *Engine) fetch(ctx context.Context, inst *core.Instance, wait time.Durat
 		}
 		return -1, err
 	}
-	return took.Milliseconds(), nil
+	return min(cold, warm).Milliseconds(), nil
+}
+
+// fetchOnce fetches url with client and returns how long it took. Only 204
+// and 200 count: a captive portal, or any page put in its place, answers
+// too, with something else. The answer is read to its end, so the
+// connection can carry the next request.
+func fetchOnce(ctx context.Context, client *http.Client, url string) (time.Duration, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	start := time.Now()
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("probe answered HTTP %d", resp.StatusCode)
+	}
+	return time.Since(start), nil
+}
+
+// timeline is what a timed check says besides its result, in the keys and
+// meanings of Android's timed check (Fortivacore.checkDoorTimed, read by
+// lib/services/path_finder.dart, CheckTimeline). Times are milliseconds,
+// and none of it is an address:
+//
+//   - bootMs: starting the check's instance.
+//   - dnsMs: looking the door's name up, for a door named by a host.
+//   - coldMs: the first request alone, when it got its answer.
+//   - dialMs: the first TCP connect to the door that succeeded.
+//   - firstByteMs: from the first request to the first byte back on a
+//     connection to the door.
+//   - tlsMs: from the first request to when the first TLS or REALITY
+//     handshake on those connections was done. None without TLS.
+//   - replyMs: from the first request to the first byte of its answer,
+//     through the door.
+//   - bytesOut, bytesIn: bytes written to and read from the door.
+//   - dials, dialFails: TCP connects to the door, and how many failed or
+//     had not connected when the check ended.
+//   - phase: "ok" when the door read open; else how far it got: "tcp" (no
+//     TCP connection), "tls" (connected, the TLS handshake not done),
+//     "late" (an answer came, but the wait ran out first) or "proxy" (any
+//     other failure after the connection and handshake). A check that made
+//     no TCP connect, as over UDP, has no phase, and neither does one that
+//     did not get to its requests.
+//
+// A nil *timeline is an untimed check: every method does nothing.
+type timeline struct {
+	bootTook time.Duration
+	booted   bool
+	dnsTook  time.Duration
+	lookedUp bool
+	traced   bool
+	sock     sockets
+	first    time.Time
+	replied  time.Time
+	cold     time.Duration
+	coldOK   bool
+	ranOut   bool
+}
+
+// boot starts cfg's instance, timing it on a timed check.
+func (tl *timeline) boot(cfg *xray.Config) (*core.Instance, error) {
+	began := time.Now()
+	inst, err := startInstance(cfg)
+	if tl != nil && err == nil {
+		tl.bootTook, tl.booted = time.Since(began), true
+	}
+	return inst, err
+}
+
+// looked adds a lookup of the door's name that took took.
+func (tl *timeline) looked(took time.Duration) {
+	if tl != nil {
+		tl.dnsTook += took
+		tl.lookedUp = true
+	}
+}
+
+// forgetLookups drops the lookups of an outbound the check did not use.
+func (tl *timeline) forgetLookups() {
+	if tl != nil {
+		tl.dnsTook, tl.lookedUp = 0, false
+	}
+}
+
+// timedResolver is resolve, timed on a timed check.
+func (tl *timeline) timedResolver(resolve config.Resolver) config.Resolver {
+	if tl == nil {
+		return resolve
+	}
+	return func(ctx context.Context, host string) ([]netip.Addr, error) {
+		began := time.Now()
+		addrs, err := resolve(ctx, host)
+		tl.looked(time.Since(began))
+		return addrs, err
+	}
+}
+
+// fetched records the requests: what the door's connections saw, when the
+// first request began and its answer's first byte came, how long the
+// first took when it got its answer, and whether the wait ran out.
+func (tl *timeline) fetched(sock sockets, first, replied time.Time, cold time.Duration, coldOK, ranOut bool) {
+	tl.traced, tl.sock = true, sock
+	tl.first, tl.replied = first, replied
+	tl.cold, tl.coldOK = cold, coldOK
+	tl.ranOut = ranOut
+}
+
+// write adds the timeline to a check's answer.
+func (tl *timeline) write(out map[string]any) {
+	out["timed"] = true
+	ms := func(d time.Duration) int64 { return max(d, 0).Milliseconds() }
+	since := func(at time.Time) int64 { return ms(at.Sub(tl.first)) }
+	if tl.booted {
+		out["bootMs"] = ms(tl.bootTook)
+	}
+	if tl.lookedUp {
+		out["dnsMs"] = ms(tl.dnsTook)
+	}
+	if tl.coldOK {
+		out["coldMs"] = ms(tl.cold)
+	}
+	if !tl.replied.IsZero() {
+		out["replyMs"] = since(tl.replied)
+	}
+	if tl.traced {
+		s := tl.sock
+		out["dials"], out["dialFails"] = int64(s.dials), int64(s.fails)
+		out["bytesOut"], out["bytesIn"] = s.bytesOut, s.bytesIn
+		if s.connected {
+			out["dialMs"] = ms(s.dialTook)
+		}
+		if !s.firstByte.IsZero() {
+			out["firstByteMs"] = since(s.firstByte)
+		}
+		if !s.tlsDone.IsZero() {
+			out["tlsMs"] = since(s.tlsDone)
+		}
+	}
+	open, _ := out["ms"].(int64)
+	if phase := tl.phase(open >= 0); phase != "" {
+		out["phase"] = phase
+	}
+}
+
+// phase is how far the check got (see timeline).
+func (tl *timeline) phase(open bool) string {
+	switch {
+	case open:
+		return "ok"
+	case !tl.traced || tl.sock.dials == 0:
+		return ""
+	case !tl.sock.connected:
+		return "tcp"
+	case tl.sock.hello && tl.sock.tlsDone.IsZero():
+		return "tls"
+	case !tl.replied.IsZero() && tl.ranOut:
+		return "late"
+	}
+	return "proxy"
 }
 
 // tcpReach opens a plain TCP connection to the door's address and closes it
@@ -301,15 +556,48 @@ func tcpOutcome(err error) string {
 
 var spaces = regexp.MustCompile(`\s+`)
 
-// shorten puts the core's error on one line and keeps its last
-// maxPingError characters.
+// shorten puts the core's error on one line with every IP address cut out
+// (cutAddresses), and keeps its last maxPingError characters.
 func shorten(err error) string {
 	if err == nil {
 		return ""
 	}
-	flat := strings.TrimSpace(spaces.ReplaceAllString(err.Error(), " "))
+	flat := strings.TrimSpace(spaces.ReplaceAllString(cutAddresses(err.Error()), " "))
 	if len(flat) <= maxPingError {
 		return flat
 	}
 	return "..." + flat[len(flat)-(maxPingError-3):]
+}
+
+// addressLike is a run of the characters an IP address is written with,
+// holding at least one dot or colon, with an IPv6 zone.
+var addressLike = regexp.MustCompile(`[0-9A-Fa-f.:]*[.:][0-9A-Fa-f.:]*(%[0-9A-Za-z._-]+)?`)
+
+// cutAddresses replaces every IPv4 and IPv6 address in s with "<ip>",
+// keeping a port after it. A check's error goes to the app and from there
+// into reports, and the core's errors name the addresses of both ends of a
+// connection, the phone's own among them. Android's timed check cuts them
+// too.
+func cutAddresses(s string) string {
+	return addressLike.ReplaceAllStringFunc(s, func(m string) string {
+		trimmed := strings.TrimRight(m, ":")
+		tail := m[len(trimmed):]
+		if isAddress(trimmed) {
+			return "<ip>" + tail
+		}
+		if i := strings.LastIndexByte(trimmed, ':'); i > 0 && isAddress(trimmed[:i]) && isPort(trimmed[i+1:]) {
+			return "<ip>" + trimmed[i:] + tail
+		}
+		return m
+	})
+}
+
+func isAddress(s string) bool {
+	_, err := netip.ParseAddr(s)
+	return err == nil
+}
+
+func isPort(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 0 && n <= 65535 && len(s) <= 5
 }

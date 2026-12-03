@@ -197,7 +197,7 @@ Where a call has a twin on the app's mobile channel
 | `disconnect` | | the status |
 | `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
 | `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?}` | milliseconds, or -1 |
-| `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}` |
+| `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
 | `place` | | `{time_zone?}`, an IANA name |
 | `diagnostics` | | `{core, xray, state, failure?, failure_error?, network?, core_log}` |
 | `logs` | `{lines}` | the last lines of the log |
@@ -446,6 +446,8 @@ One JSON object per door, in the file's order:
   the core's words with link values, ids, addresses and names taken out.
   The start adds `reason` (`config`, `start` or `verify`). The check adds
   `tcp` and `tcpMs`: how a plain TCP connection to the door's address went.
+  It runs as the app's timed check, so it also gives `coldMs` and `phase`,
+  as `realPingDetail` does with `timed`.
 
 The classes are `link`, `config`, `start`, `dns`, `refused`, `reset`,
 `unreachable`, `tls`, `timeout`, `eof`, `http` and `other`. When the plain
@@ -542,8 +544,8 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - The build option that dials a backend helper through `dialerProxy` inside
   the iOS extension (see "iOS will dial the helper through `dialerProxy`"
   above).
-- `realPingDetail` does not take Android's `timed` and `url` yet, and
-  `realPingConfig` is not there (design PR 17 and 18, iOS readiness notes).
+- `realPingDetail` does not take Android's `url` yet, and
+  `realPingConfig` is not there (design PR 18, iOS readiness notes).
 - The router's agent (`internal/agent`) sends no door outbounds, own doors
   or session settings yet.
 - On iOS with a NAT64 prefix set, direct UDP to a public IPv4 address (the

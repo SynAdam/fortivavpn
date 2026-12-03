@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/state/app_config_state.dart';
+import 'package:fortiva_vpn/core/tunnel_core.dart';
 import 'package:fortiva_vpn/data/models/connection_data.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/services/path_finder.dart';
@@ -328,39 +328,52 @@ void main() {
         return null;
       });
     });
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
+    tearDown(() => TunnelCore.platformForTest = null);
 
-    test('asks Android for them as soon as the settings want them', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      await AppConfigState.askForTimedChecks(
-        const ConnectionData(timedChecks: true),
-      );
-      expect(asked, ['prepareTimedChecks']);
-    });
-
-    test(
-      'asks nothing when the settings do not want them, or off Android',
-      () async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        await AppConfigState.askForTimedChecks(
-          const ConnectionData(networkKeys: true),
-        );
-        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    test('asks every platform with a tunnel core as soon as the settings want '
+        'them', () async {
+      for (final platform in [
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      ]) {
+        asked.clear();
+        TunnelCore.platformForTest = platform;
         await AppConfigState.askForTimedChecks(
           const ConnectionData(timedChecks: true),
         );
+        expect(asked, ['prepareTimedChecks'], reason: platform.name);
+      }
+    });
+
+    test(
+      'asks nothing when the settings do not want them, or without a core',
+      () async {
+        TunnelCore.platformForTest = TargetPlatform.iOS;
+        await AppConfigState.askForTimedChecks(
+          const ConnectionData(networkKeys: true),
+        );
+        for (final platform in [TargetPlatform.linux, TargetPlatform.fuchsia]) {
+          TunnelCore.platformForTest = platform;
+          await AppConfigState.askForTimedChecks(
+            const ConnectionData(timedChecks: true),
+          );
+        }
         expect(asked, isEmpty);
       },
     );
 
     test('a platform that cannot answer costs nothing', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      messenger.setMockMethodCallHandler(tunnel, (call) async {
-        throw PlatformException(code: 'nope');
-      });
-      await AppConfigState.askForTimedChecks(
-        const ConnectionData(timedChecks: true),
-      );
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        TunnelCore.platformForTest = platform;
+        messenger.setMockMethodCallHandler(tunnel, (call) async {
+          throw PlatformException(code: 'nope');
+        });
+        await AppConfigState.askForTimedChecks(
+          const ConnectionData(timedChecks: true),
+        );
+      }
     });
   });
 }

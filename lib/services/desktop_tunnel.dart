@@ -161,6 +161,10 @@ class DesktopTunnel {
             }
             return method == 'realPing' ? -1 : {'ms': -1, 'error': _message(e)};
           }
+        case 'prepareTimedChecks':
+          // The service can time every door check from the moment it
+          // starts (engine.InstallDoorTrace), so there is nothing to ask.
+          return null;
         case 'installId':
           return await _installId();
         case 'throughputSample':
@@ -196,8 +200,9 @@ class DesktopTunnel {
 
   /// The service's parameters for a door check: the link, and when the
   /// app sent them, the backend's outbound for the door, the app's TLS hello
-  /// split and how long the core waits for data. Android takes the same
-  /// (PingService._testArgs); the service reads them as engine.Check in
+  /// split, how long the core waits for data and whether to time the check.
+  /// Android takes the same (PingService._testArgs and readDoor); the
+  /// service reads them as engine.Check in
   /// windows/core/internal/engine/ping.go.
   @visibleForTesting
   static Map<String, Object?> checkParams(Map<dynamic, dynamic> args) => {
@@ -206,19 +211,36 @@ class DesktopTunnel {
       'doorOutbound': o,
     if (args['splitter'] case final String s when s.isNotEmpty) 'splitter': s,
     if (args['timeoutMs'] case final int ms) 'timeoutMs': ms,
+    if (args['timed'] == true) 'timed': true,
   };
 
   /// A door check with [params]. A service older than the app refuses the
   /// parameters it does not have, as it refuses any unknown field, so a
-  /// refused check is asked again with the link alone, as that service
-  /// takes it.
+  /// refused check is asked again with what an older service takes
+  /// ([olderCheckParams]), until the link alone.
   Future<Object?> _check(String method, Map<String, Object?> params) async {
-    try {
-      return await _client.call(method, params: params);
-    } on TunnelCallException catch (e) {
-      if (e.code != badRequestCode || params.length == 1) rethrow;
-      return await _client.call(method, params: {'link': params['link']});
+    var ask = params;
+    while (true) {
+      try {
+        return await _client.call(method, params: ask);
+      } on TunnelCallException catch (e) {
+        final older = olderCheckParams(ask);
+        if (e.code != badRequestCode || older == null) rethrow;
+        ask = older;
+      }
     }
+  }
+
+  /// What a service one step older than [params] takes: without `timed`,
+  /// which came after the door's outbound, the split and the wait, and then
+  /// the link alone. Null for the link alone.
+  @visibleForTesting
+  static Map<String, Object?>? olderCheckParams(Map<String, Object?> params) {
+    if (params.containsKey('timed')) {
+      return {...params}..remove('timed');
+    }
+    if (params.length > 1) return {'link': params['link']};
+    return null;
   }
 
   /// Runs [call]. On macOS a daemon that is not there is added first:

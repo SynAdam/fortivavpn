@@ -132,6 +132,9 @@ final class TunnelChannel {
             }
 
         case "prepareTimedChecks":
+            // Nothing to do: FortivaInit, which runs before the first
+            // check (ensureCore), puts in place what the timed check
+            // needs, in every run.
             reply(nil)
 
         case "checksAroundTunnel":
@@ -316,9 +319,10 @@ final class TunnelChannel {
 
     /// The core's parameters for a door check, from what Dart sent
     /// (lib/services/ping_service.dart): the link, and when Dart sent them,
-    /// the backend's outbound for the door, the app's TLS hello split and
-    /// how long to wait for data, which Android takes too. Nil without a
-    /// link.
+    /// the backend's outbound for the door, the app's TLS hello split, how
+    /// long to wait for data and whether to time the check, which Android
+    /// takes too. A timed check answers with Android's timeline. Nil
+    /// without a link.
     static func checkParams(_ args: [String: Any]) -> [String: Any]? {
         guard let link = args["link"] as? String, !link.isEmpty else { return nil }
         var params: [String: Any] = ["link": link]
@@ -330,6 +334,9 @@ final class TunnelChannel {
         }
         if let timeout = args["timeoutMs"] as? Int {
             params["timeoutMs"] = timeout
+        }
+        if args["timed"] as? Bool == true {
+            params["timed"] = true
         }
         return params
     }

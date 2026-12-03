@@ -128,6 +128,9 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string) error {
 	if err != nil {
 		return fmt.Errorf("watch the routing table: %w", err)
 	}
+	// Before anything dials: the timed door checks see their own
+	// connections through the engine's dialer.
+	engine.InstallDoorTrace()
 	eng = engine.New(engine.Options{
 		Capture: capture,
 		Resolve: resolve,
