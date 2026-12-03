@@ -60,7 +60,7 @@ if [[ -z "${GOTOOLCHAIN:-}" ]]; then
   [[ -z "$toolchain_pin" ]] || export GOTOOLCHAIN="$toolchain_pin"
 fi
 
-readonly MIN_IOS="15.0"
+readonly MIN_IOS="17.0"
 # The binding is cgo, so it is listed apart: a build with cgo off has no
 # file of it.
 readonly BINDING=./apple

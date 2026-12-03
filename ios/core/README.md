@@ -27,7 +27,7 @@ copy. [`../README.md`](../README.md) says how to build the app.
 | Build tag | `fortiva_nogpl` |
 | Go | the toolchain `windows/core/go.mod` pins |
 | Xcode | 27.1 or later, with the iPhone and simulator SDKs |
-| Slices | `ios-arm64` (iPhone and iPad) and `ios-arm64-simulator`, minimum iOS 15.0 |
+| Slices | `ios-arm64` (iPhone and iPad) and `ios-arm64-simulator`, minimum iOS 17.0 |
 
 [`stage.sh`](stage.sh) copies Android's patched core to `ios/core/.src/xray-core`
 and applies this folder's `xray-*.patch` files there, so Android's staged
@@ -70,7 +70,7 @@ It refuses to finish when:
   ([`abi_check.c`](abi_check.c), run on this Mac against a macOS build of
   the same binding);
 - an object of a slice is marked for another platform, or a slice is not
-  for iOS 15.0;
+  for iOS 17.0;
 - the framework holds `sagernet/sing`, a path of the machine that built it,
   or exports anything but the four functions;
 - it lacks a part of Xray-core the app needs (`build.sh` names each), or
@@ -81,7 +81,7 @@ It refuses to finish when:
   [`geo-sources.txt`](geo-sources.txt)), or is the GPL-3.0 `geoip.dat` or
   `geosite.dat` of the other builds.
 
-Each framework has an `Info.plist` with `MinimumOSVersion` 15.0, a privacy
+Each framework has an `Info.plist` with `MinimumOSVersion` 17.0, a privacy
 manifest ([`PrivacyInfo.xcprivacy`](PrivacyInfo.xcprivacy): the Go runtime
 reads file timestamps and the time since boot), an `@rpath` install name, and
 its dSYM, made before the binary is stripped.

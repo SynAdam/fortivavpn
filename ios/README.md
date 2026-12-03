@@ -1,6 +1,6 @@
 # iOS client
 
-Fortiva for iPhone and iPad, iOS 15 and newer. It is the same Flutter app as
+Fortiva for iPhone and iPad, iOS 17 and newer. It is the same Flutter app as
 Android (`lib/`), with a packet tunnel extension (`tunnel-ext`) in place of
 Android's VPN service. How to sign it is in the root README,
 under "iOS setup" and "Publishing to the App Store".
@@ -234,12 +234,17 @@ into every app.
   [`device-kit/`](device-kit) collects the results without private data.
   Apple's own validation of the framework has not run, because it sends
   the build to Apple.
-- **The app on iOS 15 to 26.4, and Split View.** The app and the extension
-  declare iOS 15.0. Since the move to the UIScene life cycle the app has
-  been launched only on the iOS 26.5 and 27.2 simulators, on an iPhone and
-  an iPad. Launch it on the oldest iOS runtimes Xcode offers, and on a
-  phone, before the deployment target is called tested. Split View and
-  windowed apps on the iPad have not been tried.
+- **The app on iOS 17 to 26.4, and Split View.** The app, the extension,
+  the pods and FortivaCore declare iOS 17.0. Since the move to the UIScene
+  life cycle the app has been launched only on the iOS 26.5 and 27.2
+  simulators, on an iPhone and an iPad. Launch it once on an iOS 17
+  simulator before the first App Store submission. Xcode 27.2's
+  `xcodebuild -downloadPlatform iOS -buildVersion 17.5` answers that iOS
+  17.5 is not available for download, and Apple's file for that runtime
+  needs a developer sign-in. Add it in Xcode's Components settings while
+  signed in, or download it from developer.apple.com/download/all and
+  install it with `xcrun simctl runtime add`. Split View and windowed apps
+  on the iPad have not been tried.
 - **Premium (in-app purchase).** App Store guideline 3.1.1 asks an app to
   sell what it unlocks inside the app through in-app purchase. Guideline
   3.1.3(b) lets it take a code bought elsewhere only when it also sells the
@@ -333,6 +338,6 @@ into every app.
 - **Hiding state messengers from the share sheet.** iOS takes no list of
   apps to leave out of it, so the invite share sheet lists every app that is
   installed.
-- **The cell network's country, the SIM's country and roaming.** From iOS
-  16.4 on, iOS gives apps fixed placeholder values for them, so the iOS app
-  does not send them.
+- **The SIM's operator, the cell network's country, the SIM's country and
+  roaming.** From iOS 16.4 on, iOS gives apps fixed placeholder values for
+  them, so the iOS app does not send them.

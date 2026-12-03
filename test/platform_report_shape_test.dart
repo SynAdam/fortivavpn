@@ -85,8 +85,13 @@ void main() {
     // and a failure that omits it is read as a network fault rather than
     // a permission the user never granted.
     expect(iosKeys(), contains('vpn_permission'));
-    // The carrier is the denominator of every per-carrier failure rate.
-    expect(iosKeys(), contains('carrier'));
     expect(iosKeys(), contains('network'));
+  });
+
+  test('iOS sends no carrier', () {
+    // iOS gives apps a fixed placeholder for the SIM's operator
+    // (CTCarrier, deprecated since iOS 16), and the app runs on iOS 17
+    // and later, so it has no carrier to send.
+    expect(iosKeys(), isNot(contains('carrier')));
   });
 }

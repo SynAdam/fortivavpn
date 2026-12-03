@@ -1,5 +1,5 @@
 # Uncomment this line to define a global platform for your project
-platform :ios, '15.0'
+platform :ios, '17.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -37,14 +37,14 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
-    # Some pods still declare an older iOS target, and current Xcode refuses
-    # to build anything below 15.0. Raise those pods to the app's own target.
-    # A pod with no setting inherits 15.0 from the platform line above.
+    # Some pods still declare an older iOS target. Raise those pods to the
+    # app's own target, 17.0, so every pod declares 17.0. A pod with no
+    # setting inherits 17.0 from the platform line above.
     target.build_configurations.each do |config|
       deployment_target = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
       next if deployment_target.nil?
-      if Gem::Version.new(deployment_target) < Gem::Version.new('15.0')
-        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      if Gem::Version.new(deployment_target) < Gem::Version.new('17.0')
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
       end
     end
   end

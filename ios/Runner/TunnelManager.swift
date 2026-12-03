@@ -756,10 +756,10 @@ final class TunnelManager: TunnelControlling {
     }
 
     /// The facts with iOS's own code for the last disconnect of our
-    /// configuration (NEVPNConnectionError, iOS 16 and later), 0 when iOS
-    /// has none. Only the number, never the error's text.
+    /// configuration (NEVPNConnectionError), 0 when iOS has none. Only the
+    /// number, never the error's text.
     private func withDisconnectCode(_ facts: [String: Any], _ completion: @escaping ([String: Any]?) -> Void) {
-        guard #available(iOS 16.0, *), let connection = manager?.connection else { return completion(facts) }
+        guard let connection = manager?.connection else { return completion(facts) }
         let lock = NSLock()
         var answered = false
         let finish: (Int?) -> Void = { code in

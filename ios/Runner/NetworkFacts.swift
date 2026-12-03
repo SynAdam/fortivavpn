@@ -33,7 +33,8 @@ final class NetworkFacts {
         }
         out["power_save"] = ProcessInfo.processInfo.isLowPowerModeEnabled
         out["device"] = Self.deviceModel()
-        if let carrier = Self.carrierName() { out["carrier"] = carrier }
+        // No "carrier": iOS gives apps a fixed placeholder for the SIM's
+        // operator (CTCarrier, deprecated since iOS 16), so iOS sends none.
         if let radio = Self.radioAccess() { out["radio"] = radio }
         return out
     }
@@ -203,18 +204,6 @@ final class NetworkFacts {
             pointer.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
         }
         return identifier.isEmpty ? "Apple" : "Apple \(identifier)"
-    }
-
-    /// The SIM's operator name, only below iOS 16, where it is still real.
-    @available(iOS, deprecated: 16.0)
-    static func carrierName() -> String? {
-        if #available(iOS 16.0, *) { return nil }
-        guard let providers = CTTelephonyNetworkInfo().serviceSubscriberCellularProviders else { return nil }
-        for (_, carrier) in providers {
-            guard let name = carrier.carrierName, !name.isEmpty, name != "--" else { continue }
-            return name
-        }
-        return nil
     }
 
     /// The radio the phone is on: lte, nr, wcdma and so on.
