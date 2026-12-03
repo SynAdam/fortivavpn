@@ -631,6 +631,7 @@
   "peerReceiveUnavailable": "Este celular não consegue fazer isso. Tente de outro jeito.",
   "peerReceiveNothingToPaste": "Nada copiado ainda. Copie o que seu amigo enviou e toque aqui de novo.",
   "peerOfferBody": "Ainda não conecta? Algum amigo com o Fortiva funcionando pode ajudar pelo celular dele.",
+  "peerOfferBodyIos": "Ainda não conecta? Algum amigo que tenha o Fortiva no Android ou em um computador pode ajudar.",
   "peerReceiveAgain": "Você já tem este código. Peça ao seu amigo para mostrar o próximo.",
   "peerReceivePasteNotOurs": "O que você copiou não é do Fortiva. Copie a mensagem inteira do seu amigo e tente de novo.",
   "peerReceiveNoPhoto": "A câmera não devolveu a foto. Tire a foto com o app de câmera e depois toque em \"{action}\".",

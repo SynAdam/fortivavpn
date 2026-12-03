@@ -2409,6 +2409,10 @@ class SVi extends S {
       'Vẫn chưa kết nối được? Bạn bè có Fortiva hoạt động bình thường có thể giúp bạn từ điện thoại của họ.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Vẫn chưa kết nối được? Bạn bè có Fortiva trên Android hoặc máy tính có thể giúp bạn.';
+
+  @override
   String get peerReceiveAgain =>
       'Bạn đã có mã này rồi. Hãy nhờ bạn bè cho xem mã tiếp theo.';
 

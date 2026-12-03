@@ -2461,6 +2461,10 @@ class SEs extends S {
       '¿Sigues sin poder conectarte? Si Fortiva le funciona a algún amigo, puede ayudarte desde su teléfono.';
 
   @override
+  String get peerOfferBodyIos =>
+      '¿Sigues sin poder conectarte? Si algún amigo tiene Fortiva en Android o en una computadora, puede ayudarte.';
+
+  @override
   String get peerReceiveAgain =>
       'Ya tienes este código. Pídele a tu amigo que te muestre el siguiente.';
 

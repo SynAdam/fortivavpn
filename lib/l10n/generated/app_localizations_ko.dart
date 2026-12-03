@@ -2278,6 +2278,10 @@ class SKo extends S {
       '아직 연결되지 않나요? Fortiva가 잘 되는 친구가 자기 휴대폰으로 도와줄 수 있습니다.';
 
   @override
+  String get peerOfferBodyIos =>
+      '아직 연결되지 않나요? Android 또는 컴퓨터에 Fortiva가 있는 친구가 도와줄 수 있습니다.';
+
+  @override
   String get peerReceiveAgain => '이미 읽은 코드입니다. 친구에게 다음 코드를 보여 달라고 하세요.';
 
   @override

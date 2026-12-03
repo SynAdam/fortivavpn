@@ -2410,6 +2410,10 @@ class SUr extends S {
       'اب بھی کنیکٹ نہیں ہو رہا؟ جس دوست کا Fortiva چل رہا ہو، وہ اپنے فون سے مدد کر سکتے ہیں۔';
 
   @override
+  String get peerOfferBodyIos =>
+      'اب بھی کنیکٹ نہیں ہو رہا؟ جس دوست کے پاس اینڈرائیڈ یا کمپیوٹر پر Fortiva ہو، وہ مدد کر سکتے ہیں۔';
+
+  @override
   String get peerReceiveAgain =>
       'یہ کوڈ آپ کے پاس پہلے سے ہے۔ اپنے دوست سے کہیں کہ اگلا کوڈ دکھائیں۔';
 

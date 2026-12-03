@@ -2460,6 +2460,10 @@ class SDe extends S {
       'Immer noch keine Verbindung? Freunde, bei denen Fortiva funktioniert, können dir von ihrem Handy aus helfen.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Immer noch keine Verbindung? Freunde, die Fortiva auf Android oder einem Computer haben, können dir helfen.';
+
+  @override
   String get peerReceiveAgain =>
       'Diesen Code hast du schon. Bitte deinen Freund, dir den nächsten zu zeigen.';
 

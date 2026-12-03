@@ -631,6 +631,7 @@
   "peerReceiveUnavailable": "Bu telefon bunu yapamıyor. Başka bir yol deneyin.",
   "peerReceiveNothingToPaste": "Henüz bir şey kopyalanmadı. Arkadaşınızın gönderdiğini kopyalayın, sonra buraya tekrar dokunun.",
   "peerOfferBody": "Hâlâ bağlanamıyor musunuz? Fortiva'sı çalışan arkadaşınız kendi telefonundan yardım edebilir.",
+  "peerOfferBodyIos": "Hâlâ bağlanamıyor musunuz? Android'de veya bilgisayarda Fortiva'sı olan arkadaşınız yardım edebilir.",
   "peerReceiveAgain": "Bu kod sizde zaten var. Arkadaşınızdan sonraki kodu göstermesini isteyin.",
   "peerReceivePasteNotOurs": "Kopyaladığınız şey Fortiva'dan değil. Arkadaşınızın mesajının tamamını kopyalayın, sonra tekrar deneyin.",
   "peerReceiveNoPhoto": "Fotoğraf kameradan gelmedi. Fotoğrafı kamera uygulamasıyla çekin, sonra \"{action}\" düğmesine dokunun.",

@@ -2275,6 +2275,10 @@ class SJa extends S {
       'まだ接続できませんか？Fortiva が使えている友達がいれば、その友達のスマホから手伝ってもらえます。';
 
   @override
+  String get peerOfferBodyIos =>
+      'まだ接続できませんか？Android またはパソコンで Fortiva を使っている友達がいれば、手伝ってもらえます。';
+
+  @override
   String get peerReceiveAgain => 'このコードはすでに読み取り済みです。友達に次のコードを見せてもらってください。';
 
   @override

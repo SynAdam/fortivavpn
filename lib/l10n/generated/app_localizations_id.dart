@@ -2416,6 +2416,10 @@ class SId extends S {
       'Masih belum bisa terhubung? Teman yang Fortiva-nya berfungsi bisa membantu dari ponselnya.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Masih belum bisa terhubung? Teman yang punya Fortiva di Android atau komputer bisa membantu.';
+
+  @override
   String get peerReceiveAgain =>
       'Anda sudah punya kode ini. Minta teman Anda menunjukkan kode berikutnya.';
 

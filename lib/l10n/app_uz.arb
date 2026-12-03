@@ -631,6 +631,7 @@
   "peerReceiveUnavailable": "Bu telefon buni qila olmaydi. Boshqa usulni sinab koʻring.",
   "peerReceiveNothingToPaste": "Hali hech narsa nusxalanmagan. Doʻstingiz yuborganini nusxalang, soʻng bu yerni yana bosing.",
   "peerOfferBody": "Hali ham ulanib boʻlmayaptimi? Fortiva ilovasi ishlayotgan doʻstingiz oʻz telefonidan yordam bera oladi.",
+  "peerOfferBodyIos": "Hali ham ulanib boʻlmayaptimi? Android yoki kompyuterida Fortiva ilovasi bor doʻstingiz yordam bera oladi.",
   "peerReceiveAgain": "Bu kod sizda allaqachon bor. Doʻstingizdan keyingisini koʻrsatishini soʻrang.",
   "peerReceivePasteNotOurs": "Nusxalaganingiz Fortiva ilovasidan emas. Doʻstingiz xabarini toʻliq nusxalang, soʻng qayta urinib koʻring.",
   "peerReceiveNoPhoto": "Kamera suratni qaytarmadi. Suratni kamera ilovasida oling, soʻng \"{action}\" tugmasini bosing.",

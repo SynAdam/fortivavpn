@@ -2430,6 +2430,10 @@ class SEn extends S {
       'Still cannot connect? A friend whose Fortiva works can help from their phone.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Still cannot connect? A friend who has Fortiva on Android or a computer can help.';
+
+  @override
   String get peerReceiveAgain =>
       'You already have this code. Ask your friend to show the next one.';
 

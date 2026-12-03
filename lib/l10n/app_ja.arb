@@ -631,6 +631,7 @@
   "peerReceiveUnavailable": "このスマホではできません。別の方法をお試しください。",
   "peerReceiveNothingToPaste": "まだ何もコピーされていません。友達から届いた内容をコピーしてから、もう一度ここをタップしてください。",
   "peerOfferBody": "まだ接続できませんか？Fortiva が使えている友達がいれば、その友達のスマホから手伝ってもらえます。",
+  "peerOfferBodyIos": "まだ接続できませんか？Android またはパソコンで Fortiva を使っている友達がいれば、手伝ってもらえます。",
   "peerReceiveAgain": "このコードはすでに読み取り済みです。友達に次のコードを見せてもらってください。",
   "peerReceivePasteNotOurs": "コピーした内容は Fortiva のものではありません。友達のメッセージ全体をコピーして、もう一度お試しください。",
   "peerReceiveNoPhoto": "カメラから写真が返ってきませんでした。カメラアプリで撮影してから、「{action}」をタップしてください。",

@@ -2446,6 +2446,10 @@ class SUz extends S {
       'Hali ham ulanib boʻlmayaptimi? Fortiva ilovasi ishlayotgan doʻstingiz oʻz telefonidan yordam bera oladi.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Hali ham ulanib boʻlmayaptimi? Android yoki kompyuterida Fortiva ilovasi bor doʻstingiz yordam bera oladi.';
+
+  @override
   String get peerReceiveAgain =>
       'Bu kod sizda allaqachon bor. Doʻstingizdan keyingisini koʻrsatishini soʻrang.';
 

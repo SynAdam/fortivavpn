@@ -2460,6 +2460,10 @@ class SAr extends S {
       'ما زال الاتصال متعذرًا؟ يمكن لصديق يعمل لديه Fortiva أن يساعدك من هاتفه.';
 
   @override
+  String get peerOfferBodyIos =>
+      'ما زال الاتصال متعذرًا؟ يمكن لصديق لديه Fortiva على أندرويد أو على كمبيوتر أن يساعدك.';
+
+  @override
   String get peerReceiveAgain =>
       'هذا الرمز لديك بالفعل. اطلب من صديقك أن يعرض الرمز التالي.';
 

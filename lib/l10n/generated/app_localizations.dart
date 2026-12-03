@@ -3915,6 +3915,12 @@ abstract class S {
   /// **'Still cannot connect? A friend whose Fortiva works can help from their phone.'**
   String get peerOfferBody;
 
+  /// Note on the home screen in the iOS app, in place of peerOfferBody. The iOS app cannot help a friend connect, so the friend needs Fortiva on an Android phone or on a computer. Use the words of peerReceiveBodyIos for Android and a computer. The button under it is peerReceiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Still cannot connect? A friend who has Fortiva on Android or a computer can help.'**
+  String get peerOfferBodyIos;
+
   /// After a photo of a code this phone has already read.
   ///
   /// In en, this message translates to:

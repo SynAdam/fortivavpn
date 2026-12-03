@@ -71,6 +71,7 @@ import 'invite_tree_intro_screen.dart';
 import 'language_setup_screen.dart';
 import 'my_servers_screen.dart';
 import 'peer_receive_screen.dart';
+import 'peer_share_screen.dart';
 import 'premium_screen.dart';
 import 'server_list_screen.dart';
 import 'settings_screen.dart';
@@ -1831,12 +1832,17 @@ class _HomeScreenState extends State<HomeScreen> {
         _errorBar(l10n, vpn, flow, dedicated, serverState, active),
 
       // Every other place to get what the app needs has failed. A friend's
-      // phone standing next to this one is the place left.
+      // phone standing next to this one is the place left. Where this
+      // platform offers no Help a friend connect (iOS,
+      // PeerShareScreen.offered), the note names the friend's devices that
+      // can help, as Get help from a friend does.
       if (_offerFriend(bootstrap, vpn, flow, active))
         _ErrorBar(
           tone: _Tone.info,
           icon: Icons.phonelink_ring_outlined,
-          message: l10n.peerOfferBody,
+          message: PeerShareScreen.offered
+              ? l10n.peerOfferBody
+              : l10n.peerOfferBodyIos,
           actionLabel: l10n.peerReceiveTitle,
           onAction: () => PeerReceiveScreen.open(context),
           onDismiss: () => setState(() => _friendOfferClosed = true),

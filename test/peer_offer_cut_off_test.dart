@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -181,4 +182,30 @@ void main() {
     await pumpHome(tester, ConnectStage.idle);
     expect(find.text(offer), findsNothing);
   });
+
+  // iOS has no Help a friend connect, so its note names the friend's
+  // devices that can help (decided 2026-12-03). Every other platform keeps
+  // its note.
+  const offerIos =
+      'Still cannot connect? A friend who has Fortiva on Android or a '
+      'computer can help.';
+
+  testWidgets(
+    'on iOS the note names a friend with Fortiva on Android or a computer; '
+    'elsewhere as before',
+    (tester) async {
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      await pumpHome(tester, ConnectStage.failed);
+      expect(find.text(offerIos), ios ? findsOneWidget : findsNothing);
+      expect(find.text(offer), ios ? findsNothing : findsOneWidget);
+      // The button under it is the same everywhere.
+      expect(find.text('Get help from a friend'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+    }),
+  );
 }

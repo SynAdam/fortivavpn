@@ -2446,6 +2446,10 @@ class SPt extends S {
       'Ainda não conecta? Algum amigo com o Fortiva funcionando pode ajudar pelo celular dele.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Ainda não conecta? Algum amigo que tenha o Fortiva no Android ou em um computador pode ajudar.';
+
+  @override
   String get peerReceiveAgain =>
       'Você já tem este código. Peça ao seu amigo para mostrar o próximo.';
 

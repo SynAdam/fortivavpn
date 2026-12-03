@@ -2201,6 +2201,10 @@
   "@peerOfferBody": {
     "description": "Note on the home screen when connecting failed and the app could not get anything newer by itself. The button under it is peerReceiveTitle."
   },
+  "peerOfferBodyIos": "Still cannot connect? A friend who has Fortiva on Android or a computer can help.",
+  "@peerOfferBodyIos": {
+    "description": "Note on the home screen in the iOS app, in place of peerOfferBody. The iOS app cannot help a friend connect, so the friend needs Fortiva on an Android phone or on a computer. Use the words of peerReceiveBodyIos for Android and a computer. The button under it is peerReceiveTitle."
+  },
   "peerReceiveAgain": "You already have this code. Ask your friend to show the next one.",
   "@peerReceiveAgain": {
     "description": "After a photo of a code this phone has already read."

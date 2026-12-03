@@ -2404,6 +2404,10 @@ class STr extends S {
       'Hâlâ bağlanamıyor musunuz? Fortiva\'sı çalışan arkadaşınız kendi telefonundan yardım edebilir.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Hâlâ bağlanamıyor musunuz? Android\'de veya bilgisayarda Fortiva\'sı olan arkadaşınız yardım edebilir.';
+
+  @override
   String get peerReceiveAgain =>
       'Bu kod sizde zaten var. Arkadaşınızdan sonraki kodu göstermesini isteyin.';
 

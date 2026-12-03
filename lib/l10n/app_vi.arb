@@ -631,6 +631,7 @@
   "peerReceiveUnavailable": "Điện thoại này không làm được việc đó. Hãy thử cách khác.",
   "peerReceiveNothingToPaste": "Chưa sao chép gì. Hãy sao chép nội dung bạn bè đã gửi, rồi chạm lại vào đây.",
   "peerOfferBody": "Vẫn chưa kết nối được? Bạn bè có Fortiva hoạt động bình thường có thể giúp bạn từ điện thoại của họ.",
+  "peerOfferBodyIos": "Vẫn chưa kết nối được? Bạn bè có Fortiva trên Android hoặc máy tính có thể giúp bạn.",
   "peerReceiveAgain": "Bạn đã có mã này rồi. Hãy nhờ bạn bè cho xem mã tiếp theo.",
   "peerReceivePasteNotOurs": "Nội dung bạn sao chép không phải từ Fortiva. Hãy sao chép toàn bộ tin nhắn của bạn bè, rồi thử lại.",
   "peerReceiveNoPhoto": "Máy ảnh không trả lại ảnh. Hãy chụp ảnh bằng ứng dụng máy ảnh, rồi chạm \"{action}\".",

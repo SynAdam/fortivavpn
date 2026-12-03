@@ -2516,6 +2516,10 @@ class SUk extends S {
       'Досі не вдається підключитися? Друг, у якого працює Fortiva, може допомогти зі свого телефону.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Досі не вдається підключитися? Друг, у якого є Fortiva на Android або на комп\'ютері, може допомогти.';
+
+  @override
   String get peerReceiveAgain =>
       'Цей код у вас уже є. Попросіть друга показати наступний.';
 

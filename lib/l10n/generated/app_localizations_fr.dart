@@ -2478,6 +2478,10 @@ class SFr extends S {
       'Toujours pas de connexion ? Si Fortiva fonctionne chez vos amis, ils peuvent vous aider depuis leur téléphone.';
 
   @override
+  String get peerOfferBodyIos =>
+      'Toujours pas de connexion ? Des amis qui ont Fortiva sur Android ou sur un ordinateur peuvent vous aider.';
+
+  @override
   String get peerReceiveAgain =>
       'Vous avez déjà ce code. Demandez à votre ami de vous montrer le suivant.';
 

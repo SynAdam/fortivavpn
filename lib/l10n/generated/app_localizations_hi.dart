@@ -2431,6 +2431,10 @@ class SHi extends S {
       'अब भी कनेक्ट नहीं हो रहा? जिस दोस्त का Fortiva चल रहा है, वे अपने फ़ोन से मदद कर सकते हैं।';
 
   @override
+  String get peerOfferBodyIos =>
+      'अब भी कनेक्ट नहीं हो रहा? जिस दोस्त के पास Android या कंप्यूटर पर Fortiva है, वे मदद कर सकते हैं।';
+
+  @override
   String get peerReceiveAgain =>
       'यह कोड आपके पास पहले से है। अपने दोस्त से अगला कोड दिखाने को कहें।';
 

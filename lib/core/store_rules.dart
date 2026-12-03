@@ -35,9 +35,10 @@ abstract final class StoreRules {
   /// setting only Android has, such as always-on VPN. False on iOS, which
   /// shows a sentence that is true for it, or no sentence.
   ///
-  /// One iOS sentence names Android on purpose (decided 2026-12-03): Get
-  /// help from a friend says which of a friend's devices can help, because
-  /// iOS has no Help a friend connect (peerReceiveBodyIos).
+  /// Two iOS sentences name Android on purpose (decided 2026-12-03): Get
+  /// help from a friend and the home screen's note that leads to it say
+  /// which of a friend's devices can help, because iOS has no Help a friend
+  /// connect (peerReceiveBodyIos, peerOfferBodyIos).
   static bool get namesAndroid => !_ios;
 
   /// Whether the app may list, test or dial community links: servers

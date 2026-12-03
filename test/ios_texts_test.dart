@@ -33,7 +33,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   servers on iOS (StoreRules.usesCommunityLinks), and its name and lines
 ///   say so.
 /// - Get help from a friend says that the friend's Fortiva must be on
-///   Android or a computer, because iOS has no Help a friend connect.
+///   Android or a computer, because iOS has no Help a friend connect. So
+///   does the home screen's note that leads to it.
 ///
 /// Every name and address here is made up.
 
@@ -472,6 +473,97 @@ void main() {
           expect(value, isNot(contains(mark)), reason: lang);
         }
       }
+    });
+
+    group('the home screen note on iOS', () {
+      /// Each language's word for a computer, as peerReceiveBodyIos has it.
+      const computer = {
+        'ar': 'كمبيوتر',
+        'de': 'Computer',
+        'en': 'computer',
+        'es': 'computadora',
+        'fa': 'کامپیوتر',
+        'fr': 'ordinateur',
+        'hi': 'कंप्यूटर',
+        'id': 'komputer',
+        'ja': 'パソコン',
+        'ko': '컴퓨터',
+        'pt': 'computador',
+        'ru': 'компьютер',
+        'tr': 'bilgisayar',
+        'uk': "комп'ютер",
+        'ur': 'کمپیوٹر',
+        'uz': 'kompyuter',
+        'vi': 'máy tính',
+        'zh': '电脑',
+      };
+
+      /// The longest run of characters [a] and [b] both have.
+      String sharedRun(String a, String b) {
+        var best = '';
+        var row = List<int>.filled(b.length + 1, 0);
+        for (var i = 1; i <= a.length; i++) {
+          final next = List<int>.filled(b.length + 1, 0);
+          for (var j = 1; j <= b.length; j++) {
+            if (a[i - 1] != b[j - 1]) continue;
+            next[j] = row[j - 1] + 1;
+            if (next[j] > best.length) {
+              best = a.substring(i - next[j], i);
+            }
+          }
+          row = next;
+        }
+        return best;
+      }
+
+      /// The question the note opens with, up to its question mark.
+      String question(String text) =>
+          RegExp(r'^[^?？؟]*[?？؟]').firstMatch(text)![0]!;
+
+      test('every language has a word for a computer here', () {
+        expect(computer.keys.toList()..sort(), _langs);
+      });
+
+      for (final lang in _langs) {
+        test('[$lang] opens as the note elsewhere does, names Fortiva on '
+            'Android or a computer in the words of Get help from a friend, '
+            'and is translated', () {
+          final arb = _arb(lang);
+          final english = _arb('en');
+          final value = (arb['peerOfferBodyIos'] ?? '') as String;
+          expect(value, isNotEmpty, reason: lang);
+          expect(lookupS(Locale(lang)).peerOfferBodyIos, value, reason: lang);
+          final others = arb['peerOfferBody'] as String;
+          expect(value, isNot(others), reason: lang);
+          if (lang != 'en') {
+            expect(value, isNot(english['peerOfferBodyIos']), reason: lang);
+          }
+          expect(question(value), question(others), reason: lang);
+          expect(value, contains('Fortiva'), reason: lang);
+
+          // Android and a computer, side by side as Get help from a friend
+          // says them.
+          final android = RegExp(
+            r'(Android|أندرويد|اندروید|اینڈرائیڈ)',
+          ).firstMatch(arb['vpnPermissionDenied'] as String)![0]!;
+          final run = sharedRun(value, arb['peerReceiveBodyIos'] as String);
+          expect(run, contains(android), reason: '$lang: "$run"');
+          expect(run, contains(computer[lang]), reason: '$lang: "$run"');
+          for (final mark in _marks) {
+            expect(value, isNot(contains(mark)), reason: lang);
+          }
+        });
+      }
+
+      test('[zh] the note and Get help from a friend say 您, as the rest '
+          'of the app does', () {
+        final arb = _arb('zh');
+        for (final key in ['peerOfferBodyIos', 'peerReceiveBodyIos']) {
+          final value = arb[key] as String;
+          expect(value, contains('您'), reason: key);
+          expect(value, isNot(contains('你')), reason: key);
+        }
+      });
     });
   });
 }

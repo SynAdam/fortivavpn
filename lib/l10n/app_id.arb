@@ -631,6 +631,7 @@
   "peerReceiveUnavailable": "Ponsel ini tidak bisa melakukannya. Coba cara lain.",
   "peerReceiveNothingToPaste": "Belum ada yang disalin. Salin kiriman teman Anda, lalu ketuk di sini lagi.",
   "peerOfferBody": "Masih belum bisa terhubung? Teman yang Fortiva-nya berfungsi bisa membantu dari ponselnya.",
+  "peerOfferBodyIos": "Masih belum bisa terhubung? Teman yang punya Fortiva di Android atau komputer bisa membantu.",
   "peerReceiveAgain": "Anda sudah punya kode ini. Minta teman Anda menunjukkan kode berikutnya.",
   "peerReceivePasteNotOurs": "Yang Anda salin bukan dari Fortiva. Salin seluruh pesan teman Anda, lalu coba lagi.",
   "peerReceiveNoPhoto": "Kamera tidak mengembalikan fotonya. Ambil foto dengan aplikasi kamera, lalu ketuk \"{action}\".",

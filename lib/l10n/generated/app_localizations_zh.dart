@@ -2211,7 +2211,7 @@ class SZh extends S {
 
   @override
   String peerReceiveBodyIos(String action, String copy) {
-    return '请让在 Android 或电脑上装有 Fortiva 的好友打开应用内的设置，点击「$action」。然后请对方点击「$copy」，把文字用消息发给你，收到后粘贴到这里。';
+    return '请让在 Android 或电脑上装有 Fortiva 的好友打开应用内的设置，点击「$action」。然后请对方点击「$copy」，把文字用消息发给您，收到后粘贴到这里。';
   }
 
   @override
@@ -2251,6 +2251,9 @@ class SZh extends S {
 
   @override
   String get peerOfferBody => '还是无法连接？如果有好友的 Fortiva 能正常使用，对方可以用自己的手机帮您连接。';
+
+  @override
+  String get peerOfferBodyIos => '还是无法连接？在 Android 或电脑上装有 Fortiva 的好友可以帮您连接。';
 
   @override
   String get peerReceiveAgain => '您已经有这个二维码了。请让好友给您看下一个二维码。';
