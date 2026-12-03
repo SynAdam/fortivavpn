@@ -442,6 +442,12 @@
       "path": "built",
       "category": "link-reading",
       "reason": "Xray-core discussion 716 shows a vmess link without a query among its examples and gives every field a default, so Go reads it as tcp without security, cipher auto; Android refuses it."
+    },
+    {
+      "id": "vmess.uri-grpc-none-cipher",
+      "path": "config.outbounds.proxy.settings.vnext[0].users[0].security",
+      "category": "link-reading",
+      "reason": "Xray-core discussion 716 names the VMess cipher encryption, so Go dials the cipher the link names (link.fromURI); Android builds auto from every vmess URI link. A VMess server takes the cipher the client picks."
     }
   ],
   "gaps": [
