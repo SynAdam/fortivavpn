@@ -35,8 +35,8 @@ type Options struct {
 	// Place answers "place". Nil leaves the call out.
 	Place func() map[string]any
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
-	// "connect", "watch" and "disconnect", "networkChanged", and
-	// "checkLink" for the app's connect. The extension starts a tunnel in
+	// "connect", "watch" and "disconnect", "networkChanged",
+	// "selfCheck", and "checkLink" for the app's connect. The extension starts a tunnel in
 	// two steps, and the second step takes a file descriptor, so it is a
 	// function of the binding of its own (FortivaAttachTun) rather than a
 	// call.
@@ -119,7 +119,7 @@ func Handler(o Options) control.Handler {
 		}
 
 		if o.IOS {
-			return iosCall(eng, method, params)
+			return iosCall(ctx, eng, method, params)
 		}
 		return desktopCall(ctx, o, method, params)
 	}
@@ -167,7 +167,7 @@ func desktopCall(ctx context.Context, o Options, method string, params json.RawM
 }
 
 // iosCall answers the calls only the iOS extension has.
-func iosCall(eng *engine.Engine, method string, params json.RawMessage) (any, error) {
+func iosCall(ctx context.Context, eng *engine.Engine, method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "prepare":
 		// The first half of a start: it returns once the doors answered,
@@ -187,6 +187,20 @@ func iosCall(eng *engine.Engine, method string, params json.RawMessage) (any, er
 	case "networkChanged":
 		eng.NetworkChanged()
 		return nil, nil
+
+	case "selfCheck":
+		// The tunnel's check of its own door while the app is away, which
+		// the extension runs on a timer (engine.SelfCheck). online is
+		// whether the phone has a network; without it, it has one. The
+		// answer is words and numbers only.
+		p := struct {
+			Online *bool `json:"online"`
+		}{}
+		if err := Decode(params, &p); err != nil {
+			return nil, err
+		}
+		online := p.Online == nil || *p.Online
+		return eng.SelfCheck(ctx, online), nil
 
 	case "checkLink":
 		// Whether the core can read a link and make its outbound, without

@@ -22,6 +22,7 @@
 		F0C0E1A2B3C4D5E6F7000202 /* TunnelPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000102 /* TunnelPayload.swift */; };
 		F0C0E1A2B3C4D5E6F7000203 /* TunnelRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000103 /* TunnelRecord.swift */; };
 		F0C0E1A2B3C4D5E6F7000204 /* PathFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000104 /* PathFacts.swift */; };
+		F0C0E1A2B3C4D5E6F700020B /* SelfCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F700010B /* SelfCheck.swift */; };
 		F0C0E1A2B3C4D5E6F7000205 /* TunnelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000105 /* TunnelManager.swift */; };
 		F0C0E1A2B3C4D5E6F7000206 /* TunnelChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000106 /* TunnelChannel.swift */; };
 		F0C0E1A2B3C4D5E6F7000207 /* NetworkFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000107 /* NetworkFacts.swift */; };
@@ -30,6 +31,7 @@
 		F0C0E1A2B3C4D5E6F7000302 /* TunnelPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000102 /* TunnelPayload.swift */; };
 		F0C0E1A2B3C4D5E6F7000303 /* TunnelRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000103 /* TunnelRecord.swift */; };
 		F0C0E1A2B3C4D5E6F7000304 /* PathFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000104 /* PathFacts.swift */; };
+		F0C0E1A2B3C4D5E6F700030B /* SelfCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F700010B /* SelfCheck.swift */; };
 		F0C0E1A2B3C4D5E6F7000308 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000108 /* PacketTunnelProvider.swift */; };
 		F0C0E1A2B3C4D5E6F7000309 /* geoip.dat in Resources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F7000109 /* geoip.dat */; };
 		F0C0E1A2B3C4D5E6F700030A /* geosite.dat in Resources */ = {isa = PBXBuildFile; fileRef = F0C0E1A2B3C4D5E6F700010A /* geosite.dat */; };
@@ -103,6 +105,7 @@
 		F0C0E1A2B3C4D5E6F7000102 /* TunnelPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelPayload.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000103 /* TunnelRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelRecord.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000104 /* PathFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathFacts.swift; sourceTree = "<group>"; };
+		F0C0E1A2B3C4D5E6F700010B /* SelfCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfCheck.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000105 /* TunnelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelManager.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000106 /* TunnelChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelChannel.swift; sourceTree = "<group>"; };
 		F0C0E1A2B3C4D5E6F7000107 /* NetworkFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkFacts.swift; sourceTree = "<group>"; };
@@ -229,6 +232,7 @@
 				F0C0E1A2B3C4D5E6F7000102 /* TunnelPayload.swift */,
 				F0C0E1A2B3C4D5E6F7000103 /* TunnelRecord.swift */,
 				F0C0E1A2B3C4D5E6F7000104 /* PathFacts.swift */,
+				F0C0E1A2B3C4D5E6F700010B /* SelfCheck.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -534,6 +538,7 @@
 				F0C0E1A2B3C4D5E6F7000302 /* TunnelPayload.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000303 /* TunnelRecord.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000304 /* PathFacts.swift in Sources */,
+				F0C0E1A2B3C4D5E6F700030B /* SelfCheck.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000308 /* PacketTunnelProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -548,6 +553,7 @@
 				F0C0E1A2B3C4D5E6F7000202 /* TunnelPayload.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000203 /* TunnelRecord.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000204 /* PathFacts.swift in Sources */,
+				F0C0E1A2B3C4D5E6F700020B /* SelfCheck.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000205 /* TunnelManager.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000206 /* TunnelChannel.swift in Sources */,
 				F0C0E1A2B3C4D5E6F7000207 /* NetworkFacts.swift in Sources */,

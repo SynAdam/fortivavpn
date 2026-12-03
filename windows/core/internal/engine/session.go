@@ -296,13 +296,37 @@ func rank(sorted []int64, fraction float64) *int64 {
 // door's position: proxy@N is door N, and the one door of a tunnel without a
 // group is "proxy", door 0. A group dials nothing itself, so its own
 // counters, under "proxy" too, add nothing. direct and block are not the
-// tunnel.
-func doorTraffic(feature any) (map[int]doorBytes, bool) {
-	manager, isManager := feature.(stats.Manager)
-	if !isManager || manager == nil {
+// tunnel. What it takes is kept in tally too, which may be nil.
+func doorTraffic(feature any, tally *byteTally) (map[int]doorBytes, bool) {
+	if manager, isManager := feature.(stats.Manager); !isManager || manager == nil {
 		return nil, false
 	}
 	out := map[int]doorBytes{}
+	tally.lock()
+	defer tally.unlock()
+	visitDoorCounters(feature, func(index int, up bool, counter stats.Counter) {
+		b := out[index]
+		if up {
+			b.up += counter.Set(0)
+		} else {
+			b.down += counter.Set(0)
+		}
+		out[index] = b
+	})
+	for index, b := range out {
+		tally.addLocked(index, b)
+	}
+	return out, true
+}
+
+// visitDoorCounters calls visit for every byte counter of a door, with the
+// door's position and whether the counter counts bytes up (see
+// doorTraffic).
+func visitDoorCounters(feature any, visit func(index int, up bool, counter stats.Counter)) {
+	manager, isManager := feature.(stats.Manager)
+	if !isManager || manager == nil {
+		return
+	}
 	manager.VisitCounters(func(name string, counter stats.Counter) bool {
 		parts := strings.Split(name, ">>>")
 		if len(parts) != 4 || parts[0] != "outbound" || !strings.HasPrefix(parts[1], config.ProxyTag) {
@@ -312,17 +336,14 @@ func doorTraffic(feature any) (map[int]doorBytes, bool) {
 		if !ok {
 			index = 0
 		}
-		b := out[index]
 		switch parts[3] {
 		case "uplink":
-			b.up += counter.Set(0)
+			visit(index, true, counter)
 		case "downlink":
-			b.down += counter.Set(0)
+			visit(index, false, counter)
 		}
-		out[index] = b
 		return true
 	})
-	return out, true
 }
 
 // session takes the readings of one tunnel, from the moment its core
@@ -330,6 +351,8 @@ func doorTraffic(feature any) (map[int]doorBytes, bool) {
 // which is a tunnel without readings.
 type session struct {
 	inst *core.Instance
+	// tally keeps what the readings take from the counters (byteTally).
+	tally *byteTally
 
 	mu    sync.Mutex
 	meter *sessionMeter
@@ -339,14 +362,15 @@ type session struct {
 }
 
 // startSession starts the readings of inst, or returns nil when settings
-// is nil.
-func startSession(inst *core.Instance, settings *sessionSettings) *session {
+// is nil. What they take from the counters is kept in tally too.
+func startSession(inst *core.Instance, settings *sessionSettings, tally *byteTally) *session {
 	if settings == nil {
 		return nil
 	}
 	base := time.Now()
 	s := &session{
 		inst:  inst,
+		tally: tally,
 		meter: newSessionMeter(*settings, func() int64 { return time.Since(base).Milliseconds() }),
 		stop:  make(chan struct{}),
 		done:  make(chan struct{}),
@@ -374,7 +398,7 @@ func (s *session) run(every time.Duration) {
 // readLocked takes one reading. s.mu must be held, so a reading and a
 // report never split the counters between them.
 func (s *session) readLocked() {
-	reading, ok := doorTraffic(s.inst.GetFeature(stats.ManagerType()))
+	reading, ok := doorTraffic(s.inst.GetFeature(stats.ManagerType()), s.tally)
 	if !ok {
 		reading = nil
 	}

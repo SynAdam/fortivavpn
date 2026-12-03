@@ -197,6 +197,10 @@ func TestInitAndCalls(t *testing.T) {
 	if r := call(t, "connect", map[string]any{"link": "x"}); r.OK || r.Error.Code != "UNKNOWN_METHOD" {
 		t.Fatalf("connect is the desktop's: %+v", r)
 	}
+	// The extension's timer call: words and numbers, here with no tunnel.
+	if r := call(t, "selfCheck", map[string]any{"online": true}); !r.OK || !strings.Contains(string(r.Result), `"result":"down"`) {
+		t.Fatalf("selfCheck with no tunnel: %s %+v", r.Result, r.Error)
+	}
 	raw := []byte(`{"v": 2, "method": "hello"}`)
 	if r := decodeReply(t, Call(raw)); r.OK || r.Error.Code != "VERSION" {
 		t.Fatalf("another protocol: %+v", r)

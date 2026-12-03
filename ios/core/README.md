@@ -135,7 +135,8 @@ and a reason, or `NOT_CONNECTED` when a `stop` or another `prepare`
 replaced it meanwhile), `stop`, `tunnelStats`, `realPing` and
 `realPingDetail` (`{link, doorOutbound?, splitter?, timeoutMs?, timed?}`,
 as the desktop pipe takes them), `setNat64` (`{prefixes, ipv4}`, from the system's
-path), `networkChanged`, `diagnostics`, `logs`, and the app's `reach`
+path), `networkChanged`, `selfCheck` (`{online?}`; answers words and
+numbers only), `diagnostics`, `logs`, and the app's `reach`
 (`{urls, timeoutMs?, answer?}`: asks the addresses at once and answers
 `{ok, ms, url?}`).
 

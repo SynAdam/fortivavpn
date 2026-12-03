@@ -1972,6 +1972,32 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertNotNil(map["elapsedMs"] as? Int)
     }
 
+    /// The real core answers the extension's timer call with words and
+    /// numbers: with no tunnel up, "down", and a parameter it does not know
+    /// is refused.
+    func testTheExtensionsSelfCheckInTheCore() {
+        let (online, offline, misspelt) = onBackground { () -> (CoreAnswer, CoreAnswer, CoreAnswer) in
+            _ = self.initCore(assets: false)
+            return (self.core.call("selfCheck", ["online": true]),
+                    self.core.call("selfCheck", ["online": false]),
+                    self.core.call("selfCheck", ["onlne": true]))
+        }
+        for answer in [online, offline] {
+            XCTAssertTrue(answer.ok, answer.message ?? "")
+            XCTAssertEqual(answer.map?["result"] as? String, "down")
+            let check = SelfCheckAnswer(answer.map)
+            XCTAssertEqual(check?.fetched, false)
+            for (key, value) in answer.map ?? [:] {
+                if let word = value as? String {
+                    XCTAssertNotNil(TunnelRecord.word(word), key)
+                } else {
+                    XCTAssertTrue(value is NSNumber, key)
+                }
+            }
+        }
+        XCTAssertEqual(misspelt.code, "BAD_REQUEST")
+    }
+
     /// What the extension sends for an IPv6-only network whose reading found
     /// no prefix keeps translation on in the real core. The empty list sent
     /// before turned it off.
@@ -2030,6 +2056,215 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertEqual(prepared.map?["state"] as? String, "failed")
         XCTAssertEqual(StartFailure.fromCore(reason: prepared.map?["reason"] as? String), .verifyFailed)
         XCTAssertTrue(stopped.ok)
+    }
+}
+
+// MARK: - The tunnel's own check (design PR 19)
+
+/// The timer the extension calls the core's selfCheck with, as the
+/// extension drives it: start once connected, pause in sleep(), resume in
+/// wake(), stop with the tunnel. The intervals are cut to fractions of a
+/// second; the extension uses SelfCheckTimer.every.
+final class SelfCheckTimerTests: XCTestCase {
+    let queue = DispatchQueue(label: "self-check-tests")
+    let every: TimeInterval = 0.2
+
+    /// Calls made, with the time each began.
+    final class Calls {
+        private let lock = NSLock()
+        private var times: [Date] = []
+        var count: Int { lock.lock(); defer { lock.unlock() }; return times.count }
+        var all: [Date] { lock.lock(); defer { lock.unlock() }; return times }
+        func add() { lock.lock(); times.append(Date()); lock.unlock() }
+    }
+
+    func timer(_ calls: Calls, during: (() -> Void)? = nil) -> SelfCheckTimer {
+        let timer = SelfCheckTimer(queue: queue, every: every, leeway: .milliseconds(0))
+        timer.onFire = {
+            calls.add()
+            during?()
+        }
+        return timer
+    }
+
+    func pass(_ seconds: TimeInterval) {
+        let done = expectation(description: "time passes")
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { done.fulfill() }
+        wait(for: [done], timeout: seconds + 5)
+    }
+
+    func testItCallsEveryIntervalWhileATunnelIsUp() {
+        let calls = Calls()
+        let timer = timer(calls)
+        timer.start()
+        XCTAssertEqual(calls.count, 0, "no call at the start itself")
+        pass(every * 3.5)
+        XCTAssertGreaterThanOrEqual(calls.count, 2)
+        XCTAssertLessThanOrEqual(calls.count, 3)
+        timer.stop()
+        let stopped = calls.count
+        pass(every * 3)
+        XCTAssertEqual(calls.count, stopped, "a call after the stop")
+        XCTAssertFalse(timer.waiting)
+    }
+
+    /// A call that takes long pushes the next one: two calls never begin
+    /// closer than the interval plus the call's own time.
+    func testTheNextCallIsTimedFromTheEndOfTheLast() {
+        let calls = Calls()
+        let timer = timer(calls) { Thread.sleep(forTimeInterval: 0.3) }
+        timer.start()
+        pass(every * 6)
+        timer.stop()
+        let times = calls.all
+        XCTAssertGreaterThanOrEqual(times.count, 2)
+        for (a, b) in zip(times, times.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(b.timeIntervalSince(a), every + 0.3 - 0.02)
+        }
+    }
+
+    /// sleep(): the waiting call is dropped and none comes while the phone
+    /// sleeps. wake(): the next call comes a whole interval later.
+    func testSleepPausesTheCheckAndWakeResumesIt() {
+        let calls = Calls()
+        let timer = timer(calls)
+        timer.start()
+        timer.pause()
+        XCTAssertFalse(timer.waiting)
+        pass(every * 3)
+        XCTAssertEqual(calls.count, 0, "a call while asleep")
+
+        let woke = Date()
+        timer.resume()
+        XCTAssertTrue(timer.waiting)
+        pass(every * 1.6)
+        timer.stop()
+        XCTAssertEqual(calls.count, 1)
+        if let first = calls.all.first {
+            XCTAssertGreaterThanOrEqual(first.timeIntervalSince(woke), every - 0.02)
+        }
+    }
+
+    /// Sleep and wake around no tunnel, a wake with no sleep before it, and
+    /// a second wake, start nothing and add no second timer.
+    func testSleepAndWakeWithoutATunnelDoNothing() {
+        let calls = Calls()
+        let timer = timer(calls)
+        timer.pause()
+        timer.resume()
+        XCTAssertFalse(timer.waiting, "a wake started a check with no tunnel")
+        pass(every * 2)
+        XCTAssertEqual(calls.count, 0)
+
+        timer.start()
+        timer.resume()
+        timer.resume()
+        pass(every * 1.5)
+        timer.stop()
+        XCTAssertEqual(calls.count, 1, "a wake with no sleep before it added a timer")
+
+        // The tunnel stops while the phone sleeps: the wake starts nothing.
+        timer.start()
+        timer.pause()
+        timer.stop()
+        timer.resume()
+        XCTAssertFalse(timer.waiting)
+        pass(every * 2)
+        XCTAssertEqual(calls.count, 1)
+    }
+
+    /// The phone sleeps and wakes, or the tunnel stops, while a call runs:
+    /// at most one next call is timed, and none after a stop.
+    func testASleepOrAStopDuringACall() {
+        let calls = Calls()
+        var timerRef: SelfCheckTimer?
+        let timer = timer(calls) {
+            if calls.count == 1 {
+                timerRef?.pause()
+                timerRef?.resume()
+            } else if calls.count == 2 {
+                timerRef?.stop()
+            }
+        }
+        timerRef = timer
+        timer.start()
+        pass(every * 2.5)
+        XCTAssertEqual(calls.count, 2, "sleep and wake during a call timed more than one next call")
+        pass(every * 3)
+        XCTAssertEqual(calls.count, 2, "a call after a stop made during a call")
+        XCTAssertFalse(timer.waiting)
+    }
+
+    func testTheExtensionsIntervalIsTheCoresLeastGap() {
+        // windows/core/internal/engine: SelfCheckEvery is 5 minutes.
+        XCTAssertEqual(SelfCheckTimer.every, 300)
+    }
+}
+
+final class SelfCheckRecordTests: XCTestCase {
+    func testOnlyACheckThatFetchedChangesTheRecord() throws {
+        var record = TunnelRecord(startId: 1_700_000_000_000, state: TunnelRecord.State.running)
+        for word in ["early", "app", "offline", "idle", "carrying", "stopped", "down", "busy"] {
+            let answer = try XCTUnwrap(SelfCheckAnswer(["result": word, "checks": 0, "stalls": 0]))
+            XCTAssertFalse(answer.fetched, word)
+            XCTAssertFalse(record.noteSelfCheck(answer, nowMs: 1), word)
+        }
+        XCTAssertNil(record.selfCheck)
+
+        let stalled = try XCTUnwrap(SelfCheckAnswer([
+            "result": "stalled", "checks": 3, "stalls": 2, "tries": 3, "kicked": true,
+            "up": 4096, "down": 0, "failed": 3, "ms": 20000,
+        ]))
+        XCTAssertTrue(record.noteSelfCheck(stalled, nowMs: 1_700_000_300_000))
+        XCTAssertEqual(record.selfCheck, "stalled")
+        XCTAssertEqual(record.selfCheckMs, 1_700_000_300_000)
+        XCTAssertEqual(record.selfChecks, 3)
+        XCTAssertEqual(record.selfStalls, 2)
+        XCTAssertEqual(stalled.tries, 3)
+        XCTAssertTrue(stalled.kicked)
+
+        let passed = try XCTUnwrap(SelfCheckAnswer(["result": "passed", "checks": 4, "stalls": 2, "tries": 1]))
+        XCTAssertTrue(record.noteSelfCheck(passed, nowMs: 1_700_000_600_000))
+        XCTAssertEqual(record.selfCheck, "passed")
+        XCTAssertEqual(record.selfChecks, 4)
+        XCTAssertEqual(record.selfStalls, 2)
+    }
+
+    func testAnAnswerThatIsNotAWordIsRefused() {
+        XCTAssertNil(SelfCheckAnswer(nil))
+        XCTAssertNil(SelfCheckAnswer(["checks": 1]))
+        XCTAssertNil(SelfCheckAnswer(["result": "Stalled at 192.0.2.1"]))
+        XCTAssertNil(SelfCheckAnswer(["result": testLink]))
+    }
+
+    /// The check's facts reach state.json under snake_case keys, as words
+    /// and numbers, and come back; a result that is not a word does not.
+    func testTheChecksFactsAreKeptInTheRecord() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("state.json")
+
+        var record = TunnelRecord(startId: 1_700_000_000_000, state: TunnelRecord.State.running)
+        record.selfCheck = "stalled"
+        record.selfCheckMs = 1_700_000_300_000
+        record.selfChecks = 2
+        record.selfStalls = 1
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(object["self_check"] as? String, "stalled")
+        XCTAssertEqual(object["self_check_ms"] as? Int64, 1_700_000_300_000)
+        XCTAssertEqual(object["self_checks"] as? Int, 2)
+        XCTAssertEqual(object["self_stalls"] as? Int, 1)
+        let back = try XCTUnwrap(TunnelRecordStore.read(from: url))
+        XCTAssertEqual(back.selfCheck, "stalled")
+        XCTAssertEqual(back.selfChecks, 2)
+
+        record.selfCheck = "Stalled at 192.0.2.1"
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(text.contains("192.0.2.1"))
+        XCTAssertNil(TunnelRecordStore.read(from: url)?.selfCheck)
     }
 }
 

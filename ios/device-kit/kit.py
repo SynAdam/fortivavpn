@@ -1276,10 +1276,11 @@ def cmd_footprint(args, tools: Tools) -> int:
 # The extension's record (state.json in the app group)
 # ---------------------------------------------------------------------------
 
-RECORD_WORDS = ("state", "step", "reason", "stop_reason")
-# The Go heap fields come with design PR 14 (checks and memory).
+RECORD_WORDS = ("state", "step", "reason", "stop_reason", "self_check")
+# The Go heap fields come with design PR 14 (checks and memory), and the
+# tunnel's own check with design PR 19 (Shared/SelfCheck.swift).
 RECORD_NUMBERS = ("v", "start_id", "stop_code", "footprint_mib", "footprint_peak_mib", "go_heap_mib",
-                  "go_heap_peak_mib", "goroutines", "updated_ms")
+                  "go_heap_peak_mib", "goroutines", "self_checks", "self_stalls", "self_check_ms", "updated_ms")
 WORD = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 STOP_CODES = {
     0: "none", 1: "the person stopped it", 2: "the provider failed", 3: "no network",
@@ -1336,6 +1337,13 @@ def record_lines(record: dict, now: dt.datetime | None = None) -> list[str]:
                      f"goroutines {record.get('goroutines', '?')}")
     if record.get("last_crash"):
         lines.append("The core ended the extension's previous run with a crash")
+    if "self_checks" in record:
+        line = (f"The tunnel's own checks while the app was away: {record['self_checks']}, "
+                f"stalled {record.get('self_stalls', 0)}, last {record.get('self_check', 'unknown')}")
+        if isinstance(record.get("self_check_ms"), (int, float)):
+            when = dt.datetime.fromtimestamp(record["self_check_ms"] / 1000, dt.timezone.utc)
+            line += f" at {when.astimezone().strftime('%H:%M')} ({(now - when).total_seconds() / 60:.0f} min ago)"
+        lines.append(line)
     for key, label in (("start_id", "Started"), ("updated_ms", "Last written")):
         if key in record:
             when = dt.datetime.fromtimestamp(record[key] / 1000, dt.timezone.utc)
@@ -1449,9 +1457,13 @@ def fetch_reports(tools: Tools, device: Device, tmp: Path, since: dt.datetime) -
 
 # The extension's fixed lines (PacketTunnelProvider.swift). "kept the end of
 # the last start" is a start that found the last tunnel ended with no stop, as
-# when iOS ended the extension and Connect On Demand started it again.
+# when iOS ended the extension and Connect On Demand started it again. The
+# "self check" lines are the tunnel's own checks that fetched while the app
+# was away (design PR 19), with the counts for this tunnel.
 LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed|sleep|wake"
-                        r"|doors ready: \d+|stop \d+|kept the end of the last start)$")
+                        r"|doors ready: \d+|stop \d+|kept the end of the last start"
+                        r"|self check passed, checks \d+|self check stalled, stalls \d+ of \d+"
+                        r"|self check not run)$")
 # The app's fixed lines (ios/Runner): what its check for another VPN read
 # (NetworkFacts.vpnInterfaceIsUp, which the channel's otherVpn answers from
 # while our tunnel is down), with how many interfaces of each kind it saw,

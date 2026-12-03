@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/xtls/xray-core/core"
+	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/proxy/autoselect"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
@@ -125,6 +126,9 @@ type Options struct {
 	// Adapter returns the TUN interface Capture adds, asked at each connect:
 	// config.Adapter, the Wintun one, when nil.
 	Adapter func() config.AdapterSpec
+	// SelfCheckURL is what the tunnel's own check fetches (SelfCheck):
+	// SelfCheckURL when empty.
+	SelfCheckURL string
 }
 
 // Engine is the tunnel. It is safe for concurrent use.
@@ -140,6 +144,12 @@ type Engine struct {
 	// to our own doors; either is nil when the connect asked for none.
 	session *session
 	back    *moveBack
+	// tally keeps what the readers took from inst's counters, and watch is
+	// the tunnel's own check (SelfCheck). runCtx ends when inst stops or is
+	// replaced.
+	tally  *byteTally
+	watch  *selfWatch
+	runCtx context.Context
 	// release takes away what the Guard put around inst.
 	release func()
 	// held is a tunnel Prepare started, waiting for Attach.
@@ -167,6 +177,9 @@ func New(opts Options) *Engine {
 	}
 	if opts.PingURL == "" {
 		opts.PingURL = config.ProbeURL
+	}
+	if opts.SelfCheckURL == "" {
+		opts.SelfCheckURL = SelfCheckURL
 	}
 	if opts.Logs == nil {
 		opts.Logs = NewLogSink(nil, false)
@@ -324,6 +337,8 @@ type prepared struct {
 	inst  *core.Instance
 	built *config.Built
 	sess  *session
+	// tally keeps what the readers take from inst's counters (byteTally).
+	tally *byteTally
 	// adapter is the TUN interface built was made for.
 	adapter config.AdapterSpec
 	// closesCopy and tunCopy: see Engine.
@@ -539,11 +554,11 @@ func (e *Engine) prepare(ctx context.Context, req config.Request, run *attemptRu
 		e.failAttempt(id, ReasonStart, err)
 		return false
 	}
-	p := &prepared{id: id, ctx: ctx, inst: inst, built: built, adapter: adapter, tunCopy: -1}
+	p := &prepared{id: id, ctx: ctx, inst: inst, built: built, adapter: adapter, tunCopy: -1, tally: newByteTally()}
 	run.p = p
 	// The readings start with the core, as on Android, so the first byte
 	// down is timed from the start.
-	p.sess = startSession(inst, sessionSettingsOf(req))
+	p.sess = startSession(inst, sessionSettingsOf(req), p.tally)
 	if testHookPrepared != nil {
 		testHookPrepared(p)
 	}
@@ -649,6 +664,8 @@ func (e *Engine) commit(run *attemptRun) error {
 	// e.inst, not from run.
 	e.inst, e.doors, e.release = p.inst, p.built.Doors, release
 	e.session, e.closesCopy, e.tunCopy = p.sess, p.closesCopy, p.tunCopy
+	e.tally, e.runCtx = p.tally, p.ctx
+	e.watch = newSelfWatch(time.Now, p.tally.total(p.inst.GetFeature(stats.ManagerType())))
 	run.p, run.release = nil, nil
 	if len(p.built.Doors) > 1 {
 		e.back = startMoveBack(p.built.MoveBack, e.opts.Logs)
@@ -663,6 +680,7 @@ func (e *Engine) commit(run *attemptRun) error {
 func (e *Engine) takeExtrasLocked() func() {
 	sess, back := e.session, e.back
 	e.session, e.back = nil, nil
+	e.tally, e.watch, e.runCtx = nil, nil, nil
 	return func() {
 		back.close()
 		sess.close()
@@ -779,13 +797,20 @@ type tunnel struct {
 	doors    []string
 	session  *session
 	moveBack *moveBack
+	tally    *byteTally
+	watch    *selfWatch
+	// ctx ends when the tunnel stops or is replaced.
+	ctx context.Context
 }
 
 // running returns the tunnel, with a nil instance when it is not up.
 func (e *Engine) running() tunnel {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return tunnel{inst: e.inst, doors: e.doors, session: e.session, moveBack: e.back}
+	return tunnel{
+		inst: e.inst, doors: e.doors, session: e.session, moveBack: e.back,
+		tally: e.tally, watch: e.watch, ctx: e.runCtx,
+	}
 }
 
 // ErrNotConnected is returned by calls that need a running tunnel.

@@ -44,6 +44,14 @@ struct TunnelRecord: Codable, Equatable {
     var goroutines: Int?
     /// The core ended the extension's previous run with a crash.
     var lastCrash: Bool?
+    /// The tunnel's own checks while the app was away (SelfCheck.swift):
+    /// the last one's result word and when it was made, in Unix
+    /// milliseconds, and for this tunnel the checks that fetched and the
+    /// stalls among them.
+    var selfCheck: String?
+    var selfCheckMs: Int64?
+    var selfChecks: Int?
+    var selfStalls: Int?
     /// The time of the last write, in Unix milliseconds.
     var updatedMs: Int64
 
@@ -65,6 +73,10 @@ struct TunnelRecord: Codable, Equatable {
         case goMiB = "go_mib"
         case goroutines
         case lastCrash = "last_crash"
+        case selfCheck = "self_check"
+        case selfCheckMs = "self_check_ms"
+        case selfChecks = "self_checks"
+        case selfStalls = "self_stalls"
         case updatedMs = "updated_ms"
     }
 
@@ -89,6 +101,7 @@ struct TunnelRecord: Codable, Equatable {
         out.step = step.flatMap(Self.word)
         out.reason = reason.flatMap(Self.word)
         out.stopReason = stopReason.flatMap(Self.word)
+        out.selfCheck = selfCheck.flatMap(Self.word)
         return out
     }
 

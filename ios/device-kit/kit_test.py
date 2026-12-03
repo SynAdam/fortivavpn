@@ -820,6 +820,11 @@ class LogTests(unittest.TestCase):
         self.assertTrue(kit.LIFE_LINES.match("kept the end of the last start"))
         self.assertFalse(kit.LIFE_LINES.match("kept the end of the last start at 192.0.2.1"))
 
+    def test_the_tunnels_own_check_is_in_the_life(self):
+        for line in ["self check passed, checks 2", "self check stalled, stalls 1 of 3", "self check not run"]:
+            self.assertTrue(kit.LIFE_LINES.match(line), line)
+        self.assertFalse(kit.LIFE_LINES.match("self check stalled at 192.0.2.1"))
+
     def test_the_vpn_error_codes(self):
         codes = kit.vpn_errors(self.events)
         self.assertEqual(codes, {5: 2})
@@ -997,6 +1002,19 @@ class RecordTests(unittest.TestCase):
                                              "go_heap_mib": 9.5, "go_heap_peak_mib": 12.25, "goroutines": 48}))
         said = "\n".join(kit.record_lines(record))
         self.assertIn("Go heap in the extension: now 9.5 MiB, peak since this start 12.25 MiB, goroutines 48", said)
+
+    def test_the_tunnels_own_checks(self):
+        record = kit.read_record(json.dumps({
+            "state": "running", "self_check": "stalled", "self_checks": 3, "self_stalls": 1,
+            "self_check_ms": 1765209600000,
+        }))
+        said = "\n".join(kit.record_lines(record, now=dt.datetime(2025, 12, 8, 16, 10, tzinfo=dt.timezone.utc)))
+        self.assertIn("The tunnel's own checks while the app was away: 3, stalled 1, last stalled at ", said)
+        self.assertIn("(10 min ago)", said)
+        # Anything but a word is left out.
+        odd = kit.read_record(json.dumps({"state": "running", "self_check": "stalled at 192.0.2.1", "self_checks": 1}))
+        self.assertNotIn("self_check", odd)
+        self.assertIn("last unknown", "\n".join(kit.record_lines(odd)))
 
     def test_a_failed_start(self):
         record = kit.read_record(json.dumps({"state": "failed", "step": "core", "reason": "verify_failed"}))

@@ -18,12 +18,16 @@ func (e *Engine) TunnelStats() map[string]any { return e.Stats(false) }
 // tunnel holds several doors, the position of the one in use and what the
 // group knows about each. With the backend's session readings on, a beat
 // (the app's heartbeat asking) also carries the session block, which starts
-// the next interval (session.go). It returns nil when no tunnel is up.
+// the next interval (session.go). A beat also carries the counts of the
+// tunnel's own checks since the last beat, when any fetched (self_check,
+// SelfCheck). It returns nil when no tunnel is up.
 func (e *Engine) Stats(beat bool) map[string]any {
 	run := e.running()
 	if run.inst == nil {
 		return nil
 	}
+	// The app is here: the tunnel's own check waits (SelfCheck).
+	run.watch.noteApp()
 	out := map[string]any{}
 	if run.session != nil {
 		up, down, block := run.session.report(beat)
@@ -31,12 +35,19 @@ func (e *Engine) Stats(beat bool) map[string]any {
 		if block != nil {
 			out["session"] = block
 		}
-	} else if up, down, ok := proxyTraffic(run.inst.GetFeature(stats.ManagerType())); ok {
+	} else if up, down, ok := proxyTraffic(run.inst.GetFeature(stats.ManagerType()), run.tally); ok {
 		out["bytes_up"], out["bytes_down"] = up, down
 	} else {
 		// No reading is not zero bytes: a beat that says the tunnel carried
 		// nothing is a finding, and must not be made out of a missing count.
 		out["bytes_up"], out["bytes_down"] = nil, nil
+	}
+	if beat {
+		// The tunnel's own checks since the last heartbeat, when any
+		// fetched (SelfCheck).
+		if block := run.watch.beat(); block != nil {
+			out["self_check"] = block
+		}
 	}
 	if len(run.doors) > 1 {
 		if index, report, ok := doorStatus(run.moveBack); ok {
@@ -54,8 +65,8 @@ func (e *Engine) Stats(beat bool) map[string]any {
 
 // proxyTraffic reads and resets the byte counters of every door, and sums
 // them (doorTraffic).
-func proxyTraffic(feature any) (up, down int64, ok bool) {
-	doors, ok := doorTraffic(feature)
+func proxyTraffic(feature any, tally *byteTally) (up, down int64, ok bool) {
+	doors, ok := doorTraffic(feature, tally)
 	if !ok {
 		return 0, 0, false
 	}

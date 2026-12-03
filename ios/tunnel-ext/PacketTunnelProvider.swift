@@ -25,6 +25,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// The app's messages (counters, diagnostics) run here, so a read does
     /// not wait behind a start.
     private let messages = DispatchQueue(label: "com.example.fortivavpn.tunnel-ext.messages", attributes: .concurrent)
+    /// Calls the core's selfCheck (design PR 19) on a queue of its own: a
+    /// check that fetches takes up to about 35 seconds, and must not hold
+    /// up a stop or a path change on `work`.
+    private let selfCheckTimer = SelfCheckTimer(
+        queue: DispatchQueue(label: "com.example.fortivavpn.tunnel-ext.checks", qos: .utility)
+    )
+    /// Whether the phone's own path is usable, for selfCheck. Guarded by
+    /// `recordLock`.
+    private var online = true
 
     private var record = TunnelRecord(startId: 0, state: TunnelRecord.State.stopped)
     private var path: PhysicalPath?
@@ -72,6 +81,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         recordLock.lock()
         stopRequested = false
         recordLock.unlock()
+        selfCheckTimer.onFire = { [weak self] in self?.selfCheck() }
         work.async { self.start(completionHandler) }
     }
 
@@ -117,7 +127,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let monitor = PhysicalPath(label: "com.example.fortivavpn.tunnel-ext.path")
         monitor.onChange = { [weak self] path in self?.work.async { self?.pathChanged(path) } }
         path = monitor
-        let nat64 = applyNat64(monitor.current(wait: 2))
+        let firstPath = monitor.current(wait: 2)
+        setOnline(firstPath.map { $0.status == .satisfied } ?? true)
+        let nat64 = applyNat64(firstPath)
         if nat64["ipv4"] as? Bool == false {
             note("ipv6-only network")
             os_log("ipv6-only network", log: log, type: .default)
@@ -188,6 +200,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         note("connected")
         os_log("connected", log: log, type: .default)
         startFootprint()
+        selfCheckTimer.start()
         done(nil)
     }
 
@@ -280,6 +293,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func stopWatching() {
         running = false
+        selfCheckTimer.stop()
         footprintTimer?.cancel()
         footprintTimer = nil
         path?.cancel()
@@ -290,6 +304,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// A new network: its NAT64 facts, then the core's networkChanged call.
     private func pathChanged(_ newPath: Network.NWPath) {
+        setOnline(newPath.status == .satisfied)
         guard running, newPath.status == .satisfied else { return }
         _ = applyNat64(newPath)
         _ = core.call("networkChanged", nil)
@@ -333,17 +348,57 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         nat64Sent = params["prefixes"] as? [String] ?? []
     }
 
+    /// The phone goes to sleep: the tunnel's own check waits until it
+    /// wakes, so it never wakes the phone itself.
     override func sleep(completionHandler: @escaping () -> Void) {
         os_log("sleep", log: log, type: .default)
+        selfCheckTimer.pause()
         completionHandler()
     }
 
+    /// The phone woke: the core's networkChanged runs, as before, and the
+    /// check's next call comes five minutes from now.
     override func wake() {
         os_log("wake", log: log, type: .default)
+        selfCheckTimer.resume()
         work.async {
             guard self.running else { return }
             _ = self.core.call("networkChanged", nil)
         }
+    }
+
+    // MARK: - The tunnel's own check (design PR 19)
+
+    /// One call of the core's selfCheck, on the timer's queue. The core decides
+    /// whether the check is due and what it does; a check that fetched goes
+    /// into state.json and the lines, as words and numbers.
+    private func selfCheck() {
+        let answer = core.call("selfCheck", ["online": isOnline])
+        guard answer.ok, let check = SelfCheckAnswer(answer.map) else {
+            os_log("self check not run", log: log, type: .error)
+            return
+        }
+        guard check.fetched else { return }
+        updateRecord { $0.noteSelfCheck(check, nowMs: TunnelRecord.nowMs()) }
+        if check.result == SelfCheckAnswer.stalled {
+            note("self check stalled after \(check.tries) tries, group asked \(check.kicked ? 1 : 0), stalls \(check.stalls) of \(check.checks)")
+            os_log("self check stalled, stalls %{public}ld of %{public}ld", log: log, type: .default, check.stalls, check.checks)
+        } else {
+            note("self check passed after \(check.tries) tries, checks \(check.checks)")
+            os_log("self check passed, checks %{public}ld", log: log, type: .default, check.checks)
+        }
+    }
+
+    private func setOnline(_ value: Bool) {
+        recordLock.lock()
+        online = value
+        recordLock.unlock()
+    }
+
+    private var isOnline: Bool {
+        recordLock.lock()
+        defer { recordLock.unlock() }
+        return online
     }
 
     // MARK: - Messages from the app
