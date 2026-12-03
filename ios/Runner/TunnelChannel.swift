@@ -121,14 +121,14 @@ final class TunnelChannel {
             reply(nil)
 
         case "realPing", "realPingDetail":
-            guard let link = args["link"] as? String, !link.isEmpty else {
+            guard let params = Self.checkParams(args) else {
                 return reply(method == "realPing" ? -1 : ["ms": -1, "error": "link could not be read"])
             }
             let up = tunnel.isUp
             background { [self] in
                 checks.wait()
                 defer { checks.signal() }
-                reply(check(method, link: link, tunnelUp: up))
+                reply(check(method, params: params, tunnelUp: up))
             }
 
         case "prepareTimedChecks":
@@ -314,15 +314,35 @@ final class TunnelChannel {
         core.call("checkLink", ["link": link]).ok
     }
 
-    /// One check of a link through FortivaCore, in the app (design section
-    /// 2.1): realPing or realPingDetail.
-    private func check(_ method: String, link: String, tunnelUp: Bool) -> Any {
+    /// The core's parameters for a door check, from what Dart sent
+    /// (lib/services/ping_service.dart): the link, and when Dart sent them,
+    /// the backend's outbound for the door, the app's TLS hello split and
+    /// how long to wait for data, which Android takes too. Nil without a
+    /// link.
+    static func checkParams(_ args: [String: Any]) -> [String: Any]? {
+        guard let link = args["link"] as? String, !link.isEmpty else { return nil }
+        var params: [String: Any] = ["link": link]
+        if let outbound = args["doorOutbound"] as? String, !outbound.isEmpty {
+            params["doorOutbound"] = outbound
+        }
+        if let splitter = args["splitter"] as? String, !splitter.isEmpty {
+            params["splitter"] = splitter
+        }
+        if let timeout = args["timeoutMs"] as? Int {
+            params["timeoutMs"] = timeout
+        }
+        return params
+    }
+
+    /// One check of a door through FortivaCore, in the app (design section
+    /// 2.1): realPing or realPingDetail, with checkParams.
+    private func check(_ method: String, params: [String: Any], tunnelUp: Bool) -> Any {
         guard ensureCore() else {
             return method == "realPing" ? -1 : ["ms": -1, "error": "the core did not start"]
         }
         let bound = bindChecks(tunnelUp: tunnelUp)
         updateNat64(throughTunnel: tunnelUp && !bound)
-        let answer = core.call(method, ["link": link])
+        let answer = core.call(method, params)
         if method == "realPing" {
             return (answer.result as? NSNumber)?.intValue ?? -1
         }

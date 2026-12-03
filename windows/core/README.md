@@ -196,8 +196,8 @@ Where a call has a twin on the app's mobile channel
 | `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?, doorOutbounds?, ownDoors?, moveBackEverySec?, sessionSampleMs?, sessionStallMs?, sessionBusyBytes?}` | the status, `connecting`; the outcome arrives through `watch` |
 | `disconnect` | | the status |
 | `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
-| `realPing` | `{link}` | milliseconds, or -1 |
-| `realPingDetail` | `{link}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}` |
+| `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?}` | milliseconds, or -1 |
+| `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}` |
 | `place` | | `{time_zone?}`, an IANA name |
 | `diagnostics` | | `{core, xray, state, failure?, failure_error?, network?, core_log}` |
 | `logs` | `{lines}` | the last lines of the log |
@@ -380,8 +380,8 @@ the utun, on an engine set up as the binding sets one up
 (`config.IOSAdapter`): `Prepare` builds the configuration, starts the door
 with nothing captured and fetches the test URL through it, and the tunnel
 then stops. No utun is attached. It then runs the app's door check
-(`realPingDetail`). It never prints a link, a key, an address, a host name
-or an id.
+(`realPingDetail`), with the door's outbound when its line has one. It never
+prints a link, a key, an address, a host name or an id.
 
 ### The doors file
 
@@ -402,6 +402,8 @@ or host.
 
 - `-timeout 5s`: how long each fetch through a door may take on the start
   path. The door check keeps the app's 3 seconds.
+- `-splitter SPLIT`: the TLS hello split the app sends with every door
+  check, such as `tlshello,10-20,1-2`. Without it the check gets none.
 - `-url URL`: the test URL for both paths. It must answer HTTP 204 or 200.
   Without it, the start fetches the app's two probe URLs and the check the
   first one.
@@ -436,7 +438,7 @@ One JSON object per door, in the file's order:
 - `doorOutbound` is `used`; `unused` when the app's checks refused the
   outbound and the link was dialled; `refused` when the core would not start
   with it and the start went on from the link. It is absent for a door
-  without one. The door check always dials the link.
+  without one. The door check takes the outbound as the app's check does.
 - `ok` is true when both paths passed. `ms` is the start's time. `error` is
   the class of the start's failure, or of the check's when only the check
   failed.
@@ -535,15 +537,13 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   confirm that on the VM.
 - The connect argument Android takes and the service does not: `take_slot`
   (`lib/services/vpn_service.dart`, `connect`).
-- Door checks (`realPing`, `realPingDetail`) take no backend outbound yet,
-  so a door that has one is checked from its link.
 - A backend outbound of hysteria or WireGuard is dialled from its link,
   because the lists hold only the protocols Fortiva serves today.
 - The build option that dials a backend helper through `dialerProxy` inside
   the iOS extension (see "iOS will dial the helper through `dialerProxy`"
   above).
-- `realPing` and `realPingDetail` take only the link, not Android's
-  `splitter`, `timeoutMs` and `doorOutbound`.
+- `realPingDetail` does not take Android's `timed` and `url` yet, and
+  `realPingConfig` is not there (design PR 17 and 18, iOS readiness notes).
 - The router's agent (`internal/agent`) sends no door outbounds, own doors
   or session settings yet.
 - On iOS with a NAT64 prefix set, direct UDP to a public IPv4 address (the

@@ -415,8 +415,29 @@ var fragmentRange = regexp.MustCompile(`^\d{1,4}(-\d{1,4})?$`)
 // (proxy/freedom.FragmentWriter, generalised), applied below TLS to the
 // door's own connection, and needs no table.
 func fragmentMask(value string) json.RawMessage {
-	if value == "" {
+	lengths, gaps, ok := HelloSplit(value)
+	if !ok {
 		return nil
+	}
+	mask, _ := json.Marshal(map[string]any{"tcp": []any{map[string]any{
+		"type": "fragment",
+		"settings": map[string]string{
+			"packets": "tlshello",
+			"length":  lengths,
+			"delay":   gaps,
+		},
+	}}})
+	return mask
+}
+
+// HelloSplit reads a TLS hello split written as a link's fragment
+// parameter, "tlshello,<lengths>,<gaps>" such as "tlshello,10-20,1-2", and
+// returns its lengths and gaps. ok is false for anything else, "off" and ""
+// included. The app sends its own split with every door check in the same
+// form (TlsFragment.spec in lib/utils/tls_fragment.dart).
+func HelloSplit(value string) (lengths, gaps string, ok bool) {
+	if value == "" {
+		return "", "", false
 	}
 	parts := strings.Split(value, ",")
 	for i := range parts {
@@ -424,7 +445,7 @@ func fragmentMask(value string) json.RawMessage {
 	}
 	if len(parts) != 3 || parts[0] != "tlshello" ||
 		!fragmentRange.MatchString(parts[1]) || !fragmentRange.MatchString(parts[2]) {
-		return nil
+		return "", "", false
 	}
 	// The core refuses a length range with an end at 0 ("last lengths
 	// entry min can't be 0", after it puts the two ends in order), and with
@@ -432,18 +453,10 @@ func fragmentMask(value string) json.RawMessage {
 	// (TlsFragment.parse), and so does this: the hello is sent whole.
 	for _, end := range strings.Split(parts[1], "-") {
 		if strings.TrimLeft(end, "0") == "" {
-			return nil
+			return "", "", false
 		}
 	}
-	mask, _ := json.Marshal(map[string]any{"tcp": []any{map[string]any{
-		"type": "fragment",
-		"settings": map[string]string{
-			"packets": "tlshello",
-			"length":  parts[1],
-			"delay":   parts[2],
-		},
-	}}})
-	return mask
+	return parts[1], parts[2], true
 }
 
 // finalMask checks a link's fm parameter. Fortiva sends exactly one kind:

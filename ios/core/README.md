@@ -132,9 +132,10 @@ string with `FortivaFree`. The answer is the desktop pipe's:
 The calls: `hello`, `status`, `prepare` (the connect arguments of the app's
 channel; answers with the state `connecting`, or with the state `failed`
 and a reason, or `NOT_CONNECTED` when a `stop` or another `prepare`
-replaced it meanwhile), `stop`, `tunnelStats`,
-`realPing`, `realPingDetail`, `setNat64` (`{prefixes, ipv4}`, from the
-system's path), `networkChanged`, `diagnostics` and `logs`.
+replaced it meanwhile), `stop`, `tunnelStats`, `realPing` and
+`realPingDetail` (`{link, doorOutbound?, splitter?, timeoutMs?}`, as the
+desktop pipe takes them), `setNat64` (`{prefixes, ipv4}`, from the system's
+path), `networkChanged`, `diagnostics` and `logs`.
 
 A start in the extension: `FortivaInit` with `"process": "extension"`, the
 app group's folder and a memory limit of 30 MiB, `prepare`,

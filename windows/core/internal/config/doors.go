@@ -573,6 +573,121 @@ func doorOutbound(ctx context.Context, text, tag string, splitters map[string]sp
 	return &xray.Outbound{Tag: tag, Protocol: protocol, Raw: raw}, nil
 }
 
+// DoorCheck is what a door check dials for a door with the backend's
+// outbound (PingDoor).
+type DoorCheck struct {
+	// Config holds the outbound alone, tagged ProxyTag, as Ping holds a
+	// link's.
+	Config *xray.Config
+	// Host and Port are the first server the outbound dials, by the address
+	// its name was looked up to. The plain TCP connection beside a check
+	// goes there. Port is 0 when the outbound names none.
+	Host string
+	Port int
+}
+
+// errNoEntry is PingDoor given an empty entry.
+var errNoEntry = errors.New("the door has no backend outbound")
+
+// PingDoor is Ping for a door with the backend's outbound: entry is the
+// app's `{"outbound": {...}, "helper_outbounds": [...]}` for the door. The
+// outbound is held to the lists the tunnel holds it to (doorOutbound) and
+// put alone in the configuration, tagged ProxyTag and without mux, as
+// Android's check runs it (DoorOutbounds.testConfig).
+//
+// split is the TLS hello split the app sends with every check,
+// "tlshello,<lengths>,<gaps>", or "". An outbound that dials through a
+// splitter tagged "fragment" and brings none under that tag gets that
+// split, as on Android, where the app's splitter goes into every check's
+// configuration under that tag. A helper of the door's own under the tag
+// comes first. As in the tunnel, the split becomes a finalmask in the
+// door's own stream.
+//
+// A server named by a host is looked up with resolve and dialled at its
+// address. An error says why the outbound cannot be used; the check then
+// dials the link, as the tunnel does.
+func PingDoor(ctx context.Context, entry, split string, resolve Resolver) (*DoorCheck, error) {
+	parsed, err := parseDoorEntry(entry)
+	if err != nil {
+		return nil, err
+	}
+	if parsed == nil {
+		return nil, errNoEntry
+	}
+	splitters := map[string]splitter{}
+	if s, ok := appSplitter(split); ok && !bringsTag(parsed.helpers, linkSplitTag) {
+		splitters[linkSplitTag] = s
+	}
+	out, err := doorOutbound(ctx, entry, ProxyTag, splitters, &lookups{resolve: resolve})
+	if err != nil {
+		return nil, err
+	}
+	v, err := decodeJSON(out.Raw)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("a door outbound is not an object")
+	}
+	delete(m, "mux")
+	if out.Raw, err = encodeJSON(m); err != nil {
+		return nil, err
+	}
+	host, port := firstServer(m)
+	return &DoorCheck{
+		Config: &xray.Config{Log: &xray.Log{LogLevel: "none", Access: "none"}, Outbounds: []xray.Outbound{*out}},
+		Host:   host,
+		Port:   port,
+	}, nil
+}
+
+// appSplitter is the splitter of split, the app's split in a link's
+// fragment form, or false when split is not one (link.HelloSplit).
+func appSplitter(split string) (splitter, bool) {
+	lengths, gaps, ok := link.HelloSplit(split)
+	if !ok {
+		return nil, false
+	}
+	return splitter{"packets": "tlshello", "length": lengths, "interval": gaps}, true
+}
+
+// bringsTag reports whether one of helpers is tagged tag.
+func bringsTag(helpers []map[string]any, tag string) bool {
+	for _, helper := range helpers {
+		if helper["tag"] == tag {
+			return true
+		}
+	}
+	return false
+}
+
+// firstServer is the address and port of the first server in an outbound's
+// settings (vnext or servers), or "" and 0 when it names none.
+func firstServer(out map[string]any) (string, int) {
+	settings, _ := out["settings"].(map[string]any)
+	servers, ok := settings["vnext"].([]any)
+	if !ok {
+		servers, _ = settings["servers"].([]any)
+	}
+	if len(servers) == 0 {
+		return "", 0
+	}
+	server, _ := servers[0].(map[string]any)
+	address, _ := server["address"].(string)
+	var port int64
+	switch p := server["port"].(type) {
+	case json.Number:
+		port, _ = p.Int64()
+	case float64:
+		port = int64(p)
+	}
+	if address == "" || port <= 0 || port > 65535 {
+		return "", 0
+	}
+	return strings.Trim(address, "[]"), int(port)
+}
+
 // checkFinalMask allows what a link's fm parameter may hold: TCP fragment
 // masks and nothing else. Other masks open raw sockets or send packets of
 // their own.

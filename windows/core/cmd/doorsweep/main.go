@@ -72,8 +72,9 @@ func main() {
 	flags.IntVar(&o.parallel, "parallel", 1, fmt.Sprintf("how many doors to dial at once, 1 to %d", maxParallel))
 	flags.BoolVar(&o.table, "table", false, "print a table for people instead of one JSON object per door")
 	flags.StringVar(&o.assets, "assets", "", "folder with geoip.dat and geosite.dat, which Prepare needs (default: windows/core/.assets, or next to the program)")
+	flags.StringVar(&o.splitter, "splitter", "", "the TLS hello split the app sends with every door check, such as tlshello,10-20,1-2 (default: none)")
 	flags.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: doorsweep [-timeout 5s] [-url URL] [-nat64 PREFIX] [-parallel 1] [-table] [-assets DIR] FILE")
+		fmt.Fprintln(os.Stderr, "usage: doorsweep [-timeout 5s] [-url URL] [-nat64 PREFIX] [-parallel 1] [-table] [-assets DIR] [-splitter SPLIT] FILE")
 		flags.PrintDefaults()
 	}
 	_ = flags.Parse(os.Args[1:])
@@ -94,6 +95,7 @@ type options struct {
 	parallel int
 	table    bool
 	assets   string
+	splitter string
 }
 
 // door is one line of the file.
@@ -370,8 +372,13 @@ func (s sweeper) sweep(d door) result {
 		r.DoorOutbound = outboundRefused
 	}
 
-	// 2. The app's door check. It dials from the link alone.
-	detail := eng.RealPingDetail(context.Background(), d.Link)
+	// 2. The app's door check, with the door's outbound and the split the
+	// app sends, as the app runs it (engine.Check).
+	detail := eng.CheckDoorDetail(context.Background(), engine.Check{
+		Link:         d.Link,
+		DoorOutbound: outboundText(d.DoorOutbound),
+		Splitter:     s.o.splitter,
+	})
 	check := &pathResult{}
 	if ms, _ := detail["ms"].(int64); ms >= 0 {
 		check.OK, check.Ms = true, ms

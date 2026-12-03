@@ -484,7 +484,7 @@ func TestSweep(t *testing.T) {
 		"{not a door: secret-words",
 		silentDoor(t),
 		// The link leads nowhere; only the backend's outbound reaches the
-		// door, and the door check, which takes the link alone, fails.
+		// door, on the start path and in the door check alike.
 		line(t, map[string]any{"link": deadTCP, "doorOutbound": outboundTo(t, livePort, "tcp")}),
 		// The core refuses the h2 transport, so the start goes on from
 		// the link.
@@ -502,7 +502,7 @@ func TestSweep(t *testing.T) {
 		3: {err: classRefused, start: classRefused, check: classRefused, transport: "ws"},
 		4: {err: classLink, start: classLink, check: classLink},
 		5: {err: classTimeout, start: classTimeout, check: classTimeout, transport: "tcp"},
-		6: {err: classRefused, check: classRefused, transport: "tcp", outbound: outboundUsed},
+		6: {ok: true, transport: "tcp", outbound: outboundUsed},
 		7: {ok: true, transport: "tcp", outbound: outboundRefused},
 		8: {err: classLink, start: classLink, check: classLink},
 	}

@@ -276,6 +276,77 @@ void main() {
       });
     });
 
+    test('door checks send what Android takes besides the link', () async {
+      service = await FakeService.start(
+        (method, params) => method == 'realPing' ? 90 : {'ms': 90},
+      );
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      const outbound = '{"outbound":{"tag":"proxy","protocol":"vless"}}';
+      final args = {
+        'link': 'l',
+        'doorOutbound': outbound,
+        'splitter': 'tlshello,10-20,1-2',
+        'timeoutMs': 8000,
+        'timed': true,
+        'url': 'https://example.net/generate_204',
+      };
+      for (final method in ['realPing', 'realPingDetail']) {
+        await channel.invokeMethod<Object?>(method, args);
+        expect(service.requests.last['params'], {
+          'link': 'l',
+          'doorOutbound': outbound,
+          'splitter': 'tlshello,10-20,1-2',
+          'timeoutMs': 8000,
+        }, reason: method);
+      }
+      await channel.invokeMethod<int>('realPing', {
+        'link': 'l',
+        'doorOutbound': '',
+        'splitter': '',
+      });
+      expect(service.requests.last['params'], {'link': 'l'});
+    });
+
+    test('a service older than the app gets the link alone', () async {
+      service = await FakeService.start((method, params) {
+        if (params.keys.any((k) => k != 'link')) {
+          throw const TunnelCallException(
+            'BAD_REQUEST',
+            'params: json: unknown field "doorOutbound"',
+          );
+        }
+        return 70;
+      });
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      expect(
+        await channel.invokeMethod<int>('realPing', {
+          'link': 'l',
+          'doorOutbound': '{"outbound":{}}',
+          'timeoutMs': 8000,
+        }),
+        70,
+      );
+      expect(service.requests.map((r) => r['params']).toList(), [
+        {'link': 'l', 'doorOutbound': '{"outbound":{}}', 'timeoutMs': 8000},
+        {'link': 'l'},
+      ]);
+    });
+
+    test('a refused link alone is not asked again', () async {
+      service = await FakeService.start(
+        (method, params) =>
+            throw const TunnelCallException('BAD_REQUEST', 'params: bad'),
+      );
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      await expectLater(
+        channel.invokeMethod<int>('realPing', {'link': 'l'}),
+        throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'BAD_REQUEST'),
+        ),
+      );
+      expect(service.requests, hasLength(1));
+    });
+
     test('getStatus answers in the mobile platforms\' words', () async {
       var status = <String, Object?>{'seq': 3, 'state': 'connected'};
       service = await FakeService.start((m, p) => status);

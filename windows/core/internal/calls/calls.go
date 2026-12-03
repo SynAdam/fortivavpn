@@ -78,16 +78,16 @@ func Handler(o Options) control.Handler {
 			return eng.Stats(p.Beat), nil
 
 		case "realPing", "realPingDetail":
-			var p struct {
-				Link string `json:"link"`
-			}
+			// {link, doorOutbound?, splitter?, timeoutMs?}, as the app sends
+			// them to Android (engine.Check).
+			var p engine.Check
 			if err := Decode(params, &p); err != nil {
 				return nil, err
 			}
 			if method == "realPing" {
-				return eng.RealPing(ctx, p.Link), nil
+				return eng.CheckDoor(ctx, p), nil
 			}
-			return eng.RealPingDetail(ctx, p.Link), nil
+			return eng.CheckDoorDetail(ctx, p), nil
 
 		case "diagnostics":
 			st := eng.Status()

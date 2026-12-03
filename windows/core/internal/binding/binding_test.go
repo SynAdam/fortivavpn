@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -327,5 +328,46 @@ func TestPrepareAndInitAgain(t *testing.T) {
 	}
 	if r := decodeReply(t, AttachTun(3)); r.OK || r.Error.Code != "NOT_CONNECTED" {
 		t.Fatalf("attach after a new init: %s %+v", r.Result, r.Error)
+	}
+}
+
+// The app's door check through FortivaCore's call takes the door's
+// outbound, the app's split and the wait: the link points where nothing
+// listens, and only the outbound reaches the door.
+func TestTheAppsCheckTakesTheDoorsOutbound(t *testing.T) {
+	url, addr := web(t)
+	link := door(t, addr)
+	verifyURLs = []string{url}
+	t.Cleanup(func() { verifyURLs = nil })
+	if r := initBinding(t, map[string]any{"process": "app"}); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	u, err := neturl.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := fmt.Sprintf(`{"outbound":{"tag":"proxy","protocol":"vless",`+
+		`"settings":{"vnext":[{"address":"127.0.0.1","port":%s,"users":[{"id":%q,"encryption":"none"}]}]},`+
+		`"streamSettings":{"network":"tcp","security":"none","sockopt":{"dialerProxy":"fragment"}}}}`, u.Port(), testUUID)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := fmt.Sprintf("vless://%s@%s?type=tcp&security=none&encryption=none#dead", testUUID, l.Addr())
+	l.Close()
+
+	params := map[string]any{"link": dead, "doorOutbound": entry, "splitter": "tlshello,10-20,1-2", "timeoutMs": 2000}
+	if r := call(t, "realPing", params); !r.OK || string(r.Result) == "-1" {
+		t.Fatalf("realPing with the outbound: %s %+v", r.Result, r.Error)
+	}
+	r := call(t, "realPingDetail", params)
+	if !r.OK || strings.Contains(string(r.Result), `"ms":-1`) {
+		t.Fatalf("realPingDetail with the outbound: %s %+v", r.Result, r.Error)
+	}
+	// Without the outbound the same check dials the dead link and says how
+	// long it waited at most.
+	delete(params, "doorOutbound")
+	if r := call(t, "realPing", params); !r.OK || string(r.Result) != "-1" {
+		t.Fatalf("realPing of the dead link: %s %+v", r.Result, r.Error)
 	}
 }

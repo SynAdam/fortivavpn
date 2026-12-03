@@ -585,3 +585,23 @@ func TestSecurityAndNetwork(t *testing.T) {
 		}
 	}
 }
+
+// The app's split, which it sends with every door check, is read as a
+// link's fragment parameter is.
+func TestHelloSplit(t *testing.T) {
+	for value, want := range map[string][2]string{
+		"tlshello,10-20,1-2":     {"10-20", "1-2"},
+		" tlshello , 200 , 10 ":  {"200", "10"},
+		"tlshello,100-200,10-20": {"100-200", "10-20"},
+	} {
+		lengths, gaps, ok := HelloSplit(value)
+		if !ok || lengths != want[0] || gaps != want[1] {
+			t.Errorf("%q: %q %q %v, want %q", value, lengths, gaps, ok, want)
+		}
+	}
+	for _, value := range []string{"", "off", "tlshello,0-20,1-2", "tlshello,20-0,1-2", "tlshello,0000,1", "1-3,10-20,1-2", "tlshello,10-20", "tlshello,a,1"} {
+		if lengths, gaps, ok := HelloSplit(value); ok {
+			t.Errorf("%q read as %q %q", value, lengths, gaps)
+		}
+	}
+}

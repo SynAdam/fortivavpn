@@ -54,6 +54,11 @@ class DesktopTunnel {
   /// allowed the daemon yet. The app has opened System Settings for them.
   static const approvalCode = 'SERVICE_APPROVAL';
 
+  /// The code the service refuses a request with when it cannot read it,
+  /// such as one with a field it does not have
+  /// (windows/core/internal/control/protocol.go).
+  static const badRequestCode = 'BAD_REQUEST';
+
   final TunnelClient _client;
   final Future<Object?> Function() _installId;
   final Future<Object?> Function(int bytes, int capMs) _throughputSample;
@@ -138,9 +143,9 @@ class DesktopTunnel {
           return await _client.call(method);
         case 'realPing':
         case 'realPingDetail':
-          final params = {'link': args['link']};
+          final params = checkParams(args);
           if (_daemon == null) {
-            return await _client.call(method, params: params);
+            return await _check(method, params);
           }
           // A connect checks its doors before it sends "connect", so on a
           // first run the door check is what finds the daemon missing and
@@ -148,9 +153,7 @@ class DesktopTunnel {
           // reason, as a door that does not answer does, so the connect
           // flow carries on to its end and says so.
           try {
-            return await _withService(
-              () => _client.call(method, params: params),
-            );
+            return await _withService(() => _check(method, params));
           } on TunnelCallException catch (e) {
             if (e.code != approvalCode &&
                 e.code != TunnelCallException.unavailable) {
@@ -189,6 +192,33 @@ class DesktopTunnel {
       'No implementation found for method $method on '
       '${_daemon != null ? 'macOS' : 'Windows'}',
     );
+  }
+
+  /// The service's parameters for a door check: the link, and when the
+  /// app sent them, the backend's outbound for the door, the app's TLS hello
+  /// split and how long the core waits for data. Android takes the same
+  /// (PingService._testArgs); the service reads them as engine.Check in
+  /// windows/core/internal/engine/ping.go.
+  @visibleForTesting
+  static Map<String, Object?> checkParams(Map<dynamic, dynamic> args) => {
+    'link': args['link'],
+    if (args['doorOutbound'] case final String o when o.isNotEmpty)
+      'doorOutbound': o,
+    if (args['splitter'] case final String s when s.isNotEmpty) 'splitter': s,
+    if (args['timeoutMs'] case final int ms) 'timeoutMs': ms,
+  };
+
+  /// A door check with [params]. A service older than the app refuses the
+  /// parameters it does not have, as it refuses any unknown field, so a
+  /// refused check is asked again with the link alone, as that service
+  /// takes it.
+  Future<Object?> _check(String method, Map<String, Object?> params) async {
+    try {
+      return await _client.call(method, params: params);
+    } on TunnelCallException catch (e) {
+      if (e.code != badRequestCode || params.length == 1) rethrow;
+      return await _client.call(method, params: {'link': params['link']});
+    }
   }
 
   /// Runs [call]. On macOS a daemon that is not there is added first:

@@ -277,8 +277,9 @@ into every app.
 - **Connecting again by itself when the connection stops working.** Part
   of it still works differently from Android (design PR 13), and it has
   not run on a phone yet (clients issue #497).
-- **Server tests as Android runs them**, on iOS and the desktop (design
-  PR 17 and 18).
+- **Server tests as Android runs them**, on iOS and the desktop: the timed
+  check, the `url` argument of `realPingDetail`, and `realPingConfig`
+  (design PR 17 and 18).
 - **Checking the connection while the app is closed**, as Android does
   (design PR 19).
 - **Always-on and a kill switch**: On Demand rules and `includeAllNetworks`.

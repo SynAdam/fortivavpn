@@ -1088,6 +1088,39 @@ final class ChannelTests: XCTestCase {
         XCTAssertTrue(core.methods.contains("checkLink"))
     }
 
+    /// A door check hands FortivaCore what Android's check takes besides
+    /// the link, as Dart sent it, and nothing else Dart sends.
+    func testTheDoorCheckPassesTheArgumentsDartSends() {
+        let core = FakeCore()
+        core.answers["realPingDetail"] = CoreAnswer(ok: true, result: ["ms": 80, "elapsedMs": 90], code: nil, message: nil)
+        core.answers["realPing"] = CoreAnswer(ok: true, result: 80, code: nil, message: nil)
+        let channel = TunnelChannel(tunnel: FakeTunnel(), core: core, facts: FakeFacts())
+        let outbound = #"{"outbound":{"tag":"proxy","protocol":"vless"},"helper_outbounds":[]}"#
+        let args: [String: Any] = [
+            "link": testLink, "doorOutbound": outbound, "splitter": "tlshello,10-20,1-2",
+            "timeoutMs": 8000, "timed": true, "url": "https://example.net/generate_204",
+        ]
+
+        XCTAssertEqual((call(channel, "realPingDetail", args) as? [String: Any])?["ms"] as? Int, 80)
+        XCTAssertEqual(call(channel, "realPing", args) as? Int, 80)
+        for method in ["realPingDetail", "realPing"] {
+            let sent = core.params(of: method).last ?? [:]
+            XCTAssertEqual(Set(sent.keys), ["link", "doorOutbound", "splitter", "timeoutMs"], method)
+            XCTAssertEqual(sent["link"] as? String, testLink)
+            XCTAssertEqual(sent["doorOutbound"] as? String, outbound)
+            XCTAssertEqual(sent["splitter"] as? String, "tlshello,10-20,1-2")
+            XCTAssertEqual(sent["timeoutMs"] as? Int, 8000)
+        }
+
+        // What Dart leaves out or sends empty is left out.
+        _ = call(channel, "realPing", ["link": testLink, "doorOutbound": "", "splitter": ""])
+        XCTAssertEqual(Set((core.params(of: "realPing").last ?? [:]).keys), ["link"])
+
+        // No link, no check: nothing reaches the core.
+        XCTAssertEqual(call(channel, "realPing", ["doorOutbound": outbound]) as? Int, -1)
+        XCTAssertEqual(core.params(of: "realPing").count, 2)
+    }
+
     /// The real bridge refuses the main thread rather than block it.
     func testTheBridgeRefusesTheMainThread() {
         XCTAssertTrue(Thread.isMainThread)
@@ -1354,6 +1387,26 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertNotNil(map["error"] as? String)
         XCTAssertNotNil(map["elapsedMs"] as? Int)
         XCTAssertNotNil(map["tcp"] as? String)
+    }
+
+    /// The real core takes the check's arguments besides the link. Nothing
+    /// answers on a documentation address, so the check fails with its
+    /// reason; a parameter it did not know would fail the call instead.
+    func testTheAppsDoorCheckTakesTheDoorsOutbound() {
+        let outbound = #"{"outbound":{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"192.0.2.2","port":443,"users":[{"id":"00000000-0000-4000-8000-000000000002","encryption":"none"}]}]},"streamSettings":{"network":"tcp","security":"tls","tlsSettings":{"serverName":"example.net"},"sockopt":{"dialerProxy":"fragment"}}}}"#
+        let detail = onBackground { () -> CoreAnswer in
+            _ = self.initCore(assets: false)
+            _ = self.core.call("setNat64", ["ipv4": true, "prefixes": [String]()])
+            return self.core.call("realPingDetail", [
+                "link": testLink, "doorOutbound": outbound,
+                "splitter": "tlshello,10-20,1-2", "timeoutMs": 1000,
+            ])
+        }
+        XCTAssertTrue(detail.ok, detail.message ?? "")
+        let map = detail.map ?? [:]
+        XCTAssertEqual(map["ms"] as? Int, -1)
+        XCTAssertNotNil(map["error"] as? String)
+        XCTAssertNotNil(map["elapsedMs"] as? Int)
     }
 
     /// What the extension sends for an IPv6-only network whose reading found

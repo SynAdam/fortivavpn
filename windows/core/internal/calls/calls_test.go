@@ -89,3 +89,27 @@ func TestIOSCalls(t *testing.T) {
 		t.Fatalf("realPing with a bad link: %v %v, want -1", got, err)
 	}
 }
+
+// The door checks take the arguments the app sends to Android besides the
+// link, on the desktop pipe and on iOS alike, and still refuse a field
+// they do not have.
+func TestTheChecksTakeTheAppsArguments(t *testing.T) {
+	ctx := context.Background()
+	params := json.RawMessage(`{"link":"not a link","doorOutbound":"{\"outbound\":{}}","splitter":"tlshello,10-20,1-2","timeoutMs":1000}`)
+	for _, ios := range []bool{false, true} {
+		h := handler(ios)
+		got, err := h(ctx, "realPingDetail", params)
+		if err != nil {
+			t.Fatalf("ios %v: realPingDetail with the app's arguments: %v", ios, err)
+		}
+		if detail := got.(map[string]any); detail["ms"] != int64(-1) || detail["error"] != "link could not be read" {
+			t.Errorf("ios %v: %v", ios, detail)
+		}
+		if got, err := h(ctx, "realPing", params); err != nil || got.(int64) != -1 {
+			t.Errorf("ios %v: realPing with the app's arguments: %v %v", ios, got, err)
+		}
+		if _, err := h(ctx, "realPing", json.RawMessage(`{"link":"x","timeout":1000}`)); code(err) != control.CodeBadRequest {
+			t.Errorf("ios %v: a misspelt field: %v, want %s", ios, err, control.CodeBadRequest)
+		}
+	}
+}
