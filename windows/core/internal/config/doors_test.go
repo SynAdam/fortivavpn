@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"reflect"
 	"strings"
@@ -523,7 +524,10 @@ func TestOwnDoorsRankFirst(t *testing.T) {
 	}
 
 	// An interval too long for the tunnel's timer is cut to the longest.
-	req.MoveBackEverySec = 9_223_372_037
+	// 9_223_372_037 seconds is the first whose nanoseconds overflow an int64.
+	// A 32-bit int (the router's mips and armv7 builds) cannot hold it, so
+	// there the test uses the largest int, which is MaxMoveBackEvery.
+	req.MoveBackEverySec = min(9_223_372_037, math.MaxInt)
 	if built, _ = Build(context.Background(), req, noLookups); built.MoveBack == nil || built.MoveBack.EveryS != MaxMoveBackEvery {
 		t.Errorf("move back %+v", built.MoveBack)
 	}

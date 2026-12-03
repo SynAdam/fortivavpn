@@ -32,8 +32,8 @@
 #   docker volume rm fortiva-core-gomod fortiva-core-gocache
 #
 # --vulncheck uses the same image, copy and volumes. The copy also takes the
-# committed ../app/libs/libv2ray.aar and a copy of ../../windows/core made
-# the same way, and nothing is copied back into the tree.
+# committed ../app/libs/libv2ray.aar and copies of ../../windows/core and
+# ../../ios/core made the same way, and nothing is copied back into the tree.
 # tool/core_vulncheck.sh runs this mode and reads the results.
 #
 set -euo pipefail
@@ -134,6 +134,10 @@ if [[ "$mode" == vulncheck ]]; then
   # vulncheck.sh scans it too.
   [[ -f ../../windows/core/go.mod ]] || die "no ../../windows/core/go.mod to scan"
   copy_tree ../../windows/core "$stage/windows/core"
+  # The iOS core builds from windows/core with ios/core's patches and module
+  # file, so vulncheck.sh stages and scans it too.
+  [[ -x ../../ios/core/stage.sh ]] || die "no ../../ios/core/stage.sh to stage the iOS core with"
+  copy_tree ../../ios/core "$stage/ios/core"
   cid=$(docker create --platform "$PLATFORM" \
     -v "$GOMOD_VOLUME:/go/pkg/mod" \
     -v "$GOCACHE_VOLUME:/go/cache" \

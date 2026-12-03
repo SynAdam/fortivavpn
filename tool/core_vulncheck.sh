@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
-# Refuses when the Android core or the Windows tunnel (windows/core) contains
-# code with a known vulnerability, or when a core cannot be checked. Run it
+# Refuses when the Android core, the Windows tunnel (windows/core) or the iOS
+# core (windows/core built with ios/core's module file and -tags
+# fortiva_nogpl) contains code with a known vulnerability, or when a core
+# cannot be checked. Run it
 # from anywhere in the repository:
 #
 #   tool/core_vulncheck.sh             scan, print the result, exit 0 or 1
@@ -12,8 +14,9 @@
 # android/core/go.mod pins, which windows/core/go.mod must pin too. Then
 # android/core/build-in-linux.sh --vulncheck runs govulncheck in the image
 # that builds the core: on the core's source for every ABI the app ships, on
-# each libgojni.so, on the Windows tunnel's source for amd64 and arm64, and
-# in query mode on each module a go.mod replaces with a folder.
+# each libgojni.so, on the Windows tunnel's source for amd64 and arm64, on
+# the iOS core's source for ios/arm64, and in query mode on each module a
+# go.mod or the iOS module file replaces with a folder.
 # tool/core_vulncheck.py reads the results with
 # android/core/vulncheck-accept.txt. android/core/README.md, "Known
 # vulnerabilities", explains what blocks and what to do about it.

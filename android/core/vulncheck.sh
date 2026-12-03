@@ -21,10 +21,18 @@
 #                      govulncheck in source mode on the Windows tunnel,
 #                      ../../windows/core/cmd/fortiva-core, for amd64 and
 #                      arm64, the two builds windows/core/build.sh makes.
-#   query-<n>.json     govulncheck -mode=query on one module that this go.mod
-#                      or windows/core/go.mod replaces with a folder, at the
-#                      version go.mod requires. Source mode cannot see
-#                      advisories in such a module.
+#   source-ios-arm64.json
+#                      govulncheck in source mode on the iOS core, the
+#                      packages ios/core/build.sh links into
+#                      FortivaCore.framework from windows/core, with the
+#                      iOS module file (ios/core/.src/go.ios.mod, from
+#                      ios/core/stage.sh), -tags fortiva_nogpl and
+#                      GOOS=ios GOARCH=arm64. The iPhone and simulator
+#                      slices build the same packages for that GOARCH.
+#   query-<n>.json     govulncheck -mode=query on one module that this
+#                      go.mod, windows/core/go.mod or the iOS module file
+#                      replaces with a folder, at the version required.
+#                      Source mode cannot see advisories in such a module.
 #   replaced.txt       one line for each of those modules: the file name
 #                      query-<n>.json, the module and the version.
 #   x509distrust.txt   the output of go test ./x509distrust/, which fails
@@ -58,6 +66,15 @@ readonly ANDROID_API=21
 readonly WINDOWS_CORE="../../windows/core"
 readonly WINDOWS_PACKAGE="./cmd/fortiva-core"
 readonly WINDOWS_ARCHES=(amd64 arm64)
+# The iOS core. build-in-linux.sh --vulncheck copies ios/core next to this
+# folder too. ios/core/build.sh links IOS_BINDING, a cgo shim, with
+# IOS_TAGS. Without the iPhone SDK cgo cannot run here, so the scan reads
+# IOS_PACKAGE, the one package the shim imports, with cgo off.
+# check_ios_packages refuses when the shim links other packages.
+readonly IOS_CORE="../../ios/core"
+readonly IOS_BINDING="./apple"
+readonly IOS_PACKAGE="./internal/binding"
+readonly IOS_TAGS="fortiva_nogpl"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -98,6 +115,15 @@ windows/core/go.mod to $toolchain_pin, then run go test ./... there."
 grep -qF "$WINDOWS_PACKAGE" "$WINDOWS_CORE/build.sh" || die "windows/core/build.sh no longer builds $WINDOWS_PACKAGE.
 Make WINDOWS_PACKAGE in vulncheck.sh the package it builds."
 
+# The iOS core builds from windows/core with the module file
+# ios/core/stage.sh writes from windows/core/go.mod, so it has the same Go.
+[[ -x "$IOS_CORE/stage.sh" && -f "$IOS_CORE/build.sh" ]] || die "no $IOS_CORE/stage.sh or build.sh. Run this through ./build-in-linux.sh --vulncheck, which copies ios/core."
+grep -qx "readonly TAGS=\"$IOS_TAGS\"" "$IOS_CORE/build.sh" || die "ios/core/build.sh no longer builds with the tags $IOS_TAGS.
+Make IOS_TAGS in vulncheck.sh the tags it builds with."
+grep -qF -- "-buildmode=c-archive" "$IOS_CORE/build.sh" && grep -qE "[[:space:]]$IOS_BINDING\)" "$IOS_CORE/build.sh" || \
+  die "ios/core/build.sh no longer builds $IOS_BINDING into a C archive.
+Make IOS_BINDING and IOS_PACKAGE in vulncheck.sh the packages it builds."
+
 # --- package list ---------------------------------------------------------
 # The packages after `gomobile" bind` in build.sh, with $PSIPHON_MODULE
 # filled in. A package bound there and not scanned here would hide its
@@ -126,6 +152,36 @@ check_package_list
 export GOFLAGS="-mod=readonly"
 ./stage-xray.sh
 ./stage-psiphon.sh
+# The iOS copy of Xray-core and golang.org/x/net, and the iOS module file.
+"$IOS_CORE/stage.sh"
+IOS_MODFILE="$(cd "$IOS_CORE" && pwd)/.src/go.ios.mod"
+readonly IOS_MODFILE
+[[ -f "$IOS_MODFILE" ]] || die "ios/core/stage.sh wrote no $IOS_MODFILE"
+
+# ios_go ARGS...: go ARGS in windows/core, as the iOS build runs it.
+ios_go() {
+  (cd "$WINDOWS_CORE" && env GOOS=ios GOARCH=arm64 go "$1" -modfile="$IOS_MODFILE" -tags "$IOS_TAGS" "${@:2}")
+}
+
+# The scan reads IOS_PACKAGE with cgo off. It stands for the shim only while
+# the shim links nothing else: the shim's packages with cgo on, less the
+# shim and runtime/cgo, must be IOS_PACKAGE's packages with cgo off. go
+# list does not run cgo, so it needs no iPhone SDK.
+check_ios_packages() {
+  local shim linked scanned
+  shim=$(CGO_ENABLED=1 ios_go list -f '{{.ImportPath}}' "$IOS_BINDING") || die "go list cannot read $IOS_BINDING in windows/core for iOS"
+  linked=$(CGO_ENABLED=1 ios_go list -deps "$IOS_BINDING" | grep -vxF -e "$shim" -e runtime/cgo | LC_ALL=C sort) || \
+    die "go list cannot read the packages $IOS_BINDING links for iOS"
+  scanned=$(CGO_ENABLED=0 ios_go list -deps "$IOS_PACKAGE" | LC_ALL=C sort) || \
+    die "go list cannot read the packages of $IOS_PACKAGE for iOS"
+  [[ "$linked" == "$scanned" ]] || die "windows/core/${IOS_BINDING#./} links other packages than the scan of $IOS_PACKAGE reads.
+Only with cgo on ($IOS_BINDING):
+$(LC_ALL=C comm -23 <(printf '%s\n' "$linked") <(printf '%s\n' "$scanned") | sed 's/^/  /')
+Only in the scan ($IOS_PACKAGE):
+$(LC_ALL=C comm -13 <(printf '%s\n' "$linked") <(printf '%s\n' "$scanned") | sed 's/^/  /')
+Make IOS_PACKAGE in vulncheck.sh cover every package the binding links."
+}
+check_ios_packages
 
 # --- govulncheck ----------------------------------------------------------
 # Built into .bin/ from the module proxy. Not added to go.mod, which would
@@ -234,9 +290,20 @@ for arch in "${WINDOWS_ARCHES[@]}"; do
   scan_windows "$arch"
 done
 
+# --- the iOS core ---------------------------------------------------------
+# ios/core/build.sh links $IOS_BINDING for GOOS=ios GOARCH=arm64 (iPhone and
+# simulator) with -tags $IOS_TAGS. No iOS build is committed, so there is no
+# binary to scan.
+log "govulncheck, source mode: ios/arm64 (-tags $IOS_TAGS)"
+(cd "$WINDOWS_CORE" && env GOOS=ios GOARCH=arm64 CGO_ENABLED=0 GOFLAGS="$GOFLAGS -modfile=$IOS_MODFILE" \
+    "$GOVULNCHECK" -tags "$IOS_TAGS" -format json "$IOS_PACKAGE") > "$VULNCHECK_OUT/source-ios-arm64.json" || \
+  die "govulncheck could not scan the iOS core"
+
 # --- modules replaced by a folder -----------------------------------------
 # go.mod replaces Xray-core and Psiphon's quic-go fork with the patched trees
 # in .src/, and windows/core/go.mod replaces Xray-core with the same tree.
+# The iOS module file replaces Xray-core with the iOS copy and
+# golang.org/x/net with a patched copy (ios/core/stage.sh).
 # govulncheck looks such a module up under the folder's path, and has no
 # version for it, so a source scan never reports an advisory in it. Query
 # mode looks each one up at the version go.mod requires, which is the base
@@ -247,6 +314,8 @@ replaced_in() {
 }
 android_replaced=$(replaced_in .) || die "go list cannot read the replaced modules of android/core/go.mod"
 windows_replaced=$(replaced_in "$WINDOWS_CORE") || die "go list cannot read the replaced modules of windows/core/go.mod"
+ios_replaced=$(GOFLAGS="$GOFLAGS -modfile=$IOS_MODFILE" replaced_in "$WINDOWS_CORE") || \
+  die "go list cannot read the replaced modules of the iOS module file"
 : > "$VULNCHECK_OUT/replaced.txt"
 n=0
 while read -r mod ver; do
@@ -257,7 +326,7 @@ while read -r mod ver; do
   "$GOVULNCHECK" -mode=query -format json "$mod@$ver" > "$VULNCHECK_OUT/query-$n.json" || \
     die "govulncheck could not look up $mod@$ver"
   echo "query-$n.json $mod $ver" >> "$VULNCHECK_OUT/replaced.txt"
-done < <(printf '%s\n%s\n' "$android_replaced" "$windows_replaced" | awk NF | sort -u)
+done < <(printf '%s\n%s\n%s\n' "$android_replaced" "$windows_replaced" "$ios_replaced" | awk NF | sort -u)
 
 # --- the eMudhra distrust -------------------------------------------------
 log "go test ./x509distrust/"
@@ -277,5 +346,6 @@ db_modified=$(sed -n 's/^[[:space:]]*"db_last_modified": "\(.*\)",\{0,1\}$/\1/p'
   echo "aar sha256: $(sha256_of "$AAR")"
   echo "packages: ${PACKAGES[*]}"
   echo "windows: $WINDOWS_PACKAGE for ${WINDOWS_ARCHES[*]}"
+  echo "ios: $IOS_PACKAGE (what $IOS_BINDING links) for arm64 with -tags $IOS_TAGS"
 } > "$VULNCHECK_OUT/facts.txt"
 log "done; results in $VULNCHECK_OUT"

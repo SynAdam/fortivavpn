@@ -193,9 +193,9 @@ rather than in CI.
 
 ## Known vulnerabilities
 
-`tool/core_vulncheck.sh` refuses while the Android core or the Windows
-tunnel (`windows/core`) contains code with a known vulnerability that the
-check can see, or while a core cannot be checked. `tool/release.sh` runs it
+`tool/core_vulncheck.sh` refuses while the Android core, the Windows
+tunnel (`windows/core`) or the iOS core contains code with a known
+vulnerability that the check can see, or while a core cannot be checked. `tool/release.sh` runs it
 before it tags a release. Run it from the repository root. It needs Docker
 and network access, and takes a few minutes.
 
@@ -223,9 +223,19 @@ What it does:
      `windows/core` into the container for this. It refuses when
      `windows/core/go.mod` pins another Go than this `go.mod`, because the
      image's Go scans both cores and `x509distrust` tests that Go;
-   - looks up each module that this `go.mod` or `windows/core/go.mod`
-     replaces with a folder (Xray-core and Psiphon's quic-go fork) with
-     `govulncheck -mode=query`, at the version `go.mod` requires;
+   - stages the iOS copy of the core with `ios/core/stage.sh` and scans the
+     source of the iOS core for ios/arm64 (the iPhone and the simulator),
+     from `windows/core` with `ios/core/.src/go.ios.mod` and
+     `-tags fortiva_nogpl`, as `ios/core/build.sh` builds it.
+     `build-in-linux.sh` copies `ios/core` into the container for this. The
+     binding `windows/core/apple` is a cgo shim, and cgo for iOS needs the
+     iPhone SDK, so the scan reads the one package the shim imports,
+     `internal/binding`, with cgo off. It refuses when the shim links any
+     other package, or when `ios/core/build.sh` builds with other tags;
+   - looks up each module that this `go.mod`, `windows/core/go.mod` or the
+     iOS module file replaces with a folder (Xray-core, Psiphon's quic-go
+     fork, and on iOS `golang.org/x/net`) with `govulncheck -mode=query`, at
+     the version required;
    - runs `go test ./x509distrust/`.
 3. `tool/core_vulncheck.py` reads the results and decides.
 
@@ -278,8 +288,12 @@ the fixed version, the builds it was found on and one call path from the
 core's entry point, or says that query mode found it. Then:
 
 - for a module, in this folder for an Android ABI or in `windows/core` for a
-  Windows build, run `./stage-xray.sh && ./stage-psiphon.sh` here, then
-  `GOFLAGS= go get <module>@<fixed version> && GOFLAGS= go mod tidy`;
+  Windows or iOS build, run `./stage-xray.sh && ./stage-psiphon.sh` here, then
+  `GOFLAGS= go get <module>@<fixed version> && GOFLAGS= go mod tidy`.
+  `ios/core/stage.sh` writes the iOS module file from `windows/core/go.mod`,
+  so the iOS build follows it;
+- for `golang.org/x/net` on iOS, move it in `windows/core/go.mod` and check
+  that `ios/core/patches/x-net-*.patch` still apply (`ios/core/stage.sh`);
 - for Xray-core or Psiphon's quic-go fork, move to a fixed version as
   [Bumping the core](#bumping-the-core) or [Bumping Psiphon](#bumping-psiphon)
   says;

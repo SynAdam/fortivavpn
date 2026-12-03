@@ -86,6 +86,16 @@ manifest ([`PrivacyInfo.xcprivacy`](PrivacyInfo.xcprivacy): the Go runtime
 reads file timestamps and the time since boot), an `@rpath` install name, and
 its dSYM, made before the binary is stripped.
 
+## Known vulnerabilities
+
+`tool/core_vulncheck.sh` scans this core too, in Docker: the source of the
+packages the binding links, for ios/arm64, with `go.ios.mod` and
+`-tags fortiva_nogpl`, and in query mode the base versions of the two
+folders `go.ios.mod` replaces (Xray-core and golang.org/x/net). It refuses
+under the same rules and accept list as the Android and Windows cores. See
+"Known vulnerabilities" in
+[`android/core/README.md`](../../android/core/README.md).
+
 ## Routing data
 
 The extension's `geoip.dat` and `geosite.dat` are committed in

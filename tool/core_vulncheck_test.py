@@ -61,7 +61,7 @@ def write_stream(path: Path, objs: list[dict]) -> None:
 
 class Scan:
     """A scan folder as vulncheck.sh writes it: source-<target>.json for every
-    Android ABI and Windows build, binary-<abi>.json for every ABI, and
+    Android ABI, Windows build and iOS build, binary-<abi>.json for every ABI, and
     replaced.txt with one query-<n>.json for each (module, version, objs) in
     queries."""
 
@@ -277,6 +277,37 @@ class CoreVulncheckTest(unittest.TestCase):
         code, _, err = self.scan(missing="source-windows-arm64.json").run()
         self.assertEqual(code, 1)
         self.assertIn("source-windows-arm64.json", err)
+
+    def test_ios_called_finding_blocks(self):
+        s = self.scan(source={"ios-arm64": [called("GO-2099-0001")]})
+        code, out, err = s.run()
+        self.assertEqual(code, 1)
+        self.assertIn("on ios-arm64\n", err)
+        self.assertIn("Windows or iOS build", err)
+        self.assertIn("source mode: 1 advisories, 0 of them accepted", out)
+        self.assertIn("1 iOS build", out)
+
+    def test_ios_module_only_finding_passes(self):
+        code, _, err = self.scan(source={"ios-arm64": [module_only("GO-2099-0001")]}).run()
+        self.assertEqual(code, 0, err)
+
+    def test_accepted_ios_finding_passes(self):
+        s = self.scan(source={"ios-arm64": [called("GO-2099-0001")]})
+        code, out, err = s.run("GO-2099-0001 until 2099-06-30: a made-up reason\n")
+        self.assertEqual(code, 0, err)
+        self.assertIn("on ios-arm64", out)
+
+    def test_same_finding_on_windows_and_ios_is_listed_once(self):
+        s = self.scan(source={"windows-amd64": [called("GO-2099-0001")], "ios-arm64": [called("GO-2099-0001")]})
+        code, _, err = s.run()
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("GO-2099-0001  "), 1)
+        self.assertIn("on windows-amd64, ios-arm64\n", err)
+
+    def test_missing_ios_scan_fails(self):
+        code, _, err = self.scan(missing="source-ios-arm64.json").run()
+        self.assertEqual(code, 1)
+        self.assertIn("source-ios-arm64.json", err)
 
     def test_replaced_module_with_no_advisory_passes(self):
         s = self.scan(queries=[("example.com/patched", "v1.2.3", [])])

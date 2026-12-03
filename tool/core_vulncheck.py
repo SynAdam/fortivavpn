@@ -11,6 +11,8 @@ writes <scan-dir>, then runs this. The folder holds:
   libgojni.so);
 - for the Windows tunnel (windows/core), source-windows-amd64.json and
   source-windows-arm64.json;
+- for the iOS core (windows/core with the iOS module file and -tags
+  fortiva_nogpl), source-ios-arm64.json;
 - replaced.txt, which lists the modules a go.mod replaces with a folder, and
   for each one query-<n>.json (govulncheck -mode=query at the version go.mod
   requires);
@@ -21,9 +23,9 @@ A source-mode finding blocks when its trace reaches a function, which means
 the core's code can call the vulnerable code. A finding in a module or
 package the core links but never calls does not block.
 
-govulncheck cannot see into a module that go.mod replaces with a folder
-(Xray-core and Psiphon's quic-go fork, which the core patches): it looks the
-module up under the folder's path and has no version for it. So every
+govulncheck cannot see into a module that a go.mod replaces with a folder
+(Xray-core and Psiphon's quic-go fork, which the core patches, and on iOS
+golang.org/x/net): it looks the module up under the folder's path and has no version for it. So every
 advisory query mode lists for such a module blocks, called or not.
 
 The binary scans are only printed: the core is linked with -s, which removes
@@ -54,7 +56,10 @@ ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 # The builds of windows/core/build.sh. Only their source is scanned, because
 # no Windows build is committed.
 WINDOWS = ("windows-amd64", "windows-arm64")
-SOURCES = ABIS + WINDOWS
+# The iOS core, for GOOS=ios GOARCH=arm64, which covers the iPhone and the
+# simulator. Only its source is scanned, because no iOS build is committed.
+IOS = ("ios-arm64",)
+SOURCES = ABIS + WINDOWS + IOS
 QUERY_FILE = re.compile(r"^query-\d+\.json$")
 MAX_ACCEPT_DAYS = 31
 ACCEPT_LINE = re.compile(r"^(GO-\d{4}-\d{4,}) until (\d{4}-\d{2}-\d{2}): (\S.*)$")
@@ -316,7 +321,8 @@ def main(argv: list[str], today: dt.date | None = None) -> int:
         return f"{len(ids)} advisories, {sum(v in accepted for v in ids)} of them accepted"
 
     print(f"  source mode: {count('source')}, in code the cores call"
-          f" ({len(ABIS)} Android ABIs, {len(WINDOWS)} Windows builds)")
+          f" ({len(ABIS)} Android ABIs, {len(WINDOWS)} Windows builds,"
+          f" {len(IOS)} iOS build)")
     print(f"  query mode: {count('query')}, in the modules go.mod replaces with a folder:")
     for _, module, version in replaced:
         print(f"    {module} {version}")
@@ -361,18 +367,22 @@ def main(argv: list[str], today: dt.date | None = None) -> int:
     print(
         "\nTo fix it:\n"
         "  - for a module, in android/core for an Android ABI or windows/core for a\n"
-        "    Windows build, run android/core/stage-xray.sh and android/core/stage-psiphon.sh,\n"
-        "    then GOFLAGS= go get <module>@<fixed version> && GOFLAGS= go mod tidy;\n"
+        "    Windows or iOS build, run android/core/stage-xray.sh and android/core/stage-psiphon.sh,\n"
+        "    then GOFLAGS= go get <module>@<fixed version> && GOFLAGS= go mod tidy\n"
+        "    (ios/core/stage.sh writes the iOS module file from windows/core/go.mod);\n"
         "  - for a module go.mod replaces with a patched folder, move it to a fixed\n"
         "    version as android/core/README.md says (\"Bumping the core\" for Xray-core,\n"
-        "    \"Bumping Psiphon\" for Psiphon's quic-go fork);\n"
+        "    \"Bumping Psiphon\" for Psiphon's quic-go fork). For golang.org/x/net,\n"
+        "    which only the iOS build patches, move it in windows/core/go.mod and check\n"
+        "    that ios/core/patches/x-net-*.patch still apply (ios/core/stage.sh);\n"
         "  - for the standard library (module stdlib), move the toolchain line in both\n"
         "    go.mod files, and GO_VERSION and GO_SHA256 in android/core/Dockerfile, to\n"
         "    the fixed Go.\n"
         "Then rebuild the Android core with android/core/build-in-linux.sh, test a\n"
         "connection on a device, and commit the .aar with checksums.txt. For\n"
-        "windows/core, run go test ./... there. If no fix exists yet, or a patch in\n"
-        f"android/core/patches/ already fixes it, add the id to {accept_path}\n"
+        "windows/core, run go test ./... there, and ios/core/build.sh for iOS.\n"
+        "If no fix exists yet, or a patch in android/core/patches/ or\n"
+        f"ios/core/patches/ already fixes it, add the id to {accept_path}\n"
         "with a reason, in a pull request.",
         file=sys.stderr,
     )

@@ -252,9 +252,10 @@ finalmask fragment. Each of those otherwise fails at connect, on a user's PC.
 
 `go.mod` pins the same Go as `android/core/go.mod`. `tool/core_vulncheck.sh`,
 which `tool/release.sh` runs before it tags, refuses when the two differ. It
-also scans this core's source for windows/amd64 and windows/arm64 and refuses
-while it calls code with a known vulnerability. When it names a module on a
-Windows build, move that module here with `GOFLAGS= go get` and
+also scans this core's source for windows/amd64 and windows/arm64, and the
+iOS core built from it (ios/arm64, `ios/core/.src/go.ios.mod`,
+`-tags fortiva_nogpl`), and refuses while it calls code with a known
+vulnerability. When it names a module on a Windows or iOS build, move that module here with `GOFLAGS= go get` and
 `GOFLAGS= go mod tidy`, after `./stage.sh`, then run `go test ./...`. See
 "Known vulnerabilities" in [`android/core/README.md`](../../android/core/README.md).
 
