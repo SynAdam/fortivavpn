@@ -1530,6 +1530,31 @@ class SKo extends S {
   String get supportStaffNotice => '지금은 자동 답변이 꺼져 있습니다. 메시지는 저희 팀에 전달됩니다.';
 
   @override
+  String get supportAiNoticeTitle => '여기서는 AI가 답변합니다';
+
+  @override
+  String get supportAiNoticeBody =>
+      '이 채팅의 질문에는 AI 도우미가 답변합니다. AI 도우미는 질문 내용, 이 채팅, 그리고 기기와 연결에 관한 정보를 받습니다.';
+
+  @override
+  String get supportAiNoticeTeam => '메시지를 저희 팀에만 보내려면 \"나중에\"를 탭하세요.';
+
+  @override
+  String get supportAiNoticeNotNow => '나중에';
+
+  @override
+  String get supportAiNoticeAgree => '동의';
+
+  @override
+  String get supportAiTeamOnlyLine => '메시지는 저희 팀만 읽습니다. AI에게 물어보려면 여기를 탭하세요.';
+
+  @override
+  String get supportAiAgreedLine => '메시지에는 AI가 답변합니다. 저희 팀에만 보내려면 여기를 탭하세요.';
+
+  @override
+  String get supportAiToTeamLine => '메시지를 저희 팀에만 보내려면 여기를 탭하세요.';
+
+  @override
   String get supportInputHint => '질문을 입력하세요';
 
   @override

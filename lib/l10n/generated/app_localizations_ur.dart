@@ -1611,6 +1611,35 @@ class SUr extends S {
       'خودکار جوابات فی الحال بند ہیں۔ آپ کے پیغامات ہماری ٹیم کو جاتے ہیں۔';
 
   @override
+  String get supportAiNoticeTitle => 'یہاں اے آئی جواب دیتا ہے';
+
+  @override
+  String get supportAiNoticeBody =>
+      'اس چیٹ میں سوالوں کے جواب ایک اے آئی اسسٹنٹ دیتا ہے۔ اسے آپ کا سوال، یہ چیٹ اور آپ کی ڈیوائس اور کنکشن کے بارے میں معلومات ملتی ہیں۔';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'اپنے پیغامات صرف ہماری ٹیم کو بھیجنے کے لیے \"ابھی نہیں\" پر ٹیپ کریں۔';
+
+  @override
+  String get supportAiNoticeNotNow => 'ابھی نہیں';
+
+  @override
+  String get supportAiNoticeAgree => 'متفق ہوں';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'آپ کے پیغامات صرف ہماری ٹیم پڑھتی ہے۔ اے آئی سے پوچھنے کے لیے یہاں ٹیپ کریں۔';
+
+  @override
+  String get supportAiAgreedLine =>
+      'آپ کے پیغامات کا جواب اے آئی دیتا ہے۔ انہیں صرف ہماری ٹیم کو بھیجنے کے لیے یہاں ٹیپ کریں۔';
+
+  @override
+  String get supportAiToTeamLine =>
+      'اپنے پیغامات صرف ہماری ٹیم کو بھیجنے کے لیے یہاں ٹیپ کریں۔';
+
+  @override
   String get supportInputHint => 'اپنا سوال لکھیں';
 
   @override

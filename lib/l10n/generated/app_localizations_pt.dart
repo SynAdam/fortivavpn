@@ -1632,6 +1632,35 @@ class SPt extends S {
       'As respostas automáticas estão desligadas no momento. Suas mensagens vão para nossa equipe.';
 
   @override
+  String get supportAiNoticeTitle => 'Aqui, uma IA responde';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Um assistente de IA responde às perguntas deste chat. Ele recebe a sua pergunta, este chat e informações sobre o seu aparelho e a sua conexão.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Toque em \"Agora não\" para enviar suas mensagens só para a nossa equipe.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Agora não';
+
+  @override
+  String get supportAiNoticeAgree => 'Concordo';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Só a nossa equipe lê suas mensagens. Toque aqui para perguntar à IA.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'A IA responde às suas mensagens. Toque aqui para enviá-las só para a nossa equipe.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Toque aqui para enviar suas mensagens só para a nossa equipe.';
+
+  @override
   String get supportInputHint => 'Escreva sua pergunta';
 
   @override

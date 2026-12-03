@@ -1617,6 +1617,35 @@ class SHi extends S {
       'अपने-आप मिलने वाले जवाब अभी बंद हैं। आपके संदेश हमारी टीम को जाते हैं।';
 
   @override
+  String get supportAiNoticeTitle => 'यहाँ एआई जवाब देता है';
+
+  @override
+  String get supportAiNoticeBody =>
+      'इस चैट में सवालों के जवाब एक एआई सहायक देता है। उसे आपका सवाल, यह चैट और आपके डिवाइस व कनेक्शन की जानकारी मिलती है।';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'अपने संदेश सिर्फ़ हमारी टीम को भेजने के लिए \"अभी नहीं\" पर टैप करें।';
+
+  @override
+  String get supportAiNoticeNotNow => 'अभी नहीं';
+
+  @override
+  String get supportAiNoticeAgree => 'सहमत हूँ';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'आपके संदेश सिर्फ़ हमारी टीम पढ़ती है। एआई से पूछने के लिए यहाँ टैप करें।';
+
+  @override
+  String get supportAiAgreedLine =>
+      'आपके संदेशों का जवाब एआई देता है। उन्हें सिर्फ़ हमारी टीम को भेजने के लिए यहाँ टैप करें।';
+
+  @override
+  String get supportAiToTeamLine =>
+      'अपने संदेश सिर्फ़ हमारी टीम को भेजने के लिए यहाँ टैप करें।';
+
+  @override
   String get supportInputHint => 'अपना सवाल लिखें';
 
   @override

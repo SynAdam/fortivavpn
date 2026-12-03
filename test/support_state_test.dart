@@ -207,7 +207,9 @@ void main() {
   );
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // A person who agreed to the assistant on the notice, as everyone
+    // writing to it has. support_ai_notice_test.dart covers the rest.
+    SharedPreferences.setMockInitialValues({SupportState.aiChoiceKey: true});
     backend = FakeSupport();
     now = _t0;
     registers = 0;

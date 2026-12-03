@@ -1633,6 +1633,35 @@ class SEs extends S {
       'Las respuestas automáticas están desactivadas por ahora. Tus mensajes van a nuestro equipo.';
 
   @override
+  String get supportAiNoticeTitle => 'Aquí responde una IA';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Un asistente de IA responde a las preguntas de este chat. Recibe tu pregunta, este chat e información sobre tu dispositivo y tu conexión.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Toca «Ahora no» para enviar tus mensajes solo a nuestro equipo.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Ahora no';
+
+  @override
+  String get supportAiNoticeAgree => 'Acepto';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Solo nuestro equipo lee tus mensajes. Toca aquí para preguntarle a la IA.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'La IA responde a tus mensajes. Toca aquí para enviarlos solo a nuestro equipo.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Toca aquí para enviar tus mensajes solo a nuestro equipo.';
+
+  @override
   String get supportInputHint => 'Escribe tu pregunta';
 
   @override

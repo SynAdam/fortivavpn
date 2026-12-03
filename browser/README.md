@@ -338,7 +338,9 @@ never asks for it and sends no rating asks):
   CATEGORY-PORN`, about 6,400 names and 110 KB, without the list's 136
   regular expressions), a place for the switch in the popup, and both
   browser tests.
-- Support: the app's support chat and its contact button.
+- Support: the app's support chat, with its notice about the assistant
+  before the first question (Agree, or Not now for our team only), the line
+  at its top that changes that answer later, and its contact button.
 - The team's messages (the app's bell).
 - A way in while the backend is out of reach on a new install. The app has
   relays and fallback hosts built in (`lib/api/built_in.dart`); the

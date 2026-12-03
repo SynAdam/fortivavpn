@@ -1669,6 +1669,35 @@ class SRu extends S {
       'Автоматические ответы сейчас выключены. Ваши сообщения получит наша команда.';
 
   @override
+  String get supportAiNoticeTitle => 'Здесь отвечает ИИ';
+
+  @override
+  String get supportAiNoticeBody =>
+      'На вопросы в этом чате отвечает ИИ-помощник. Он получает ваш вопрос, этот чат и сведения о вашем устройстве и подключении.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Нажмите «Не сейчас», чтобы отправлять сообщения только нашей команде.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Не сейчас';
+
+  @override
+  String get supportAiNoticeAgree => 'Согласиться';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Ваши сообщения читает только наша команда. Нажмите здесь, чтобы спросить ИИ.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'На ваши сообщения отвечает ИИ. Нажмите здесь, чтобы отправлять их только нашей команде.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Нажмите здесь, чтобы отправлять сообщения только нашей команде.';
+
+  @override
   String get supportInputHint => 'Напишите вопрос';
 
   @override

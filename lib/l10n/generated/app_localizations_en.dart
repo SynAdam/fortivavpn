@@ -1619,6 +1619,35 @@ class SEn extends S {
       'Automatic answers are off for now. Your messages go to our team.';
 
   @override
+  String get supportAiNoticeTitle => 'AI answers here';
+
+  @override
+  String get supportAiNoticeBody =>
+      'An AI assistant answers questions in this chat. It gets your question, this chat and facts about your device and connection.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Tap \"Not now\" to send your messages only to our team.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Not now';
+
+  @override
+  String get supportAiNoticeAgree => 'Agree';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Only our team reads your messages. Tap here to ask the AI.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'The AI answers your messages. Tap here to send them only to our team.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Tap here to send your messages only to our team.';
+
+  @override
   String get supportInputHint => 'Write your question';
 
   @override

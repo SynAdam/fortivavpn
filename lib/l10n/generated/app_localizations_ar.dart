@@ -1645,6 +1645,34 @@ class SAr extends S {
       'الإجابات التلقائية متوقفة حاليًا. تصل رسائلك إلى فريقنا.';
 
   @override
+  String get supportAiNoticeTitle => 'هنا يجيب الذكاء الاصطناعي';
+
+  @override
+  String get supportAiNoticeBody =>
+      'يجيب مساعد بالذكاء الاصطناعي عن الأسئلة في هذه الدردشة. ويتلقى سؤالك وهذه الدردشة ومعلومات عن جهازك واتصالك.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'اضغط «ليس الآن» لإرسال رسائلك إلى فريقنا فقط.';
+
+  @override
+  String get supportAiNoticeNotNow => 'ليس الآن';
+
+  @override
+  String get supportAiNoticeAgree => 'أوافق';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'لا يقرأ رسائلك إلا فريقنا. اضغط هنا لتسأل الذكاء الاصطناعي.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'يجيب الذكاء الاصطناعي عن رسائلك. اضغط هنا لإرسالها إلى فريقنا فقط.';
+
+  @override
+  String get supportAiToTeamLine => 'اضغط هنا لإرسال رسائلك إلى فريقنا فقط.';
+
+  @override
   String get supportInputHint => 'اكتب سؤالك';
 
   @override

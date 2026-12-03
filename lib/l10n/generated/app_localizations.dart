@@ -2637,6 +2637,54 @@ abstract class S {
   /// **'Automatic answers are off for now. Your messages go to our team.'**
   String get supportStaffNotice;
 
+  /// Title of the notice the support chat shows before the first question goes to the AI assistant. It must say AI. Never name the AI service or its maker, because the provider may change.
+  ///
+  /// In en, this message translates to:
+  /// **'AI answers here'**
+  String get supportAiNoticeTitle;
+
+  /// Body of the notice: an AI assistant answers in this chat, and what it gets with a question (the question, this chat, and facts about the device and the connection). Keep it as short as the English. Never name the AI service or its maker, because the provider may change.
+  ///
+  /// In en, this message translates to:
+  /// **'An AI assistant answers questions in this chat. It gets your question, this chat and facts about your device and connection.'**
+  String get supportAiNoticeBody;
+
+  /// Second paragraph of the notice: what the Not now button does. The quoted words are the button's label (supportAiNoticeNotNow) and must match it.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap \"Not now\" to send your messages only to our team.'**
+  String get supportAiNoticeTeam;
+
+  /// Button on the notice: do not send questions to the AI assistant. Messages then go to people on the Fortiva team only.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get supportAiNoticeNotNow;
+
+  /// Button on the notice: agree that questions in the chat go to the AI assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree'**
+  String get supportAiNoticeAgree;
+
+  /// Tappable line at the top of the support chat after the user chose Not now: only people on the Fortiva team read the messages. Tapping it opens the notice again, so the user can choose the AI.
+  ///
+  /// In en, this message translates to:
+  /// **'Only our team reads your messages. Tap here to ask the AI.'**
+  String get supportAiTeamOnlyLine;
+
+  /// Tappable line at the top of the support chat after the user chose Agree: the AI answers the messages. Tapping it sends the next messages to people on the Fortiva team only, with no question asked, and the line becomes supportAiTeamOnlyLine.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI answers your messages. Tap here to send them only to our team.'**
+  String get supportAiAgreedLine;
+
+  /// Tappable line at the top of the support chat after the user chose Agree, while their messages go to people on the Fortiva team for now (for example while automatic answers are off). Tapping it sends the next messages to the Fortiva team only, so the AI never reads them, and the line then offers the AI again. Never name the AI service or its maker.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to send your messages only to our team.'**
+  String get supportAiToTeamLine;
+
   /// Hint in the support chat's input box.
   ///
   /// In en, this message translates to:

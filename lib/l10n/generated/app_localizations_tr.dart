@@ -1597,6 +1597,35 @@ class STr extends S {
       'Otomatik yanıtlar şu anda kapalı. Mesajlarınız ekibimize gider.';
 
   @override
+  String get supportAiNoticeTitle => 'Burada yapay zekâ yanıtlar';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Bu sohbetteki soruları bir yapay zekâ asistanı yanıtlar. Asistan sorunuzu, bu sohbeti ve cihazınız ile bağlantınızla ilgili bilgileri alır.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Mesajlarınızı yalnızca ekibimize göndermek için \"Şimdi değil\"e dokunun.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Şimdi değil';
+
+  @override
+  String get supportAiNoticeAgree => 'Kabul ediyorum';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Mesajlarınızı yalnızca ekibimiz okur. Yapay zekâya sormak için buraya dokunun.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'Mesajlarınızı yapay zekâ yanıtlar. Yalnızca ekibimize göndermek için buraya dokunun.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Mesajlarınızı yalnızca ekibimize göndermek için buraya dokunun.';
+
+  @override
   String get supportInputHint => 'Sorunuzu yazın';
 
   @override

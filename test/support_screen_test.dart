@@ -347,7 +347,9 @@ void main() {
   const statusChannel = EventChannel('fortiva/tunnel/status');
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // A person who agreed to the assistant on the notice, as everyone
+    // writing to it has. support_ai_notice_test.dart covers the rest.
+    SharedPreferences.setMockInitialValues({SupportState.aiChoiceKey: true});
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(tunnel, (call) async {
@@ -427,6 +429,22 @@ void main() {
 
   final limitCard = find.byKey(const ValueKey('support-limit'));
 
+  /// Text that names our team anywhere but in the line at the top of the
+  /// chat. That line only changes who reads the messages, and what goes to
+  /// our team then still meets the same limits
+  /// (support_ai_notice_test.dart).
+  Finder teamOutsideTopLine() => find.byElementPredicate((e) {
+    final w = e.widget;
+    final text = w is Text ? w.data ?? w.textSpan?.toPlainText() ?? '' : '';
+    if (!text.contains('our team')) return false;
+    var inTopLine = false;
+    e.visitAncestorElements((a) {
+      inTopLine = a.widget.key == const ValueKey('support-ai-line');
+      return !inTopLine;
+    });
+    return !inTopLine;
+  });
+
   /// Nothing on the limit card can be tapped, and no way to our team or to
   /// a new conversation is offered anywhere but the header's own button.
   void expectNoWayAround(WidgetTester tester) {
@@ -437,7 +455,7 @@ void main() {
         reason: '$kind on the limit card',
       );
     }
-    expect(find.textContaining('our team'), findsNothing);
+    expect(teamOutsideTopLine(), findsNothing);
     expect(find.text('New conversation'), findsNothing);
   }
 
@@ -661,6 +679,9 @@ void main() {
     testWidgets('says answers are automatic and how many questions are left', (
       tester,
     ) async {
+      // Before the notice about the assistant is answered. After it the
+      // line says who answers (support_ai_notice_test.dart).
+      SharedPreferences.setMockInitialValues({});
       await pumpChat(tester, _Backend());
       expect(
         find.text('Answers are written automatically and can be wrong.'),

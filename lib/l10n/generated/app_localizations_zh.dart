@@ -1508,6 +1508,31 @@ class SZh extends S {
   String get supportStaffNotice => '自动回答暂时关闭。您的消息将发送给我们的团队。';
 
   @override
+  String get supportAiNoticeTitle => '这里由 AI 回答';
+
+  @override
+  String get supportAiNoticeBody =>
+      '本聊天中的问题由 AI 助手回答。它会收到您的问题、本聊天的内容，以及有关您的设备和连接的信息。';
+
+  @override
+  String get supportAiNoticeTeam => '点击「以后再说」，您的消息将只发送给我们的团队。';
+
+  @override
+  String get supportAiNoticeNotNow => '以后再说';
+
+  @override
+  String get supportAiNoticeAgree => '同意';
+
+  @override
+  String get supportAiTeamOnlyLine => '只有我们的团队会阅读您的消息。点击此处向 AI 提问。';
+
+  @override
+  String get supportAiAgreedLine => 'AI 会回答您的消息。点击此处改为只发送给我们的团队。';
+
+  @override
+  String get supportAiToTeamLine => '点击此处，将您的消息只发送给我们的团队。';
+
+  @override
   String get supportInputHint => '请输入您的问题';
 
   @override

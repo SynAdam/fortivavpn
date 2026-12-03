@@ -166,11 +166,13 @@ class AccountService {
     // The support chat: the conversation, the messages waiting to be sent,
     // the last answer about whether the chat is on, and the newest reply
     // seen. All of it is this device's conversation with us, and the
-    // backend deletes its copy with the device.
+    // backend deletes its copy with the device. The answer to the notice
+    // about the assistant goes too, so a new account is asked again.
     'support_chat_status',
     'support_chat_messages',
     'support_chat_outbox',
     'support_chat_seen',
+    'support_chat_ai',
     // The crypto order this device was paying, kept by builds up to 1.6.17
     // so their checkout could find it again. This build writes it no more,
     // and still clears what an older build left.

@@ -1667,6 +1667,35 @@ class SUk extends S {
       'Автоматичні відповіді зараз вимкнено. Ваші повідомлення отримує наша команда.';
 
   @override
+  String get supportAiNoticeTitle => 'Тут відповідає ШІ';
+
+  @override
+  String get supportAiNoticeBody =>
+      'На запитання в цьому чаті відповідає ШІ-помічник. Він отримує ваше запитання, цей чат і відомості про ваш пристрій і підключення.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Натисніть «Не зараз», щоб надсилати повідомлення лише нашій команді.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Не зараз';
+
+  @override
+  String get supportAiNoticeAgree => 'Погодитися';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Ваші повідомлення читає лише наша команда. Натисніть тут, щоб запитати ШІ.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'На ваші повідомлення відповідає ШІ. Натисніть тут, щоб надсилати їх лише нашій команді.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Натисніть тут, щоб надсилати повідомлення лише нашій команді.';
+
+  @override
   String get supportInputHint => 'Напишіть своє запитання';
 
   @override

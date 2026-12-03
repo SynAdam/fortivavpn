@@ -20,6 +20,7 @@ import '../widgets/focus_ring.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/message_links.dart';
 import '../widgets/outside_link.dart';
+import '../widgets/support_ai_notice.dart';
 import '../widgets/support_thinking.dart';
 import '../widgets/tappable.dart';
 import '../widgets/typed_text.dart';
@@ -294,6 +295,12 @@ class _SupportScreenState extends State<SupportScreen> {
   /// tick down, is not read out a second time.
   final _announced = <Object>{};
 
+  /// The answer the person last switched to from the line at the top, and
+  /// how many times they switched, so a screen reader reads the line out
+  /// once after each switch and never when the chat opens.
+  bool? _switchedTo;
+  int _switches = 0;
+
   /// Wakes the screen when the limit on screen runs out, so the input box
   /// comes back on without waiting for the next fetch.
   Timer? _limitTimer;
@@ -325,6 +332,9 @@ class _SupportScreenState extends State<SupportScreen> {
         _openFetches = state.fetches;
         _openedAt = state.serverNow();
         _attached = state..attach();
+        // A question an earlier build left waiting goes nowhere until the
+        // person answers the notice, so it is asked for now.
+        if (state.waitsForAiChoice) unawaited(_answerNotice(state));
       } catch (e) {
         debugPrint('SupportScreen: could not open the chat ($e)');
       }
@@ -361,9 +371,50 @@ class _SupportScreenState extends State<SupportScreen> {
   static bool _waiting(SupportState state) =>
       state.pending || state.outbox.any((o) => o.sending || !o.failed);
 
+  /// Before a question would go to the assistant for the first time, the
+  /// notice about it, and the person's answer kept. False when the notice
+  /// was closed without an answer: then nothing is sent.
+  Future<bool> _noticeAnswered(SupportState state) async {
+    if (!state.needsAiChoice) return true;
+    return await _answerNotice(state) != null && mounted;
+  }
+
+  /// Show the notice about the assistant and keep the answer. Null when it
+  /// was closed without one.
+  Future<bool?> _answerNotice(SupportState state) async {
+    final agree = await SupportAiNotice.ask(context);
+    if (agree != null) await state.chooseAssistant(agree: agree);
+    return agree;
+  }
+
+  /// The line at the top after Not now: the notice again, and the
+  /// assistant from now on after Agree. Not now again changes nothing.
+  Future<void> _offerAssistant(SupportState state) async {
+    if (await SupportAiNotice.ask(context) == true && mounted) {
+      _markSwitch(true);
+      await state.chooseAssistant(agree: true);
+    }
+  }
+
+  /// The line at the top after Agree: from now on every message goes to
+  /// our team only. One tap with no notice, because this way nothing more
+  /// reaches the assistant; the line then offers it again, with the
+  /// notice.
+  Future<void> _backToTeam(SupportState state) async {
+    AppHaptics.light();
+    _markSwitch(false);
+    await state.chooseAssistant(agree: false);
+  }
+
+  void _markSwitch(bool to) => setState(() {
+    _switchedTo = to;
+    _switches++;
+  });
+
   Future<void> _send(SupportState state) async {
     final text = _input.text;
     if (text.trim().isEmpty) return;
+    if (!await _noticeAnswered(state)) return;
     AppHaptics.light();
     _input.clear();
     final result = await state.send(text);
@@ -379,6 +430,7 @@ class _SupportScreenState extends State<SupportScreen> {
   /// the box stays there. Only when the question is refused and the box is
   /// empty does the question go into it, as a refused message would.
   Future<void> _ask(SupportState state, String question) async {
+    if (!await _noticeAnswered(state)) return;
     AppHaptics.light();
     final result = await state.send(question);
     if (!mounted || result.accepted || _input.text.isNotEmpty) return;
@@ -643,11 +695,7 @@ class _SupportScreenState extends State<SupportScreen> {
         !state.enabled && state.messages.isEmpty && state.outbox.isEmpty;
     return Column(
       children: [
-        _TopLine(
-          text: state.teamOnly
-              ? l10n.supportStaffNotice
-              : l10n.supportAutomaticNotice,
-        ),
+        _topLine(l10n, state),
         Expanded(
           child: offAndEmpty
               ? _Unavailable(onTelegram: _openTelegram, centered: true)
@@ -662,7 +710,7 @@ class _SupportScreenState extends State<SupportScreen> {
               now: now,
               announce: _firstTime(('limit', block.code, block.until)),
             ),
-          if (team && !state.teamOnly)
+          if (team && !state.teamOnly && !state.assistantDeclined)
             _Pill(
               l10n.supportWithTeam,
               key: const ValueKey('support-with-team'),
@@ -687,6 +735,51 @@ class _SupportScreenState extends State<SupportScreen> {
     );
   }
 
+  /// The line at the top: who answers. Once the person answered the notice
+  /// about the assistant, it is also where they change that answer: after
+  /// Agree a tap sends every later message to our team only, and after
+  /// Not now a tap shows the notice again. One key for every version a tap
+  /// works on, so a TV remote keeps its focus on the line when it changes.
+  ///
+  /// After Agree the tap is there in every state of the chat, also while
+  /// messages go to our team for now (automatic answers off for everyone,
+  /// or an open ticket once the day's questions are used up), because the
+  /// assistant can read those later. Then the line does not say that the
+  /// AI answers. After Not now there is nothing to offer while automatic
+  /// answers are off for everyone, and while the chat is off for this
+  /// phone the line is the one it was before the notice.
+  Widget _topLine(S l10n, SupportState state) {
+    final plain = state.teamOnly
+        ? l10n.supportStaffNotice
+        : l10n.supportAutomaticNotice;
+    final agreed = state.aiChoice;
+    if (!state.enabled || agreed == null) return _TopLine(text: plain);
+    final announce =
+        _switchedTo == agreed && _firstTime(('ai-line', _switches));
+    if (!agreed && state.teamOnly) {
+      return _TopLine(text: plain, announce: announce);
+    }
+    if (!agreed) {
+      return _TopLine(
+        key: _aiLineKey,
+        text: l10n.supportAiTeamOnlyLine,
+        onTap: () => unawaited(_offerAssistant(state)),
+        announce: announce,
+      );
+    }
+    return _TopLine(
+      key: _aiLineKey,
+      note: state.teamOnly ? plain : null,
+      text: state.writesToTeam
+          ? l10n.supportAiToTeamLine
+          : l10n.supportAiAgreedLine,
+      onTap: () => unawaited(_backToTeam(state)),
+      announce: announce,
+    );
+  }
+
+  static const _aiLineKey = ValueKey('support-ai-line');
+
   Widget _conversation(
     BuildContext context,
     S l10n,
@@ -704,7 +797,8 @@ class _SupportScreenState extends State<SupportScreen> {
       return _EmptyChat(
         greeting: l10n.supportCodeGreeting,
         team: state.writesToTeam,
-        suggestions: state.teamOnly || !canAsk
+        // The suggested questions are for the assistant.
+        suggestions: state.teamOnly || state.assistantDeclined || !canAsk
             ? const []
             : SupportScreen.suggestions(
                 l10n,
@@ -2012,24 +2106,50 @@ class _Pill extends StatelessWidget {
 /// screen, as a quiet line rather than a band, with the header's hairline
 /// under it.
 class _TopLine extends StatelessWidget {
-  const _TopLine({required this.text});
+  const _TopLine({
+    super.key,
+    required this.text,
+    this.note,
+    this.onTap,
+    this.announce = false,
+  });
 
   final String text;
+
+  /// A plain sentence above [text], in the quiet color, inside the same
+  /// line.
+  final String? note;
+
+  /// Makes the line a button, in a stronger color. Null leaves it a line.
+  final VoidCallback? onTap;
+
+  /// A live region for this frame, so a screen reader reads the line out
+  /// after the person changed it.
+  final bool announce;
 
   static const double _iconSize = 14;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: AppDesign.textTertiary);
+    final onTap = this.onTap;
+    final color = onTap == null
+        ? AppDesign.textTertiary
+        : AppDesign.textSecondary;
+    final quiet = Theme.of(context).textTheme.bodySmall;
+    final style = quiet?.copyWith(color: color);
+    final note = this.note;
     // The sign beside the middle of the first line, also when the line
     // wraps.
     final line =
         MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 12) *
         (style?.height ?? 1.4);
-    return Container(
+    final box = Container(
       width: double.infinity,
+      // As a button, at least as tall as a finger can hit reliably.
+      constraints: onTap == null
+          ? null
+          : const BoxConstraints(minHeight: _SupportScreenState._tapHeight),
+      alignment: onTap == null ? null : AlignmentDirectional.centerStart,
       padding: const EdgeInsets.symmetric(
         horizontal: AppDesign.space16,
         vertical: AppDesign.space8,
@@ -2042,15 +2162,43 @@ class _TopLine extends StatelessWidget {
         children: [
           Padding(
             padding: EdgeInsets.only(top: math.max(0, (line - _iconSize) / 2)),
-            child: const Icon(
+            child: Icon(
               Icons.info_outline_rounded,
               size: _iconSize,
-              color: AppDesign.textTertiary,
+              color: color,
             ),
           ),
           const SizedBox(width: AppDesign.space8),
-          Expanded(child: Text(text, style: style)),
+          Expanded(
+            child: note == null
+                ? Text(text, style: style)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        note,
+                        style: quiet?.copyWith(color: AppDesign.textTertiary),
+                      ),
+                      const SizedBox(height: AppDesign.space4),
+                      Text(text, style: style),
+                    ],
+                  ),
+          ),
         ],
+      ),
+    );
+    if (onTap == null) {
+      if (!announce) return box;
+      return Semantics(container: true, liveRegion: true, child: box);
+    }
+    return Semantics(
+      container: true,
+      button: true,
+      liveRegion: announce,
+      child: Tappable(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: box,
       ),
     );
   }

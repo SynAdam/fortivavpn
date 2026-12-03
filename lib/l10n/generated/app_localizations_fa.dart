@@ -1581,6 +1581,35 @@ class SFa extends S {
       'فعلاً جواب خودکار خاموشه. پیام‌هات به تیم ما می‌رسه.';
 
   @override
+  String get supportAiNoticeTitle => 'اینجا هوش مصنوعی جواب می‌ده';
+
+  @override
+  String get supportAiNoticeBody =>
+      'یه دستیار هوش مصنوعی به سؤال‌های این گفتگو جواب می‌ده. سؤالت، همین گفتگو و اطلاعاتی درباره‌ی دستگاه و اتصالت رو می‌گیره.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'برای اینکه پیام‌هات فقط به تیم ما برسه، «الان نه» رو بزن.';
+
+  @override
+  String get supportAiNoticeNotNow => 'الان نه';
+
+  @override
+  String get supportAiNoticeAgree => 'موافقم';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'فقط تیم ما پیام‌هات رو می‌خونه. برای پرسیدن از هوش مصنوعی، اینجا رو بزن.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'هوش مصنوعی به پیام‌هات جواب می‌ده. برای اینکه فقط به تیم ما برسن، اینجا رو بزن.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'برای اینکه پیام‌هات فقط به تیم ما برسه، اینجا رو بزن.';
+
+  @override
   String get supportInputHint => 'سؤالت رو بنویس';
 
   @override
@@ -1708,7 +1737,7 @@ class SFa extends S {
       'این پیام فرستاده نشد. اگه هنوز کمک لازم داری، دوباره بنویسش.';
 
   @override
-  String get supportAssistantSubtitle => 'دستیار هوشمند';
+  String get supportAssistantSubtitle => 'دستیار هوش مصنوعی';
 
   @override
   String get supportThinkingReading => 'دارم سؤالت رو می‌خونم';

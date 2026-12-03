@@ -1531,6 +1531,32 @@ class SJa extends S {
   String get supportStaffNotice => '現在、自動回答は停止しています。メッセージはチームに届きます。';
 
   @override
+  String get supportAiNoticeTitle => 'ここではAIが回答します';
+
+  @override
+  String get supportAiNoticeBody =>
+      'このチャットの質問にはAIアシスタントが回答します。AIは、質問内容、このチャット、端末と接続に関する情報を受け取ります。';
+
+  @override
+  String get supportAiNoticeTeam => 'メッセージをチームにだけ送るには、「後で」をタップしてください。';
+
+  @override
+  String get supportAiNoticeNotNow => '後で';
+
+  @override
+  String get supportAiNoticeAgree => '同意する';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'メッセージを読むのはチームだけです。AIに質問するには、ここをタップしてください。';
+
+  @override
+  String get supportAiAgreedLine => 'メッセージにはAIが回答します。チームにだけ送るには、ここをタップしてください。';
+
+  @override
+  String get supportAiToTeamLine => 'メッセージをチームにだけ送るには、ここをタップしてください。';
+
+  @override
   String get supportInputHint => '質問を入力';
 
   @override

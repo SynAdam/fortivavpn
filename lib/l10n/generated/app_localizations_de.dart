@@ -1633,6 +1633,35 @@ class SDe extends S {
       'Automatische Antworten sind gerade aus. Deine Nachrichten gehen an unser Team.';
 
   @override
+  String get supportAiNoticeTitle => 'Hier antwortet eine KI';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Ein KI-Assistent beantwortet die Fragen in diesem Chat. Er erhält deine Frage, diesen Chat und Angaben zu deinem Gerät und deiner Verbindung.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Tippe auf \"Nicht jetzt\", um deine Nachrichten nur an unser Team zu senden.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Nicht jetzt';
+
+  @override
+  String get supportAiNoticeAgree => 'Zustimmen';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Nur unser Team liest deine Nachrichten. Tippe hier, um die KI zu fragen.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'Die KI beantwortet deine Nachrichten. Tippe hier, um sie nur an unser Team zu senden.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Tippe hier, um deine Nachrichten nur an unser Team zu senden.';
+
+  @override
   String get supportInputHint => 'Schreib deine Frage';
 
   @override

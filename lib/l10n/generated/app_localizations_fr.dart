@@ -1647,6 +1647,35 @@ class SFr extends S {
       'Les réponses automatiques sont désactivées pour le moment. Vos messages vont à notre équipe.';
 
   @override
+  String get supportAiNoticeTitle => 'Ici, une IA répond';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Un assistant IA répond aux questions de ce chat. Il reçoit votre question, ce chat et des informations sur votre appareil et votre connexion.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Touchez « Pas maintenant » pour envoyer vos messages uniquement à notre équipe.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Pas maintenant';
+
+  @override
+  String get supportAiNoticeAgree => 'J\'accepte';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Seule notre équipe lit vos messages. Touchez ici pour demander à l\'IA.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'L\'IA répond à vos messages. Touchez ici pour les envoyer uniquement à notre équipe.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Touchez ici pour envoyer vos messages uniquement à notre équipe.';
+
+  @override
   String get supportInputHint => 'Écrivez votre question';
 
   @override

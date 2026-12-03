@@ -150,7 +150,12 @@ void main() {
 
   final paths = [door('hel', 'a', serverId: 7), door('fsn', 'b', serverId: 8)];
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  // A person who agreed to the assistant on the notice.
+  setUp(
+    () => SharedPreferences.setMockInitialValues({
+      SupportState.aiChoiceKey: true,
+    }),
+  );
 
   ConnectFlow flowFor(VpnService vpn) {
     final reporter = VpnEventReporter(

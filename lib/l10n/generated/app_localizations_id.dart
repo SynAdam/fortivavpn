@@ -1597,6 +1597,35 @@ class SId extends S {
       'Jawaban otomatis sedang dimatikan. Pesan Anda akan diteruskan ke tim kami.';
 
   @override
+  String get supportAiNoticeTitle => 'Di sini AI yang menjawab';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Asisten AI menjawab pertanyaan di chat ini. Asisten ini menerima pertanyaan Anda, chat ini, serta informasi tentang perangkat dan koneksi Anda.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Ketuk \"Nanti saja\" untuk mengirim pesan Anda hanya ke tim kami.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Nanti saja';
+
+  @override
+  String get supportAiNoticeAgree => 'Setuju';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Hanya tim kami yang membaca pesan Anda. Ketuk di sini untuk bertanya ke AI.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'AI menjawab pesan Anda. Ketuk di sini untuk mengirimnya hanya ke tim kami.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Ketuk di sini untuk mengirim pesan Anda hanya ke tim kami.';
+
+  @override
   String get supportInputHint => 'Tulis pertanyaan Anda';
 
   @override

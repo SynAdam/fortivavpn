@@ -79,8 +79,11 @@ class SupportOutgoing {
   final String clientId;
   final String text;
 
-  /// `assistant` or `staff`.
-  final String to;
+  /// `assistant`, `staff` or `team_only`. Set again when it goes out,
+  /// from the person's answer to the notice about the assistant
+  /// ([SupportState.aiChoice]): until they agreed, nothing goes to the
+  /// assistant.
+  String to;
   final String lang;
 
   /// On the server's clock, in UTC.
@@ -110,7 +113,7 @@ class SupportOutgoing {
     final createdAt = at is String ? DateTime.tryParse(at)?.toUtc() : null;
     if (clientId is! String ||
         text is! String ||
-        (to != 'assistant' && to != 'staff') ||
+        (to != 'assistant' && to != 'staff' && to != SupportState.toTeamOnly) ||
         lang is! String ||
         createdAt == null) {
       return null;
@@ -135,6 +138,16 @@ class SupportOutgoing {
 /// team only when automatic answers are off for everyone, or when the
 /// assistant itself handed the conversation to our team: then the user can
 /// still answer them after the day's questions are used up.
+///
+/// Nothing goes to the assistant before the person agreed to it on the
+/// notice the chat shows once ([aiChoice]). Until then a question waits on
+/// the phone and is not sent. After Not now every message goes to our team
+/// only (`team_only`), which the assistant never reads, and the chat
+/// offers the notice again. After Agree the person can go back to our team
+/// only at any time, from the line at the top of the chat. A message for
+/// our team goes as `team_only` too while the person has not agreed,
+/// because the backend can still hand a message "to" our team to the
+/// assistant.
 ///
 /// Nothing here may get in the way of connecting. Every check is started
 /// without awaiting it, every failure is caught and logged, and nothing
@@ -204,6 +217,19 @@ class SupportState extends ChangeNotifier {
 
   /// The newest reply the user has had on screen, for the dot on the icon.
   static const seenKey = 'support_chat_seen';
+
+  /// The person's answer to the notice about the assistant: true for
+  /// Agree, false for Not now, missing before they answered.
+  static const aiChoiceKey = 'support_chat_ai';
+
+  /// Where a message goes that the assistant must never read: to our team
+  /// only. A backend before it refuses it (422), so it never reaches the
+  /// assistant there either.
+  static const toTeamOnly = 'team_only';
+
+  /// The code of a send refused on the phone because the person has not
+  /// answered the notice yet. Only this phone uses it.
+  static const aiChoiceNeeded = 'ai_choice';
 
   /// The longest message, in Unicode code points, as the backend counts
   /// after it has cleaned the text up.
@@ -302,6 +328,9 @@ class SupportState extends ChangeNotifier {
   String _mode = 'off';
   SupportQuota? _quota;
   SupportThread? _thread;
+
+  /// See [aiChoice].
+  bool? _aiChoice;
 
   /// Whether the backend's last answer said a question of this phone is
   /// still being answered. Only holds back waiting messages, so they do not
@@ -421,6 +450,66 @@ class SupportState extends ChangeNotifier {
   /// off.
   bool get teamOnly => _mode == 'staff';
 
+  /// The person's answer to the notice about the assistant: true for
+  /// Agree, false for Not now, null before they answered. Kept for the
+  /// install until they change it from the line at the top of the chat, or
+  /// the account is deleted.
+  bool? get aiChoice => _aiChoice;
+
+  /// Whether the person chose Not now: every message goes to our team
+  /// only, and the assistant never reads it.
+  bool get assistantDeclined => _aiChoice == false;
+
+  /// Whether the next message would go to the assistant while the person
+  /// has not answered the notice, so the chat shows it before sending.
+  bool get needsAiChoice => _enabled && _aiChoice == null && !writesToTeam;
+
+  /// Whether a message written for the assistant waits on the phone for
+  /// the person's answer, as one an earlier build left can.
+  bool get waitsForAiChoice =>
+      _enabled &&
+      _aiChoice == null &&
+      _outbox.any((o) => _recipient(o.to) == null);
+
+  /// Where a message written for [to] goes now. Once the person agreed,
+  /// where it was written for. Before that never to the assistant: a
+  /// message for our team goes to them only, because the backend takes one
+  /// "to" our team as a question when no ticket is open, and a question
+  /// waits (null) until the person answers, or goes to our team only after
+  /// Not now.
+  String? _recipient(String to) {
+    if (to == toTeamOnly) return toTeamOnly;
+    if (_aiChoice == true) return to;
+    if (to == 'staff' || _aiChoice == false) return toTeamOnly;
+    return null;
+  }
+
+  /// Keep the person's answer to the notice, or their change of it. Agree
+  /// lets questions go to the assistant; Not now sends every message to
+  /// our team only, from the next one on, those still waiting on the phone
+  /// included. The messages that waited for the answer then go out. Never
+  /// throws.
+  Future<void> chooseAssistant({required bool agree}) async {
+    final generation = _generation;
+    try {
+      await _loaded;
+      if (generation != _generation) return;
+      _aiChoice = agree;
+      _notify();
+      await _serialized(() async {
+        if (generation != _generation) return;
+        final prefs = await _prefs();
+        await prefs.setBool(aiChoiceKey, agree);
+      });
+    } catch (e) {
+      // It holds for this run; only the saved copy is missing.
+      debugPrint('SupportState: could not keep the answer ($e)');
+    }
+    if (generation == _generation && _outbox.isNotEmpty) {
+      unawaited(flushOutbox());
+    }
+  }
+
   /// The conversation, oldest first.
   List<SupportMessage> get messages => List.unmodifiable(_messages);
 
@@ -452,28 +541,41 @@ class SupportState extends ChangeNotifier {
       return SupportLimit('paused', paused);
     }
     if (_mode == 'paused') return const SupportLimit('paused');
+    return _dayUsedUp(now) ?? _wait('assistant');
+  }
+
+  /// The day's limit, when the day's questions are used up.
+  SupportLimit? _dayUsedUp(DateTime now) {
+    final quota = _quota;
     final resets = quota?.resetsAt;
     if (quota != null &&
         quota.remaining <= 0 &&
         (resets == null || resets.isAfter(now))) {
       return SupportLimit(quotaDay, resets);
     }
-    return _wait('assistant');
+    return null;
   }
 
   /// Why a message to our team would be refused now, or null when it would
-  /// not: the backend's cap on them for the day. It never holds back a
-  /// question to the assistant.
-  SupportLimit? get teamLimit => _enabled ? _wait('staff') : null;
+  /// not: the backend's cap on them for the day, and with no ticket open
+  /// the day's questions, because a message to our team uses one then. It
+  /// never holds back a question to the assistant.
+  SupportLimit? get teamLimit {
+    if (!_enabled) return null;
+    final wait = _wait('staff');
+    if (wait != null || (_thread?.ticketOpen ?? false)) return wait;
+    return _dayUsedUp(serverNow());
+  }
 
   /// Whether a message goes to our team rather than the assistant. Always
-  /// while automatic answers are off for everyone. Otherwise only when the
-  /// day's questions are used up while our team has this conversation as
-  /// an open ticket, which only the assistant opens: the user can then
+  /// while automatic answers are off for everyone, and after the person
+  /// chose Not now on the notice about the assistant. Otherwise only when
+  /// the day's questions are used up while our team has this conversation
+  /// as an open ticket, which only the assistant opens: the user can then
   /// still answer our team, and nothing else.
   bool get writesToTeam {
     if (!_enabled) return false;
-    if (teamOnly) return true;
+    if (teamOnly || assistantDeclined) return true;
     return (_thread?.ticketOpen ?? false) && limit?.code == quotaDay;
   }
 
@@ -746,7 +848,15 @@ class SupportState extends ChangeNotifier {
       final trimmed = text.trim();
       if (trimmed.isEmpty) return _refuse('empty');
       if (trimmed.runes.length > maxRunes) return _refuse('too_long');
-      final to = writesToTeam ? 'staff' : 'assistant';
+      final to = _recipient(writesToTeam ? 'staff' : 'assistant');
+      // The chat shows the notice first; this only keeps a question from
+      // leaving without an answer to it. The text goes back to the box.
+      if (to == null) {
+        return const SupportSendResult(
+          SupportSendOutcome.refused,
+          aiChoiceNeeded,
+        );
+      }
       if (to == 'assistant' && pending) return _refuse('wait_reply');
       item = SupportOutgoing(
         clientId: _newClientId(),
@@ -803,6 +913,11 @@ class SupportState extends ChangeNotifier {
     if (generation != _generation || !_outbox.contains(item)) {
       return const SupportSendResult(SupportSendOutcome.sent);
     }
+    // Decided now, not when it was written: the person may have answered
+    // the notice since. A question waits for that answer.
+    final to = _recipient(item.to);
+    if (to == null) return const SupportSendResult(SupportSendOutcome.waiting);
+    item.to = to;
     item.sending = true;
     _notify();
     try {
@@ -899,7 +1014,9 @@ class SupportState extends ChangeNotifier {
     _quota = refusal?.quota ?? _quota;
     _notice = SupportNotice(code, retryAt);
     if (retryAt != null && (code == 'slow_down' || code == 'busy')) {
-      _waits[item.to] = SupportLimit(code, retryAt);
+      // A message to our team only meets the same cap as one to our team.
+      final key = item.to == 'assistant' ? 'assistant' : 'staff';
+      _waits[key] = SupportLimit(code, retryAt);
     }
     // A day's limit the quota does not show, as an older backend's limit on
     // the conversation, holds until the time the refusal named.
@@ -961,7 +1078,10 @@ class SupportState extends ChangeNotifier {
       for (final item in [..._outbox]) {
         if (generation != _generation || _disposed || !_enabled) return;
         if (item.sending) continue;
-        if (item.to == 'assistant' && (pending || _backendPending)) return;
+        final to = _recipient(item.to);
+        // A question for the assistant waits for the answer to the notice.
+        if (to == null) continue;
+        if (to == 'assistant' && (pending || _backendPending)) return;
         final result = await _deliverInTurn(item, generation, byUser: false);
         if (result.outcome == SupportSendOutcome.waiting) return;
       }
@@ -1397,8 +1517,9 @@ class SupportState extends ChangeNotifier {
   }
 
   /// Forget the chat after the account was deleted: the conversation, the
-  /// waiting messages, the status. Anything still in flight drops what it
-  /// gets back.
+  /// waiting messages, the status, and the answer to the notice about the
+  /// assistant, so a new account is asked again. Anything still in flight
+  /// drops what it gets back.
   Future<void> reset() async {
     _generation++;
     _cancelPoll();
@@ -1408,6 +1529,7 @@ class SupportState extends ChangeNotifier {
     _mode = 'off';
     _quota = null;
     _thread = null;
+    _aiChoice = null;
     _backendPending = false;
     _sentAt = null;
     _waits.clear();
@@ -1428,7 +1550,13 @@ class SupportState extends ChangeNotifier {
     try {
       await _serialized(() async {
         final prefs = await _prefs();
-        for (final key in const [statusKey, messagesKey, outboxKey, seenKey]) {
+        for (final key in const [
+          statusKey,
+          messagesKey,
+          outboxKey,
+          seenKey,
+          aiChoiceKey,
+        ]) {
           await prefs.remove(key);
         }
       });
@@ -1534,6 +1662,8 @@ class SupportState extends ChangeNotifier {
       }
       final seen = prefs.get(seenKey);
       if (seen is int) _seenId = seen;
+      final choice = prefs.get(aiChoiceKey);
+      if (choice is bool) _aiChoice = choice;
       _notify();
     } catch (e) {
       debugPrint('SupportState: could not read the saved chat ($e)');

@@ -1594,6 +1594,35 @@ class SVi extends S {
       'Trả lời tự động hiện đang tắt. Tin nhắn của bạn sẽ được gửi đến đội ngũ của chúng tôi.';
 
   @override
+  String get supportAiNoticeTitle => 'AI trả lời tại đây';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Một trợ lý AI trả lời các câu hỏi trong cuộc trò chuyện này. Trợ lý nhận câu hỏi của bạn, cuộc trò chuyện này và thông tin về thiết bị và kết nối của bạn.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Chạm \"Để sau\" để chỉ gửi tin nhắn của bạn đến đội ngũ của chúng tôi.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Để sau';
+
+  @override
+  String get supportAiNoticeAgree => 'Đồng ý';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Chỉ đội ngũ của chúng tôi đọc tin nhắn của bạn. Chạm vào đây để hỏi AI.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'AI trả lời tin nhắn của bạn. Chạm vào đây để chỉ gửi chúng đến đội ngũ của chúng tôi.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Chạm vào đây để chỉ gửi tin nhắn của bạn đến đội ngũ của chúng tôi.';
+
+  @override
   String get supportInputHint => 'Viết câu hỏi của bạn';
 
   @override

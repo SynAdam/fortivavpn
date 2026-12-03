@@ -1617,6 +1617,35 @@ class SUz extends S {
       'Avtomatik javoblar hozircha oʻchirilgan. Xabarlaringiz jamoamizga boradi.';
 
   @override
+  String get supportAiNoticeTitle => 'Bu yerda AI javob beradi';
+
+  @override
+  String get supportAiNoticeBody =>
+      'Bu chatdagi savollarga AI yordamchi javob beradi. U savolingizni, shu chatni hamda qurilmangiz va ulanishingiz haqidagi maʼlumotlarni oladi.';
+
+  @override
+  String get supportAiNoticeTeam =>
+      'Xabarlaringizni faqat jamoamizga yuborish uchun \"Hozir emas\"ni bosing.';
+
+  @override
+  String get supportAiNoticeNotNow => 'Hozir emas';
+
+  @override
+  String get supportAiNoticeAgree => 'Roziman';
+
+  @override
+  String get supportAiTeamOnlyLine =>
+      'Xabarlaringizni faqat jamoamiz oʻqiydi. AI yordamchidan soʻrash uchun shu yerga bosing.';
+
+  @override
+  String get supportAiAgreedLine =>
+      'Xabarlaringizga AI yordamchi javob beradi. Ularni faqat jamoamizga yuborish uchun shu yerga bosing.';
+
+  @override
+  String get supportAiToTeamLine =>
+      'Xabarlaringizni faqat jamoamizga yuborish uchun shu yerga bosing.';
+
+  @override
   String get supportInputHint => 'Savolingizni yozing';
 
   @override
