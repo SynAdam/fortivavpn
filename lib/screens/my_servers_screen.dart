@@ -24,6 +24,7 @@ import '../services/vpn_service.dart';
 import '../utils/vless_link.dart';
 import '../widgets/premium_offers.dart';
 import '../widgets/quota_card.dart';
+import '../widgets/readable_width.dart';
 import '../widgets/remote_refresh_button.dart';
 import '../widgets/server_card.dart';
 import '../widgets/server_title.dart';
@@ -186,32 +187,36 @@ class _MyServersScreenState extends State<MyServersScreen> {
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.myServersTitle),
-        centerTitle: true,
-        backgroundColor: AppDesign.appBarColor,
-        // With Test all's own end padding, the pill ends on the 16dp line
-        // the cards and the back arrow sit on, in both directions.
-        actionsPadding: const EdgeInsetsDirectional.only(end: AppDesign.space8),
-        actions: [
-          RemoteRefreshButton(
-            onRefresh: () => context.read<DedicatedState>().refresh(),
+      appBar: FullWidthBar(
+        AppBar(
+          title: Text(l10n.myServersTitle),
+          centerTitle: true,
+          backgroundColor: AppDesign.appBarColor,
+          // With Test all's own end padding, the pill ends on the 16dp line
+          // the cards and the back arrow sit on, in both directions.
+          actionsPadding: const EdgeInsetsDirectional.only(
+            end: AppDesign.space8,
           ),
-          Consumer<DedicatedState>(
-            builder: (context, state, _) {
-              if (!state.hasServers) return const SizedBox.shrink();
-              return TestAllButton(
-                label: l10n.pingAll,
-                busy: state.isPingingAll,
-                busyLabel: l10n.pinging,
-                onTest: () {
-                  AppHaptics.light();
-                  state.pingAll();
-                },
-              );
-            },
-          ),
-        ],
+          actions: [
+            RemoteRefreshButton(
+              onRefresh: () => context.read<DedicatedState>().refresh(),
+            ),
+            Consumer<DedicatedState>(
+              builder: (context, state, _) {
+                if (!state.hasServers) return const SizedBox.shrink();
+                return TestAllButton(
+                  label: l10n.pingAll,
+                  busy: state.isPingingAll,
+                  busyLabel: l10n.pinging,
+                  onTest: () {
+                    AppHaptics.light();
+                    state.pingAll();
+                  },
+                );
+              },
+            ),
+          ],
+        ),
       ),
       body: Consumer<DedicatedState>(
         builder: (context, state, _) {

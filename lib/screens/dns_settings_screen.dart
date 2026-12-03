@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/design_system.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/core_resolvers.dart';
+import '../widgets/readable_width.dart';
 import '../widgets/ui/section_label.dart';
 
 /// The custom DNS setting: what DNS is, and the two addresses the tunnel
@@ -139,9 +140,11 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.dnsConfiguration),
-        backgroundColor: AppDesign.appBarColor,
+      appBar: FullWidthBar(
+        AppBar(
+          title: Text(l10n.dnsConfiguration),
+          backgroundColor: AppDesign.appBarColor,
+        ),
       ),
       body: _isLoading
           ? const Center(

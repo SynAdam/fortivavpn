@@ -214,13 +214,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.settings),
-        // A step lighter once the groups scroll under it, so a card is cut
-        // by a change of tone rather than by a hard edge.
-        backgroundColor: AppDesign.appBarColor,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
+      appBar: FullWidthBar(
+        AppBar(
+          title: Text(l10n.settings),
+          // A step lighter once the groups scroll under it, so a card is cut
+          // by a change of tone rather than by a hard edge.
+          backgroundColor: AppDesign.appBarColor,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
       ),
       body: ListView(
         padding: AppDesign.clearOfNavBar(

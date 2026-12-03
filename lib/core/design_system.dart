@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'form_factor.dart';
+
 /// Fortiva design system: "Forged Steel".
 ///
 /// The colors come from the app icon, so the app and its icon read as one
@@ -530,6 +532,13 @@ class AppDesign {
   static const double space48 = 48.0;
   static const double space64 = 64.0;
 
+  /// The widest a dialog grows on a phone or a tablet: Material 3's limit
+  /// for a dialog. Without it, a dialog with a long line spans nearly the
+  /// whole width of a tablet, as one line. The language sheet keeps
+  /// Material's 640 limit for sheets for the same reason. On a phone a
+  /// dialog is narrower than this.
+  static const double dialogMaxWidth = 560.0;
+
   // =========================================================================
   // BORDER RADIUS. Cards and grouped lists radiusLarge; rows, inputs and
   // tiles radiusMedium; dialogs and sheets radiusXLarge; chips and pills
@@ -795,6 +804,12 @@ class AppDesign {
         // text, and the message dialog then no longer fits a 320 by 568
         // phone (message_widgets_test).
         actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        // Material's least width, and a most on a phone or a tablet, so the
+        // text of every dialog wraps on a tablet. TVs and computers keep
+        // Material's default, with no most.
+        constraints: FormFactor.isPhoneOrTablet
+            ? const BoxConstraints(minWidth: 280, maxWidth: dialogMaxWidth)
+            : null,
       ),
 
       bottomSheetTheme: const BottomSheetThemeData(

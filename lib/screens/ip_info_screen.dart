@@ -7,6 +7,7 @@ import '../data/models/ip_info.dart';
 import '../services/ip_info_service.dart';
 import '../services/vpn_service.dart';
 import '../utils/number_localizer.dart';
+import '../widgets/readable_width.dart';
 import '../widgets/server_title.dart';
 import '../widgets/ui/app_card.dart';
 import '../widgets/ui/pressable.dart';
@@ -88,28 +89,30 @@ class _IpInfoScreenState extends State<IpInfoScreen> {
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.ipInformation),
-        backgroundColor: AppDesign.appBarColor,
-        actions: [
-          IconButton(
-            tooltip: l10n.refresh,
-            icon: refreshing
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppDesign.steelLight,
-                    ),
-                  )
-                : const Icon(Icons.refresh_rounded, size: 22),
-            // Stays on while a lookup runs, so a TV remote keeps its focus
-            // on it; a press then does nothing.
-            onPressed: () {
-              if (!_isLoading) _fetchIpInfo();
-            },
-          ),
-        ],
+      appBar: FullWidthBar(
+        AppBar(
+          title: Text(l10n.ipInformation),
+          backgroundColor: AppDesign.appBarColor,
+          actions: [
+            IconButton(
+              tooltip: l10n.refresh,
+              icon: refreshing
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppDesign.steelLight,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 22),
+              // Stays on while a lookup runs, so a TV remote keeps its focus
+              // on it; a press then does nothing.
+              onPressed: () {
+                if (!_isLoading) _fetchIpInfo();
+              },
+            ),
+          ],
+        ),
       ),
       body: _isLoading && info == null
           ? const Center(

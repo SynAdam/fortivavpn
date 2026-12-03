@@ -7,6 +7,7 @@ import '../services/session_tracker.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/app_date.dart';
 import '../utils/number_localizer.dart';
+import '../widgets/readable_width.dart';
 import '../widgets/server_card.dart';
 import '../widgets/server_title.dart';
 import '../widgets/ui/section_label.dart';
@@ -29,9 +30,11 @@ class AnalyticsScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.connectionAnalytics),
-        backgroundColor: AppDesign.appBarColor,
+      appBar: FullWidthBar(
+        AppBar(
+          title: Text(l10n.connectionAnalytics),
+          backgroundColor: AppDesign.appBarColor,
+        ),
       ),
       body: tracker.sessions.isEmpty
           ? _buildEmptyState(l10n)

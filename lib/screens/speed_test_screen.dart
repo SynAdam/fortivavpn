@@ -8,6 +8,7 @@ import '../services/speed_test_service.dart';
 import '../services/vpn_service.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/number_localizer.dart';
+import '../widgets/readable_width.dart';
 
 /// The speed test: a gauge with the download speed, two tiles for upload
 /// and response time, and one button at the bottom.
@@ -32,9 +33,11 @@ class SpeedTestScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.speedTest),
-        backgroundColor: AppDesign.appBarColor,
+      appBar: FullWidthBar(
+        AppBar(
+          title: Text(l10n.speedTest),
+          backgroundColor: AppDesign.appBarColor,
+        ),
       ),
       // The one action sits at the bottom, where the thumb is, and does
       // not float in the middle of a tall phone. The readings above it

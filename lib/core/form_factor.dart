@@ -10,13 +10,22 @@ import '../services/tunnel_channels.dart';
 /// One app serves phones and TVs. On a TV it does not lock itself to
 /// portrait, a remote's focus is always drawn, and a link nothing on the
 /// TV can open is shown as a QR code for a phone, see openOutside.
-/// The layout does not ask this: it follows the screen's shape, see
-/// [isWide], so a box that does not say it is a TV still gets the TV
-/// layout.
+/// The layout follows the screen's shape, see [isWide], so a box that does
+/// not say it is a TV still gets the TV layout. Only two touches made for
+/// tablets ask [isPhoneOrTablet].
 abstract final class FormFactor {
   static bool _tv = false;
 
   static bool get isTv => _tv;
+
+  /// Whether the app runs on a phone or a tablet: iOS, or Android that is
+  /// not a TV. On a tablet a page's tinted bar fills the screen's width
+  /// (FullWidthBar) and a dialog is no wider than AppDesign.dialogMaxWidth.
+  /// TVs and computers keep the look they had before those two.
+  static bool get isPhoneOrTablet =>
+      !_tv &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
 
   @visibleForTesting
   static set isTvForTest(bool value) => _tv = value;
