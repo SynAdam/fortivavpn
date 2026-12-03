@@ -147,9 +147,10 @@ class DeviceService {
     final installSource = waitForSource ? _readSource() : null;
     final deviceId = await getDeviceId();
     final sharing = await _sharing();
-    // The model and Android version go only while the user shares
-    // diagnostics, like the place below. Register replaces both columns, so
-    // turning sharing off also clears them on the backend.
+    // The model and system version go only while the user shares
+    // diagnostics, like the place below. Turning sharing off stops sending
+    // them. It does not clear them: the backend keeps the last values it
+    // received when a register leaves them out.
     final phone = sharing ? await facts : (model: null, osVersion: null);
     // Where Play says the install came from, under the same choice. It is
     // sent until a register that carried it succeeds, then never again.

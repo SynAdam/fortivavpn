@@ -332,3 +332,6 @@ into every app.
 - **Hiding state messengers from the share sheet.** iOS takes no list of
   apps to leave out of it, so the invite share sheet lists every app that is
   installed.
+- **The cell network's country, the SIM's country and roaming.** From iOS
+  16.4 on, iOS gives apps fixed placeholder values for them, so the iOS app
+  does not send them.

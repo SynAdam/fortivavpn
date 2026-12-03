@@ -17,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The backend has had device_model and os_version since the first
 /// release, and on 2026-10-09 they were empty on every device looked at:
-/// no build sent them. Register now does, on Android.
+/// no build sent them. Register now does, on Android and on iOS.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -32,7 +32,15 @@ void main() {
   late List<Map<String, dynamic>> bodies;
   late int reads;
 
-  DeviceService service({AndroidBuild build = samsung, bool android = true}) {
+  const iphone = (machine: 'iPhone15,2', systemVersion: '27.2');
+
+  late int iosReads;
+
+  DeviceService service({
+    AndroidBuild build = samsung,
+    bool android = true,
+    DeviceFacts? facts,
+  }) {
     final client = ApiClient.forTest(
       direct: MockClient((request) async {
         bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
@@ -53,19 +61,41 @@ void main() {
       client: client,
       place: DevicePlace(channel: channel),
       testLab: TestLab(channel: channel, android: false),
-      facts: DeviceFacts(
-        android: () async {
-          reads++;
-          return build;
-        },
-        isAndroid: android,
-      ),
+      facts:
+          facts ??
+          DeviceFacts(
+            android: () async {
+              reads++;
+              return build;
+            },
+            isAndroid: android,
+            isIos: false,
+          ),
     );
   }
+
+  /// A service on iOS whose device answers with [ask].
+  DeviceService onIos([Future<IosBuild> Function()? ask]) => service(
+    facts: DeviceFacts(
+      android: () async {
+        reads++;
+        return samsung;
+      },
+      ios:
+          ask ??
+          () async {
+            iosReads++;
+            return iphone;
+          },
+      isAndroid: false,
+      isIos: true,
+    ),
+  );
 
   setUp(() {
     bodies = [];
     reads = 0;
+    iosReads = 0;
     SharedPreferences.setMockInitialValues({
       DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
     });
@@ -106,7 +136,7 @@ void main() {
       expect(bodies.single['device_id'], 'known-to-the-backend');
     });
 
-    test('off Android sends neither, as before', () async {
+    test('off Android and iOS sends neither, as before', () async {
       await service(android: false).registerDevice();
       expect(bodies.single.containsKey('device_model'), isFalse);
       expect(bodies.single.containsKey('os_version'), isFalse);
@@ -197,6 +227,128 @@ void main() {
       );
       expect(DeviceFacts.modelOf(long)!.length, 255);
       expect(DeviceFacts.osVersionOf(long)!.length, 50);
+    });
+  });
+
+  group('register on iOS', () {
+    test('sends the machine identifier and the iOS version', () async {
+      await onIos().registerDevice();
+      expect(bodies.single['device_model'], 'iPhone15,2');
+      expect(bodies.single['os_version'], 'iOS 27.2');
+      expect(reads, 0);
+    });
+
+    test('sends them on every register, read from the device once', () async {
+      final devices = onIos();
+      await devices.registerDevice();
+      await devices.registerDevice();
+      expect(bodies.map((b) => b['os_version']), ['iOS 27.2', 'iOS 27.2']);
+      expect(iosReads, 1);
+    });
+
+    test('sends neither while sharing is off', () async {
+      SharedPreferences.setMockInitialValues({
+        DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
+        VpnEventReporter.sharePrefKey: false,
+      });
+      await onIos().registerDevice();
+      expect(bodies.single.containsKey('device_model'), isFalse);
+      expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single['device_id'], 'known-to-the-backend');
+    });
+
+    test('a device that will not say still registers', () async {
+      await onIos(
+        () async => throw PlatformException(code: 'boom'),
+      ).registerDevice();
+      expect(bodies.single.containsKey('device_model'), isFalse);
+      expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single['device_id'], 'known-to-the-backend');
+    });
+
+    // Waits out DeviceFacts.timeout in real time: register's other reads do
+    // not run under fakeAsync.
+    test('a device that does not answer in time still registers', () async {
+      final stalled = Completer<IosBuild>();
+      await onIos(() => stalled.future).registerDevice();
+      expect(bodies.single.containsKey('device_model'), isFalse);
+      expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single['device_id'], 'known-to-the-backend');
+    });
+  });
+
+  group('the words on iOS', () {
+    test('the model is the machine identifier, trimmed', () {
+      expect(DeviceFacts.iosModelOf(iphone), 'iPhone15,2');
+      expect(
+        DeviceFacts.iosModelOf((machine: ' iPad14,1 ', systemVersion: null)),
+        'iPad14,1',
+      );
+      expect(
+        DeviceFacts.iosModelOf((machine: ' ', systemVersion: '27.2')),
+        isNull,
+      );
+      expect(
+        DeviceFacts.iosModelOf((machine: null, systemVersion: '27.2')),
+        isNull,
+      );
+    });
+
+    test('a simulator is sent as it reports itself', () {
+      expect(
+        DeviceFacts.iosModelOf((machine: 'arm64', systemVersion: '27.2')),
+        'arm64',
+      );
+    });
+
+    test('the version is iOS and the system version, on an iPad too', () {
+      expect(DeviceFacts.iosVersionOf(iphone), 'iOS 27.2');
+      expect(
+        DeviceFacts.iosVersionOf((machine: 'iPad14,1', systemVersion: '26.5 ')),
+        'iOS 26.5',
+      );
+      expect(
+        DeviceFacts.iosVersionOf((machine: 'iPhone15,2', systemVersion: '')),
+        isNull,
+      );
+      expect(
+        DeviceFacts.iosVersionOf((machine: 'iPhone15,2', systemVersion: null)),
+        isNull,
+      );
+    });
+
+    test('both fit the backend columns, or register would fail', () {
+      final long = (machine: 'm' * 300, systemVersion: '1' * 80);
+      expect(DeviceFacts.iosModelOf(long)!.length, 255);
+      final version = DeviceFacts.iosVersionOf(long)!;
+      expect(version.length, 50);
+      expect(version, startsWith('iOS 111'));
+    });
+  });
+
+  test('a device on iOS that never answers is asked again next time', () {
+    fakeAsync((async) {
+      var asked = 0;
+      final stalled = Completer<IosBuild>();
+      final facts = DeviceFacts(
+        ios: () {
+          asked++;
+          return stalled.future;
+        },
+        isAndroid: false,
+        isIos: true,
+      );
+      ({String? model, String? osVersion})? first;
+      facts.read().then((v) => first = v);
+      async.elapse(DeviceFacts.timeout);
+      expect(first, isNotNull);
+      expect(first?.model, isNull);
+      expect(first?.osVersion, isNull);
+
+      facts.read();
+      async.flushMicrotasks();
+      expect(asked, 2);
+      async.elapse(DeviceFacts.timeout);
     });
   });
 
