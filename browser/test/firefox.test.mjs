@@ -158,9 +158,11 @@ test('Firefox: the registration carries the browser, system and language only wi
   const no = await firefox({});
   await no.send({ type: 'connect' });
   assert.equal(no.registered.length, 1);
-  assert.deepEqual(Object.keys(no.registered[0]).sort(), ['app_version', 'device_id', 'platform']);
+  assert.deepEqual(Object.keys(no.registered[0]).sort(), ['app_version', 'device_id', 'platform', 'share_diagnostics']);
+  assert.equal(no.registered[0].share_diagnostics, false);
   const yes = await firefox({}, { dataCollection: ['technicalAndInteraction'] });
   await yes.send({ type: 'connect' });
+  assert.equal('share_diagnostics' in yes.registered[0], false);
   assert.equal(yes.registered[0].os_version !== undefined, true);
   assert.equal(yes.registered[0].language, 'en');
   assert.match(yes.registered[0].device_model, /^(Firefox|Browser)/);

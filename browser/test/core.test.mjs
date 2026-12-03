@@ -529,11 +529,27 @@ test('out of data, a check connects again once the quota fetched since has data'
   assert.equal((await p.controller.snapshot()).status, Status.ON);
 });
 
-test('without the person\'s leave, the registration carries no browser, system or language', async () => {
+test('without the person\'s leave, the registration carries no browser, system or language, and says so', async () => {
   const w = world();
   w.env.info.shareTechnical = async () => false;
   await w.controller.connect();
   assert.equal(w.registered.length, 1);
+  assert.deepEqual(Object.keys(w.registered[0]), ['device_id', 'share_diagnostics']);
+  assert.equal(w.registered[0].share_diagnostics, false);
+});
+
+test('with the person\'s leave, the registration says nothing about sharing', async () => {
+  const w = world();
+  w.env.info.shareTechnical = async () => true;
+  await w.controller.connect();
+  assert.equal(w.registered[0].device_model, 'Chrome 131');
+  assert.equal('share_diagnostics' in w.registered[0], false);
+});
+
+test('a leave that could not be read sends no browser, system or language, and does not say no', async () => {
+  const w = world();
+  w.env.info.shareTechnical = async () => null;
+  await w.controller.connect();
   assert.deepEqual(Object.keys(w.registered[0]), ['device_id']);
 });
 

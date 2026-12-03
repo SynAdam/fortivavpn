@@ -17,7 +17,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The backend has had device_model and os_version since the first
 /// release, and on 2026-10-09 they were empty on every device looked at:
-/// no build sent them. Register now does, on Android and on iOS.
+/// no build sent them. Register now does, on Android and on iOS, while the
+/// user shares diagnostics. With sharing off it sends neither and says
+/// sharing is off (share_diagnostics), so the backend empties both.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -40,6 +42,7 @@ void main() {
     AndroidBuild build = samsung,
     bool android = true,
     DeviceFacts? facts,
+    Future<bool?> Function()? sharing,
   }) {
     final client = ApiClient.forTest(
       direct: MockClient((request) async {
@@ -71,6 +74,7 @@ void main() {
             isAndroid: android,
             isIos: false,
           ),
+      sharing: sharing,
     );
   }
 
@@ -125,7 +129,7 @@ void main() {
       expect(bodies.single['os_version'], 'y');
     });
 
-    test('sends neither while sharing is off', () async {
+    test('sends neither while sharing is off, and says it is off', () async {
       SharedPreferences.setMockInitialValues({
         DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
         VpnEventReporter.sharePrefKey: false,
@@ -133,6 +137,56 @@ void main() {
       await service().registerDevice();
       expect(bodies.single.containsKey('device_model'), isFalse);
       expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single['share_diagnostics'], isFalse);
+      expect(bodies.single['device_id'], 'known-to-the-backend');
+    });
+
+    test('while sharing is on, sends both and no word on sharing', () async {
+      // Unset is on.
+      await service().registerDevice();
+      SharedPreferences.setMockInitialValues({
+        DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
+        VpnEventReporter.sharePrefKey: true,
+      });
+      await service().registerDevice();
+      for (final body in bodies) {
+        expect(body['device_model'], 'samsung SM-A515F');
+        expect(body['os_version'], 'Android 13 (API 33)');
+        expect(body.containsKey('share_diagnostics'), isFalse);
+      }
+      expect(bodies, hasLength(2));
+    });
+
+    test(
+      'turning sharing off and on again changes the next register',
+      () async {
+        final devices = service();
+        await devices.registerDevice();
+        await VpnEventReporter.setSharing(false);
+        await devices.registerDevice();
+        await VpnEventReporter.setSharing(true);
+        await devices.registerDevice();
+        expect(bodies.map((b) => b['device_model']), [
+          'samsung SM-A515F',
+          null,
+          'samsung SM-A515F',
+        ]);
+        expect(bodies.map((b) => b['os_version']), [
+          'Android 13 (API 33)',
+          null,
+          'Android 13 (API 33)',
+        ]);
+        expect(bodies.map((b) => b['share_diagnostics']), [null, false, null]);
+        expect(bodies[1].containsKey('device_model'), isFalse);
+        expect(bodies[1].containsKey('os_version'), isFalse);
+      },
+    );
+
+    test('a switch that cannot be read sends neither and no word', () async {
+      await service(sharing: () async => null).registerDevice();
+      expect(bodies.single.containsKey('device_model'), isFalse);
+      expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single.containsKey('share_diagnostics'), isFalse);
       expect(bodies.single['device_id'], 'known-to-the-backend');
     });
 
@@ -140,7 +194,18 @@ void main() {
       await service(android: false).registerDevice();
       expect(bodies.single.containsKey('device_model'), isFalse);
       expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single.containsKey('share_diagnostics'), isFalse);
       expect(reads, 0);
+    });
+
+    test('off Android and iOS still says when sharing is off', () async {
+      SharedPreferences.setMockInitialValues({
+        DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
+        VpnEventReporter.sharePrefKey: false,
+      });
+      await service(android: false).registerDevice();
+      expect(bodies.single['share_diagnostics'], isFalse);
+      expect(bodies.single.containsKey('device_model'), isFalse);
     });
 
     test('a phone that will not say still registers', () async {
@@ -246,7 +311,7 @@ void main() {
       expect(iosReads, 1);
     });
 
-    test('sends neither while sharing is off', () async {
+    test('sends neither while sharing is off, and says it is off', () async {
       SharedPreferences.setMockInitialValues({
         DeviceIdentity.legacyPrefsKey: 'known-to-the-backend',
         VpnEventReporter.sharePrefKey: false,
@@ -254,7 +319,15 @@ void main() {
       await onIos().registerDevice();
       expect(bodies.single.containsKey('device_model'), isFalse);
       expect(bodies.single.containsKey('os_version'), isFalse);
+      expect(bodies.single['share_diagnostics'], isFalse);
       expect(bodies.single['device_id'], 'known-to-the-backend');
+    });
+
+    test('while sharing is on, sends both and no word on sharing', () async {
+      await onIos().registerDevice();
+      expect(bodies.single['device_model'], 'iPhone15,2');
+      expect(bodies.single['os_version'], 'iOS 27.2');
+      expect(bodies.single.containsKey('share_diagnostics'), isFalse);
     });
 
     test('a device that will not say still registers', () async {

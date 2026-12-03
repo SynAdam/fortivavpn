@@ -126,7 +126,7 @@ export class Controller {
   // probe(proxy), clear(), controlledByOther()}, api: Api,
   // health(signal): Promise<boolean> (false once signal aborts),
   // info: {version, model, os, language(),
-  // shareTechnical(): Promise<boolean>}, now(): ms}
+  // shareTechnical(): Promise<boolean or null>}, now(): ms}
   constructor(env) {
     this.env = env;
     this.now = env.now || Date.now;
@@ -516,7 +516,10 @@ export class Controller {
 
   // register tells the backend about this browser, once per version. The
   // browser, the system and the language go only with the person's leave
-  // where the browser asks for it (info.shareTechnical).
+  // where the browser asks for it (info.shareTechnical). Without it the
+  // registration says so (share_diagnostics), as the app does with sharing
+  // off, and the backend empties the browser and the system it kept. A
+  // leave that could not be read (null) sends neither the three nor that.
   async register(id) {
     const { registeredVersion } = await this.env.store.get(['registeredVersion']);
     if (registeredVersion === this.env.info.version) return;
@@ -529,6 +532,7 @@ export class Controller {
           os_version: this.env.info.os,
           language: this.env.info.language(),
         }),
+        ...(share === false && { share_diagnostics: false }),
       });
       await this.env.store.set({ registeredVersion: this.env.info.version });
     } catch {

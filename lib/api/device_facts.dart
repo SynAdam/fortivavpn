@@ -22,9 +22,11 @@ typedef IosBuild = ({String? machine, String? systemVersion});
 /// filled them: on 2026-10-09 they were empty on every device looked at.
 /// Without them a failure that only one device model or system version
 /// has, such as a vendor's own VPN or DNS handling, cannot be told apart
-/// from other failures. They are sent with every register, so the system
-/// version stays current after an update. The backend keeps the last
-/// values it received when a register leaves them out.
+/// from other failures. They are sent with every register while the user
+/// shares diagnostics, so the system version stays current after an
+/// update. The backend keeps the last values it received when a register
+/// leaves them out, and empties them when a register says sharing is off
+/// (see DeviceService.registerDevice).
 ///
 /// Android and iOS. Other platforms send neither, as before.
 class DeviceFacts {

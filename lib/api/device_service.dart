@@ -22,11 +22,13 @@ class DeviceService {
       _testLab = TestLab(),
       _facts = DeviceFacts(),
       _installSource = InstallReferrer.pendingSource,
-      _sourceSent = InstallReferrer.sourceSent;
+      _sourceSent = InstallReferrer.sourceSent,
+      _readSharing = _sharing;
 
   /// A service whose network and platform reads are given, for tests.
   /// Without [installSource] it has no install source, so Play is never
-  /// asked.
+  /// asked. Without [sharing] it reads the diagnostics switch from the
+  /// preferences.
   @visibleForTesting
   DeviceService.forTest({
     required ApiClient client,
@@ -35,12 +37,14 @@ class DeviceService {
     DeviceFacts? facts,
     Future<Map<String, String>?> Function()? installSource,
     Future<void> Function()? sourceSent,
+    Future<bool?> Function()? sharing,
   }) : _client = client,
        _place = place ?? DevicePlace(),
        _testLab = testLab ?? TestLab(),
        _facts = facts ?? DeviceFacts(),
        _installSource = installSource ?? (() async => null),
-       _sourceSent = sourceSent ?? (() async {});
+       _sourceSent = sourceSent ?? (() async {}),
+       _readSharing = sharing ?? _sharing;
 
   final ApiClient _client;
   final DevicePlace _place;
@@ -48,6 +52,7 @@ class DeviceService {
   final DeviceFacts _facts;
   final Future<Map<String, String>?> Function() _installSource;
   final Future<void> Function() _sourceSent;
+  final Future<bool?> Function() _readSharing;
 
   /// How long register waits for the install source. Only the first read
   /// binds the Play service; after that it is a preference read. A register
@@ -146,11 +151,14 @@ class DeviceService {
     final facts = _facts.read();
     final installSource = waitForSource ? _readSource() : null;
     final deviceId = await getDeviceId();
-    final sharing = await _sharing();
+    final choice = await _readSharing();
+    // A switch that cannot be read sends nothing the switch covers.
+    final sharing = choice ?? false;
     // The model and system version go only while the user shares
     // diagnostics, like the place below. Turning sharing off stops sending
-    // them. It does not clear them: the backend keeps the last values it
-    // received when a register leaves them out.
+    // them, and register then says sharing is off (share_diagnostics), so
+    // the backend empties the model and system version it kept from
+    // earlier registers.
     final phone = sharing ? await facts : (model: null, osVersion: null);
     // Where Play says the install came from, under the same choice. It is
     // sent until a register that carried it succeeds, then never again.
@@ -162,6 +170,9 @@ class DeviceService {
       'app_version': await getAppVersion(),
       'device_model': ?(deviceModel ?? phone.model),
       'os_version': ?(osVersion ?? phone.osVersion),
+      // Only when the user turned sharing off. Not when the switch could
+      // not be read, because the backend empties the two values on it.
+      if (choice == false) 'share_diagnostics': false,
       'push_token': ?pushToken,
       'language': ?language,
       // Where the phone is, so the backend does not count a user behind
@@ -316,12 +327,13 @@ class DeviceService {
   }
 
   /// Whether the user shares diagnostics. Unset means yes, as everywhere.
-  static Future<bool> _sharing() async {
+  /// Null when the switch cannot be read.
+  static Future<bool?> _sharing() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       return prefs.get(VpnEventReporter.sharePrefKey) != false;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 

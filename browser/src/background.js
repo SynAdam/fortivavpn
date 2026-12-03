@@ -271,14 +271,15 @@ function describe() {
 // technical data, here the browser and its version, the system and the
 // language (data_collection_permissions in build.mjs). Without a yes the
 // registration carries none of them. Chrome asks nothing; its store
-// listing says what is sent.
+// listing says what is sent. Null when Firefox could not say: the
+// registration then carries none of them either, and does not say no.
 async function shareTechnical() {
   if (!firefox) return true;
   try {
     const granted = await browser.permissions.getAll();
     return Array.isArray(granted.data_collection) && granted.data_collection.includes('technicalAndInteraction');
   } catch {
-    return false;
+    return null;
   }
 }
 
