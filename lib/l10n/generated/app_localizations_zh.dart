@@ -334,7 +334,38 @@ class SZh extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      '发送连接报告、您的运营商和国家/地区、设备型号和系统版本，以及您是否看过或点击过我们的消息和邀请卡片。开启期间，应用还会在后台测试服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
+      '发送连接报告、您的国家/地区、设备型号和系统版本，以及您是否看过或点击过我们的消息和邀请卡片。开启期间，应用还会在后台测试服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      '发送连接报告、您的国家/地区，以及您是否看过或点击过我们的消息、高级版优惠和邀请卡片。开启期间，应用还会在后台测试服务器，其中包括他人共享的公共服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
+
+  @override
+  String get firstRunDataTitle => '您的隐私';
+
+  @override
+  String get firstRunDataIntro => '为提供服务，我们会收集：';
+
+  @override
+  String get firstRunDataDevice => '此设备的 ID 和应用版本';
+
+  @override
+  String get firstRunDataPlace => '您的语言和国家/地区';
+
+  @override
+  String get firstRunDataUsage => '您使用的流量，用于计算每日额度';
+
+  @override
+  String get firstRunDataTyped => '您发给客服的内容和您输入的代码';
+
+  @override
+  String get firstRunDataPurchases => '您在应用内购买高级版的记录';
+
+  @override
+  String get firstRunDataDiagnosticsOn => '默认开启。您可以随时在设置中关闭。';
+
+  @override
+  String get firstRunDataContinue => '继续';
 
   @override
   String get security => '合规';

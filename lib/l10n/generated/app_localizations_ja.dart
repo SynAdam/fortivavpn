@@ -335,7 +335,38 @@ class SJa extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      '接続レポート、通信事業者と国、デバイスの機種とシステムのバージョン、そしてメッセージや招待カードを見たか、タップしたかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
+      '接続レポート、国、デバイスの機種とシステムのバージョン、そしてメッセージや招待カードを見たか、タップしたかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      '接続レポート、国、そしてメッセージ、プレミアムのご案内、招待カードを見たか、クリックしたかを送信します。オンの間は、アプリがバックグラウンドでサーバーのテストも行います。ほかの人が共有している公開サーバーも含まれます。オフにすると、これらのテストは止まります。開いたページや送信した内容を私たちが見ることはありません。';
+
+  @override
+  String get firstRunDataTitle => 'プライバシーについて';
+
+  @override
+  String get firstRunDataIntro => 'サービスを提供するために、次の情報を収集します。';
+
+  @override
+  String get firstRunDataDevice => 'このデバイスの ID とアプリのバージョン';
+
+  @override
+  String get firstRunDataPlace => '言語と国';
+
+  @override
+  String get firstRunDataUsage => '1日のデータの計算に使う、データ使用量';
+
+  @override
+  String get firstRunDataTyped => 'サポートに書いた内容と、入力したコード';
+
+  @override
+  String get firstRunDataPurchases => 'アプリ内でのプレミアムの購入';
+
+  @override
+  String get firstRunDataDiagnosticsOn => '最初はオンになっています。設定でいつでもオフにできます。';
+
+  @override
+  String get firstRunDataContinue => '続ける';
 
   @override
   String get security => 'セキュリティ';

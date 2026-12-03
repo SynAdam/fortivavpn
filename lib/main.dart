@@ -48,12 +48,11 @@ import 'services/session_tracker.dart';
 import 'services/test_point.dart';
 import 'services/tunnel_notices.dart';
 import 'services/variant_tests.dart';
+import 'screens/first_run.dart';
 import 'screens/home_screen.dart';
-import 'screens/language_setup_screen.dart';
 import 'screens/splash_screen.dart';
 import 'widgets/focus_ring.dart';
 import 'widgets/outside_link.dart';
-import 'widgets/readable_width.dart';
 import 'widgets/update_dialog.dart';
 import 'l10n/generated/app_localizations.dart';
 
@@ -364,12 +363,11 @@ class _AppBootstrap extends StatefulWidget {
 class _AppBootstrapState extends State<_AppBootstrap> {
   bool _showSplash = true;
 
-  /// Whether the language question still has to be asked, and what to
-  /// pre-select when it is. Resolved during the splash so the picker
-  /// opens already pointing at the right row.
-  bool _needsLanguage = false;
-  String _suggestedLanguage = 'en';
-  bool _languageResolved = false;
+  /// What the first run still has to show: the language question, with
+  /// the row to pre-select, and what the app collects. Resolved during the
+  /// splash so the picker opens already pointing at the right row. Null
+  /// until then.
+  FirstRunSteps? _firstRun;
 
   VpnService? _vpnService;
   bool _wasConnected = false;
@@ -456,8 +454,8 @@ class _AppBootstrapState extends State<_AppBootstrap> {
     unawaited(UpdateDialog.forgetOldLater());
 
     // Runs alongside the splash. A device that has already chosen skips
-    // this entirely, so the cost falls only on a genuine first launch.
-    _resolveLanguage();
+    // the language lookup, so its cost falls only on a genuine first launch.
+    _resolveFirstRun();
 
     // Defer to after first frame so notifyListeners() doesn't crash
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -707,24 +705,15 @@ class _AppBootstrapState extends State<_AppBootstrap> {
     }
   }
 
-  /// Work out whether to ask for a language, and which one to offer.
+  /// Work out whether to ask for a language, which one to offer, and
+  /// whether to show what the app collects (FirstRunSteps).
   ///
-  /// The lookup behind this can reach the network, so it runs while the
+  /// The language lookup can reach the network, so it runs while the
   /// splash is still up rather than in front of the user.
-  Future<void> _resolveLanguage() async {
-    final localeState = context.read<LocaleState>();
-    if (localeState.hasChosen) {
-      if (mounted) setState(() => _languageResolved = true);
-      return;
-    }
-
-    final suggested = await localeState.suggestedLanguage();
+  Future<void> _resolveFirstRun() async {
+    final steps = await FirstRunSteps.resolve(context.read<LocaleState>());
     if (!mounted) return;
-    setState(() {
-      _suggestedLanguage = suggested;
-      _needsLanguage = true;
-      _languageResolved = true;
-    });
+    setState(() => _firstRun = steps);
   }
 
   /// Load remote config, then read the Play install referrer if the
@@ -839,7 +828,8 @@ class _AppBootstrapState extends State<_AppBootstrap> {
   Widget _screen() {
     // The splash also covers the language lookup, so a first launch never
     // shows an empty frame while the suggestion is being worked out.
-    if (_showSplash || !_languageResolved) {
+    final firstRun = _firstRun;
+    if (_showSplash || firstRun == null) {
       return SplashScreen(
         key: const ValueKey('splash'),
         onFinished: () {
@@ -848,19 +838,13 @@ class _AppBootstrapState extends State<_AppBootstrap> {
       );
     }
 
-    if (_needsLanguage) {
-      return ReadableWidth(
-        key: const ValueKey('language'),
-        child: LanguageSetupScreen(
-          localeState: context.read<LocaleState>(),
-          suggested: _suggestedLanguage,
-          onDone: () {
-            if (mounted) setState(() => _needsLanguage = false);
-          },
-        ),
-      );
-    }
-
-    return const HomeScreen(key: ValueKey('home'));
+    // The language question, then what the app collects, then home.
+    // Nothing can connect before the home screen shows.
+    return FirstRunGate(
+      key: const ValueKey('app'),
+      steps: firstRun,
+      localeState: context.read<LocaleState>(),
+      home: const HomeScreen(),
+    );
   }
 }

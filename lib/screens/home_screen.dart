@@ -64,6 +64,7 @@ import '../widgets/server_card.dart' show FlagDisc;
 import '../widgets/support_button.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/server_title.dart';
+import 'data_notice_screen.dart';
 import 'inbox_screen.dart';
 import 'invite_screen.dart';
 import 'invite_tree_intro_screen.dart';

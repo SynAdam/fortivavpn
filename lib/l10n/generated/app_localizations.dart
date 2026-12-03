@@ -753,11 +753,71 @@ abstract class S {
   /// **'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, whether you saw or tapped our messages, Premium offers and invite card, and when the app asked Google Play for a rating. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
   String get shareDiagnosticsBody;
 
-  /// shareDiagnosticsBody as the iOS app shows it, in its place. It names only what the iOS app sends: no Android, Google Play, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. Keep the rest as shareDiagnosticsBody says it, except that the iOS app tests no public servers shared by others, so it does not name them. Change it whenever the iOS switch starts or stops sending or testing something.
+  /// shareDiagnosticsBody as the iOS app shows it, in its place, in Settings and on the first-run screen. It names only what the iOS app sends: no Android, Google Play, carrier, install source, rating asks or Premium offers, which the App Store keeps out of the iOS app or which iOS does not send. iOS gives apps no carrier, so the iOS app sends none. Keep the rest as shareDiagnosticsBody says it, except that the iOS app tests no public servers shared by others, so it does not name them. Change it whenever the iOS switch starts or stops sending or testing something.
   ///
   /// In en, this message translates to:
-  /// **'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.'**
+  /// **'Sends connection reports, your country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.'**
   String get shareDiagnosticsBodyIos;
+
+  /// shareDiagnosticsBody as the Windows and macOS apps show it, in Settings and on the first-run screen. It names only what the computer apps send: no carrier, device model, system version, Android, Google Play, install source or rating asks. They say 'clicked', not 'tapped'. Keep the rest as shareDiagnosticsBody says it. Change it whenever the switch on a computer starts or stops sending or testing something.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends connection reports, your country, and whether you saw or clicked our messages, Premium offers and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.'**
+  String get shareDiagnosticsBodyDesktop;
+
+  /// Title of the screen shown once on a new install, after the language list, that says what the app collects. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Your privacy'**
+  String get firstRunDataTitle;
+
+  /// Under firstRunDataTitle. Leads into the short lines after it (firstRunDataDevice, firstRunDataPlace, firstRunDataUsage, firstRunDataTyped, and on Android firstRunDataPurchases), which list what is collected whatever the diagnostics switch says.
+  ///
+  /// In en, this message translates to:
+  /// **'To run the service, we collect:'**
+  String get firstRunDataIntro;
+
+  /// One line of the list after firstRunDataIntro: an identifier for the device (not a name or phone number) and the app's version number.
+  ///
+  /// In en, this message translates to:
+  /// **'An ID for this device, and the app version'**
+  String get firstRunDataDevice;
+
+  /// One line of the list after firstRunDataIntro: the app's language and the country the app is used in.
+  ///
+  /// In en, this message translates to:
+  /// **'Your language and country'**
+  String get firstRunDataPlace;
+
+  /// One line of the list after firstRunDataIntro: how much data the person uses, which is what the free daily data is counted with. Use the word the app uses for the daily allowance in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'How much data you use, for your daily allowance'**
+  String get firstRunDataUsage;
+
+  /// One line of the list after firstRunDataIntro: what the person writes in the support chat, and codes the person types in, such as an invite code.
+  ///
+  /// In en, this message translates to:
+  /// **'What you write to support, and codes you enter'**
+  String get firstRunDataTyped;
+
+  /// One line of the list after firstRunDataIntro, shown only on Android, where Premium can be bought in the app: the Premium purchases the person makes in the app. Use the app's words for Premium and for a purchase in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Premium purchases you make in the app'**
+  String get firstRunDataPurchases;
+
+  /// On the first-run screen, under the title of the Share connection diagnostics switch: the switch is on until the person turns it off, which they can do in the app's Settings whenever they like. Use the same word for Settings as the app's settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'On by default. You can turn it off in Settings at any time.'**
+  String get firstRunDataDiagnosticsOn;
+
+  /// The one button of the first-run screen about what the app collects. Goes on to the app's home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get firstRunDataContinue;
 
   /// No description provided for @security.
   ///

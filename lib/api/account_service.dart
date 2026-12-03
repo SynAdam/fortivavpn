@@ -225,6 +225,9 @@ class AccountService {
     // Whether to send failure diagnostics. A choice about the app, not
     // data about the account.
     'pref_share_diagnostics',
+    // Whether the first-run screen about what the app collects was seen.
+    // About the app, not the account: the person has read it once.
+    'first_run_data_notice',
     // How the backend last said to send the TLS hello. The same for every
     // device and nothing about the account; without it the next connect
     // falls back to the built-in setting.

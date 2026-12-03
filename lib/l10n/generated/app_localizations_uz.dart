@@ -339,7 +339,42 @@ class SUz extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Ulanish hisobotlari, operatoringiz va mamlakatingiz, qurilma modeli va tizim versiyasi, shuningdek, xabarlarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
+      'Ulanish hisobotlari, mamlakatingiz, qurilma modeli va tizim versiyasi, shuningdek, xabarlarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Ulanish hisobotlari, mamlakatingiz, shuningdek, xabarlarimiz, Premium takliflarimiz va doʻstlarni taklif qilish kartasini koʻrgan yoki bosganingiz yuboriladi. Bu yoqilgan paytda ilova fonda serverlarni ham sinaydi, jumladan boshqalar ulashgan ochiq serverlarni. Uni oʻchirsangiz, bu sinovlar toʻxtaydi. Siz ochgan sahifalarni yoki yuborgan narsalaringizni biz hech qachon koʻrmaymiz.';
+
+  @override
+  String get firstRunDataTitle => 'Maxfiyligingiz';
+
+  @override
+  String get firstRunDataIntro =>
+      'Xizmat ishlashi uchun quyidagilarni yigʻamiz:';
+
+  @override
+  String get firstRunDataDevice => 'Ushbu qurilma uchun ID va ilova versiyasi';
+
+  @override
+  String get firstRunDataPlace => 'Tilingiz va mamlakatingiz';
+
+  @override
+  String get firstRunDataUsage =>
+      'Qancha trafik ishlatganingiz, kunlik trafikingiz uchun';
+
+  @override
+  String get firstRunDataTyped =>
+      'Qoʻllab-quvvatlashga yozganlaringiz va kiritgan kodlaringiz';
+
+  @override
+  String get firstRunDataPurchases => 'Ilovada qilgan Premium xaridlaringiz';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Standart holatda yoqilgan. Uni istalgan vaqtda Sozlamalarda oʻchirishingiz mumkin.';
+
+  @override
+  String get firstRunDataContinue => 'Davom etish';
 
   @override
   String get security => 'Muvofiqlik';

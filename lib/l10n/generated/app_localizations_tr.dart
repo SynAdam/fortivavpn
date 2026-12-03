@@ -337,7 +337,42 @@ class STr extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Bağlantı raporları, operatörünüz ve ülkeniz, cihaz modeli ve sistem sürümü, ayrıca mesajlarımızı ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
+      'Bağlantı raporları, ülkeniz, cihaz modeli ve sistem sürümü, ayrıca mesajlarımızı ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Bağlantı raporları, ülkeniz, ayrıca mesajlarımızı, Premium tekliflerimizi ve davet kartımızı görüp görmediğiniz ya da onlara tıklayıp tıklamadığınız gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
+
+  @override
+  String get firstRunDataTitle => 'Gizliliğiniz';
+
+  @override
+  String get firstRunDataIntro => 'Hizmeti sunabilmek için şunları topluyoruz:';
+
+  @override
+  String get firstRunDataDevice =>
+      'Bu cihaz için bir kimlik ve uygulama sürümü';
+
+  @override
+  String get firstRunDataPlace => 'Diliniz ve ülkeniz';
+
+  @override
+  String get firstRunDataUsage =>
+      'Günlük veriniz için ne kadar veri kullandığınız';
+
+  @override
+  String get firstRunDataTyped => 'Desteğe yazdıklarınız ve girdiğiniz kodlar';
+
+  @override
+  String get firstRunDataPurchases =>
+      'Uygulamada yaptığınız Premium satın alımları';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Varsayılan olarak açıktır. İstediğiniz zaman Ayarlar\'dan kapatabilirsiniz.';
+
+  @override
+  String get firstRunDataContinue => 'Devam';
 
   @override
   String get security => 'Güvenlik';

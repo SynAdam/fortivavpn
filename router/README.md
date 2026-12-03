@@ -244,6 +244,9 @@ them.
   links in every protocol. Building the configuration without it would
   make it much smaller.
 - OpenWrt 25's apk packages. `install.sh` installs there without one.
+- A first-run notice on the LuCI page, as the apps have, that says in
+  plain words what the router sends, links the privacy policy and has one
+  Continue button.
 
 ## What the router cannot do that phones do
 

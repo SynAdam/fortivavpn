@@ -338,7 +338,41 @@ class SEn extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Sends connection reports, your carrier and country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.';
+      'Sends connection reports, your country, device model and system version, and whether you saw or tapped our messages and invite card. While it is on, the app also tests servers in the background. Turning it off stops these tests. We never see the pages you open or what you send.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Sends connection reports, your country, and whether you saw or clicked our messages, Premium offers and invite card. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.';
+
+  @override
+  String get firstRunDataTitle => 'Your privacy';
+
+  @override
+  String get firstRunDataIntro => 'To run the service, we collect:';
+
+  @override
+  String get firstRunDataDevice => 'An ID for this device, and the app version';
+
+  @override
+  String get firstRunDataPlace => 'Your language and country';
+
+  @override
+  String get firstRunDataUsage =>
+      'How much data you use, for your daily allowance';
+
+  @override
+  String get firstRunDataTyped =>
+      'What you write to support, and codes you enter';
+
+  @override
+  String get firstRunDataPurchases => 'Premium purchases you make in the app';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'On by default. You can turn it off in Settings at any time.';
+
+  @override
+  String get firstRunDataContinue => 'Continue';
 
   @override
   String get security => 'Compliance';

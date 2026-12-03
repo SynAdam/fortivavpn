@@ -338,7 +338,43 @@ class SPt extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Envia relatórios de conexão, sua operadora e seu país, o modelo do aparelho, a versão do sistema e se você viu ou tocou nas nossas mensagens e no cartão de convite. Enquanto estiver ativado, o app também testa servidores em segundo plano. Desativar interrompe esses testes. Nunca vemos as páginas que você abre nem o que você envia.';
+      'Envia relatórios de conexão, seu país, o modelo do aparelho, a versão do sistema e se você viu ou tocou nas nossas mensagens e no cartão de convite. Enquanto estiver ativado, o app também testa servidores em segundo plano. Desativar interrompe esses testes. Nunca vemos as páginas que você abre nem o que você envia.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Envia relatórios de conexão, seu país e se você viu ou clicou nas nossas mensagens, nas ofertas do Premium e no cartão de convite. Enquanto estiver ativado, o app também testa servidores em segundo plano, incluindo servidores públicos compartilhados por outras pessoas. Desativar interrompe esses testes. Nunca vemos as páginas que você abre nem o que você envia.';
+
+  @override
+  String get firstRunDataTitle => 'Sua privacidade';
+
+  @override
+  String get firstRunDataIntro => 'Para o serviço funcionar, coletamos:';
+
+  @override
+  String get firstRunDataDevice =>
+      'Um ID para este aparelho, e a versão do app';
+
+  @override
+  String get firstRunDataPlace => 'Seu idioma e seu país';
+
+  @override
+  String get firstRunDataUsage =>
+      'Quantos dados você usa, para a sua franquia diária';
+
+  @override
+  String get firstRunDataTyped =>
+      'O que você escreve para o suporte, e os códigos que você digita';
+
+  @override
+  String get firstRunDataPurchases =>
+      'As compras de Premium que você faz no app';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Vem ativado. Você pode desativar a qualquer momento nas Configurações.';
+
+  @override
+  String get firstRunDataContinue => 'Continuar';
 
   @override
   String get security => 'Segurança';

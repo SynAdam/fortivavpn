@@ -339,7 +339,42 @@ class SEs extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Envía informes de conexión, tu operador y tu país, el modelo del dispositivo, la versión del sistema y si viste o tocaste nuestros mensajes y nuestra tarjeta de invitación. Mientras esté activado, la app también prueba servidores en segundo plano. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
+      'Envía informes de conexión, tu país, el modelo del dispositivo, la versión del sistema y si viste o tocaste nuestros mensajes y nuestra tarjeta de invitación. Mientras esté activado, la app también prueba servidores en segundo plano. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Envía informes de conexión, tu país y si viste o hiciste clic en nuestros mensajes, nuestras ofertas de Premium y nuestra tarjeta de invitación. Mientras esté activado, la app también prueba servidores en segundo plano, incluidos servidores públicos que comparten otras personas. Si lo desactivas, se detienen estas pruebas. Nunca vemos las páginas que abres ni lo que envías.';
+
+  @override
+  String get firstRunDataTitle => 'Tu privacidad';
+
+  @override
+  String get firstRunDataIntro => 'Para que el servicio funcione, recopilamos:';
+
+  @override
+  String get firstRunDataDevice =>
+      'Un identificador de este dispositivo, y la versión de la app';
+
+  @override
+  String get firstRunDataPlace => 'Tu idioma y tu país';
+
+  @override
+  String get firstRunDataUsage => 'Cuántos datos usas, para tus datos diarios';
+
+  @override
+  String get firstRunDataTyped =>
+      'Lo que escribes a soporte, y los códigos que introduces';
+
+  @override
+  String get firstRunDataPurchases =>
+      'Las compras de Premium que haces en la app';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Activado de forma predeterminada. Puedes desactivarlo cuando quieras en Configuración.';
+
+  @override
+  String get firstRunDataContinue => 'Continuar';
 
   @override
   String get security => 'Cumplimiento';

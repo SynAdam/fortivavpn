@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/design_system.dart';
+import 'package:fortiva_vpn/core/desktop_core.dart';
+import 'package:fortiva_vpn/core/form_factor.dart';
 import 'package:fortiva_vpn/core/state/app_config_state.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/core/state/referral_state.dart';
@@ -302,6 +304,75 @@ void main() {
       await pumpWith(tester, await inviteConfig());
       expect(find.text('Friends add to your daily data'), findsOneWidget);
       expect(find.text('Earn extra daily data'), findsNothing);
+    });
+  });
+  group('the diagnostics text on each platform', () {
+    tearDown(() {
+      FormFactor.isTvForTest = false;
+      DesktopCore.macOSForTest = null;
+    });
+
+    /// The three texts the switch can have, and which one this platform
+    /// shows.
+    void expectOnly(S s, String text) {
+      for (final body in [
+        s.shareDiagnosticsBody,
+        s.shareDiagnosticsBodyIos,
+        s.shareDiagnosticsBodyDesktop,
+      ]) {
+        expect(find.text(body), body == text ? findsOneWidget : findsNothing);
+      }
+    }
+
+    testWidgets('an Android phone keeps the Android text', (tester) async {
+      final s = await pump(tester);
+      expectOnly(s, s.shareDiagnosticsBody);
+    });
+
+    testWidgets('an Android TV keeps the Android text', (tester) async {
+      FormFactor.isTvForTest = true;
+      final s = await pump(tester);
+      expectOnly(s, s.shareDiagnosticsBody);
+    });
+
+    testWidgets(
+      'iOS keeps the iOS text, which names no carrier',
+      (tester) async {
+        final s = await pump(tester);
+        expectOnly(s, s.shareDiagnosticsBodyIos);
+        expect(find.textContaining('carrier'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    // DesktopCore.active is what Windows and macOS share. A test can only
+    // set it through macOSForTest, because Platform.isWindows reads the
+    // machine the test runs on.
+    testWidgets(
+      'Windows and macOS show the computer text, as the first-run '
+      'screen does',
+      (tester) async {
+        DesktopCore.macOSForTest = true;
+        final s = await pump(tester);
+        expectOnly(s, s.shareDiagnosticsBodyDesktop);
+        final body = s.shareDiagnosticsBodyDesktop;
+        for (final word in ['Android', 'Google Play', 'phone', 'carrier']) {
+          expect(body, isNot(contains(word)), reason: word);
+        }
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
+    );
+
+    testWidgets('the computer text is in the language of the app', (
+      tester,
+    ) async {
+      DesktopCore.macOSForTest = true;
+      final s = await pump(tester, locale: 'fa');
+      expectOnly(s, s.shareDiagnosticsBodyDesktop);
+      expect(s.shareDiagnosticsBodyDesktop, isNot(contains('Sends')));
     });
   });
 }

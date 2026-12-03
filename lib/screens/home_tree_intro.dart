@@ -93,8 +93,11 @@ class _HomeTreeIntro {
   void watch(BuildContext context) {
     final record = this.record;
     if (record == null) return;
-    // The first run is for the first connect.
-    if (LanguageSetupScreen.shownThisRun || FormFactor.isTv) {
+    // The first run is for the first connect, and so is a run that showed
+    // only the data screen, after a first run closed on it.
+    if (LanguageSetupScreen.shownThisRun ||
+        DataNoticeScreen.shownThisRun ||
+        FormFactor.isTv) {
       _settled = true;
       return;
     }

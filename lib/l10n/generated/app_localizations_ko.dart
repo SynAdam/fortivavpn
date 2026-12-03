@@ -335,7 +335,38 @@ class SKo extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      '연결 보고서, 통신사와 국가, 기기 모델과 시스템 버전, 그리고 메시지와 초대 카드를 보거나 탭했는지 여부를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트합니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
+      '연결 보고서, 국가, 기기 모델과 시스템 버전, 그리고 메시지와 초대 카드를 보거나 탭했는지 여부를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트합니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      '연결 보고서, 국가, 그리고 메시지, 프리미엄 안내, 초대 카드를 보거나 클릭했는지 여부를 보냅니다. 켜져 있는 동안 앱은 백그라운드에서 서버도 테스트하며, 여기에는 다른 사람들이 공유하는 공개 서버도 포함됩니다. 끄면 이 테스트가 중단됩니다. 회원님이 여는 페이지나 보내는 내용은 절대 보지 않습니다.';
+
+  @override
+  String get firstRunDataTitle => '개인정보 보호';
+
+  @override
+  String get firstRunDataIntro => '서비스를 제공하기 위해 다음 정보를 수집합니다.';
+
+  @override
+  String get firstRunDataDevice => '이 기기의 ID와 앱 버전';
+
+  @override
+  String get firstRunDataPlace => '언어와 국가';
+
+  @override
+  String get firstRunDataUsage => '일일 할당량 계산을 위한 데이터 사용량';
+
+  @override
+  String get firstRunDataTyped => '고객 지원에 보낸 내용과 입력한 코드';
+
+  @override
+  String get firstRunDataPurchases => '앱에서 한 프리미엄 구매';
+
+  @override
+  String get firstRunDataDiagnosticsOn => '기본으로 켜져 있습니다. 설정에서 언제든지 끌 수 있습니다.';
+
+  @override
+  String get firstRunDataContinue => '계속';
 
   @override
   String get security => '보안';

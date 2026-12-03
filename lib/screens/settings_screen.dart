@@ -22,7 +22,6 @@ import '../core/state/referral_state.dart';
 import '../core/state/review_prompt.dart';
 import '../core/state/server_state.dart';
 import '../core/state/support_state.dart';
-import '../core/store_rules.dart';
 import '../data/models/version_info.dart';
 import '../services/block_adult.dart';
 import '../services/notice_channel.dart';
@@ -43,6 +42,7 @@ import '../widgets/redeem_code_dialog.dart';
 import '../widgets/support_button.dart';
 import '../widgets/tappable.dart';
 import '../widgets/ui/section_label.dart';
+import 'data_notice_screen.dart';
 import 'dns_settings_screen.dart';
 import 'invite_screen.dart';
 import 'ip_info_screen.dart';
@@ -804,12 +804,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         Padding(
                           padding: const EdgeInsets.only(top: AppDesign.space2),
-                          // The iOS text names no Android or Google Play,
-                          // and only what iOS sends.
+                          // The text the first-run screen shows on this
+                          // platform: Android's on phones and TVs, the iOS
+                          // text on iOS, the computer text on Windows and
+                          // macOS.
                           child: Text(
-                            StoreRules.namesAndroid
-                                ? l10n.shareDiagnosticsBody
-                                : l10n.shareDiagnosticsBodyIos,
+                            DataNotice.diagnosticsText(l10n),
                             style: AppDesign.textTheme.bodyMedium?.copyWith(
                               color: AppDesign.textSecondary,
                             ),

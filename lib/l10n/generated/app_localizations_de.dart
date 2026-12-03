@@ -338,7 +338,43 @@ class SDe extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Sendet Verbindungsberichte, deinen Netzbetreiber und dein Land, das Gerätemodell, die Systemversion und ob du unsere Nachrichten und die Einladungskarte gesehen oder angetippt hast. Solange die Option an ist, testet die App im Hintergrund auch Server. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
+      'Sendet Verbindungsberichte, dein Land, das Gerätemodell, die Systemversion und ob du unsere Nachrichten und die Einladungskarte gesehen oder angetippt hast. Solange die Option an ist, testet die App im Hintergrund auch Server. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Sendet Verbindungsberichte, dein Land und ob du unsere Nachrichten, Premium-Angebote und die Einladungskarte gesehen oder angeklickt hast. Solange die Option an ist, testet die App im Hintergrund auch Server, darunter öffentliche Server, die andere teilen. Wenn du sie ausschaltest, enden diese Tests. Wir sehen nie die Seiten, die du öffnest, oder was du sendest.';
+
+  @override
+  String get firstRunDataTitle => 'Deine Privatsphäre';
+
+  @override
+  String get firstRunDataIntro =>
+      'Damit der Dienst funktioniert, erfassen wir:';
+
+  @override
+  String get firstRunDataDevice =>
+      'Eine ID für dieses Gerät und die App-Version';
+
+  @override
+  String get firstRunDataPlace => 'Deine Sprache und dein Land';
+
+  @override
+  String get firstRunDataUsage =>
+      'Wie viele Daten du verbrauchst, für dein tägliches Volumen';
+
+  @override
+  String get firstRunDataTyped =>
+      'Was du an den Support schreibst, und Codes, die du eingibst';
+
+  @override
+  String get firstRunDataPurchases => 'Premium-Käufe, die du in der App machst';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Standardmäßig an. Du kannst die Option jederzeit in den Einstellungen ausschalten.';
+
+  @override
+  String get firstRunDataContinue => 'Weiter';
 
   @override
   String get security => 'Sicherheit';

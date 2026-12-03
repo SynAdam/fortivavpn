@@ -338,7 +338,43 @@ class SVi extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Gửi báo cáo kết nối, nhà mạng và quốc gia của bạn, mẫu thiết bị và phiên bản hệ điều hành, và việc bạn đã xem hay nhấn vào tin nhắn và thẻ mời của chúng tôi. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
+      'Gửi báo cáo kết nối, quốc gia của bạn, mẫu thiết bị và phiên bản hệ điều hành, và việc bạn đã xem hay nhấn vào tin nhắn và thẻ mời của chúng tôi. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Gửi báo cáo kết nối, quốc gia của bạn, và việc bạn đã xem hay nhấp vào tin nhắn, ưu đãi Premium và thẻ mời của chúng tôi. Khi tùy chọn này bật, ứng dụng cũng kiểm tra các máy chủ ở chế độ nền, kể cả máy chủ công cộng do người khác chia sẻ. Tắt tùy chọn này sẽ dừng các lần kiểm tra đó. Chúng tôi không bao giờ thấy các trang bạn mở hay nội dung bạn gửi.';
+
+  @override
+  String get firstRunDataTitle => 'Quyền riêng tư của bạn';
+
+  @override
+  String get firstRunDataIntro => 'Để vận hành dịch vụ, chúng tôi thu thập:';
+
+  @override
+  String get firstRunDataDevice =>
+      'Một mã nhận dạng cho thiết bị này, và phiên bản ứng dụng';
+
+  @override
+  String get firstRunDataPlace => 'Ngôn ngữ và quốc gia của bạn';
+
+  @override
+  String get firstRunDataUsage =>
+      'Lượng dữ liệu bạn dùng, để tính hạn mức hằng ngày';
+
+  @override
+  String get firstRunDataTyped =>
+      'Nội dung bạn gửi cho bộ phận hỗ trợ, và các mã bạn nhập';
+
+  @override
+  String get firstRunDataPurchases =>
+      'Các giao dịch mua Premium bạn thực hiện trong ứng dụng';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Mặc định là bật. Bạn có thể tắt bất cứ lúc nào trong Cài đặt.';
+
+  @override
+  String get firstRunDataContinue => 'Tiếp tục';
 
   @override
   String get security => 'Tuân thủ';

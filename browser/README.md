@@ -348,6 +348,8 @@ never asks for it and sends no rating asks):
   extension sends").
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
+- A first-run screen, as the apps have, that says in plain words what the
+  extension sends, links the privacy policy and has one Continue button.
 
 ## Publishing
 

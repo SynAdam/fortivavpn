@@ -19,6 +19,7 @@ import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/in_app_message.dart';
 import 'package:fortiva_vpn/data/models/version_info.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/screens/data_notice_screen.dart';
 import 'package:fortiva_vpn/screens/invite_tree_intro_screen.dart';
 import 'package:fortiva_vpn/screens/language_setup_screen.dart';
 import 'package:fortiva_vpn/services/invite_share.dart';
@@ -39,8 +40,9 @@ import 'helpers/review_ask_report.dart';
 /// tree rule is on: from the app config, or from a referral answer already
 /// loaded. It loads the referral answer at most once per run, and only
 /// under the tree rule. It never opens under today's rule, on a TV, in the
-/// run that asked for the language, with Premium, over anything else or
-/// after another popup, and once open it is the run's one popup.
+/// run that asked for the language or showed the data screen, with
+/// Premium, over anything else or after another popup, and once open it is
+/// the run's one popup.
 void main() {
   final intro = find.byType(InviteTreeIntroScreen);
   late List<MethodCall> calls;
@@ -67,6 +69,7 @@ void main() {
   tearDown(() {
     FormFactor.isTvForTest = false;
     LanguageSetupScreen.shownThisRunForTest = false;
+    DataNoticeScreen.shownThisRunForTest = false;
     InviteShare.nativeForTest = null;
     NoticePermissionPrompt.instance = originalNotice;
     unmockTunnel();
@@ -194,6 +197,18 @@ void main() {
     tester,
   ) async {
     LanguageSetupScreen.shownThisRunForTest = true;
+    final backend = ReferralBackend(answer: treeAnswer());
+    final home = await pumpHome(tester, referrals: backend.state);
+    await waitSeconds(tester, 15);
+    expect(intro, findsNothing);
+    expect(backend.reads, 0);
+    expect(await home.record.seen(), isFalse);
+    await inviteHomeDone(tester);
+  });
+
+  testWidgets('never in a run that showed only the data screen, after a '
+      'first run closed on it', (tester) async {
+    DataNoticeScreen.shownThisRunForTest = true;
     final backend = ReferralBackend(answer: treeAnswer());
     final home = await pumpHome(tester, referrals: backend.state);
     await waitSeconds(tester, 15);

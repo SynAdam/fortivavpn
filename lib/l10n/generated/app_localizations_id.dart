@@ -338,7 +338,43 @@ class SId extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Mengirim laporan koneksi, operator dan negara Anda, model perangkat dan versi sistem, serta apakah Anda melihat atau mengetuk pesan dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
+      'Mengirim laporan koneksi, negara Anda, model perangkat dan versi sistem, serta apakah Anda melihat atau mengetuk pesan dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Mengirim laporan koneksi, negara Anda, serta apakah Anda melihat atau mengeklik pesan, penawaran Premium, dan kartu undangan kami. Selama ini aktif, aplikasi juga menguji server di latar belakang, termasuk server publik yang dibagikan orang lain. Menonaktifkannya akan menghentikan pengujian ini. Kami tidak pernah melihat halaman yang Anda buka atau apa yang Anda kirim.';
+
+  @override
+  String get firstRunDataTitle => 'Privasi Anda';
+
+  @override
+  String get firstRunDataIntro =>
+      'Untuk menjalankan layanan, kami mengumpulkan:';
+
+  @override
+  String get firstRunDataDevice => 'ID untuk perangkat ini, dan versi aplikasi';
+
+  @override
+  String get firstRunDataPlace => 'Bahasa dan negara Anda';
+
+  @override
+  String get firstRunDataUsage =>
+      'Berapa banyak data yang Anda pakai, untuk kuota harian Anda';
+
+  @override
+  String get firstRunDataTyped =>
+      'Apa yang Anda tulis ke dukungan, dan kode yang Anda masukkan';
+
+  @override
+  String get firstRunDataPurchases =>
+      'Pembelian Premium yang Anda lakukan di aplikasi';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Aktif secara bawaan. Anda dapat menonaktifkannya kapan saja di Pengaturan.';
+
+  @override
+  String get firstRunDataContinue => 'Lanjutkan';
 
   @override
   String get security => 'Kepatuhan';

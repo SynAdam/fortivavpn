@@ -340,7 +340,44 @@ class SFr extends S {
 
   @override
   String get shareDiagnosticsBodyIos =>
-      'Envoie les rapports de connexion, votre opérateur et votre pays, le modèle de l\'appareil, la version du système, et si vous avez vu ou touché nos messages et notre carte d\'invitation. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
+      'Envoie les rapports de connexion, votre pays, le modèle de l\'appareil, la version du système, et si vous avez vu ou touché nos messages et notre carte d\'invitation. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
+
+  @override
+  String get shareDiagnosticsBodyDesktop =>
+      'Envoie les rapports de connexion, votre pays, et si vous avez vu nos messages, nos offres Premium et notre carte d\'invitation, ou cliqué dessus. Tant que cette option est activée, l\'application teste aussi des serveurs en arrière-plan, dont des serveurs publics partagés par d\'autres. La désactiver arrête ces tests. Nous ne voyons jamais les pages que vous ouvrez ni ce que vous envoyez.';
+
+  @override
+  String get firstRunDataTitle => 'Votre vie privée';
+
+  @override
+  String get firstRunDataIntro =>
+      'Pour faire fonctionner le service, nous recueillons :';
+
+  @override
+  String get firstRunDataDevice =>
+      'Un identifiant pour cet appareil, et la version de l\'application';
+
+  @override
+  String get firstRunDataPlace => 'Votre langue et votre pays';
+
+  @override
+  String get firstRunDataUsage =>
+      'La quantité de données que vous utilisez, pour votre quota quotidien';
+
+  @override
+  String get firstRunDataTyped =>
+      'Ce que vous écrivez à l\'assistance, et les codes que vous saisissez';
+
+  @override
+  String get firstRunDataPurchases =>
+      'Les achats Premium que vous faites dans l\'application';
+
+  @override
+  String get firstRunDataDiagnosticsOn =>
+      'Activé par défaut. Vous pouvez le désactiver à tout moment dans les Paramètres.';
+
+  @override
+  String get firstRunDataContinue => 'Continuer';
 
   @override
   String get security => 'Sécurité';
