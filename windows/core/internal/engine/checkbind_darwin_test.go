@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"syscall"
 	"testing"
 
@@ -180,5 +181,36 @@ func TestInstalledHookBindsTheCoresCheckDials(t *testing.T) {
 	}
 	if outcome, _ := e.tcpReach(context.Background(), addr, port); outcome == "ok" {
 		t.Fatalf("bound to an interface with no route, the plain connection still connected")
+	}
+}
+
+// The control fetch takes the checks' binding: a site on this Mac's own
+// address answers while the checks are unbound, and cannot be reached
+// with them bound to an interface that has no route.
+func TestReachTakesTheChecksBinding(t *testing.T) {
+	addr, routeless := ownAddress(t)
+	t.Cleanup(func() { setCheckBinding(0, nil) })
+	l, err := net.Listen("tcp", net.JoinHostPort(addr, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})}
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	site := "http://" + l.Addr().String() + "/generate_204"
+	wait := int64(1500)
+
+	out, err := Reach(context.Background(), ReachRequest{URLs: []string{site}, TimeoutMs: &wait})
+	if err != nil || out["ok"] != true {
+		t.Fatalf("unbound, the fetch did not reach a site on this Mac: %v %v", out["ok"], err)
+	}
+	if err := BindChecks(routeless, nil); err != nil {
+		t.Fatal(err)
+	}
+	out, err = Reach(context.Background(), ReachRequest{URLs: []string{site}, TimeoutMs: &wait})
+	if err != nil || out["ok"] != false {
+		t.Fatalf("bound to an interface with no route, the fetch still reached the site: %v %v", out["ok"], err)
 	}
 }

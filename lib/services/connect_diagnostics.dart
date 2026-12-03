@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/checklist_settings.dart';
+import 'door_sweep.dart';
 
 /// What was true about the network at the moment a connection failed.
 ///
@@ -251,6 +252,9 @@ class ConnectDiagnostics {
   /// answers the 204 page with its login page, or a redirect to it, and
   /// the default check counts that as ok. The keeper asks this way
   /// (Keeper.phoneReach), because there a portal must not read as online.
+  ///
+  /// On iOS, while our tunnel is up and the app's door checks go around
+  /// it, the tunnel core makes the fetch ([_reachThroughCore]).
   Future<Map<String, dynamic>> controlCheck({
     List<String>? urls,
     bool only204 = false,
@@ -258,6 +262,20 @@ class ConnectDiagnostics {
     final list = urls ?? currentControlUrls;
     if (list.isEmpty) return {'control': 'fail'};
     final sw = Stopwatch()..start();
+    final core = await _reachThroughCore(
+      list,
+      controlTimeout,
+      only204 ? _answer204 : _answerOk,
+    );
+    if (core != null) {
+      final url = core.url;
+      if (url == null) return {'control': 'fail'};
+      return {
+        'control': 'ok',
+        'control_ms': sw.elapsedMilliseconds,
+        'control_url': url,
+      };
+    }
     final clients = <HttpClient>[];
     final first = Completer<String?>();
     var left = list.length;
@@ -308,10 +326,24 @@ class ConnectDiagnostics {
   /// Run only after the sites abroad failed, never on its own: a phone
   /// that reaches them says nothing to a site inside the country. No
   /// user agent is sent.
+  ///
+  /// On iOS, while our tunnel is up and the app's door checks go around
+  /// it, the tunnel core makes the fetch ([_reachThroughCore]).
   Future<Map<String, dynamic>> homeCheck({List<String>? urls}) async {
     final list = urls ?? currentHomeUrls;
     if (list.isEmpty) return {'control_home': 'fail'};
     final sw = Stopwatch()..start();
+    final core = await _reachThroughCore(list, homeTimeout, _answerAny);
+    if (core != null) {
+      final url = core.url;
+      final ms = sw.elapsedMilliseconds;
+      if (url == null) return {'control_home': 'fail', 'control_home_ms': ms};
+      return {
+        'control_home': 'ok',
+        'control_home_ms': ms,
+        'control_home_url': url,
+      };
+    }
     final clients = <HttpClient>[];
     final first = Completer<String?>();
     var left = list.length;
@@ -345,6 +377,50 @@ class ConnectDiagnostics {
       'control_home_ms': ms,
       'control_home_url': url,
     };
+  }
+
+  /// What the tunnel core's fetch counts (the channel's `reach`): a 204
+  /// or a 200 with redirects followed, only a 204, or any answer, with no
+  /// redirect followed in the last two.
+  static const _answerOk = 'ok';
+  static const _answer204 = '204';
+  static const _answerAny = 'any';
+
+  /// [urls] asked by the tunnel core, each with [wait], all at once, with
+  /// [answer] saying what counts: the address that answered, or a null
+  /// url when none did. Null when the core was not asked or gave no
+  /// answer, and the caller makes the fetch itself.
+  ///
+  /// The core is asked only on iOS, while our tunnel is up and the app's
+  /// door checks go around it (DoorSweep.iosChecksAroundTunnel). The app's
+  /// own requests would enter that tunnel, which may be the one that
+  /// stopped answering. The core makes the fetch on the phone's own
+  /// interface instead, as Android's app, which its tunnel leaves out,
+  /// makes it at all times. The native side answers null when the tunnel
+  /// went down or the checks are not bound around it.
+  Future<({String? url})?> _reachThroughCore(
+    List<String> urls,
+    Duration wait,
+    String answer,
+  ) async {
+    final channel = _channel;
+    if (channel == null || !DoorSweep.iosChecksAroundTunnel) return null;
+    try {
+      final out = await channel
+          .invokeMethod<Map<Object?, Object?>>('reach', {
+            'urls': urls,
+            'timeoutMs': wait.inMilliseconds,
+            'answer': answer,
+          })
+          .timeout(wait + const Duration(seconds: 3));
+      if (out == null) return null;
+      final url = out['url'];
+      if (out['ok'] != true) return (url: null);
+      return (url: url is String && url.isNotEmpty ? url : urls.first);
+    } catch (_) {
+      // Not answered: the app makes the fetch itself, as before.
+      return null;
+    }
   }
 
   /// `reset`, `refused`, `unreachable`, `timeout` or `fail`, from the OS

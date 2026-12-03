@@ -224,8 +224,8 @@ func crashOutput(dir, process string) (bool, error) {
 }
 
 // Call answers one request in the desktop pipe's framing. Besides the
-// calls of internal/calls (with its IOS set) it has setNat64, bindChecks
-// and memory.
+// calls of internal/calls (with its IOS set) it has setNat64, bindChecks,
+// reach and memory.
 func Call(raw []byte) (out []byte) {
 	var req control.Request
 	defer recoverInto(&out, "call")
@@ -249,6 +249,8 @@ func Call(raw []byte) (out []byte) {
 		return answer(setNat64(req.Params))
 	case "bindChecks":
 		return answer(bindChecks(req.Params))
+	case "reach":
+		return answer(reach(req.Params))
 	case "memory":
 		return answer(Memory(), nil)
 	}

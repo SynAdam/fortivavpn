@@ -131,6 +131,21 @@ final class TunnelChannel {
                 reply(check(method, params: params, tunnelUp: up))
             }
 
+        case "reach":
+            // The control fetch (lib/services/connect_diagnostics.dart)
+            // made by FortivaCore on the phone's own interface while our
+            // tunnel is up, as Android's app makes it outside its tunnel.
+            // Nil tells Dart to make the fetch itself: our tunnel is down,
+            // or the checks are not bound around it.
+            guard let params = Self.reachParams(args) else { return reply(nil) }
+            let up = tunnel.isUp
+            background { [self] in
+                guard up, ensureCore(), bindChecks(tunnelUp: true), aroundTunnel else { return reply(nil) }
+                updateNat64(throughTunnel: false)
+                let answer = core.call("reach", params)
+                reply(answer.ok ? answer.map : nil)
+            }
+
         case "prepareTimedChecks":
             // Nothing to do: FortivaInit, which runs before the first
             // check (ensureCore), puts in place what the timed check
@@ -337,6 +352,21 @@ final class TunnelChannel {
         }
         if args["timed"] as? Bool == true {
             params["timed"] = true
+        }
+        return params
+    }
+
+    /// The core's parameters for the control fetch, from what Dart sent:
+    /// the addresses, and when Dart sent them, how long each gets and
+    /// which answers count. Nil without an address.
+    static func reachParams(_ args: [String: Any]) -> [String: Any]? {
+        guard let urls = args["urls"] as? [String], !urls.isEmpty else { return nil }
+        var params: [String: Any] = ["urls": urls]
+        if let timeout = args["timeoutMs"] as? Int {
+            params["timeoutMs"] = timeout
+        }
+        if let answer = args["answer"] as? String, !answer.isEmpty {
+            params["answer"] = answer
         }
         return params
     }

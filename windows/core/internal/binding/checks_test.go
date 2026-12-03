@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"runtime"
 	"testing"
@@ -149,5 +151,44 @@ func TestLookupOnInterface(t *testing.T) {
 	}
 	if _, err := lookupOnInterface(context.Background(), "localhost", 0); err == nil {
 		t.Error("no interface should be refused")
+	}
+}
+
+// reach is the app's control fetch: a site that answers 204 passes, a
+// closed port does not, and a request the fetch cannot make is refused
+// as a bad request, as are fields it does not know.
+func TestReach(t *testing.T) {
+	if r := initBinding(t, map[string]any{"process": "app"}); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "http://" + l.Addr().String() + "/generate_204"
+	l.Close()
+
+	r := call(t, "reach", map[string]any{"urls": []string{closed, srv.URL + "/generate_204"}, "timeoutMs": 2000, "answer": "204"})
+	var out struct {
+		OK  bool   `json:"ok"`
+		URL string `json:"url"`
+		Ms  *int64 `json:"ms"`
+	}
+	if !r.OK || json.Unmarshal(r.Result, &out) != nil || !out.OK || out.URL != srv.URL+"/generate_204" || out.Ms == nil {
+		t.Fatalf("a site that answers: %+v %s", r.Error, r.Result)
+	}
+	r = call(t, "reach", map[string]any{"urls": []string{closed}, "timeoutMs": 1000})
+	if !r.OK || json.Unmarshal(r.Result, &out) != nil || out.OK {
+		t.Fatalf("a closed port: %+v %s", r.Error, r.Result)
+	}
+	for _, params := range []any{nil, map[string]any{"urls": []string{}}, map[string]any{"urls": []string{"file:///etc/hosts"}},
+		map[string]any{"urls": []string{srv.URL}, "answer": "200"}, map[string]any{"urls": []string{srv.URL}, "other": true}} {
+		if r := call(t, "reach", params); r.OK || r.Error.Code != "BAD_REQUEST" {
+			t.Errorf("reach %v: %+v %s", params, r.Error, r.Result)
+		}
 	}
 }

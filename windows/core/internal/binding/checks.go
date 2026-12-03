@@ -51,6 +51,26 @@ func bindChecks(params json.RawMessage) (any, error) {
 	}, nil
 }
 
+// reach is the app's control fetch made in the core (engine.Reach):
+// {"urls": [...], "timeoutMs"?: n, "answer"?: "ok" | "204" | "any"},
+// answered with {"ok": bool, "ms": n, "url"?: the address that answered}.
+// While bindChecks has bound the checks, the fetch goes out on the
+// phone's own interface and looks names up there, as the checks do. The
+// app calls it while our tunnel is up (ios/Runner/TunnelChannel.swift).
+func reach(params json.RawMessage) (any, error) {
+	var p engine.ReachRequest
+	if err := calls.Decode(params, &p); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	out, err := engine.Reach(ctx, p)
+	if err != nil {
+		return nil, control.Errorf(control.CodeBadRequest, "reach: %v", err)
+	}
+	return out, nil
+}
+
 // scopedLookupTimeout bounds the lookup on the interface's own resolvers,
 // which leaves the rest of a door check's 3 seconds for the system's
 // resolvers when the interface's do not answer.

@@ -557,7 +557,8 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   its connections pinned to the old interface until they time out.
 - The app's reach checks while the tunnel looks stalled run inside the
   tunnel on Windows, so a dead door reads as "offline". They need a pipe call
-  that runs them on the physical network, as `realPingDetail` does.
+  that runs them on the physical network, as the iOS core's `reach` does in
+  the iOS app. The service does not answer `reach` yet.
 - Each lookup is a UDP session of its own, held for the core's idle time
   after its answer. The iOS core ends one soon after its last answer
   (`ios/core/patches/xray-tun-lookup-flows.patch`). Windows still holds

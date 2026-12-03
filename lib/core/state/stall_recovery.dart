@@ -35,9 +35,11 @@ import 'connect_flow.dart';
 /// its wait asks for the way back every RetrySettings.recheck and tries at
 /// once when it is back. Until 2.2.0 the door was forgotten either way,
 /// and those phones were connected again a median of 15 minutes later. On
-/// iOS that question is an ordinary request, which goes through the dead
-/// tunnel, so there it reads as no internet and the dead door is kept
-/// (ios/README.md, "Not done yet").
+/// iOS the app's own requests enter the tunnel, so while its door checks
+/// go around it, the tunnel core asks that question on the phone's own
+/// interface (ConnectDiagnostics.controlCheck), as Android's app, which
+/// its tunnel leaves out, asks it. The search's calls to our API still go
+/// through the dead tunnel on iOS (ios/README.md, "Not done yet").
 ///
 /// A tunnel the stall watch found throttled rather than dead
 /// (StallWatch.triggerThrottle) is left up, its door is not marked failed,

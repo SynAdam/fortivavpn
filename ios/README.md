@@ -135,13 +135,13 @@ xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
 and the core request built from it, the tunnel interface's settings, the
 status lines and failure words, the error codes, the record in the app
 group, the NAT64 prefix reading, the network key, the channel's threading,
-the memory readings and their pace, the drop reports, and FortivaCore's
-simulator slice on the app's link check and the extension's start up to the
-utun. The Go tests of the core run in `ios/core/build.sh`. A simulator
-cannot run a packet tunnel. iOS there refuses to read or save a VPN
-configuration, so a connect with a readable
-link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the status stays
-`disconnected`, and the app shows its error bar.
+the memory readings and their pace, the drop reports, the control fetch,
+and FortivaCore's simulator slice on the app's link check, its control
+fetch and the extension's start up to the utun. The Go tests of the core
+run in `ios/core/build.sh`. A simulator cannot run a packet tunnel. iOS
+there refuses to read or save a VPN configuration, so a connect with a
+readable link answers `EXCEPTION` with `[NEVPNErrorDomain] code=5`, the
+status stays `disconnected`, and the app shows its error bar.
 
 ## How the tunnel runs
 
@@ -279,9 +279,10 @@ into every app.
   Android only (`PeerPick.supported`).
 - **An invite code entered at install.** iOS has no install referrer; a
   pasted code or an invite link would take its place.
-- **Connecting again by itself when the connection stops working.** Part
-  of it still works differently from Android (design PR 13), and it has
-  not run on a phone yet (clients issue #497).
+- **Connecting again by itself when the connection stops working.** The
+  app's requests to the Fortiva service while it looks for another way in
+  still work differently from Android (design PR 13), and it has not run on
+  a phone yet (clients issue #497).
 - **Server tests as Android runs them**, on iOS and the desktop: the `url`
   argument of `realPingDetail`, and `realPingConfig` (design PR 18).
 - **Checking the connection while the app is closed**, as Android does

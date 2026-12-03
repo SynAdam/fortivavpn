@@ -9,6 +9,7 @@
 // Every address is a documentation address and every id is made up.
 
 import Flutter
+import Network
 import NetworkExtension
 import XCTest
 @testable import Runner
@@ -126,6 +127,42 @@ final class FakeFacts: NetworkFactsProviding {
     func networkKey(saltHex: String?, periodSeconds: Int) -> [String: Any]? { nil }
     func metered() -> Bool? { false }
     func networkName() -> String? { "wifi" }
+}
+
+/// A web server on this machine's loopback interface that answers every
+/// request with 204, for the real core's control fetch.
+final class LocalSite {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "local-site")
+
+    init() throws {
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .loopback
+        listener = try NWListener(using: params)
+        listener.newConnectionHandler = { [queue] connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                let reply = Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8)
+                connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+    }
+
+    /// Starts listening and returns the port, 0 when it did not start.
+    func start() -> UInt16 {
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready, .failed, .cancelled: ready.signal()
+            default: break
+            }
+        }
+        listener.start(queue: queue)
+        _ = ready.wait(timeout: .now() + 5)
+        return listener.port?.rawValue ?? 0
+    }
+
+    func stop() { listener.cancel() }
 }
 
 /// A link to a documentation address, with a made-up id.
@@ -1275,6 +1312,76 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(call(channel, "checksAroundTunnel", nil) as? Bool, false)
     }
 
+    /// The control fetch goes to FortivaCore only while our tunnel is up
+    /// and the checks are bound around it, after bindChecks and the phone
+    /// network's own NAT64 facts, with what Dart sent. Otherwise the answer
+    /// is nil, and Dart makes the fetch itself.
+    func testTheControlFetchGoesAroundTheTunnelWhileItIsUp() {
+        let core = FakeCore()
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": true], code: nil, message: nil)
+        core.answers["reach"] = CoreAnswer(ok: true, result: ["ok": true, "ms": 40, "url": "http://example.net/generate_204"], code: nil, message: nil)
+        let tunnel = FakeTunnel()
+        let channel = TunnelChannel(tunnel: tunnel, core: core, facts: FakeFacts())
+        let urls = ["http://example.net/generate_204", "http://example.com/generate_204"]
+        let args: [String: Any] = ["urls": urls, "timeoutMs": 4000, "answer": "ok", "other": 1]
+
+        // Down: Dart fetches, and the core is not asked.
+        XCTAssertNil(call(channel, "reach", args))
+        XCTAssertTrue(core.params(of: "reach").isEmpty)
+        XCTAssertTrue(core.params(of: "bindChecks").isEmpty)
+
+        tunnel.isUp = true
+        let answer = call(channel, "reach", args) as? [String: Any]
+        XCTAssertEqual(answer?["ok"] as? Bool, true)
+        XCTAssertEqual(answer?["ms"] as? Int, 40)
+        let sent = core.params(of: "reach").last ?? [:]
+        XCTAssertEqual(Set(sent.keys), ["urls", "timeoutMs", "answer"])
+        XCTAssertEqual(sent["urls"] as? [String], urls)
+        XCTAssertEqual(sent["timeoutMs"] as? Int, 4000)
+        XCTAssertEqual(sent["answer"] as? String, "ok")
+        XCTAssertEqual(core.params(of: "bindChecks").map { $0["interface"] as? Int }, [5])
+        XCTAssertEqual(core.params(of: "setNat64").last?["ipv4"] as? Bool, false)
+        let order = core.methods.filter { ["bindChecks", "setNat64", "reach"].contains($0) }
+        XCTAssertEqual(order, ["bindChecks", "setNat64", "reach"])
+
+        // What Dart leaves out is left out.
+        _ = call(channel, "reach", ["urls": urls, "answer": ""])
+        XCTAssertEqual(Set((core.params(of: "reach").last ?? [:]).keys), ["urls"])
+
+        // A core that refuses the fetch: Dart fetches.
+        core.answers["reach"] = CoreAnswer(ok: false, result: nil, code: "BAD_REQUEST", message: "no")
+        XCTAssertNil(call(channel, "reach", args))
+
+        // No address: nothing reaches the core.
+        let before = core.params(of: "reach").count
+        XCTAssertNil(call(channel, "reach", ["urls": [String]()]))
+        XCTAssertNil(call(channel, "reach", ["timeoutMs": 4000]))
+        XCTAssertEqual(core.params(of: "reach").count, before)
+    }
+
+    /// Up, but the checks are not bound around the tunnel: a bound socket
+    /// did not leave on the interface, the core refused the binding, or
+    /// there is no interface. Dart makes the fetch itself.
+    func testTheControlFetchStaysWithDartWhenTheChecksAreNotAround() {
+        let tunnel = FakeTunnel()
+        tunnel.isUp = true
+        let cases: [(CoreAnswer, Int?)] = [
+            (CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": false], code: nil, message: nil), 5),
+            (CoreAnswer(ok: false, result: nil, code: "BAD_REQUEST", message: "no"), 5),
+            (CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": true], code: nil, message: nil), nil),
+        ]
+        for (bind, interface) in cases {
+            let core = FakeCore()
+            core.answers["bindChecks"] = bind
+            core.answers["reach"] = CoreAnswer(ok: true, result: ["ok": true, "ms": 1], code: nil, message: nil)
+            let facts = FakeFacts()
+            facts.interface = interface
+            let channel = TunnelChannel(tunnel: tunnel, core: core, facts: facts)
+            XCTAssertNil(call(channel, "reach", ["urls": ["http://example.net/generate_204"]]))
+            XCTAssertTrue(core.params(of: "reach").isEmpty)
+        }
+    }
+
     /// The extension's memory readings reach Dart inside tunnelStats.
     func testTunnelStatsCarryTheMemoryReadings() {
         let tunnel = FakeTunnel()
@@ -1420,6 +1527,33 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertNotNil(map["bootMs"] as? Int)
         XCTAssertNil(map["dialMs"])
         XCTAssertFalse((map["error"] as? String ?? "").contains("192.0.2"), map["error"] as? String ?? "")
+    }
+
+    /// The real core's control fetch, as the channel sends it: a site on
+    /// this machine that answers 204 passes, nothing answers on a
+    /// documentation address, and a request it cannot make is refused.
+    func testTheAppsControlFetchInTheCore() throws {
+        let site = try LocalSite()
+        let port = site.start()
+        XCTAssertNotEqual(port, 0, "the local site did not start")
+        let local = "http://127.0.0.1:\(port)/generate_204"
+        let nowhere = "http://192.0.2.4:9/generate_204"
+        let (passed, failed, refused) = onBackground { () -> (CoreAnswer, CoreAnswer, CoreAnswer) in
+            _ = self.initCore(assets: false)
+            _ = self.core.call("setNat64", ["ipv4": true, "prefixes": [String]()])
+            return (self.core.call("reach", ["urls": [nowhere, local], "timeoutMs": 3000, "answer": "204"]),
+                    self.core.call("reach", ["urls": [nowhere], "timeoutMs": 1000]),
+                    self.core.call("reach", ["urls": ["file:///etc/hosts"]]))
+        }
+        site.stop()
+        XCTAssertTrue(passed.ok, passed.message ?? "")
+        XCTAssertEqual(passed.map?["ok"] as? Bool, true)
+        XCTAssertEqual(passed.map?["url"] as? String, local)
+        XCTAssertTrue(failed.ok, failed.message ?? "")
+        XCTAssertEqual(failed.map?["ok"] as? Bool, false)
+        XCTAssertNotNil(failed.map?["ms"] as? Int)
+        XCTAssertNil(failed.map?["url"])
+        XCTAssertEqual(refused.code, "BAD_REQUEST")
     }
 
     /// The real core takes the check's arguments besides the link. Nothing

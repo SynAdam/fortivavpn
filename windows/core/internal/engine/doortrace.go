@@ -21,9 +21,11 @@ import (
 // The core dials every connection of every instance through one system
 // dialer per process (internet.UseAlternativeSystemDialer). The engine puts
 // its own in front of the core's default dialer once, before anything
-// dials. It translates IPv4 addresses while a NAT64 prefix is set
-// (nat64Dialer), and it hands the TCP connections a timed check makes to
-// that check (doorTrace). Every other connection passes through as the
+// dials. It hands the TCP connections a timed check makes to that check
+// (doorTrace), looks names up on the door checks' interface while they
+// are bound (checkNameDialer), and translates IPv4 addresses while a
+// NAT64 prefix is set (nat64Dialer), in that order, so an address a name
+// gave is translated too. Every other connection passes through as the
 // default dialer makes it, with the dialer hooks
 // (internet.RegisterDialerController) applied.
 var (
@@ -33,7 +35,7 @@ var (
 
 func installDialer() {
 	installDialerOnce.Do(func() {
-		internet.UseAlternativeSystemDialer(traceDialer{next: nat64Dialer{next: &internet.DefaultSystemDialer{}}})
+		internet.UseAlternativeSystemDialer(traceDialer{next: checkNameDialer{next: nat64Dialer{next: &internet.DefaultSystemDialer{}}}})
 		dialerInstalled.Store(true)
 	})
 }

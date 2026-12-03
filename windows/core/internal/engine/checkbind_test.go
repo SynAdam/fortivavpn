@@ -3,10 +3,14 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
+	neturl "net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	xnet "github.com/xtls/xray-core/common/net"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/link"
 )
@@ -148,5 +152,86 @@ func TestABoundNameThatDoesNotResolveFailsAsDNS(t *testing.T) {
 		if detail["tcp"] != "dns" || text == "" || strings.Contains(text, doorName) || strings.Contains(text, "invalid") {
 			t.Errorf("the failure should read as dns, without the host: %v", detail)
 		}
+	}
+}
+
+// The engine's dialer looks a name the core dials by itself up with the
+// checks' resolver while they are bound, and leaves every other
+// connection as it came.
+func TestBoundChecksLookUpTheNamesTheCoreDials(t *testing.T) {
+	rec := &recordDialer{}
+	d := checkNameDialer{next: rec}
+	var asked []string
+	resolve := func(_ context.Context, host string) ([]netip.Addr, error) {
+		asked = append(asked, host)
+		if host != "dl.invalid" {
+			return nil, errors.New("no such host")
+		}
+		return []netip.Addr{netip.MustParseAddr("2001:db8::9"), netip.MustParseAddr("198.51.100.9")}, nil
+	}
+	tcp := func(host string) xnet.Destination { return xnet.TCPDestination(xnet.ParseAddress(host), 443) }
+	dial := func(dest xnet.Destination) (string, error) {
+		before := len(rec.got)
+		_, err := d.Dial(context.Background(), nil, dest, nil)
+		if len(rec.got) == before {
+			return "", err
+		}
+		return rec.got[len(rec.got)-1].NetAddr(), nil
+	}
+
+	// Unbound, and bound with no resolver: as it came.
+	setCheckBinding(0, resolve)
+	if got, _ := dial(tcp("dl.invalid")); got != "dl.invalid:443" || len(asked) != 0 {
+		t.Fatalf("unbound: %s, asked %v", got, asked)
+	}
+	bindForTest(t, nil)
+	if got, _ := dial(tcp("dl.invalid")); got != "dl.invalid:443" {
+		t.Fatalf("no resolver: %s", got)
+	}
+
+	bindForTest(t, resolve)
+	if got, _ := dial(tcp("dl.invalid")); got != "198.51.100.9:443" {
+		t.Errorf("a bound name should go to its IPv4 address: %s", got)
+	}
+	udp := xnet.UDPDestination(xnet.ParseAddress("dl.invalid"), 443)
+	if got, _ := dial(udp); got != "198.51.100.9:443" {
+		t.Errorf("UDP too: %s", got)
+	}
+	if got, _ := dial(tcp("203.0.113.9")); got != "203.0.113.9:443" || len(asked) != 2 {
+		t.Errorf("an address is not looked up: %s, asked %v", got, asked)
+	}
+	got, err := dial(tcp("other.invalid"))
+	if got != "" || !errors.Is(err, errNameNotFound) || strings.Contains(err.Error(), "invalid") {
+		t.Errorf("a name the resolver cannot answer should fail without naming the host: %q %v", got, err)
+	}
+}
+
+// An xhttp door whose extra sends its downloads to a second host by name
+// passes a bound check only through the checks' resolver: the system's has
+// no answer for the name.
+func TestABoundCheckLooksUpAnXHTTPDoorsSecondHost(t *testing.T) {
+	if raceDetector {
+		t.Skip("Xray-core's xhttp client has a data race of its own")
+	}
+	url, addr, _ := web(t)
+	e := testEngine(url)
+	port := transportDoor(t, addr, map[string]any{"network": "xhttp", "xhttpSettings": map[string]any{"path": "/x"}})
+	extra := fmt.Sprintf(`{"downloadSettings":{"address":"dl.invalid","port":%d,"network":"xhttp","xhttpSettings":{"path":"/x"}}}`, port)
+	link := fmt.Sprintf("vless://%s@127.0.0.1:%d?type=xhttp&path=%%2Fx&mode=packet-up&security=none&encryption=none&extra=%s#split",
+		testUUID, port, neturl.QueryEscape(extra))
+
+	if ms := e.CheckDoor(context.Background(), Check{Link: link}); ms >= 0 {
+		t.Fatalf("unbound, the second host's name resolved: %d", ms)
+	}
+	var asked []string
+	bindForTest(t, func(_ context.Context, host string) ([]netip.Addr, error) {
+		asked = append(asked, host)
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	})
+	if ms := e.CheckDoor(context.Background(), Check{Link: link}); ms < 0 {
+		t.Fatalf("bound, the check did not reach the second host: %v", e.CheckDoorDetail(context.Background(), Check{Link: link}))
+	}
+	if len(asked) == 0 || asked[0] != "dl.invalid" {
+		t.Errorf("the second host should be looked up with the checks' resolver: %v", asked)
 	}
 }

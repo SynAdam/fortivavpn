@@ -8,6 +8,9 @@ import (
 	"sync"
 	"syscall"
 
+	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/transport/internet"
+
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/link"
 )
@@ -25,7 +28,11 @@ import (
 // the tunnel while it is up, so a door named by a host would be looked up
 // through the dead tunnel. While the checks are bound, a door's name is
 // looked up with the resolver BindChecks was given (the iOS binding asks
-// the interface's own DNS servers) and the check dials the address.
+// the interface's own DNS servers) and the check dials the address. A
+// name the core dials by itself, such as the second host an xhttp door's
+// extra names for its downloads, is looked up the same way by the
+// engine's dialer (checkNameDialer). The app's control fetch uses the
+// binding too (Reach).
 //
 // Only the iOS binding binds, and only in the app. The packet tunnel
 // extension needs none of this: iOS never sends an extension's own
@@ -125,6 +132,43 @@ func checkControl(network, address string, c syscall.RawConn) error {
 // no address. The error never names the host: a check's error goes to the
 // app and from there into reports.
 var errNameNotFound = errors.New("the door's name did not resolve on the phone's network")
+
+// checkNameDialer is the core's system dialer with names looked up on the
+// checks' interface while they are bound with a resolver: a connection to
+// a name goes to the address that resolver gave (config.PickAddr), and a
+// name it cannot answer fails the connection. Unbound, or with no
+// resolver, every connection passes through as it came.
+//
+// A check dials its door at an address already (checkAddr, PingDoor), so
+// this is for the names the core dials by itself, such as the second host
+// of an xhttp door's downloads. Without it the core would look such a
+// name up with the system's resolvers, which go through the tunnel while
+// it is up. Only the iOS app binds its checks, and the only instances in
+// that process are door checks.
+//
+// The name stays the TLS server name: the core sets that before it dials.
+type checkNameDialer struct {
+	next internet.SystemDialer
+}
+
+func (d checkNameDialer) Dial(ctx context.Context, src xnet.Address, dest xnet.Destination, sockopt *internet.SocketConfig) (net.Conn, error) {
+	if dest.Address != nil && dest.Address.Family().IsDomain() {
+		if index, resolve := checkBinding(); index > 0 && resolve != nil {
+			addrs, err := resolve(ctx, dest.Address.Domain())
+			if err != nil {
+				return nil, errNameNotFound
+			}
+			a, ok := config.PickAddr(addrs)
+			if !ok {
+				return nil, errNameNotFound
+			}
+			dest.Address = xnet.IPAddress(a.AsSlice())
+		}
+	}
+	return d.next.Dial(ctx, src, dest, sockopt)
+}
+
+func (d checkNameDialer) DestIpAddress() net.IP { return d.next.DestIpAddress() }
 
 // checkAddr is the address a door check dials for l: the zero address when
 // it dials the link's own address or name, and while the checks are
