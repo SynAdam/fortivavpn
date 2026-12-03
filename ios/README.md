@@ -283,6 +283,11 @@ into every app.
   app's requests to the Fortiva service while it looks for another way in
   still work differently from Android (design PR 13), and it has not run on
   a phone yet (clients issue #497).
+- **Connections after a network change, with standby servers.** A
+  tunnel with standby servers keeps its connections on the previous
+  network until they time out. With one server they close, and their apps
+  connect again on the new network ([`windows/core`](../windows/core),
+  "Not done yet").
 - **Server tests as Android runs them**, on iOS and the desktop: the `url`
   argument of `realPingDetail`, and `realPingConfig` (design PR 18).
 - **Checking the connection while the app is closed**, as Android does

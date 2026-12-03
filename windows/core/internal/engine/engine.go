@@ -736,18 +736,38 @@ func (e *Engine) stop(reason string) Status {
 // about them on the previous network no longer applies. Android does the
 // same when the phone moves to another network.
 //
+// While a tunnel is up, it also closes the TCP connections the core opened
+// on a network the system no longer sends them to (closeLeftBehind), so
+// their applications connect again on the new one rather than wait for a
+// timeout. With one door, that is every such connection, the door's and
+// direct traffic's. With a door group, only direct traffic's: the group's
+// own connections are left to the group. Connections still on the
+// network the system uses are left alone, so a call when nothing moved (a
+// wake, a second reading of the same network) closes nothing.
+//
 // Host.Up runs again too: on macOS a network that appears while the tunnel
 // is up (an iPhone over USB, a new adapter) is a network service whose
 // resolvers have not been pointed at the tunnel yet.
+//
+// The connections are listed by the engine's dialer, which the iOS binding
+// and the desktop service put in place (InstallNAT64, InstallDoorTrace).
+// Without it nothing is closed.
 func (e *Engine) NetworkChanged() {
 	e.mu.Lock()
-	group := e.inst != nil && len(e.doors) > 1
-	if e.inst != nil && e.opts.Capture && e.opts.Host != nil {
+	up := e.inst != nil
+	group := up && len(e.doors) > 1
+	if up && e.opts.Capture && e.opts.Host != nil {
 		if err := e.opts.Host.Up(e.dns); err != nil {
 			e.opts.Logs.Printf("[engine] the new network could not be set up for the tunnel: %v", err)
 		}
 	}
 	e.mu.Unlock()
+	if !up {
+		return
+	}
+	if n := closeLeftBehind(e.opts.Binder, group); n > 0 {
+		e.opts.Logs.Printf("[engine] closed %d connections left on the previous network", n)
+	}
 	if group {
 		autoselect.KickAll()
 	}

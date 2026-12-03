@@ -330,10 +330,10 @@ settings and the status. The app checks doors with the same framework.
   `engine.SetNAT64` then sends every connection the core dials to a public
   IPv4 address to that address's NAT64 address ([`internal/nat64`](internal/nat64),
   RFC 6052): the doors, the backend's outbounds, the door checks, and the
-  TCP connections of direct traffic. Door names are then looked up to their
-  IPv6 addresses. The binding puts the translating dialer in place once, at
-  `FortivaInit`, before anything dials; `setNat64` then changes only the
-  prefix. Direct UDP is not translated (see "Not done yet").
+  TCP connections and UDP packets of direct traffic. Door names are then
+  looked up to their IPv6 addresses. The binding puts the translating
+  dialer in place once, at `FortivaInit`, before anything dials;
+  `setNat64` then changes only the prefix.
 - **Memory.** The call `memory` answers the Go heap in use, the stacks,
   everything the runtime has mapped, and the goroutines, read from
   `runtime/metrics` without stopping the program. The extension reads it
@@ -548,13 +548,11 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   `realPingConfig` is not there (design PR 18, iOS readiness notes).
 - The router's agent (`internal/agent`) sends no door outbounds, own doors
   or session settings yet.
-- On iOS with a NAT64 prefix set, direct UDP to a public IPv4 address (the
-  `geoip:ir` and `domain:ir` rules) is not translated and fails. The TUN
-  inbound gives each UDP packet its destination, and the freedom outbound
-  sends it there with `WriteTo`, past the system dialer. Lookups and UDP
-  through the doors are not affected, and UDP 443 is refused anyway.
-- A network change re-measures a group of doors only. A single door keeps
-  its connections pinned to the old interface until they time out.
+- After a network change, a tunnel with standby doors keeps the
+  connections through its doors on the previous network until they time
+  out. With one door, the core closes the TCP connections left there
+  (`Engine.NetworkChanged`), and their apps connect again on the new
+  network.
 - The app's reach checks while the tunnel looks stalled run inside the
   tunnel on Windows, so a dead door reads as "offline". They need a pipe call
   that runs them on the physical network, as the iOS core's `reach` does in

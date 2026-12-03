@@ -208,5 +208,9 @@ bottom of Settings (`lib/services/tunnel_notices.dart`).
   two things on a real utun: that closing the core's copy of the descriptor
   wakes the read loop, and that setting the copy non-blocking (which also
   sets the extension's own descriptor, as upstream already does) is safe.
-- No test has run on an IPv6-only network with NAT64. What NAT64 does
-  not cover yet is in `windows/core/README.md`, "Not done yet".
+- No test has run on a phone on an IPv6-only network with NAT64. On a
+  Mac, `internal/engine/nat64_test.go` in `windows/core` carries the
+  core's dials and direct UDP through a NAT64 prefix.
+- A network change has not been tried on a phone. What the core does with
+  the connections left on the previous network is in
+  `windows/core/README.md`, "Not done yet".

@@ -23,10 +23,11 @@ import (
 // its own in front of the core's default dialer once, before anything
 // dials. It hands the TCP connections a timed check makes to that check
 // (doorTrace), looks names up on the door checks' interface while they
-// are bound (checkNameDialer), and translates IPv4 addresses while a
-// NAT64 prefix is set (nat64Dialer), in that order, so an address a name
-// gave is translated too. Every other connection passes through as the
-// default dialer makes it, with the dialer hooks
+// are bound (checkNameDialer), translates IPv4 addresses while a NAT64
+// prefix is set (nat64Dialer), and notes each TCP socket for a network
+// change (openTCPDialer), in that order, so an address a name gave is
+// translated too. Every other connection passes through as the default
+// dialer makes it, with the dialer hooks
 // (internet.RegisterDialerController) applied.
 var (
 	installDialerOnce sync.Once
@@ -35,7 +36,7 @@ var (
 
 func installDialer() {
 	installDialerOnce.Do(func() {
-		internet.UseAlternativeSystemDialer(traceDialer{next: checkNameDialer{next: nat64Dialer{next: &internet.DefaultSystemDialer{}}}})
+		internet.UseAlternativeSystemDialer(traceDialer{next: checkNameDialer{next: nat64Dialer{next: openTCPDialer{next: &internet.DefaultSystemDialer{}}}}})
 		dialerInstalled.Store(true)
 	})
 }

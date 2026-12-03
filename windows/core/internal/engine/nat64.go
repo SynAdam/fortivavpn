@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	xnet "github.com/xtls/xray-core/common/net"
+	xsession "github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/transport/internet"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/nat64"
@@ -17,16 +18,15 @@ import (
 // every connection the core dials to a public IPv4 address goes to that
 // address's NAT64 address instead: the doors, whether their link names an
 // address or a name looked up before the tunnel started, the backend's
-// door outbounds, the door checks, and the TCP connections and the first
-// UDP dial of "direct" traffic. The plain TCP connection beside a door
-// check does the same (tcpReach).
+// door outbounds, the door checks, and the TCP connections and UDP packets
+// of "direct" traffic. The plain TCP connection beside a door check does
+// the same (tcpReach).
 //
-// Direct UDP is not covered: the TUN inbound gives each UDP packet its
-// destination, and the freedom outbound sends it there with WriteTo,
-// which does not go through the system dialer. On a network without IPv4,
-// direct UDP to a public IPv4 address (the geoip:ir and domain:ir rules)
-// therefore fails. Lookups and UDP through the doors are not direct, and
-// UDP 443 is refused anyway (windows/core/README.md, "Not done yet").
+// Direct UDP needs one more step. The TUN inbound gives each UDP packet
+// its own destination, and the freedom outbound sends it there with
+// WriteTo, which does not go through the system dialer. So the socket of
+// a direct UDP flow dialled while a prefix is set is wrapped
+// (nat64PacketConn), and the wrapper translates each packet's address.
 //
 // Only the iOS binding sets it, and only while the phone's network has no
 // IPv4 (an IPv6-only network with NAT64, as App Review tests on). Names
@@ -114,10 +114,86 @@ func (d nat64Dialer) Dial(ctx context.Context, src xnet.Address, dest xnet.Desti
 			}
 		}
 	}
-	return d.next.Dial(ctx, src, dest, sockopt)
+	conn, err := d.next.Dial(ctx, src, dest, sockopt)
+	if err == nil && dest.Network == xnet.Network_UDP && NAT64Prefix().IsValid() && dialedByFreedom(ctx) {
+		// The core's default dialer gives a UDP socket in this type, and
+		// freedom looks for it by type, so only the socket inside changes.
+		if w, ok := conn.(*internet.PacketConnWrapper); ok {
+			w.PacketConn = &nat64PacketConn{PacketConn: w.PacketConn}
+		}
+	}
+	return conn, err
 }
 
 func (d nat64Dialer) DestIpAddress() net.IP { return d.next.DestIpAddress() }
+
+// dialedByFreedom reports whether the freedom outbound is dialling: direct
+// traffic, or a backend helper outbound. A door's own UDP transport keeps
+// its socket as the core made it.
+func dialedByFreedom(ctx context.Context) bool {
+	obs := xsession.OutboundsFromContext(ctx)
+	return len(obs) > 0 && obs[len(obs)-1].Name == "freedom"
+}
+
+// nat64Remembered bounds how many NAT64 addresses one direct UDP socket
+// keeps for its answers. A full list is emptied, and each address goes
+// back in with the next packet sent to it.
+const nat64Remembered = 256
+
+// nat64PacketConn is the socket of a direct UDP flow dialled while a NAT64
+// prefix is set. A packet to a public IPv4 address goes to that address's
+// NAT64 address, as the dial did. An answer from a NAT64 address this
+// socket sent to comes back from the IPv4 address it stands for, which is
+// where the application sent its packet; the TUN inbound writes it back to
+// the application from that address. While no prefix is set, packets pass
+// as they are.
+type nat64PacketConn struct {
+	net.PacketConn
+
+	mu sync.Mutex
+	// sent maps each NAT64 address this socket sent to to its IPv4 address.
+	sent map[netip.Addr]netip.Addr
+}
+
+func (c *nat64PacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if u, ok := addr.(*net.UDPAddr); ok {
+		if a, ok := netip.AddrFromSlice(u.IP); ok {
+			a = a.Unmap()
+			if mapped := nat64Addr(a); mapped != a {
+				c.remember(mapped, a)
+				addr = &net.UDPAddr{IP: mapped.AsSlice(), Port: u.Port}
+			}
+		}
+	}
+	return c.PacketConn.WriteTo(p, addr)
+}
+
+func (c *nat64PacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	n, addr, err := c.PacketConn.ReadFrom(p)
+	if u, ok := addr.(*net.UDPAddr); ok {
+		if a, ok := netip.AddrFromSlice(u.IP); ok {
+			c.mu.Lock()
+			v4, sent := c.sent[a]
+			c.mu.Unlock()
+			if sent {
+				addr = &net.UDPAddr{IP: v4.AsSlice(), Port: u.Port}
+			}
+		}
+	}
+	return n, addr, err
+}
+
+func (c *nat64PacketConn) remember(mapped, v4 netip.Addr) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.sent[mapped]; ok {
+		return
+	}
+	if c.sent == nil || len(c.sent) >= nat64Remembered {
+		c.sent = make(map[netip.Addr]netip.Addr)
+	}
+	c.sent[mapped] = v4
+}
 
 // ResetProcess puts back what the engine keeps for the whole process
 // rather than in an Engine: a tunnel descriptor left in the environment,
