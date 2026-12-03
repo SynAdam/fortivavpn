@@ -1680,6 +1680,9 @@ class SUk extends S {
       'Дякуємо. Наша команда перегляне цю відповідь.';
 
   @override
+  String get supportCopied => 'Скопійовано';
+
+  @override
   String get supportTeamLabel => 'Команда Fortiva';
 
   @override

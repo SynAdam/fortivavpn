@@ -18,6 +18,7 @@ import '../utils/number_localizer.dart';
 import '../widgets/chatbot_glyph.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/message_dialog.dart';
+import '../widgets/message_links.dart';
 import '../widgets/outside_link.dart';
 import '../widgets/support_thinking.dart';
 import '../widgets/tappable.dart';
@@ -427,6 +428,36 @@ class _SupportScreenState extends State<SupportScreen> {
     } catch (e) {
       debugPrint('SupportScreen: could not open Telegram ($e)');
     }
+  }
+
+  /// Opens a link tapped in a message (LinkedMessageText).
+  Future<void> _openLink(Uri url) async {
+    try {
+      final open = widget.open;
+      if (open != null) {
+        await open(url);
+      } else {
+        await openOutside(url);
+      }
+    } catch (e) {
+      debugPrint('SupportScreen: could not open a link ($e)');
+    }
+  }
+
+  /// Puts the whole of [text], as written, on the clipboard and says so.
+  Future<void> _copy(String text) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = S.of(context)!;
+    await Clipboard.setData(ClipboardData(text: text));
+    AppHaptics.light();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.supportCopied),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   /// Once the first fetch since the screen opened is back, everything it
@@ -852,6 +883,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 text: m.text,
                 mine: true,
                 appLanguage: appLanguage,
+                onOpen: _openLink,
               ),
             ),
             if (line != null)
@@ -863,6 +895,7 @@ class _SupportScreenState extends State<SupportScreen> {
                   text: l10n.supportCodeGreeting,
                   mine: false,
                   appLanguage: appLanguage,
+                  onOpen: _openLink,
                 ),
               ),
             ],
@@ -883,18 +916,23 @@ class _SupportScreenState extends State<SupportScreen> {
                   mine: false,
                   appLanguage: appLanguage,
                   onRevealed: reveal ? () => _markRevealed(id!) : null,
+                  onOpen: _openLink,
                 ),
               ),
-              // The thumbs come once the whole answer is there to judge.
-              // Their room is kept while it is typed, so nothing moves
-              // when they come.
+              // Copy and the thumbs come once the whole answer is there to
+              // copy and judge. Their room is kept while it is typed, so
+              // nothing moves when they come.
               if (id != null)
                 reveal
-                    ? const SizedBox(height: _Rating.height)
-                    : _Rating(
+                    ? const SizedBox(height: _ReplyActions.height)
+                    : _ReplyActions(
                         rating: m.rating,
+                        copyLabel: MaterialLocalizations.of(
+                          context,
+                        ).copyButtonLabel,
                         upLabel: l10n.supportRateUp,
                         downLabel: l10n.supportRateDown,
+                        onCopy: () => _copy(m.text),
                         onRate: (up) => _rate(state, m, up),
                       ),
             ],
@@ -913,6 +951,7 @@ class _SupportScreenState extends State<SupportScreen> {
               appLanguage: appLanguage,
               label: l10n.supportTeamLabel,
               onRevealed: reveal ? () => _markRevealed(id!) : null,
+              onOpen: _openLink,
             ),
           ),
         );
@@ -951,7 +990,12 @@ class _SupportScreenState extends State<SupportScreen> {
         // At full strength: what the user wrote is not in doubt, only
         // whether it has arrived, and the line under it says that.
         _Mine(
-          child: _Bubble(text: o.text, mine: true, appLanguage: appLanguage),
+          child: _Bubble(
+            text: o.text,
+            mine: true,
+            appLanguage: appLanguage,
+            onOpen: _openLink,
+          ),
         ),
         if (o.failed && !o.sending)
           Tappable(
@@ -1436,6 +1480,7 @@ class _Bubble extends StatelessWidget {
     required this.appLanguage,
     this.label,
     this.onRevealed,
+    required this.onOpen,
   });
 
   final String text;
@@ -1448,6 +1493,12 @@ class _Bubble extends StatelessWidget {
   /// Set while the reply is being typed out. Called when the last word is
   /// on screen, or when the user taps the bubble to see it all at once.
   final VoidCallback? onRevealed;
+
+  /// Opens a link tapped in the finished message, in every bubble: the
+  /// assistant's answers, our team's replies and the user's own messages.
+  /// While a reply is typed out, a tap shows it whole instead, and nothing
+  /// can be selected.
+  final void Function(Uri url) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1521,7 +1572,12 @@ class _Bubble extends StatelessWidget {
               const SizedBox(height: AppDesign.space4),
             ],
             if (revealed == null)
-              MessageText(text, language: language, style: style)
+              LinkedMessageText(
+                text,
+                language: language,
+                style: style,
+                onOpen: onOpen,
+              )
             else
               TypedText(
                 text,
@@ -1543,12 +1599,17 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// Thumbs up and down under an answer.
-class _Rating extends StatelessWidget {
-  const _Rating({
+/// Copy, and thumbs up and down, under an answer.
+///
+/// Copy takes the whole answer. A part of it is copied by selecting it in
+/// the bubble, as in every other bubble of the chat.
+class _ReplyActions extends StatelessWidget {
+  const _ReplyActions({
     required this.rating,
+    required this.copyLabel,
     required this.upLabel,
     required this.downLabel,
+    required this.onCopy,
     required this.onRate,
   });
 
@@ -1557,8 +1618,10 @@ class _Rating extends StatelessWidget {
   static const double _iconSize = 18;
 
   final String? rating;
+  final String copyLabel;
   final String upLabel;
   final String downLabel;
+  final VoidCallback onCopy;
   final void Function(bool up) onRate;
 
   @override
@@ -1584,7 +1647,23 @@ class _Rating extends StatelessWidget {
 
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: [thumb(true), thumb(false)],
+      children: [
+        IconButton(
+          onPressed: onCopy,
+          tooltip: copyLabel,
+          constraints: const BoxConstraints(
+            minWidth: height,
+            minHeight: height,
+          ),
+          iconSize: _iconSize,
+          icon: const Icon(
+            Icons.content_copy_rounded,
+            color: AppDesign.textTertiary,
+          ),
+        ),
+        thumb(true),
+        thumb(false),
+      ],
     );
   }
 }

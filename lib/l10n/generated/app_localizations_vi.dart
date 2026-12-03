@@ -1606,6 +1606,9 @@ class SVi extends S {
       'Cảm ơn bạn. Đội ngũ của chúng tôi sẽ xem lại câu trả lời này.';
 
   @override
+  String get supportCopied => 'Đã sao chép';
+
+  @override
   String get supportTeamLabel => 'Đội ngũ Fortiva';
 
   @override

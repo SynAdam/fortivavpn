@@ -1630,6 +1630,9 @@ class SHi extends S {
   String get supportRatedDown => 'धन्यवाद। हमारी टीम इस जवाब को देखेगी।';
 
   @override
+  String get supportCopied => 'कॉपी हो गया';
+
+  @override
   String get supportTeamLabel => 'Fortiva टीम';
 
   @override

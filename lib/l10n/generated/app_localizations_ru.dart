@@ -1680,6 +1680,9 @@ class SRu extends S {
   String get supportRatedDown => 'Спасибо. Наша команда посмотрит этот ответ.';
 
   @override
+  String get supportCopied => 'Скопировано';
+
+  @override
   String get supportTeamLabel => 'Команда Fortiva';
 
   @override

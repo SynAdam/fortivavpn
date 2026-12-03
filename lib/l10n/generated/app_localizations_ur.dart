@@ -1624,6 +1624,9 @@ class SUr extends S {
   String get supportRatedDown => 'شکریہ۔ ہماری ٹیم اس جواب کو دیکھے گی۔';
 
   @override
+  String get supportCopied => 'کاپی ہو گیا';
+
+  @override
   String get supportTeamLabel => 'Fortiva ٹیم';
 
   @override

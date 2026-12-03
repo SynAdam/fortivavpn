@@ -1629,6 +1629,9 @@ class SUz extends S {
   String get supportRatedDown => 'Rahmat. Jamoamiz bu javobni koʻrib chiqadi.';
 
   @override
+  String get supportCopied => 'Nusxalandi';
+
+  @override
   String get supportTeamLabel => 'Fortiva jamoasi';
 
   @override

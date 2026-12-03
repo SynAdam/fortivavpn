@@ -1609,6 +1609,9 @@ class STr extends S {
   String get supportRatedDown => 'Teşekkürler. Ekibimiz bu yanıtı inceleyecek.';
 
   @override
+  String get supportCopied => 'Kopyalandı';
+
+  @override
   String get supportTeamLabel => 'Fortiva ekibi';
 
   @override

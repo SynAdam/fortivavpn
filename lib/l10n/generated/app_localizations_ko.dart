@@ -1546,6 +1546,9 @@ class SKo extends S {
   String get supportRatedDown => '감사합니다. 저희 팀이 이 답변을 확인하겠습니다.';
 
   @override
+  String get supportCopied => '복사했습니다';
+
+  @override
   String get supportTeamLabel => 'Fortiva 팀';
 
   @override

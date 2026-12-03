@@ -33,20 +33,22 @@ class MessageText extends StatelessWidget {
 
   static bool isRtl(String language) => AppDesign.isRtlLocale(Locale(language));
 
+  /// [style] with the font of [language], and no letter spacing in a
+  /// joined script.
+  static TextStyle styleFor(String language, TextStyle? style) {
+    final locale = Locale(language);
+    return (style ?? const TextStyle()).copyWith(
+      fontFamily: AppDesign.fontFamilyForLocale(locale),
+      fontFamilyFallback: AppDesign.fontFallbackForLocale(locale),
+      letterSpacing: isRtl(language) ? 0 : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final locale = Locale(language);
     return Directionality(
       textDirection: isRtl(language) ? TextDirection.rtl : TextDirection.ltr,
-      child: Text(
-        text,
-        textAlign: textAlign,
-        style: (style ?? const TextStyle()).copyWith(
-          fontFamily: AppDesign.fontFamilyForLocale(locale),
-          fontFamilyFallback: AppDesign.fontFallbackForLocale(locale),
-          letterSpacing: isRtl(language) ? 0 : null,
-        ),
-      ),
+      child: Text(text, textAlign: textAlign, style: styleFor(language, style)),
     );
   }
 }

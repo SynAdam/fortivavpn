@@ -1658,6 +1658,9 @@ class SFr extends S {
       'Merci. Notre équipe va examiner cette réponse.';
 
   @override
+  String get supportCopied => 'Copié';
+
+  @override
   String get supportTeamLabel => 'Équipe Fortiva';
 
   @override

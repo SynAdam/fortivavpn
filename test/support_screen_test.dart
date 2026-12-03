@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -24,6 +25,7 @@ import 'package:fortiva_vpn/services/failure_verdict.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
 import 'package:fortiva_vpn/widgets/chatbot_glyph.dart';
 import 'package:fortiva_vpn/widgets/focus_ring.dart';
+import 'package:fortiva_vpn/widgets/message_links.dart';
 import 'package:fortiva_vpn/widgets/power_button.dart';
 import 'package:fortiva_vpn/widgets/support_button.dart';
 import 'package:fortiva_vpn/widgets/support_thinking.dart';
@@ -448,6 +450,10 @@ void main() {
         ),
       )
       .text;
+
+  /// The text of a reply being typed out, as it is laid out.
+  String typedSpanText(WidgetTester tester) =>
+      typedSpan(tester).toPlainText(includeSemanticsLabels: false);
 
   /// What a reply being typed out shows now: the words drawn in a colour
   /// that can be seen.
@@ -2160,6 +2166,434 @@ void main() {
         );
       }
     });
+  });
+
+  group('links and copying', () {
+    late List<String> clipboard;
+
+    /// Touch on Android and iOS, a mouse on the computers: every platform
+    /// the chat runs on.
+    final everyPlatform = TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+      TargetPlatform.linux,
+    });
+
+    setUp(() {
+      clipboard = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              clipboard.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    const answer =
+        'You can read it here: https://fortivavpn.com/privacy. Or ask me.';
+
+    /// The text of the message holding [words].
+    Finder textWith(String words) => find.byWidgetPredicate(
+      (w) =>
+          w is RichText &&
+          MessageLinks.withoutMarks(
+            w.text.toPlainText(includeSemanticsLabels: false),
+          ).contains(words),
+    );
+
+    /// The paragraph that draws the message holding [words].
+    RenderParagraph paragraphWith(WidgetTester tester, String words) =>
+        tester.renderObject<RenderParagraph>(textWith(words));
+
+    /// The middle of the first address in the message holding [words], or
+    /// of [word] in it when given.
+    Offset centerIn(WidgetTester tester, String words, {String? word}) {
+      final p = paragraphWith(tester, words);
+      final plain = p.text.toPlainText(includeSemanticsLabels: false);
+      final start = word == null
+          ? plain.indexOf('\u2066')
+          : plain.indexOf(word);
+      final end = word == null
+          ? plain.indexOf('\u2069', start) + 1
+          : start + word.length;
+      final box = p
+          .getBoxesForSelection(
+            TextSelection(baseOffset: start, extentOffset: end),
+          )
+          .first;
+      return p.localToGlobal(box.toRect().center);
+    }
+
+    /// Whether the message holding [words] can be selected.
+    bool selectable(WidgetTester tester, String words) => find
+        .ancestor(of: textWith(words), matching: find.byType(SelectionArea))
+        .evaluate()
+        .isNotEmpty;
+
+    testWidgets(
+      'a link in an answer opens, the words around it do not',
+      (tester) async {
+        final opened = <Uri>[];
+        await pumpChat(
+          tester,
+          _Backend(messages: [wire(1, text: answer)]),
+          open: (url) async => opened.add(url),
+        );
+        await tester.pump();
+        expect(selectable(tester, 'You can read it here'), isTrue);
+        await tester.tapAt(centerIn(tester, 'You can read it here'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
+
+        await tester.tapAt(
+          centerIn(tester, 'You can read it here'),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(opened, hasLength(2));
+
+        await tester.tapAt(
+          centerIn(tester, 'You can read it here', word: 'Or ask me'),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(opened, hasLength(2));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: everyPlatform,
+    );
+
+    testWidgets('Copy puts the whole answer on the clipboard and says so', (
+      tester,
+    ) async {
+      await pumpChat(tester, _Backend(messages: [wire(1, text: answer)]));
+      final copy = find.byTooltip('Copy');
+      expect(copy, findsOneWidget);
+      final size = tester.getSize(copy);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      // Beside the thumbs, in the row kept for them.
+      expect(
+        tester.getCenter(copy).dy,
+        moreOrLessEquals(tester.getCenter(find.byTooltip('Helpful')).dy),
+      );
+
+      await tester.tap(copy);
+      await tester.pump();
+      expect(clipboard, [answer]);
+      expect(find.text('Copied'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the Copied line is in the app language', (tester) async {
+      await pumpChat(
+        tester,
+        _Backend(messages: [wire(1, text: answer)]),
+        locale: const Locale('fa'),
+      );
+      await tester.tap(find.byTooltip('کپی'));
+      await tester.pump();
+      expect(find.text('کپی شد'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a reply is not selectable and opens nothing while it is '
+        'typed out, then both work', (tester) async {
+      final opened = <Uri>[];
+      final backend = _Backend(messages: [wire(1, text: 'An old answer')]);
+      final state = await pumpChat(
+        tester,
+        backend,
+        open: (url) async => opened.add(url),
+      );
+      backend.messages = [
+        ...backend.messages,
+        wire(2, role: 'user', text: 'Where is the privacy page?'),
+        wire(3, text: answer),
+      ];
+      await state.poll();
+      await tester.pump();
+      expect(find.byType(TypedText), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('support-typing')),
+          matching: find.byType(SelectionArea),
+        ),
+        findsNothing,
+      );
+      // No Copy for it yet either.
+      expect(find.byTooltip('Copy'), findsOneWidget);
+      // A tap shows it whole, as before, and opens nothing.
+      await tester.tapAt(centerIn(tester, 'You can read it here'));
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(find.byType(TypedText), findsNothing);
+      await tester.pump();
+
+      expect(selectable(tester, 'You can read it here'), isTrue);
+      expect(find.byTooltip('Copy'), findsNWidgets(2));
+      await tester.tapAt(centerIn(tester, 'You can read it here'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a typed answer with an address keeps its lines when whole', (
+      tester,
+    ) async {
+      final backend = _Backend(messages: [wire(1, text: 'An old answer')]);
+      final state = await pumpChat(tester, backend);
+      backend.messages = [
+        ...backend.messages,
+        wire(2, role: 'user', text: 'Where is the privacy page?'),
+        wire(3, text: answer),
+      ];
+      await state.poll();
+      await tester.pump();
+      final typed = find.byType(TypedText);
+      final first = tester.getSize(typed);
+      // The same marks as the whole answer gets, from the first frame.
+      expect(
+        typedSpanText(tester),
+        paragraphWith(
+          tester,
+          'You can read it here',
+        ).text.toPlainText(includeSemanticsLabels: false),
+      );
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(find.byType(TypedText), findsNothing);
+      expect(
+        tester.getSize(
+          find.ancestor(
+            of: textWith('You can read it here'),
+            matching: find.byType(LinkedMessageText),
+          ),
+        ),
+        first,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    /// Taps the first address in the message holding [words] with a
+    /// finger, then clicks it with a mouse.
+    Future<void> tapAndClick(WidgetTester tester, String words) async {
+      await tester.tapAt(centerIn(tester, words));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tapAt(
+        centerIn(tester, words),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets(
+      'the user\'s own message can be selected, and its links open',
+      (tester) async {
+        final opened = <Uri>[];
+        await pumpChat(
+          tester,
+          _Backend(
+            messages: [
+              wire(1, role: 'user', text: 'Is fortivavpn.com/privacy yours?'),
+              wire(2, text: 'Yes, it is.'),
+            ],
+          ),
+          open: (url) async => opened.add(url),
+        );
+        await tester.pump();
+        expect(selectable(tester, 'yours?'), isTrue);
+        // Laid out as one run, as in an answer.
+        expect(
+          paragraphWith(
+            tester,
+            'yours?',
+          ).text.toPlainText(includeSemanticsLabels: false),
+          contains('\u2066'),
+        );
+        await tapAndClick(tester, 'yours?');
+        expect(opened, [
+          Uri.parse('https://fortivavpn.com/privacy'),
+          Uri.parse('https://fortivavpn.com/privacy'),
+        ]);
+        // The words around it open nothing.
+        await tester.tapAt(centerIn(tester, 'yours?', word: 'yours'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(opened, hasLength(2));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: everyPlatform,
+    );
+
+    testWidgets(
+      'a message that has not been sent yet opens its links',
+      (tester) async {
+        final opened = <Uri>[];
+        final backend = _Backend()
+          ..sendError = ApiException(
+            statusCode: 0,
+            message: 'No internet connection',
+          );
+        await pumpChat(tester, backend, open: (url) async => opened.add(url));
+        await tester.enterText(
+          find.byType(TextField),
+          'Is http://example.org/page safe?',
+        );
+        await tester.pump();
+        await tester.tap(sendButton());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Not sent. Tap to try again.'), findsOneWidget);
+        await tapAndClick(tester, 'safe?');
+        expect(opened, [
+          Uri.parse('http://example.org/page'),
+          Uri.parse('http://example.org/page'),
+        ]);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: everyPlatform,
+    );
+
+    testWidgets(
+      'a reply from our team can be selected, and its links open',
+      (tester) async {
+        final opened = <Uri>[];
+        await pumpChat(
+          tester,
+          _Backend(
+            ticket: 'open',
+            messages: [
+              wire(1, role: 'user', text: 'Hello team'),
+              wire(
+                2,
+                role: 'staff',
+                text:
+                    'Hi, see https://example.com/guide, then write back. '
+                    'The download page is fortivavpn.com/apk.',
+              ),
+            ],
+          ),
+          open: (url) async => opened.add(url),
+        );
+        await tester.pump();
+        expect(selectable(tester, 'then write back'), isTrue);
+        await tapAndClick(tester, 'then write back');
+        expect(opened, [
+          Uri.parse('https://example.com/guide'),
+          Uri.parse('https://example.com/guide'),
+        ]);
+        // The second address, the APK download page, opens too.
+        final p = paragraphWith(tester, 'then write back');
+        final plain = p.text.toPlainText(includeSemanticsLabels: false);
+        final second = plain.indexOf('\u2066', plain.indexOf('\u2066') + 1);
+        final box = p
+            .getBoxesForSelection(
+              TextSelection(
+                baseOffset: second,
+                extentOffset: plain.indexOf('\u2069', second) + 1,
+              ),
+            )
+            .first;
+        await tester.tapAt(p.localToGlobal(box.toRect().center));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(opened.last, Uri.parse('https://fortivavpn.com/apk'));
+        expect(opened, hasLength(3));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: everyPlatform,
+    );
+
+    testWidgets('a link whose text hides its host opens in no message', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      const hidden = 'https://fortivavpn.com@example.org/';
+      await pumpChat(
+        tester,
+        _Backend(
+          ticket: 'open',
+          messages: [
+            wire(1, role: 'user', text: 'Is $hidden yours?'),
+            wire(2, text: 'The answer is $hidden here.'),
+            wire(3, role: 'staff', text: 'Team: $hidden there.'),
+          ],
+        ),
+        open: (url) async => opened.add(url),
+      );
+      await tester.pump();
+      for (final words in ['yours?', 'The answer is', 'Team:']) {
+        await tapAndClick(tester, words);
+      }
+      expect(opened, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets(
+      'a tap on a message leaves the keyboard up, a long press selects',
+      (tester) async {
+        final opened = <Uri>[];
+        await pumpChat(
+          tester,
+          _Backend(
+            messages: [
+              wire(1, role: 'user', text: 'Where is the privacy page?'),
+              wire(2, text: answer),
+            ],
+          ),
+          open: (url) async => opened.add(url),
+        );
+        await tester.pump();
+        // A selection clears when its message loses the focus only while
+        // the app is in the foreground.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.tap(find.byType(TextField));
+        await tester.pump();
+        final composer = tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode;
+        expect(composer.hasPrimaryFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+
+        // A tap on the words of an answer, of the user's own message, or on
+        // a link: the box keeps the focus and the keyboard stays up.
+        await tester.tapAt(
+          centerIn(tester, 'You can read it here', word: 'Or ask me'),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tapAt(centerIn(tester, 'Where is the', word: 'privacy'));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tapAt(centerIn(tester, 'You can read it here'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
+        expect(composer.hasPrimaryFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+
+        // A long press selects a word and offers Copy.
+        await tester.longPressAt(
+          centerIn(tester, 'You can read it here', word: 'read'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Copy'), findsOneWidget);
+        // A tap on another message clears it.
+        await tester.tapAt(centerIn(tester, 'Where is the', word: 'privacy'));
+        await tester.pumpAndSettle();
+        expect(find.text('Copy'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
   });
 
   group('chatbot button', () {

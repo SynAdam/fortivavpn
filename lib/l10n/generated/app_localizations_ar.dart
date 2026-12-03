@@ -1658,6 +1658,9 @@ class SAr extends S {
   String get supportRatedDown => 'شكرًا. سيراجع فريقنا هذه الإجابة.';
 
   @override
+  String get supportCopied => 'تم النسخ';
+
+  @override
   String get supportTeamLabel => 'فريق Fortiva';
 
   @override

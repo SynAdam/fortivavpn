@@ -1592,6 +1592,9 @@ class SFa extends S {
   String get supportRatedDown => 'ممنون. تیم ما این جواب رو بررسی می‌کنه.';
 
   @override
+  String get supportCopied => 'کپی شد';
+
+  @override
   String get supportTeamLabel => 'تیم Fortiva';
 
   @override

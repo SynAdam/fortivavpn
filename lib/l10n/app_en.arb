@@ -1363,6 +1363,10 @@
   "@supportRatedDown": {
     "description": "Shown after the user marks an answer as not helpful."
   },
+  "supportCopied": "Copied",
+  "@supportCopied": {
+    "description": "Shown for a moment after the user copies a whole message in the support chat."
+  },
   "supportTeamLabel": "Fortiva team",
   "@supportTeamLabel": {
     "description": "Label above a reply written by a person on the Fortiva team."

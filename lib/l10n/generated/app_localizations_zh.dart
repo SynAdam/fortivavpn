@@ -1524,6 +1524,9 @@ class SZh extends S {
   String get supportRatedDown => '谢谢。我们的团队会查看这条回答。';
 
   @override
+  String get supportCopied => '已复制';
+
+  @override
   String get supportTeamLabel => 'Fortiva 团队';
 
   @override

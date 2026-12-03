@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../core/design_system.dart';
 import 'message_dialog.dart';
+import 'message_links.dart';
 
-/// A reply shown word by word, the way [MessageText] would show it whole.
+/// A reply shown word by word, the way [LinkedMessageText] shows it whole.
 ///
 /// The reply is already whole on the phone. The backend sends it only after
 /// its checks, so nothing here streams from anywhere: this is how an answer
@@ -22,6 +23,11 @@ import 'message_dialog.dart';
 /// stays in it. The direction comes from the whole reply, not from the part
 /// on screen, so a reply that starts with a Latin word does not flip sides
 /// as it grows. A screen reader gets the whole text once, from the start.
+///
+/// Its web addresses are laid out as [LinkedMessageText] lays them out
+/// ([MessageLinks.layOut]), each kept together, so the lines are the same
+/// once the reply is whole. They can be tapped, and the text selected, only
+/// then.
 class TypedText extends StatefulWidget {
   const TypedText(
     this.text, {
@@ -70,7 +76,14 @@ class TypedText extends StatefulWidget {
 
 class _TypedTextState extends State<TypedText>
     with SingleTickerProviderStateMixin {
-  late final List<String> _words = TypedText.words(widget.text);
+  late final List<MessageLink> _links = MessageLinks.find(widget.text);
+
+  /// The words of the text as it is laid out, with the marks that keep an
+  /// address together. The marks are not spaces, so there are as many
+  /// words as in the text as written.
+  late List<String> _words = TypedText.words(widget.text);
+  String? _laidOut;
+
   late final AnimationController _reveal = AnimationController(
     vsync: this,
     duration: TypedText.durationFor(_words.length),
@@ -117,6 +130,15 @@ class _TypedTextState extends State<TypedText>
     });
   }
 
+  /// Takes [text], the reply as it is laid out at this width, and cuts it
+  /// again from the start when it differs from the last one.
+  void _layOut(String text) {
+    if (text == _laidOut) return;
+    _laidOut = text;
+    _words = TypedText.words(text);
+    _shown = 0;
+  }
+
   void _cut(int shown) {
     if (shown == _shown) return;
     _shown = shown;
@@ -133,56 +155,67 @@ class _TypedTextState extends State<TypedText>
 
   @override
   Widget build(BuildContext context) {
-    final locale = Locale(widget.language);
-    final style = (widget.style ?? const TextStyle()).copyWith(
-      fontFamily: AppDesign.fontFamilyForLocale(locale),
-      fontFamilyFallback: AppDesign.fontFallbackForLocale(locale),
-    );
+    // The style the whole reply is drawn in, so the lines match.
+    final style = MessageText.styleFor(widget.language, widget.style);
     final color =
         style.color ??
         DefaultTextStyle.of(context).style.color ??
         AppDesign.textPrimary;
-    final count = _words.length;
+    final direction = MessageText.isRtl(widget.language)
+        ? TextDirection.rtl
+        : TextDirection.ltr;
     return Semantics(
       label: widget.text,
       excludeSemantics: true,
       child: Directionality(
-        textDirection: MessageText.isRtl(widget.language)
-            ? TextDirection.rtl
-            : TextDirection.ltr,
-        child: count == 0
-            ? Text(widget.text, style: style)
-            : AnimatedBuilder(
-                animation: _reveal,
-                builder: (context, _) {
-                  // In words: 1 with the first word on screen, [count] with
-                  // all of them.
-                  final at = 1 + _reveal.value * (count - 1);
-                  final shown = math.min(count, math.max(1, at.ceil()));
-                  _cut(shown);
-                  final fade = shown == 1
-                      ? 1.0
-                      : (at - (shown - 1)).clamp(0.0, 1.0);
-                  return Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: _before),
-                        TextSpan(
-                          text: _newest,
-                          style: TextStyle(
-                            color: color.withValues(alpha: color.a * fade),
-                          ),
+        textDirection: direction,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            _layOut(
+              MessageLinks.layOut(
+                context,
+                widget.text,
+                _links,
+                style,
+                constraints.maxWidth,
+                direction,
+              ).map((p) => p.shown).join(),
+            );
+            final count = _words.length;
+            if (count == 0) return Text(_laidOut!, style: style);
+            return AnimatedBuilder(
+              animation: _reveal,
+              builder: (context, _) {
+                // In words: 1 with the first word on screen, [count] with
+                // all of them.
+                final at = 1 + _reveal.value * (count - 1);
+                final shown = math.min(count, math.max(1, at.ceil()));
+                _cut(shown);
+                final fade = shown == 1
+                    ? 1.0
+                    : (at - (shown - 1)).clamp(0.0, 1.0);
+                return Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: _before),
+                      TextSpan(
+                        text: _newest,
+                        style: TextStyle(
+                          color: color.withValues(alpha: color.a * fade),
                         ),
-                        TextSpan(
-                          text: _rest,
-                          style: TextStyle(color: color.withValues(alpha: 0)),
-                        ),
-                      ],
-                    ),
-                    style: style,
-                  );
-                },
-              ),
+                      ),
+                      TextSpan(
+                        text: _rest,
+                        style: TextStyle(color: color.withValues(alpha: 0)),
+                      ),
+                    ],
+                  ),
+                  style: style,
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

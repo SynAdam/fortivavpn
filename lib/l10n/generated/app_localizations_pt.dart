@@ -1644,6 +1644,9 @@ class SPt extends S {
       'Obrigado. Nossa equipe vai analisar esta resposta.';
 
   @override
+  String get supportCopied => 'Copiado';
+
+  @override
   String get supportTeamLabel => 'Equipe Fortiva';
 
   @override

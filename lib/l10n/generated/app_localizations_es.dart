@@ -1646,6 +1646,9 @@ class SEs extends S {
       'Gracias. Nuestro equipo revisará esta respuesta.';
 
   @override
+  String get supportCopied => 'Copiado';
+
+  @override
   String get supportTeamLabel => 'Equipo de Fortiva';
 
   @override

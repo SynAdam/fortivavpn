@@ -22,6 +22,7 @@ import 'package:fortiva_vpn/screens/inbox_screen.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
 import 'package:fortiva_vpn/widgets/message_bell.dart';
 import 'package:fortiva_vpn/widgets/message_dialog.dart';
+import 'package:fortiva_vpn/widgets/message_links.dart';
 import 'package:fortiva_vpn/widgets/power_button.dart';
 import 'package:fortiva_vpn/widgets/update_dialog.dart';
 import 'package:provider/provider.dart';
@@ -717,6 +718,30 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(opened, [Uri.parse('https://fortivavpn.com/x')]);
       expect(await queued(), ['1:shown', '1:clicked']);
+    });
+
+    // The popup and the inbox keep their text plain: the button opens the
+    // message's link and reports the click. Links and selection are for the
+    // support chat (LinkedMessageText).
+    testWidgets('an address in the text is plain: only the button opens', (
+      tester,
+    ) async {
+      const body = 'Read https://fortivavpn.com/privacy today.';
+      final opened = <Uri>[];
+      await open(tester, message(1, body: body), opened: opened);
+      final dialog = find.byType(AlertDialog);
+      for (final kind in [SelectionArea, LinkedMessageText]) {
+        expect(
+          find.descendant(of: dialog, matching: find.byType(kind)),
+          findsNothing,
+          reason: '$kind',
+        );
+      }
+      await tester.tap(find.text(body));
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      expect(MessageDialog.isShowing, isTrue);
+      expect(await queued(), ['1:shown']);
     });
 
     testWidgets('Close follows the app language, the text its own', (

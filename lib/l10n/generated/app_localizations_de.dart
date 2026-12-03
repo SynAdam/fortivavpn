@@ -1646,6 +1646,9 @@ class SDe extends S {
       'Danke. Unser Team sieht sich diese Antwort an.';
 
   @override
+  String get supportCopied => 'Kopiert';
+
+  @override
   String get supportTeamLabel => 'Fortiva-Team';
 
   @override

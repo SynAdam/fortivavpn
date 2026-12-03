@@ -1609,6 +1609,9 @@ class SId extends S {
       'Terima kasih. Tim kami akan meninjau jawaban ini.';
 
   @override
+  String get supportCopied => 'Disalin';
+
+  @override
   String get supportTeamLabel => 'Tim Fortiva';
 
   @override

@@ -1632,6 +1632,9 @@ class SEn extends S {
   String get supportRatedDown => 'Thanks. Our team will look at this answer.';
 
   @override
+  String get supportCopied => 'Copied';
+
+  @override
   String get supportTeamLabel => 'Fortiva team';
 
   @override

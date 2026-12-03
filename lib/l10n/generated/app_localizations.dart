@@ -2655,6 +2655,12 @@ abstract class S {
   /// **'Thanks. Our team will look at this answer.'**
   String get supportRatedDown;
 
+  /// Shown for a moment after the user copies a whole message in the support chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get supportCopied;
+
   /// Label above a reply written by a person on the Fortiva team.
   ///
   /// In en, this message translates to:

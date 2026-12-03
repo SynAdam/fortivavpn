@@ -1547,6 +1547,9 @@ class SJa extends S {
   String get supportRatedDown => 'ありがとうございます。チームがこの回答を確認します。';
 
   @override
+  String get supportCopied => 'コピーしました';
+
+  @override
   String get supportTeamLabel => 'Fortivaチーム';
 
   @override
