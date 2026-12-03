@@ -105,6 +105,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadBlockAdult();
   }
 
+  /// What the footer's Open source licence opens. On iOS, the licences page
+  /// itself, which lists what the iOS tunnel is built from (TunnelNotices)
+  /// next to the Dart packages. Every other platform shows the written
+  /// source offer.
+  void _openLicence(BuildContext context, S l10n) {
+    if (TunnelNotices.shown) {
+      showLicensePage(
+        context: context,
+        applicationName: 'Fortiva VPN',
+        applicationVersion: _appVersion,
+      );
+      return;
+    }
+    _showSourceOffer(context, l10n);
+  }
+
   void _showSourceOffer(BuildContext context, S l10n) {
     showDialog<void>(
       context: context,
@@ -120,19 +136,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         actions: [
-          // The licences of what the iOS tunnel is built from
-          // (TunnelNotices). The label is Flutter's own, in every language.
-          if (TunnelNotices.shown)
-            TextButton(
-              onPressed: () => showLicensePage(
-                context: context,
-                applicationName: 'Fortiva VPN',
-                applicationVersion: _appVersion,
-              ),
-              child: Text(
-                MaterialLocalizations.of(context).viewLicensesButtonLabel,
-              ),
-            ),
           TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context),
@@ -518,12 +521,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // rather than as a repository, so the written offer has to
           // travel with the app. Its words must hold in both builds, so
           // they name Xray-core, which both carry, and not v2rayNG,
-          // which only Android has. A footer line, not a menu entry, with
-          // a finger-sized target around it. The words sit at the top of
-          // the target, as close to the line above as the lines above are
-          // to each other, and the rest of the target hangs below them.
+          // which only Android has. The iOS build is not under the GPL
+          // (LICENSING.md, "The iOS build"), so there the line opens the
+          // licences page instead (_openLicence). A footer line, not a menu
+          // entry, with a finger-sized target around it. The words sit at
+          // the top of the target, as close to the line above as the lines
+          // above are to each other, and the rest of the target hangs below
+          // them.
           Tappable(
-            onTap: () => _showSourceOffer(context, l10n),
+            onTap: () => _openLicence(context, l10n),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(

@@ -2329,6 +2329,11 @@ class SPt extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Peça a algum amigo que tenha o Fortiva no Android ou em um computador para abrir Configurações no Fortiva e tocar em \"$action\". Depois peça para ele tocar em \"$copy\" e enviar o texto para você em uma mensagem, e cole aqui quando chegar.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Fotografar os códigos do seu amigo';
 
   @override
@@ -2492,6 +2497,9 @@ class SPt extends S {
   String get stageCommunity => 'Servidores da comunidade';
 
   @override
+  String get stageCommunityIos => 'Servidores compartilhados da Fortiva';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Etapa $n de $total';
   }
@@ -2503,8 +2511,16 @@ class SPt extends S {
   String get stageTryingCommunity => 'Tentando servidores da comunidade';
 
   @override
+  String get stageTryingCommunityIos =>
+      'Tentando os servidores compartilhados da Fortiva';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Os servidores da Fortiva não conectaram aqui. Agora vamos tentar servidores da comunidade.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Seus servidores não conectaram aqui. Agora vamos tentar os servidores compartilhados da Fortiva.';
 
   @override
   String stageLastWorked(String server) {

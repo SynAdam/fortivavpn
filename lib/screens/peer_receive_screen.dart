@@ -295,7 +295,19 @@ class _PeerReceiveScreenState extends State<PeerReceiveScreen> {
       body: ListView(
         padding: AppDesign.clearOfNavBar(context, const EdgeInsets.all(20)),
         children: [
-          PeerSteps(l10n.peerReceiveBody(l10n.peerShareTitle)),
+          // Where this platform offers no Help a friend connect (iOS,
+          // PeerShareScreen.offered), the friend's Fortiva must be on a
+          // platform that does, and the sentence names them (decided
+          // 2026-12-03). That screen shows only the paste button, so its
+          // second step names the friend's Copy button.
+          PeerSteps(
+            PeerShareScreen.offered
+                ? l10n.peerReceiveBody(l10n.peerShareTitle)
+                : l10n.peerReceiveBodyIos(
+                    l10n.peerShareTitle,
+                    l10n.peerShareCopy,
+                  ),
+          ),
           const SizedBox(height: AppDesign.space24),
           if (camera) ...[
             FilledButton.icon(

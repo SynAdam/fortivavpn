@@ -2169,6 +2169,11 @@ class SJa extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Android またはパソコンで Fortiva を使っている友達に、Fortiva の設定を開いて「$action」をタップするよう頼んでください。そのあと「$copy」をタップしてテキストをメッセージで送ってもらい、届いたらここに貼り付けてください。';
+  }
+
+  @override
   String get peerReceivePhotograph => '友達のコードを撮影';
 
   @override
@@ -2325,6 +2330,9 @@ class SJa extends S {
   String get stageCommunity => 'コミュニティサーバー';
 
   @override
+  String get stageCommunityIos => 'Fortiva の共有サーバー';
+
+  @override
   String stageProgress(int n, int total) {
     return 'ステップ $n / $total';
   }
@@ -2336,8 +2344,15 @@ class SJa extends S {
   String get stageTryingCommunity => 'コミュニティサーバーを試しています';
 
   @override
+  String get stageTryingCommunityIos => 'Fortiva の共有サーバーを試しています';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'ここでは Fortiva のサーバーに接続できませんでした。コミュニティサーバーを試しています。';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'ここではあなたのサーバーに接続できませんでした。Fortiva の共有サーバーを試しています。';
 
   @override
   String stageLastWorked(String server) {

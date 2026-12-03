@@ -34,6 +34,10 @@ abstract final class StoreRules {
   /// Whether text on this platform may name Google Play, Android or a
   /// setting only Android has, such as always-on VPN. False on iOS, which
   /// shows a sentence that is true for it, or no sentence.
+  ///
+  /// One iOS sentence names Android on purpose (decided 2026-12-03): Get
+  /// help from a friend says which of a friend's devices can help, because
+  /// iOS has no Help a friend connect (peerReceiveBodyIos).
   static bool get namesAndroid => !_ios;
 
   /// Whether the app may list, test or dial community links: servers

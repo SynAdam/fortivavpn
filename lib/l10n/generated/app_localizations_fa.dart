@@ -2260,6 +2260,11 @@ class SFa extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'از دوستی که Fortiva را روی اندروید یا کامپیوتر دارد بخواهید «تنظیمات» را در خود Fortiva باز کند و روی «$action» بزند. بعد از او بخواهید روی «$copy» بزند و متن را در یک پیام برای شما بفرستد، و وقتی رسید، آن را اینجا جای‌گذاری کنید.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'عکس گرفتن از کدهای دوستتان';
 
   @override
@@ -2423,6 +2428,9 @@ class SFa extends S {
   String get stageCommunity => 'سرورهای عمومی';
 
   @override
+  String get stageCommunityIos => 'سرورهای مشترک فورتیوا';
+
+  @override
   String stageProgress(int n, int total) {
     return 'مرحله $n از $total';
   }
@@ -2434,8 +2442,15 @@ class SFa extends S {
   String get stageTryingCommunity => 'در حال امتحان سرورهای عمومی';
 
   @override
+  String get stageTryingCommunityIos => 'در حال امتحان سرورهای مشترک فورتیوا';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'سرورهای فورتیوا اینجا وصل نشدند. حالا سرورهای عمومی را امتحان می‌کنیم.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'سرورهای شما اینجا وصل نشدند. حالا سرورهای مشترک فورتیوا را امتحان می‌کنیم.';
 
   @override
   String stageLastWorked(String server) {

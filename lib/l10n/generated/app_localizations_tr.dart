@@ -2288,6 +2288,11 @@ class STr extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Android\'de veya bilgisayarda Fortiva\'sı olan arkadaşınızdan Fortiva\'daki Ayarlar\'ı açıp \"$action\" seçeneğine dokunmasını isteyin. Sonra ondan \"$copy\" düğmesine dokunup metni size bir mesajla göndermesini isteyin ve gelince buraya yapıştırın.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Kodların fotoğrafını çek';
 
   @override
@@ -2452,6 +2457,9 @@ class STr extends S {
   String get stageCommunity => 'Topluluk sunucuları';
 
   @override
+  String get stageCommunityIos => 'Paylaşılan Fortiva sunucuları';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Aşama $n / $total';
   }
@@ -2463,8 +2471,16 @@ class STr extends S {
   String get stageTryingCommunity => 'Topluluk sunucuları deneniyor';
 
   @override
+  String get stageTryingCommunityIos =>
+      'Paylaşılan Fortiva sunucuları deneniyor';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Fortiva sunucuları burada bağlanmadı. Şimdi topluluk sunucuları deneniyor.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Sunucularınız burada bağlanmadı. Şimdi paylaşılan Fortiva sunucuları deneniyor.';
 
   @override
   String stageLastWorked(String server) {

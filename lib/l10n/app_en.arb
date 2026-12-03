@@ -2057,6 +2057,18 @@
       }
     }
   },
+  "peerReceiveBodyIos": "Ask a friend who has Fortiva on Android or a computer to open Settings in Fortiva and tap {action}. Then ask them to tap {copy} and send you the text in a message, and paste it here when it arrives.",
+  "@peerReceiveBodyIos": {
+    "description": "First text on that screen in the iOS app, in place of peerReceiveBody. Two sentences, shown as two numbered steps. The friend needs Fortiva on an Android phone or on a computer, where the friend's Settings row is. {action} is the name of that row, peerShareTitle, already translated. The iOS screen has one button, peerReceivePaste, so the second step says how the text gets here: the friend taps {copy}, the name of the friend's button peerShareCopy, already translated, and sends the text in a message.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "copy": {
+        "type": "String"
+      }
+    }
+  },
   "peerReceivePhotograph": "Photograph their codes",
   "@peerReceivePhotograph": {
     "description": "Button that opens the phone's camera app to take a photo of the code on the friend's screen."
@@ -2276,6 +2288,10 @@
   "@stageCommunity": {
     "description": "Name of the second stage of the connect search: the community servers, in the app's usual name for them."
   },
+  "stageCommunityIos": "Fortiva shared servers",
+  "@stageCommunityIos": {
+    "description": "Name of the second stage of the connect search in the iOS app, in place of stageCommunity: servers run by Fortiva and shared by everyone who uses the app. Write Fortiva as stageOwn does in this language. Also named inside stageNextTry and stageNextTryStarting, so it must read correctly there too."
+  },
   "stageProgress": "Stage {n} of {total}",
   "@stageProgress": {
     "description": "Small line over the search: which stage runs now. n and total are already in the phone's digits. No percentage.",
@@ -2296,9 +2312,17 @@
   "@stageTryingCommunity": {
     "description": "Home status line while the app tries community servers, when our own servers were not tried first."
   },
+  "stageTryingCommunityIos": "Trying Fortiva shared servers",
+  "@stageTryingCommunityIos": {
+    "description": "Home status line in the iOS app while it tries Fortiva's shared servers (stageCommunityIos), when this device's own servers were not tried first. In place of stageTryingCommunity."
+  },
   "stageOwnFailedTryingCommunity": "Fortiva servers did not connect here. Trying community servers.",
   "@stageOwnFailedTryingCommunity": {
     "description": "Home status line once our own servers did not connect and the app tries community servers. Do not name how they are blocked."
+  },
+  "stageOwnFailedTryingCommunityIos": "Your servers did not connect here. Trying Fortiva shared servers.",
+  "@stageOwnFailedTryingCommunityIos": {
+    "description": "Home status line in the iOS app once this device's own servers did not connect and the app tries Fortiva's shared servers (stageCommunityIos). In place of stageOwnFailedTryingCommunity. \"Your servers\" as in myServersTitle. Do not say why they did not connect."
   },
   "stageLastWorked": "Last server that worked: {server}",
   "@stageLastWorked": {

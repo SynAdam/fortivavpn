@@ -2401,6 +2401,11 @@ class SRu extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Попросите друга, у которого есть Fortiva на Android или на компьютере, открыть «Настройки» в Fortiva и нажать «$action». Затем попросите его нажать «$copy» и прислать вам текст в сообщении, а когда он придёт, вставьте его сюда.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Сфотографировать коды друга';
 
   @override
@@ -2565,6 +2570,9 @@ class SRu extends S {
   String get stageCommunity => 'Серверы сообщества';
 
   @override
+  String get stageCommunityIos => 'Общие серверы Fortiva';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Этап $n из $total';
   }
@@ -2576,8 +2584,15 @@ class SRu extends S {
   String get stageTryingCommunity => 'Пробуем серверы сообщества';
 
   @override
+  String get stageTryingCommunityIos => 'Пробуем общие серверы Fortiva';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Серверы Fortiva здесь не подключились. Теперь пробуем серверы сообщества.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Ваши серверы здесь не подключились. Теперь пробуем общие серверы Fortiva.';
 
   @override
   String stageLastWorked(String server) {

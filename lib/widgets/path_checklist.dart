@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/design_system.dart';
 import '../core/state/connect_flow.dart';
+import '../core/store_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/path_finder.dart';
 import '../utils/number_localizer.dart';
@@ -300,9 +301,16 @@ class PathChecklist extends StatelessWidget {
   }
 
   /// What a stage is called on screen.
+  ///
+  /// Where the app uses no community links (iOS,
+  /// StoreRules.usesCommunityLinks), the second stage holds only Fortiva's
+  /// own shared servers, and its name says so.
   static String stageName(S l10n, RouteKind kind) => switch (kind) {
     RouteKind.own => l10n.stageOwn,
-    RouteKind.community => l10n.stageCommunity,
+    RouteKind.community =>
+      StoreRules.usesCommunityLinks
+          ? l10n.stageCommunity
+          : l10n.stageCommunityIos,
     RouteKind.backup => l10n.backupNetworkTitle,
   };
 

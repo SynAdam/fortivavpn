@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +75,13 @@ final _community = Server(
   connectionUri: 'vless://c@198.51.100.11:443#c',
   flagEmoji: '',
 );
+
+/// Android, as `flutter test` runs, and iOS, whose second stage has a name
+/// of its own.
+final _androidAndIos = TargetPlatformVariant({
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+});
 
 /// Keeps what started each run, in order.
 class _Kept extends ConnectTraces {
@@ -452,9 +460,10 @@ void main() {
       await done(tester);
     });
 
-    testWidgets('the community servers once ours did not connect', (
-      tester,
-    ) async {
+    // On iOS the second stage holds only Fortiva's own shared servers
+    // (StoreRules.usesCommunityLinks), and the lines name them so.
+    testWidgets('the community servers once ours did not connect; on iOS '
+        'Fortiva\'s shared servers', (tester) async {
       await pumpHome(
         tester,
         _Vpn(VpnStatus.disconnected),
@@ -468,17 +477,22 @@ void main() {
           },
         ),
       );
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      const android =
+          'Fortiva servers did not connect here. Trying community servers.';
+      const iphone =
+          'Your servers did not connect here. Trying Fortiva shared servers.';
+      expect(find.text(ios ? iphone : android), findsOneWidget);
+      expect(find.text(ios ? android : iphone), findsNothing);
       expect(
-        find.text(
-          'Fortiva servers did not connect here. Trying community servers.',
-        ),
-        findsOneWidget,
+        find.textContaining('ommunity'),
+        ios ? findsNothing : findsWidgets,
       );
       await done(tester);
-    });
+    }, variant: _androidAndIos);
 
     testWidgets('the community servers first, on a phone without servers of '
-        'its own', (tester) async {
+        'its own; on iOS Fortiva\'s shared servers', (tester) async {
       await pumpHome(
         tester,
         _Vpn(VpnStatus.connecting),
@@ -492,9 +506,19 @@ void main() {
           },
         ),
       );
-      expect(find.text('Trying community servers'), findsOneWidget);
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      expect(
+        find.text(
+          ios ? 'Trying Fortiva shared servers' : 'Trying community servers',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('ommunity'),
+        ios ? findsNothing : findsWidgets,
+      );
       await done(tester);
-    });
+    }, variant: _androidAndIos);
 
     testWidgets('in Persian', (tester) async {
       await pumpHome(
@@ -513,13 +537,16 @@ void main() {
       );
       expect(
         find.text(
-          'سرورهای فورتیوا اینجا وصل نشدند. حالا سرورهای عمومی را امتحان '
-          'می‌کنیم.',
+          defaultTargetPlatform == TargetPlatform.iOS
+              ? 'سرورهای شما اینجا وصل نشدند. حالا سرورهای مشترک فورتیوا را '
+                    'امتحان می‌کنیم.'
+              : 'سرورهای فورتیوا اینجا وصل نشدند. حالا سرورهای عمومی را '
+                    'امتحان می‌کنیم.',
         ),
         findsOneWidget,
       );
       await done(tester);
-    });
+    }, variant: _androidAndIos);
   });
 
   group('the red bar', () {

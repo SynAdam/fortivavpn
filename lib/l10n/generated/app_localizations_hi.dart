@@ -2315,6 +2315,11 @@ class SHi extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'किसी ऐसे दोस्त से कहें जिसके पास Android या कंप्यूटर पर Fortiva हो कि वे Fortiva में सेटिंग्स खोलकर \"$action\" पर टैप करें। फिर उनसे कहें कि वे \"$copy\" पर टैप करके आपको टेक्स्ट किसी मैसेज में भेजें, और मिलने पर उसे यहाँ पेस्ट करें।';
+  }
+
+  @override
   String get peerReceivePhotograph => 'दोस्त के कोड की फ़ोटो लें';
 
   @override
@@ -2478,6 +2483,9 @@ class SHi extends S {
   String get stageCommunity => 'समुदाय सर्वर';
 
   @override
+  String get stageCommunityIos => 'Fortiva के साझा सर्वर';
+
+  @override
   String stageProgress(int n, int total) {
     return '$total में से चरण $n';
   }
@@ -2489,8 +2497,15 @@ class SHi extends S {
   String get stageTryingCommunity => 'समुदाय सर्वर आज़मा रहे हैं';
 
   @override
+  String get stageTryingCommunityIos => 'Fortiva के साझा सर्वर आज़मा रहे हैं';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Fortiva सर्वर यहाँ से कनेक्ट नहीं हुए। अब समुदाय सर्वर आज़मा रहे हैं।';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'आपके सर्वर यहाँ से कनेक्ट नहीं हुए। अब Fortiva के साझा सर्वर आज़मा रहे हैं।';
 
   @override
   String stageLastWorked(String server) {

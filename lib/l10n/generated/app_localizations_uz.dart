@@ -2330,6 +2330,11 @@ class SUz extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Android yoki kompyuterida Fortiva ilovasi bor doʻstingizdan Fortiva ichidagi Sozlamalar boʻlimini ochib, \"$action\" tugmasini bosishni soʻrang. Soʻng undan \"$copy\" tugmasini bosib, matnni sizga xabar orqali yuborishini soʻrang va kelganida uni shu yerga joylang.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Doʻstingiz kodlarini suratga olish';
 
   @override
@@ -2494,6 +2499,9 @@ class SUz extends S {
   String get stageCommunity => 'Hamjamiyat serverlari';
 
   @override
+  String get stageCommunityIos => 'Fortiva umumiy serverlari';
+
+  @override
   String stageProgress(int n, int total) {
     return '$total bosqichdan $n-bosqich';
   }
@@ -2505,8 +2513,16 @@ class SUz extends S {
   String get stageTryingCommunity => 'Hamjamiyat serverlari sinab koʻrilmoqda';
 
   @override
+  String get stageTryingCommunityIos =>
+      'Fortiva umumiy serverlari sinab koʻrilmoqda';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Fortiva serverlari bu yerda ulanmadi. Endi hamjamiyat serverlarini sinab koʻramiz.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Serverlaringiz bu yerda ulanmadi. Endi Fortiva umumiy serverlarini sinab koʻramiz.';
 
   @override
   String stageLastWorked(String server) {

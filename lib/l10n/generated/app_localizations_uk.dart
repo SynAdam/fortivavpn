@@ -2399,6 +2399,11 @@ class SUk extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Попросіть друга, у якого є Fortiva на Android або на комп\'ютері, відкрити «Налаштування» у Fortiva і натиснути «$action». Потім попросіть його натиснути «$copy» і надіслати вам текст у повідомленні, а коли він прийде, вставте його сюди.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Сфотографувати коди друга';
 
   @override
@@ -2563,6 +2568,9 @@ class SUk extends S {
   String get stageCommunity => 'Сервери спільноти';
 
   @override
+  String get stageCommunityIos => 'Спільні сервери Fortiva';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Етап $n з $total';
   }
@@ -2574,8 +2582,15 @@ class SUk extends S {
   String get stageTryingCommunity => 'Пробуємо сервери спільноти';
 
   @override
+  String get stageTryingCommunityIos => 'Пробуємо спільні сервери Fortiva';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Сервери Fortiva тут не підключилися. Тепер пробуємо сервери спільноти.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Ваші сервери тут не підключилися. Тепер пробуємо спільні сервери Fortiva.';
 
   @override
   String stageLastWorked(String server) {

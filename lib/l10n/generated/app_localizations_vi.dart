@@ -2292,6 +2292,11 @@ class SVi extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Nếu bạn bè có Fortiva trên Android hoặc máy tính, hãy nhờ họ mở Cài đặt trong Fortiva và chạm \"$action\". Sau đó nhờ họ chạm \"$copy\" và gửi văn bản cho bạn qua tin nhắn, rồi dán vào đây khi nhận được.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Chụp ảnh mã của bạn bè';
 
   @override
@@ -2455,6 +2460,9 @@ class SVi extends S {
   String get stageCommunity => 'Máy chủ cộng đồng';
 
   @override
+  String get stageCommunityIos => 'Máy chủ dùng chung của Fortiva';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Giai đoạn $n trên $total';
   }
@@ -2466,8 +2474,16 @@ class SVi extends S {
   String get stageTryingCommunity => 'Đang thử máy chủ cộng đồng';
 
   @override
+  String get stageTryingCommunityIos =>
+      'Đang thử máy chủ dùng chung của Fortiva';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Máy chủ Fortiva không kết nối được ở đây. Đang thử máy chủ cộng đồng.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Máy chủ của bạn không kết nối được ở đây. Đang thử máy chủ dùng chung của Fortiva.';
 
   @override
   String stageLastWorked(String server) {

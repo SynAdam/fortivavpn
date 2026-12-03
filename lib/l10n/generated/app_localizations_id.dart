@@ -2298,6 +2298,11 @@ class SId extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Minta teman yang punya Fortiva di Android atau komputer untuk membuka Pengaturan di Fortiva dan mengetuk \"$action\". Lalu minta dia mengetuk \"$copy\" dan mengirim teksnya kepada Anda lewat pesan, kemudian tempelkan di sini setelah pesannya sampai.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Foto kode teman Anda';
 
   @override
@@ -2462,6 +2467,9 @@ class SId extends S {
   String get stageCommunity => 'Server komunitas';
 
   @override
+  String get stageCommunityIos => 'Server bersama Fortiva';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Tahap $n dari $total';
   }
@@ -2473,8 +2481,15 @@ class SId extends S {
   String get stageTryingCommunity => 'Mencoba server komunitas';
 
   @override
+  String get stageTryingCommunityIos => 'Mencoba server bersama Fortiva';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Server Fortiva tidak terhubung di sini. Sekarang mencoba server komunitas.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Server Anda tidak terhubung di sini. Sekarang mencoba server bersama Fortiva.';
 
   @override
   String stageLastWorked(String server) {

@@ -2315,6 +2315,11 @@ class SEn extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Ask a friend who has Fortiva on Android or a computer to open Settings in Fortiva and tap $action. Then ask them to tap $copy and send you the text in a message, and paste it here when it arrives.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Photograph their codes';
 
   @override
@@ -2478,6 +2483,9 @@ class SEn extends S {
   String get stageCommunity => 'Community servers';
 
   @override
+  String get stageCommunityIos => 'Fortiva shared servers';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Stage $n of $total';
   }
@@ -2489,8 +2497,15 @@ class SEn extends S {
   String get stageTryingCommunity => 'Trying community servers';
 
   @override
+  String get stageTryingCommunityIos => 'Trying Fortiva shared servers';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Fortiva servers did not connect here. Trying community servers.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Your servers did not connect here. Trying Fortiva shared servers.';
 
   @override
   String stageLastWorked(String server) {

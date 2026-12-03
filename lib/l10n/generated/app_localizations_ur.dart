@@ -2294,6 +2294,11 @@ class SUr extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'کسی ایسے دوست سے کہیں جس کے پاس اینڈرائیڈ یا کمپیوٹر پر Fortiva ہو کہ وہ Fortiva میں ترتیبات کھولیں اور \"$action\" پر ٹیپ کریں۔ پھر ان سے کہیں کہ \"$copy\" پر ٹیپ کر کے متن آپ کو کسی پیغام میں بھیجیں، اور ملنے پر اسے یہاں پیسٹ کریں۔';
+  }
+
+  @override
   String get peerReceivePhotograph => 'دوست کے کوڈز کی تصویر لیں';
 
   @override
@@ -2457,6 +2462,9 @@ class SUr extends S {
   String get stageCommunity => 'کمیونٹی سرور';
 
   @override
+  String get stageCommunityIos => 'Fortiva کے مشترکہ سرور';
+
+  @override
   String stageProgress(int n, int total) {
     return '$total میں سے مرحلہ $n';
   }
@@ -2468,8 +2476,15 @@ class SUr extends S {
   String get stageTryingCommunity => 'کمیونٹی سرور آزما رہے ہیں';
 
   @override
+  String get stageTryingCommunityIos => 'Fortiva کے مشترکہ سرور آزما رہے ہیں';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Fortiva سرور یہاں متصل نہیں ہوئے۔ اب کمیونٹی سرور آزما رہے ہیں۔';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'آپ کے سرورز یہاں متصل نہیں ہوئے۔ اب Fortiva کے مشترکہ سرور آزما رہے ہیں۔';
 
   @override
   String stageLastWorked(String server) {

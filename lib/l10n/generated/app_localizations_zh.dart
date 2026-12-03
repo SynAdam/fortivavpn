@@ -2151,6 +2151,11 @@ class SZh extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return '请让在 Android 或电脑上装有 Fortiva 的好友打开应用内的设置，点击「$action」。然后请对方点击「$copy」，把文字用消息发给你，收到后粘贴到这里。';
+  }
+
+  @override
   String get peerReceivePhotograph => '拍摄好友的二维码';
 
   @override
@@ -2302,6 +2307,9 @@ class SZh extends S {
   String get stageCommunity => '社区服务器';
 
   @override
+  String get stageCommunityIos => 'Fortiva 共享服务器';
+
+  @override
   String stageProgress(int n, int total) {
     return '第 $n 步，共 $total 步';
   }
@@ -2313,7 +2321,14 @@ class SZh extends S {
   String get stageTryingCommunity => '正在尝试社区服务器';
 
   @override
+  String get stageTryingCommunityIos => '正在尝试 Fortiva 共享服务器';
+
+  @override
   String get stageOwnFailedTryingCommunity => 'Fortiva 服务器在这里无法连接。正在尝试社区服务器。';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      '您的服务器在这里无法连接。正在尝试 Fortiva 共享服务器。';
 
   @override
   String stageLastWorked(String server) {

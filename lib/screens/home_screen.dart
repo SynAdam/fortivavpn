@@ -1606,18 +1606,30 @@ class _HomeScreenState extends State<HomeScreen> {
     RouteKind.own => l10n.stageTryingOwn,
     RouteKind.community =>
       flow.stageState(RouteKind.own) == StageState.failed
-          ? l10n.stageOwnFailedTryingCommunity
-          : l10n.stageTryingCommunity,
+          ? _ownFailedLine(l10n)
+          : _tryingSharedLine(l10n),
     RouteKind.backup => l10n.homeTryingBackup,
     null => null,
   };
+
+  /// The lines of the second stage. Where the app uses no community links
+  /// (iOS, StoreRules.usesCommunityLinks), that stage holds only Fortiva's
+  /// own shared servers, and the lines name them as the checklist does
+  /// (PathChecklist.stageName).
+  static String _tryingSharedLine(S l10n) => StoreRules.usesCommunityLinks
+      ? l10n.stageTryingCommunity
+      : l10n.stageTryingCommunityIos;
+
+  static String _ownFailedLine(S l10n) => StoreRules.usesCommunityLinks
+      ? l10n.stageOwnFailedTryingCommunity
+      : l10n.stageOwnFailedTryingCommunityIos;
 
   /// Whether [status] is one of [_statusLabel]'s sentences: what went wrong
   /// and what happens or what to do next, rather than a state in a few
   /// words. The status line draws those a step smaller.
   static bool _isSentence(S l10n, String status) => {
     l10n.homeTryingBackup,
-    l10n.stageOwnFailedTryingCommunity,
+    _ownFailedLine(l10n),
     l10n.homeStallSearching,
     l10n.diagNoInternet,
     l10n.diagCutOff,

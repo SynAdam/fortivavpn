@@ -2343,6 +2343,11 @@ class SDe extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Bitte jemanden aus deinem Freundeskreis, der Fortiva auf Android oder einem Computer hat, die Einstellungen in Fortiva zu öffnen und auf \"$action\" zu tippen. Bitte die Person dann, auf \"$copy\" zu tippen und dir den Text in einer Nachricht zu schicken, und füge ihn hier ein, sobald er ankommt.';
+  }
+
+  @override
   String get peerReceivePhotograph => 'Codes deines Freundes fotografieren';
 
   @override
@@ -2507,6 +2512,9 @@ class SDe extends S {
   String get stageCommunity => 'Community-Server';
 
   @override
+  String get stageCommunityIos => 'Fortiva-Server (geteilt)';
+
+  @override
   String stageProgress(int n, int total) {
     return 'Schritt $n von $total';
   }
@@ -2518,8 +2526,16 @@ class SDe extends S {
   String get stageTryingCommunity => 'Community-Server werden versucht';
 
   @override
+  String get stageTryingCommunityIos =>
+      'Geteilte Fortiva-Server werden versucht';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       'Die Fortiva-Server haben sich hier nicht verbunden. Jetzt werden Community-Server versucht.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      'Deine Server haben sich hier nicht verbunden. Jetzt werden geteilte Fortiva-Server versucht.';
 
   @override
   String stageLastWorked(String server) {

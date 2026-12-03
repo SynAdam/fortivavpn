@@ -170,7 +170,7 @@ routing data's credits and licences, every Go module of the build with the
 full text of its licence and NOTICE files, the Go standard library's
 licence and the GNU GPL 3.0, which juju/ratelimit's LGPL-3.0 asks to travel
 with it. The tunnel channel answers `notices` with that text, and the app
-shows it on Flutter's licences page, opened from the licence dialog at the
+shows it on Flutter's licences page, opened from Open source licence at the
 bottom of Settings (`lib/services/tunnel_notices.dart`).
 
 ## Not done yet

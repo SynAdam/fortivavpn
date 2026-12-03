@@ -2171,6 +2171,11 @@ class SKo extends S {
   }
 
   @override
+  String peerReceiveBodyIos(String action, String copy) {
+    return 'Android 또는 컴퓨터에 Fortiva가 있는 친구에게 앱 안의 설정을 열고 \"$action\" 항목을 누르도록 부탁하세요. 그런 다음 \"$copy\" 버튼을 눌러 텍스트를 메시지로 보내 달라고 하고, 받으면 여기에 붙여 넣으세요.';
+  }
+
+  @override
   String get peerReceivePhotograph => '친구의 코드 촬영';
 
   @override
@@ -2328,6 +2333,9 @@ class SKo extends S {
   String get stageCommunity => '커뮤니티 서버';
 
   @override
+  String get stageCommunityIos => 'Fortiva 공용 서버';
+
+  @override
   String stageProgress(int n, int total) {
     return '$total단계 중 $n단계';
   }
@@ -2339,8 +2347,15 @@ class SKo extends S {
   String get stageTryingCommunity => '커뮤니티 서버를 시도하는 중';
 
   @override
+  String get stageTryingCommunityIos => 'Fortiva 공용 서버를 시도하는 중';
+
+  @override
   String get stageOwnFailedTryingCommunity =>
       '여기서는 Fortiva 서버에 연결되지 않았습니다. 지금 커뮤니티 서버를 시도합니다.';
+
+  @override
+  String get stageOwnFailedTryingCommunityIos =>
+      '여기서는 내 서버에 연결되지 않았습니다. 지금 Fortiva 공용 서버를 시도합니다.';
 
   @override
   String stageLastWorked(String server) {

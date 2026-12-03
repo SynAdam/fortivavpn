@@ -3723,6 +3723,12 @@ abstract class S {
   /// **'Ask a friend whose Fortiva connects to open Settings in Fortiva and tap {action}. Then get it from their phone in one of these ways.'**
   String peerReceiveBody(String action);
 
+  /// First text on that screen in the iOS app, in place of peerReceiveBody. Two sentences, shown as two numbered steps. The friend needs Fortiva on an Android phone or on a computer, where the friend's Settings row is. {action} is the name of that row, peerShareTitle, already translated. The iOS screen has one button, peerReceivePaste, so the second step says how the text gets here: the friend taps {copy}, the name of the friend's button peerShareCopy, already translated, and sends the text in a message.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a friend who has Fortiva on Android or a computer to open Settings in Fortiva and tap {action}. Then ask them to tap {copy} and send you the text in a message, and paste it here when it arrives.'**
+  String peerReceiveBodyIos(String action, String copy);
+
   /// Button that opens the phone's camera app to take a photo of the code on the friend's screen.
   ///
   /// In en, this message translates to:
@@ -4005,6 +4011,12 @@ abstract class S {
   /// **'Community servers'**
   String get stageCommunity;
 
+  /// Name of the second stage of the connect search in the iOS app, in place of stageCommunity: servers run by Fortiva and shared by everyone who uses the app. Write Fortiva as stageOwn does in this language. Also named inside stageNextTry and stageNextTryStarting, so it must read correctly there too.
+  ///
+  /// In en, this message translates to:
+  /// **'Fortiva shared servers'**
+  String get stageCommunityIos;
+
   /// Small line over the search: which stage runs now. n and total are already in the phone's digits. No percentage.
   ///
   /// In en, this message translates to:
@@ -4023,11 +4035,23 @@ abstract class S {
   /// **'Trying community servers'**
   String get stageTryingCommunity;
 
+  /// Home status line in the iOS app while it tries Fortiva's shared servers (stageCommunityIos), when this device's own servers were not tried first. In place of stageTryingCommunity.
+  ///
+  /// In en, this message translates to:
+  /// **'Trying Fortiva shared servers'**
+  String get stageTryingCommunityIos;
+
   /// Home status line once our own servers did not connect and the app tries community servers. Do not name how they are blocked.
   ///
   /// In en, this message translates to:
   /// **'Fortiva servers did not connect here. Trying community servers.'**
   String get stageOwnFailedTryingCommunity;
+
+  /// Home status line in the iOS app once this device's own servers did not connect and the app tries Fortiva's shared servers (stageCommunityIos). In place of stageOwnFailedTryingCommunity. "Your servers" as in myServersTitle. Do not say why they did not connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Your servers did not connect here. Trying Fortiva shared servers.'**
+  String get stageOwnFailedTryingCommunityIos;
 
   /// Checklist row while the app dials the server that worked last time on this network, before any check. server is a place name.
   ///

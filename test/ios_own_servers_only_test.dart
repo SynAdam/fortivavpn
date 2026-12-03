@@ -402,6 +402,16 @@ void main() {
         find.text('Community servers'),
         _ios ? findsNothing : findsOneWidget,
       );
+      // The second stage by the name it has on this platform.
+      expect(
+        find.text(
+          PathChecklist.stageName(
+            lookupS(const Locale('en')),
+            RouteKind.community,
+          ),
+        ),
+        _ios ? findsNothing : findsOneWidget,
+      );
       expect(find.text('Stage 1 of 1'), findsNothing);
       expect(find.text('Stage 1 of 2'), _ios ? findsNothing : findsOneWidget);
 
