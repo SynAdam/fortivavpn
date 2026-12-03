@@ -422,7 +422,7 @@ class AccountService {
     _stopsTunnel = true;
     try {
       await TunnelChannels.method
-          .invokeMethod<void>('forgetLink')
+          .invokeMethod<void>('forgetLink', TunnelStop.accountDeleted.arguments)
           .timeout(forgetLinkTimeout);
     } catch (e) {
       debugPrint('AccountService: could not clear the VPN configuration ($e)');

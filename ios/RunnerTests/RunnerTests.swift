@@ -67,6 +67,13 @@ final class MemoryReportedStart: ReportedStartKeeping {
     var startId: Int64?
 }
 
+/// The ends the extension kept, in memory.
+final class MemoryKeptEnds: TunnelEndKeeping {
+    var records: [TunnelRecord] = []
+    func all() -> [TunnelRecord] { records.sorted { $0.startId < $1.startId } }
+    func remove(_ startId: Int64) { records.removeAll { $0.startId == startId } }
+}
+
 final class FakeTunnel: TunnelControlling {
     var isUp = false
     var connected: [TunnelPayload] = []
@@ -80,7 +87,12 @@ final class FakeTunnel: TunnelControlling {
         completion(nil)
     }
 
-    func disconnect(completion: @escaping () -> Void) { completion() }
+    /// Why each stop was made.
+    var stops: [AppStop] = []
+    func disconnect(reason: AppStop, completion: @escaping () -> Void) {
+        stops.append(reason)
+        completion()
+    }
     func statusWord(completion: @escaping (String) -> Void) { completion("disconnected") }
     func vpnPermission(completion: @escaping (Bool) -> Void) { completion(true) }
     func setBlockAdult(_ on: Bool, completion: @escaping () -> Void) { completion() }
@@ -626,10 +638,10 @@ final class StatusTests: XCTestCase {
         let store = MemoryReportedStart()
         var flow = StatusFlow(reported: store)
         flow.beginStart(now: now)
-        XCTAssertEqual(flow.changed(to: .connecting, record: nil, now: now), "connecting")
-        XCTAssertEqual(flow.changed(to: .connected, record: nil, now: now + 900), "connected")
+        XCTAssertEqual(flow.changed(to: .connecting, record: nil, now: now), ["connecting"])
+        XCTAssertEqual(flow.changed(to: .connected, record: nil, now: now + 900), ["connected"])
         XCTAssertNil(flow.takeSeen(), "nothing has ended")
-        XCTAssertEqual(flow.changed(to: .disconnected, record: running, now: now + 200_600), "disconnected:killed")
+        XCTAssertEqual(flow.changed(to: .disconnected, record: running, now: now + 200_600), ["disconnected:killed"])
 
         let facts = try XCTUnwrap(flow.takeSeen())
         XCTAssertEqual(facts["record_state"] as? String, "running")
@@ -658,7 +670,7 @@ final class StatusTests: XCTestCase {
         flow.noteLaunch(status: .disconnected, record: running, bootMs: nil)
         XCTAssertEqual(flow.launchLine(status: .disconnected, record: running, bootMs: nil), "disconnected:killed")
         // iOS may tell the status again as the configuration loads.
-        XCTAssertEqual(flow.changed(to: .disconnected, record: running, now: now + 1_000), "disconnected")
+        XCTAssertEqual(flow.changed(to: .disconnected, record: running, now: now + 1_000), ["disconnected"])
         XCTAssertNil(store.startId)
         flow.filedAtLaunch()
         XCTAssertNil(store.startId, "not filed before Dart took it")
@@ -675,7 +687,7 @@ final class StatusTests: XCTestCase {
         _ = busy.changed(to: .connected, record: nil, now: now + 4_000)
         var next = record("running", startId: now + 3_000)
         next.updatedMs = now + 5_000
-        XCTAssertEqual(busy.changed(to: .disconnected, record: next, now: now + 6_000), "disconnected:killed")
+        XCTAssertEqual(busy.changed(to: .disconnected, record: next, now: now + 6_000), ["disconnected:killed"])
         busy.filedAtLaunch()
         XCTAssertEqual(later.startId, now + 3_000)
     }
@@ -753,6 +765,376 @@ final class StatusTests: XCTestCase {
 }
 
 // MARK: - Error codes
+
+/// Connect On Demand (OnDemand): on while the person wants Fortiva on, so a
+/// tunnel iOS ended comes back, and off for every stop on purpose.
+final class OnDemandTests: XCTestCase {
+    func record(_ state: String, stopCode: Int? = nil) -> TunnelRecord {
+        var record = TunnelRecord(startId: 1_700_000_000_000, state: state)
+        record.stopCode = stopCode
+        if let code = stopCode { record.stopReason = StopReason.word(rawValue: code) }
+        return record
+    }
+
+    func testOnlyAStartTheAppMadeTurnsItOn() {
+        XCTAssertEqual(OnDemand.wanted(after: .appStartConnected), true)
+        XCTAssertEqual(OnDemand.event(for: .connected, record: nil, appStart: true, appStopping: false, wasUp: false),
+                       .appStartConnected)
+        // A start iOS made on demand, or the person in Settings: left as it is.
+        XCTAssertNil(OnDemand.event(for: .connected, record: nil, appStart: false, appStopping: false, wasUp: false))
+        for status in [NEVPNStatus.connecting, .reasserting, .disconnecting] {
+            XCTAssertNil(OnDemand.event(for: status, record: nil, appStart: true, appStopping: false, wasUp: true))
+        }
+    }
+
+    /// The app's start waits to connect through the stop of the tunnel it
+    /// replaces, and ends when it connects or goes down.
+    func testAStartOfTheAppWaitsUntilItConnectsOrEnds() {
+        XCTAssertTrue(OnDemand.startStillWaits(true, after: .connecting, restarting: false))
+        XCTAssertTrue(OnDemand.startStillWaits(true, after: .disconnecting, restarting: true))
+        XCTAssertTrue(OnDemand.startStillWaits(true, after: .disconnected, restarting: true),
+                      "the old tunnel's stop, after the new start began")
+        XCTAssertFalse(OnDemand.startStillWaits(true, after: .connected, restarting: false))
+        XCTAssertFalse(OnDemand.startStillWaits(true, after: .connected, restarting: true))
+        XCTAssertFalse(OnDemand.startStillWaits(true, after: .disconnected, restarting: false))
+        XCTAssertFalse(OnDemand.startStillWaits(true, after: .invalid, restarting: false))
+        XCTAssertFalse(OnDemand.startStillWaits(false, after: .connecting, restarting: true))
+        XCTAssertFalse(OnDemand.startStillWaits(false, after: .disconnected, restarting: true))
+    }
+
+    func testEveryStopOnPurposeTurnsItOff() {
+        for stop in AppStop.allCases {
+            XCTAssertEqual(OnDemand.wanted(after: .appStop(stop)), false, stop.rawValue)
+        }
+        // The stops the app makes on purpose have Dart's words.
+        XCTAssertEqual(AppStop(word: "user"), .user)
+        XCTAssertEqual(AppStop(word: "allowance"), .allowance)
+        XCTAssertEqual(AppStop(word: "update"), .update)
+        XCTAssertEqual(AppStop(word: "account_deleted"), .accountDeleted)
+        XCTAssertEqual(AppStop(word: "slot_taken"), .slotTaken)
+        XCTAssertEqual(AppStop(word: nil), .other)
+        XCTAssertEqual(AppStop(word: 7), .other)
+        // Each has its own number in the log.
+        XCTAssertEqual(Set(AppStop.allCases.map { $0.number }).count, AppStop.allCases.count)
+        // The status changes of the app's own stop decide nothing more.
+        let stopped = record("stopped", stopCode: 1)
+        XCTAssertNil(OnDemand.event(for: .disconnected, record: stopped, appStart: false, appStopping: true,
+                                    wasUp: true))
+    }
+
+    /// The person turned the VPN off in Settings (iOS's userInitiated, 1),
+    /// with the app running or found at the next launch: off.
+    func testTheSwitchInSettingsTurnsItOff() {
+        let settings = record("stopped", stopCode: 1)
+        let event = OnDemand.event(for: .disconnected, record: settings, appStart: false, appStopping: false,
+                                   wasUp: true)
+        XCTAssertEqual(event, .stoppedOutsideApp(code: 1))
+        XCTAssertEqual(OnDemand.wanted(after: .stoppedOutsideApp(code: 1)), false)
+        XCTAssertEqual(OnDemand.launchEvent(status: .disconnected, record: settings, enabled: true),
+                       .stoppedOutsideApp(code: 1))
+    }
+
+    /// Another configuration took the slot or ours went away: off, so
+    /// choosing Fortiva again in Settings starts nothing by itself.
+    func testAnotherConfigurationTurnsItOff() {
+        for code in [5, 9, 10, 11, 12, 13] {
+            XCTAssertEqual(OnDemand.wanted(after: .stoppedOutsideApp(code: code)), false, "\(code)")
+        }
+        XCTAssertEqual(OnDemand.launchEvent(status: .disconnected, record: nil, enabled: false), .configurationOff)
+        XCTAssertEqual(OnDemand.launchEvent(status: .connected, record: nil, enabled: false), .configurationOff)
+        XCTAssertEqual(OnDemand.wanted(after: .configurationOff), false)
+        XCTAssertEqual(OnDemand.wanted(after: .appStop(.slotTaken)), false)
+    }
+
+    /// What it is there for: an end with no stop leaves it on, and so does
+    /// a lost network or any stop iOS makes for its own reasons.
+    func testAnEndIOSMadeLeavesItOn() {
+        XCTAssertEqual(OnDemand.event(for: .disconnected, record: record("running"), appStart: false,
+                                      appStopping: false, wasUp: true), .endedWithoutStop)
+        XCTAssertEqual(OnDemand.event(for: .invalid, record: nil, appStart: false, appStopping: false, wasUp: true),
+                       .endedWithoutStop)
+        XCTAssertNil(OnDemand.wanted(after: .endedWithoutStop))
+        for code in [0, 2, 3, 4, 6, 7, 8, 14, 15, 16, 17] {
+            XCTAssertNil(OnDemand.wanted(after: .stoppedOutsideApp(code: code)), "\(code)")
+        }
+        XCTAssertNil(OnDemand.launchEvent(status: .disconnected, record: record("running"), enabled: true))
+        for up in [NEVPNStatus.connected, .connecting, .reasserting, .disconnecting] {
+            XCTAssertNil(OnDemand.launchEvent(status: up, record: record("stopped", stopCode: 1), enabled: true))
+        }
+    }
+
+    /// A start the app did not make that failed: off, so iOS does not try
+    /// the same start over and over. A failed start of the app's own is
+    /// the connect's to handle.
+    func testAFailedStartFromOutsideTheAppTurnsItOff() {
+        let failed = record("failed")
+        XCTAssertEqual(OnDemand.event(for: .disconnected, record: failed, appStart: false, appStopping: false,
+                                      wasUp: false), .outsideStartFailed)
+        XCTAssertEqual(OnDemand.wanted(after: .outsideStartFailed), false)
+        XCTAssertNil(OnDemand.event(for: .disconnected, record: failed, appStart: true, appStopping: false,
+                                    wasUp: false))
+        XCTAssertEqual(OnDemand.launchEvent(status: .invalid, record: failed, enabled: true), .outsideStartFailed)
+    }
+
+    /// One rule, connect on any network, and the switch.
+    func testTheConfigurationHoldsOneConnectRule() throws {
+        let manager = NETunnelProviderManager()
+        XCTAssertFalse(OnDemand.differs(manager, from: false))
+        XCTAssertTrue(OnDemand.differs(manager, from: true))
+        OnDemand.set(manager, on: true)
+        XCTAssertTrue(manager.isOnDemandEnabled)
+        let rules = try XCTUnwrap(manager.onDemandRules)
+        XCTAssertEqual(rules.count, 1)
+        let rule = try XCTUnwrap(rules.first as? NEOnDemandRuleConnect)
+        XCTAssertEqual(rule.interfaceTypeMatch, .any)
+        XCTAssertNil(rule.ssidMatch)
+        XCTAssertNil(rule.dnsSearchDomainMatch)
+        XCTAssertNil(rule.probeURL)
+        XCTAssertFalse(OnDemand.differs(manager, from: true))
+        XCTAssertTrue(OnDemand.differs(manager, from: false))
+        OnDemand.set(manager, on: false)
+        XCTAssertFalse(manager.isOnDemandEnabled)
+        XCTAssertFalse(OnDemand.differs(manager, from: false))
+        // Another rule is not ours.
+        manager.isOnDemandEnabled = true
+        manager.onDemandRules = [NEOnDemandRuleDisconnect()]
+        XCTAssertTrue(OnDemand.differs(manager, from: true))
+    }
+
+    /// The configuration a connect saves starts with it off: it goes on
+    /// only once the start is connected.
+    func testAConnectSavesItOff() throws {
+        let manager = NETunnelProviderManager()
+        manager.isOnDemandEnabled = true
+        TunnelManager.configure(manager, try XCTUnwrap(TunnelPayload(arguments: ["link": testLink])))
+        OnDemand.set(manager, on: false)
+        XCTAssertFalse(manager.isOnDemandEnabled)
+        XCTAssertTrue(manager.isEnabled)
+    }
+}
+
+/// The end of a tunnel iOS ended and started again on demand: the new
+/// start replaces it in state.json, and the extension keeps it, so the app
+/// still reports disconnected:killed first.
+final class KeptEndTests: XCTestCase {
+    let now: Int64 = 1_700_000_000_000
+
+    func running(_ startId: Int64, alive: Int64? = nil) -> TunnelRecord {
+        var record = TunnelRecord(startId: startId, state: TunnelRecord.State.running)
+        record.updatedMs = alive ?? startId + 60_000
+        record.footprintMiB = 49.5
+        return record
+    }
+
+    func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testAStartKeepsOnlyAnEndWithNoStopSinceTheBoot() {
+        let boot = now - 3_600_000
+        XCTAssertTrue(TunnelEndStore.keeps(running(now), bootMs: boot))
+        XCTAssertTrue(TunnelEndStore.keeps(running(now), bootMs: nil))
+        XCTAssertFalse(TunnelEndStore.keeps(nil, bootMs: boot))
+        // Up when the phone went off: iOS did not end it on its own.
+        XCTAssertFalse(TunnelEndStore.keeps(running(boot - 120_000, alive: boot - 60_000), bootMs: boot))
+        var stopped = running(now)
+        stopped.state = TunnelRecord.State.stopped
+        stopped.stopCode = 1
+        XCTAssertFalse(TunnelEndStore.keeps(stopped, bootMs: boot))
+        var failed = running(now)
+        failed.state = TunnelRecord.State.failed
+        XCTAssertFalse(TunnelEndStore.keeps(failed, bootMs: boot))
+        var starting = running(now)
+        starting.state = TunnelRecord.State.starting
+        XCTAssertFalse(TunnelEndStore.keeps(starting, bootMs: boot))
+        var stopCodeOnly = running(now)
+        stopCodeOnly.stopCode = 15
+        XCTAssertFalse(TunnelEndStore.keeps(stopCodeOnly, bootMs: boot))
+    }
+
+    /// Each end in a file of its own, with its own time of last write, the
+    /// newest ten kept.
+    func testTheFilesKeepEachEndAsItWas() throws {
+        let dir = try folder()
+        let first = running(now, alive: now + 90_000)
+        XCTAssertTrue(TunnelEndStore.keep(first, in: dir))
+        let read = TunnelEndStore.all(in: dir)
+        XCTAssertEqual(read, [first.checked])
+        XCTAssertEqual(read.first?.lastAliveMs, now + 90_000, "the end keeps when it was last alive")
+        for i in 1...TunnelEndStore.limit + 2 {
+            TunnelEndStore.keep(running(now + Int64(i) * 1_000_000), in: dir)
+        }
+        let kept = TunnelEndStore.all(in: dir)
+        XCTAssertEqual(kept.count, TunnelEndStore.limit)
+        XCTAssertEqual(kept.first?.startId, now + 3_000_000, "the oldest go first")
+        XCTAssertEqual(kept.map { $0.startId }, kept.map { $0.startId }.sorted())
+        TunnelEndStore.remove(now + 3_000_000, in: dir)
+        XCTAssertEqual(TunnelEndStore.all(in: dir).count, TunnelEndStore.limit - 1)
+        // state.json and anything else in the folder are not ends.
+        TunnelRecordStore.write(running(now), to: dir.appendingPathComponent("state.json"))
+        XCTAssertEqual(TunnelEndStore.all(in: dir).count, TunnelEndStore.limit - 1)
+        // The file holds words and numbers only.
+        let name = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .first { $0.hasPrefix(TunnelEndStore.prefix) })
+        XCTAssertTrue(name.range(of: "^ended-[0-9]+\\.json$", options: .regularExpression) != nil, name)
+    }
+
+    /// The app saw the tunnel up; iOS ended it and started it again before
+    /// the app read state.json, which holds the new start.
+    func testADropSeenWhileTheAppRunsIsTheKeptEnd() throws {
+        let kept = MemoryKeptEnds()
+        let reported = MemoryReportedStart()
+        var flow = StatusFlow(reported: reported, kept: kept)
+        let first = running(now)
+        XCTAssertEqual(flow.changed(to: .connected, record: first, now: now + 1_000), ["connected"])
+        XCTAssertEqual(flow.upStartId, now)
+
+        let second = TunnelRecord(startId: now + 200_000, state: TunnelRecord.State.starting)
+        kept.records = [first]
+        XCTAssertEqual(flow.changed(to: .disconnected, record: second, now: now + 200_500), ["disconnected:killed"])
+        let facts = try XCTUnwrap(flow.takeSeen())
+        XCTAssertEqual(facts["footprint_mib"] as? Double, 49.5, "the facts of the tunnel that ended")
+        XCTAssertEqual(reported.startId, now)
+        XCTAssertTrue(kept.records.isEmpty, "reported, so deleted")
+
+        // The start iOS made comes up.
+        XCTAssertEqual(flow.changed(to: .connecting, record: nil, now: now + 200_600), ["connecting"])
+        var up = second
+        up.state = TunnelRecord.State.running
+        XCTAssertEqual(flow.changed(to: .connected, record: up, now: now + 201_000), ["connected"])
+        XCTAssertEqual(flow.upStartId, now + 200_000)
+    }
+
+    /// The app read state.json before the new start wrote over it, and
+    /// reported the end; the new start keeps that end afterwards. It is
+    /// not reported twice.
+    func testAnEndReportedBeforeTheNewStartKeptItIsNotReportedAgain() {
+        let kept = MemoryKeptEnds()
+        let reported = MemoryReportedStart()
+        var flow = StatusFlow(reported: reported, kept: kept)
+        let first = running(now)
+        _ = flow.changed(to: .connected, record: first, now: now + 1_000)
+        XCTAssertEqual(flow.changed(to: .disconnected, record: first, now: now + 200_500), ["disconnected:killed"])
+        _ = flow.takeSeen()
+        kept.records = [first]
+        XCTAssertEqual(flow.changed(to: .connecting, record: nil, now: now + 200_600), ["connecting"])
+        XCTAssertTrue(kept.records.isEmpty)
+        XCTAssertNil(flow.takeSeen())
+        // Nor at the next launch.
+        kept.records = [first]
+        var next = StatusFlow(reported: reported, kept: kept)
+        next.noteLaunch(status: .connected, record: running(now + 200_000), bootMs: nil)
+        XCTAssertEqual(next.launchLines(status: .connected, record: running(now + 200_000), bootMs: nil),
+                       ["connected"])
+        XCTAssertNil(next.takeAtLaunch(now: now + 600_000))
+        XCTAssertTrue(kept.records.isEmpty)
+    }
+
+    /// The app was suspended while iOS ended the tunnel and started it
+    /// again: the status is connected before and after. The end goes out
+    /// first, then connected again.
+    func testAnEndWhileSuspendedIsReportedBeforeTheNewTunnel() throws {
+        let kept = MemoryKeptEnds()
+        let reported = MemoryReportedStart()
+        var flow = StatusFlow(reported: reported, kept: kept)
+        let first = running(now)
+        _ = flow.changed(to: .connected, record: first, now: now + 1_000)
+        XCTAssertFalse(flow.endedMeanwhile())
+
+        kept.records = [first]
+        XCTAssertTrue(flow.endedMeanwhile())
+        let second = running(now + 300_000)
+        XCTAssertEqual(flow.changed(to: .connected, record: second, now: now + 900_000),
+                       ["disconnected:killed", "connected"])
+        XCTAssertEqual(try XCTUnwrap(flow.takeSeen())["footprint_mib"] as? Double, 49.5)
+        XCTAssertEqual(reported.startId, now)
+        XCTAssertTrue(kept.records.isEmpty)
+        XCTAssertFalse(flow.endedMeanwhile())
+        XCTAssertEqual(flow.upStartId, now + 300_000)
+        // Nothing more for the same status.
+        XCTAssertEqual(flow.changed(to: .connected, record: second, now: now + 901_000), [])
+    }
+
+    /// The app was closed: iOS ended the tunnel more than once and started
+    /// it again each time. The launch says disconnected:killed before
+    /// connected, and gives each end to Dart once, oldest first.
+    func testEndsWhileClosedAreEachFiledAtLaunch() throws {
+        let kept = MemoryKeptEnds()
+        let reported = MemoryReportedStart()
+        kept.records = [running(now + 400_000), running(now)]
+        let current = running(now + 800_000)
+        var flow = StatusFlow(reported: reported, kept: kept)
+        flow.noteLaunch(status: .connected, record: current, bootMs: now - 60_000)
+
+        let first = try XCTUnwrap(flow.takeAtLaunch(now: now + 900_000))
+        XCTAssertEqual(first["ended_ms"] as? Int64, now + 60_000)
+        XCTAssertNil(flow.takeAtLaunch(now: now + 900_000), "the next waits until Dart filed this one")
+        XCTAssertEqual(flow.launchLines(status: .connected, record: current, bootMs: now - 60_000),
+                       ["disconnected:killed", "connected"])
+        flow.filedAtLaunch()
+        XCTAssertEqual(kept.records.map { $0.startId }, [now + 400_000])
+        let second = try XCTUnwrap(flow.takeAtLaunch(now: now + 900_000))
+        XCTAssertEqual(second["ended_ms"] as? Int64, now + 460_000)
+        flow.filedAtLaunch()
+        XCTAssertTrue(kept.records.isEmpty)
+        XCTAssertNil(flow.takeAtLaunch(now: now + 900_000))
+        // The tunnel up now is not reported as ended.
+        XCTAssertNil(reported.startId)
+    }
+
+    /// The kept ends come before the end of the last tunnel, which ended
+    /// with no stop too and was not started again.
+    func testKeptEndsComeBeforeTheLastTunnelsOwn() throws {
+        let kept = MemoryKeptEnds()
+        let reported = MemoryReportedStart()
+        kept.records = [running(now)]
+        let last = running(now + 400_000)
+        var flow = StatusFlow(reported: reported, kept: kept)
+        flow.noteLaunch(status: .disconnected, record: last, bootMs: nil)
+        XCTAssertEqual(flow.launchLines(status: .disconnected, record: last, bootMs: nil), ["disconnected:killed"])
+
+        XCTAssertEqual(try XCTUnwrap(flow.takeAtLaunch(now: now + 900_000))["ended_ms"] as? Int64, now + 60_000)
+        flow.filedAtLaunch()
+        XCTAssertNil(reported.startId, "a kept end is deleted, not kept as reported")
+        XCTAssertEqual(try XCTUnwrap(flow.takeAtLaunch(now: now + 900_000))["ended_ms"] as? Int64, now + 460_000)
+        flow.filedAtLaunch()
+        XCTAssertEqual(reported.startId, now + 400_000)
+        XCTAssertNil(flow.takeAtLaunch(now: now + 900_000))
+    }
+
+    /// An end Dart has not filed stays kept for the next launch; one from
+    /// before the phone's boot, or reported already, is deleted.
+    func testAKeptEndWaitsForDartAndOldOnesGo() throws {
+        let kept = MemoryKeptEnds()
+        let reported = MemoryReportedStart()
+        let boot = now + 100_000
+        kept.records = [running(now), running(now + 200_000), running(now + 300_000)]
+        reported.startId = now + 300_000
+        var flow = StatusFlow(reported: reported, kept: kept)
+        flow.noteLaunch(status: .disconnected, record: nil, bootMs: boot)
+        XCTAssertEqual(kept.records.map { $0.startId }, [now + 200_000])
+        XCTAssertNotNil(flow.takeAtLaunch(now: now + 900_000))
+        // The app ended before Dart filed it.
+        var next = StatusFlow(reported: reported, kept: kept)
+        next.noteLaunch(status: .disconnected, record: nil, bootMs: boot)
+        XCTAssertNotNil(next.takeAtLaunch(now: now + 900_000))
+        next.filedAtLaunch()
+        XCTAssertTrue(kept.records.isEmpty)
+    }
+
+    /// Without kept ends nothing changes: a kill with no start after it is
+    /// reported from state.json, as before.
+    func testWithoutKeptEndsTheKillIsReportedAsBefore() {
+        var flow = StatusFlow(reported: MemoryReportedStart(), kept: MemoryKeptEnds())
+        _ = flow.changed(to: .connected, record: running(now), now: now + 1_000)
+        XCTAssertEqual(flow.changed(to: .disconnected, record: running(now), now: now + 9_000),
+                       ["disconnected:killed"])
+        XCTAssertNil(flow.upStartId)
+    }
+}
 
 final class ErrorCodeTests: XCTestCase {
     func testRefusingTheAlertIsPermissionDenied() {
@@ -1213,6 +1595,20 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(stats?["bytes_down"] as? Int, 20)
         XCTAssertEqual(stats?["network"] as? String, "wifi")
         XCTAssertEqual(stats?["metered"] as? Bool, false)
+    }
+
+    /// Each stop Dart makes on purpose reaches the tunnel with its reason,
+    /// and a stop without a word this build knows is still a stop.
+    func testADisconnectSaysWhy() {
+        let tunnel = FakeTunnel()
+        let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
+        for word in ["user", "allowance", "update", "account_deleted", "stalled", "failed", "restart"] {
+            XCTAssertNil(call(channel, "disconnect", ["reason": word]))
+        }
+        XCTAssertNil(call(channel, "disconnect", nil))
+        XCTAssertNil(call(channel, "disconnect", ["reason": "Something else"]))
+        XCTAssertEqual(tunnel.stops, [.user, .allowance, .update, .accountDeleted, .stalled, .failed, .restart,
+                                      .other, .other])
     }
 
     /// After the account is deleted the app asks once; a failure reaches

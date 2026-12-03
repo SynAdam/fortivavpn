@@ -1,0 +1,79 @@
+# iOS device tests: Connect On Demand
+
+These two tests need a real iPhone or iPad, because a simulator cannot run a
+VPN tunnel. They are tests L6 and L7 of the team's device checklist. Run them
+on both devices, with a debug build that Xcode installed on the device
+([README.md](README.md), "Build"), so that Xcode can attach to the tunnel
+extension. Keep the device connected to the Mac by cable.
+
+`python3 ios/device-kit/kit.py collect --label <test> --last <minutes>`
+prints the lines named below, with no private data
+([`device-kit/`](device-kit)).
+
+What the app does, so you know what to expect:
+
+- Once a connect made in the app is connected, the app turns on Connect On
+  Demand for its VPN configuration, with one rule: connect on any network.
+  The app writes `on demand 1 after event 1`.
+- When iOS ends the tunnel extension without a stop, iOS starts the tunnel
+  again from the stored configuration. The new start writes
+  `kept the end of the last start`, and the app still reports the end.
+- Every stop the app makes turns Connect On Demand off before the stop:
+  Disconnect, the daily allowance, Disconnect on the required update's
+  dialog, account deletion, and another VPN in the slot. The app writes
+  `on demand 0 after event N`.
+- When the person turns the VPN off in Settings, Connect On Demand must end
+  up off, so the VPN stays off.
+
+The switch called Connect On Demand is iOS's own. Find it in Settings > VPN
+(on the first page of Settings, or under General > VPN & Device Management >
+VPN): tap the (i) next to Fortiva VPN.
+
+## L6. iOS ends the extension, and the tunnel comes back
+
+1. Connect in the app and wait for Connected.
+2. Open the (i) screen of Fortiva VPN in Settings. Connect On Demand is on.
+3. In Xcode, choose Debug > Attach to Process and pick `tunnel-ext`. Wait
+   until the debug bar shows it attached.
+4. Choose Product > Stop. Xcode ends the extension without a stop, as iOS
+   does when it ends one for its memory. Note the time.
+5. Open a page in Safari. Within 30 seconds the VPN icon is back in the
+   status bar, Settings shows Connected, and the page loads. The app shows
+   Connected again with no tap.
+6. On the Mac: `python3 ios/device-kit/kit.py collect --label L6 --last 5`.
+   After the time of step 4 the tunnel's lines show `start`,
+   `kept the end of the last start` and `connected`, and no `stop N` line.
+7. Swipe the app away in the App Switcher. Run steps 3 to 6 again.
+8. Open the app. It shows Connected, with no error.
+
+Pass: the tunnel comes back with no tap in both runs, and `collect` shows
+`kept the end of the last start` in both.
+
+Record: the seconds from step 4 to the VPN icon, with the app open and with
+it swiped away. If the tunnel does not come back, record what Settings shows
+and whether Connect On Demand is still on.
+
+## L7. The VPN turned off in Settings stays off
+
+1. Connect in the app and wait for Connected.
+2. Open Settings > VPN and turn the Status switch off.
+3. Open the (i) screen of Fortiva VPN and note whether Connect On Demand is
+   on or off. This is what iOS did with it.
+4. For 2 minutes, open pages in Safari now and then. The VPN icon does not
+   come back, and Settings shows Not Connected.
+5. Open the app. It shows Disconnected and no error. On the (i) screen,
+   Connect On Demand is off.
+6. On the Mac: `python3 ios/device-kit/kit.py collect --label L7 --last 5`.
+   The tunnel's lines show `stop 1` for step 2.
+7. Swipe the app away in the App Switcher, then run steps 1 to 6 again,
+   with the app swiped away before step 2.
+8. Connect in the app, then tap Disconnect in the app. On the (i) screen,
+   Connect On Demand is off, and the VPN stays off for 2 minutes of pages in
+   Safari.
+
+Pass: the VPN stays off in every run, and Connect On Demand is off once the
+app has been opened.
+
+Record: what step 3 showed in each run, and the number in the `stop N` line
+of step 6. If the tunnel came back by itself, the test fails: record after how
+many seconds, and whether the app was open.

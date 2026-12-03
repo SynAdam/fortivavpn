@@ -570,7 +570,7 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
     final vpn = context.read<VpnService>();
     _setWaiting(true);
     try {
-      await vpn.disconnect();
+      await vpn.stopFor(TunnelStop.restart);
       await downSettled(vpn);
     } catch (e) {
       debugPrint('UpdateDialog: could not take the tunnel down ($e)');
@@ -588,6 +588,7 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
   Future<void> _disconnect() => stopConnecting(
     vpn: context.read<VpnService>(),
     flow: context.read<ConnectFlow>(),
+    reason: TunnelStop.update,
   );
 
   @override

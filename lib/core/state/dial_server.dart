@@ -72,7 +72,9 @@ Future<void> refreshAllowance({
     viaTunnel: Platform.isAndroid ? false : vpn.isConnected,
   );
   if (!dedicated.isBlocked) return;
-  if (vpn.isConnected || vpn.isConnecting) vpn.disconnect();
+  if (vpn.isConnected || vpn.isConnecting) {
+    vpn.stopFor(TunnelStop.allowance);
+  }
 }
 
 /// How long a tap with no servers of its own waits for them before it
@@ -196,13 +198,17 @@ Future<void> connectFromButton(
 /// The forced update dialog's Disconnect runs this too. The home screen
 /// does not run it for the second tap of a double tap on its button; see
 /// HomeScreen.doubleTapGuard.
+///
+/// [reason] is why, for the platform ([TunnelStop]): the person's own stop
+/// unless the caller says otherwise.
 Future<void> stopConnecting({
   required VpnService vpn,
   required ConnectFlow flow,
+  TunnelStop reason = TunnelStop.user,
 }) async {
   flow.stop();
   try {
-    await vpn.disconnect();
+    await vpn.stopFor(reason);
   } catch (e) {
     debugPrint('stopConnecting: $e');
   }
@@ -239,7 +245,7 @@ Future<void> reconnect({
     return;
   }
   _reconnecting = true;
-  await stopConnecting(vpn: vpn, flow: flow);
+  await stopConnecting(vpn: vpn, flow: flow, reason: TunnelStop.restart);
   await downSettled(vpn);
   if (again != _reconnects) return;
   _reconnecting = false;
@@ -560,7 +566,9 @@ Future<bool> askAllowance(VpnService vpn, DedicatedState dedicated) async {
     viaTunnel: Platform.isAndroid ? false : vpn.isConnected,
   );
   if (dedicated.isBlocked) {
-    if (vpn.isConnected || vpn.isConnecting) vpn.disconnect();
+    if (vpn.isConnected || vpn.isConnecting) {
+      vpn.stopFor(TunnelStop.allowance);
+    }
     return true;
   }
   if (dedicated.lastRefreshErred) throw const AllowanceUnanswered();

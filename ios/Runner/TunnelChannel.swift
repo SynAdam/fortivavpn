@@ -97,7 +97,9 @@ final class TunnelChannel {
             }
 
         case "disconnect":
-            tunnel.disconnect { reply(nil) }
+            // Dart says why it stops the tunnel (AppStop). Every stop turns
+            // Connect On Demand off first.
+            tunnel.disconnect(reason: AppStop(word: args["reason"])) { reply(nil) }
 
         case "getStatus":
             tunnel.statusWord { reply($0) }

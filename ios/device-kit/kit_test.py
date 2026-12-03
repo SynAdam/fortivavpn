@@ -815,6 +815,11 @@ class LogTests(unittest.TestCase):
                          ["start", "doors ready: 5", "connected", "sleep", "wake", "network changed",
                           "stop 1 (the person stopped it)"])
 
+    def test_a_start_that_kept_the_last_end_is_in_the_life(self):
+        # Connect On Demand started the tunnel again after iOS ended it.
+        self.assertTrue(kit.LIFE_LINES.match("kept the end of the last start"))
+        self.assertFalse(kit.LIFE_LINES.match("kept the end of the last start at 192.0.2.1"))
+
     def test_the_vpn_error_codes(self):
         codes = kit.vpn_errors(self.events)
         self.assertEqual(codes, {5: 2})
@@ -839,6 +844,10 @@ class LogTests(unittest.TestCase):
             event(21, "Runner", "channel error EXCEPTION while saving: another domain, code -1009"),
             event(22, "tunnel-ext", "other vpn: yes; scoped interfaces: tun 1, ipsec 0, ppp 0, tap 0, other 0"),
             event(23, "Runner", "other vpn: maybe"),
+            event(30, "Runner", "on demand 1 after event 1"),
+            event(31, "Runner", "on demand 0 after event 101"),
+            event(32, "Runner", "on demand save failed, code 5"),
+            event(33, "Runner", "on demand 2 after event 1"),
         ]))
         self.assertEqual(kit.app_lines(events), [
             "11:00:00 other vpn: no; scoped interfaces: tun 0, ipsec 0, ppp 0, tap 0, other 2",
@@ -846,6 +855,9 @@ class LogTests(unittest.TestCase):
             "11:00:12 other vpn: unknown",
             "11:00:20 channel error PERMISSION_DENIED: NEVPNErrorDomain code=5 (configurationReadWriteFailed)",
             "11:00:21 channel error EXCEPTION while saving: another domain, code -1009",
+            "11:00:30 on demand 1 after event 1",
+            "11:00:31 on demand 0 after event 101",
+            "11:00:32 on demand save failed, code 5",
         ])
         self.assertEqual(kit.vpn_errors(events), {5: 1})
         scan = kit.scan_events(events)

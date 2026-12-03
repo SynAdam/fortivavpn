@@ -117,13 +117,16 @@ void main() {
   late _FakeDiagnostics diagnostics;
   late VpnService service;
   late List<String> nativeCalls;
+  late List<Object?> nativeArguments;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     nativeCalls = [];
+    nativeArguments = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           nativeCalls.add(call.method);
+          nativeArguments.add(call.arguments);
           return null;
         });
     reporter = _CapturingReporter();
@@ -164,6 +167,9 @@ void main() {
     await service.reportVerifyFailure('edge.fortivavpn.com', uri, 'nope');
     expect(nativeCalls, contains('disconnect'));
     expect(nativeCalls.indexOf('disconnect'), 0);
+    // The connect gave up on this start: on iOS, Connect On Demand goes
+    // off with it.
+    expect(nativeArguments.first, {'reason': 'failed'});
   });
 
   test('a connect failure carries the diagnosis', () async {

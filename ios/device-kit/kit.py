@@ -1447,18 +1447,23 @@ def fetch_reports(tools: Tools, device: Device, tmp: Path, since: dt.datetime) -
 # Logs: the tunnel's life, and whether anything private is in them
 # ---------------------------------------------------------------------------
 
-# The extension's fixed lines (PacketTunnelProvider.swift).
+# The extension's fixed lines (PacketTunnelProvider.swift). "kept the end of
+# the last start" is a start that found the last tunnel ended with no stop, as
+# when iOS ended the extension and Connect On Demand started it again.
 LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed|sleep|wake"
-                        r"|doors ready: \d+|stop \d+)$")
+                        r"|doors ready: \d+|stop \d+|kept the end of the last start)$")
 # The app's fixed lines (ios/Runner): what its check for another VPN read
 # (NetworkFacts.vpnInterfaceIsUp, which the channel's otherVpn answers from
 # while our tunnel is down), with how many interfaces of each kind it saw,
 # and each error the channel sent for a connect (TunnelErrors), with its
-# code word and its NEVPNError code.
+# code word and its NEVPNError code, and each decision about Connect On
+# Demand (1 on, 0 off) with the number of the event behind it
+# (OnDemand.Event.number in TunnelManager.swift).
 APP_LINES = re.compile(r"^(?:other vpn: (?:yes|no); scoped interfaces: tun \d+, ipsec \d+, ppp \d+, tap \d+, other \d+"
                        r"|other vpn: unknown"
                        r"|channel error [A-Z_]+(?: while saving)?: "
-                       r"(?:NEVPNErrorDomain code=-?\d+|another domain, code -?\d+))$")
+                       r"(?:NEVPNErrorDomain code=-?\d+|another domain, code -?\d+)"
+                       r"|on demand [01] after event \d+|on demand save failed, code -?\d+)$")
 # NetworkExtension's error, as the app's channel words it ("[NEVPNErrorDomain]
 # code=5"), as its channel error line does ("NEVPNErrorDomain code=5"), and
 # as an NSError prints it ("Domain=NEVPNErrorDomain Code=5").

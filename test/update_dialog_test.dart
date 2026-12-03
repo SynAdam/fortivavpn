@@ -206,6 +206,15 @@ class _FakeVpn extends VpnService {
   /// test can look at the dialog while the tunnel is still coming down.
   Completer<void>? holdDisconnect;
 
+  /// Why each stop was made ([VpnService.stopFor]).
+  final stops = <TunnelStop>[];
+
+  @override
+  Future<void> stopFor(TunnelStop reason) {
+    stops.add(reason);
+    return super.stopFor(reason);
+  }
+
   @override
   Future<void> disconnect() async {
     disconnects++;
@@ -853,6 +862,9 @@ void main() {
       await tester.pump();
 
       expect(vpn.disconnects, 1);
+      // Down to come up again: on iOS Connect On Demand goes off until the
+      // new start is connected.
+      expect(vpn.stops, [TunnelStop.restart]);
       expect(vpn.connects, [_shared]);
       expect(find.byType(AlertDialog), findsOneWidget);
       await stopConnect(tester);
@@ -1028,6 +1040,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(vpn.disconnects, 1);
+      // The required update's stop, which on iOS turns Connect On Demand
+      // off.
+      expect(vpn.stops, [TunnelStop.update]);
       expect(vpn.connects, isEmpty);
       expect(find.byType(AlertDialog), findsOneWidget);
       // Back to where the dialog started: Connect, with the hint.

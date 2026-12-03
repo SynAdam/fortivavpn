@@ -41,13 +41,23 @@ Map<String, dynamic> _answer({required bool blocked}) => {
 };
 
 class _Vpn extends VpnService {
-  _Vpn() : super(events: VpnEventReporter(send: (_, _, _) async {}));
+  _Vpn({this.up = false})
+    : super(events: VpnEventReporter(send: (_, _, _) async {}));
+
+  /// Whether a tunnel is up.
+  final bool up;
+
+  /// Why each stop was made ([VpnService.stopFor]).
+  final stops = <TunnelStop>[];
 
   @override
-  bool get isConnected => false;
+  bool get isConnected => up;
 
   @override
   bool get isConnecting => false;
+
+  @override
+  Future<void> stopFor(TunnelStop reason) async => stops.add(reason);
 }
 
 void main() {
@@ -128,5 +138,33 @@ void main() {
     await dedicated.refresh();
 
     expect(await askAllowance(_Vpn(), dedicated), isTrue);
+  });
+
+  group('a spent allowance takes a tunnel that is up down', () {
+    DedicatedState spent() => DedicatedState(
+      fetch: ({bool? viaTunnel}) async =>
+          DedicatedConfigs.fromJson(_answer(blocked: true)),
+    );
+
+    // On iOS the reason turns Connect On Demand off with the stop, so iOS
+    // does not start the tunnel again while the allowance is spent.
+    test('when the connect flow asks', () async {
+      final vpn = _Vpn(up: true);
+      expect(await askAllowance(vpn, spent()), isTrue);
+      expect(vpn.stops, [TunnelStop.allowance]);
+    });
+
+    test('when the allowance is read again', () async {
+      final vpn = _Vpn(up: true);
+      await refreshAllowance(vpn: vpn, dedicated: spent());
+      expect(vpn.stops, [TunnelStop.allowance]);
+    });
+
+    test('and nothing is stopped while no tunnel is up', () async {
+      final vpn = _Vpn();
+      await refreshAllowance(vpn: vpn, dedicated: spent());
+      expect(await askAllowance(vpn, spent()), isTrue);
+      expect(vpn.stops, isEmpty);
+    });
   });
 }

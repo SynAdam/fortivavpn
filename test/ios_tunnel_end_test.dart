@@ -53,6 +53,13 @@ void main() {
   late List<Map<String, dynamic>> sent;
   late VpnEventReporter reporter;
 
+  /// The ends the native side gives at this launch, as TunnelEnds does:
+  /// one at a time, the next only once Dart has filed the one before. Each
+  /// launch ([service]) starts again from `answers['tunnelEndAtLaunch']`,
+  /// one end or a list of them.
+  var launchEnds = <Object?>[];
+  var launchGiven = false;
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     asked = [];
@@ -63,6 +70,16 @@ void main() {
     messenger.setMockMethodCallHandler(tunnel, (call) async {
       asked.add(call.method);
       if (call.method == 'getStatus') return 'disconnected';
+      if (call.method == 'tunnelEndAtLaunch') {
+        if (launchGiven || launchEnds.isEmpty) return null;
+        launchGiven = true;
+        return launchEnds.first;
+      }
+      if (call.method == 'tunnelEndAtLaunchFiled') {
+        if (launchGiven) launchEnds.removeAt(0);
+        launchGiven = false;
+        return null;
+      }
       return answers[call.method];
     });
     messenger.setMockStreamHandler(
@@ -89,6 +106,9 @@ void main() {
   });
 
   VpnService service({required bool ios}) {
+    final ends = answers['tunnelEndAtLaunch'];
+    launchEnds = ends is List ? [...ends] : [?ends];
+    launchGiven = false;
     VpnService.tunnelEndsOverride = ios;
     final vpn = VpnService(events: reporter, diagnostics: _NoDiagnostics());
     addTearDown(vpn.dispose);
@@ -243,7 +263,8 @@ void main() {
       service(ios: true);
       await settle();
 
-      expect(asked.where((m) => m == 'tunnelEndAtLaunch'), hasLength(1));
+      // Asked once more after the filed end: the native side has no other.
+      expect(asked.where((m) => m == 'tunnelEndAtLaunch'), hasLength(2));
       final row = sent.single;
       expect(row['type'], 'dropped');
       expect(row['error'], dropReasonKilled);
@@ -301,6 +322,53 @@ void main() {
       }
       expect(sent, hasLength(2));
       expect(sent[0]['client_ts'], sent[1]['client_ts']);
+    });
+
+    test('each end iOS kept while the app was away is filed once, oldest '
+        'first', () async {
+      // Connect On Demand started the tunnel again after each end, and the
+      // extension kept the end each new start replaced.
+      final first = DateTime.utc(2026, 12, 1, 20);
+      final second = DateTime.utc(2026, 12, 1, 21);
+      answers['tunnelEndAtLaunch'] = [
+        {..._answer, 'ended_ms': first.millisecondsSinceEpoch},
+        {..._answer, 'ended_ms': second.millisecondsSinceEpoch},
+        atLaunch,
+      ];
+      service(ios: true);
+      for (var i = 0; i < 100 && sent.length < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await settle();
+
+      expect(sent.map((e) => e['client_ts']), [
+        '2026-12-01T20:00:00.000Z',
+        '2026-12-01T21:00:00.000Z',
+        '2026-12-01T22:15:30.123Z',
+      ]);
+      for (final row in sent) {
+        expect(row['error'], dropReasonKilled);
+        expect((row['diag'] as Map)['found_at_launch'], isTrue);
+      }
+      expect(asked.where((m) => m == 'tunnelEndAtLaunchFiled'), hasLength(3));
+      expect(launchEnds, isEmpty);
+    });
+
+    test('a launch asks for no more ends than the extension keeps', () async {
+      answers['tunnelEndAtLaunch'] = [
+        for (var i = 0; i < VpnService.endsAtLaunch + 3; i++)
+          {..._answer, 'ended_ms': 1764600000000 + i * 1000},
+      ];
+      service(ios: true);
+      for (var i = 0; i < 200 && sent.length < VpnService.endsAtLaunch; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await settle();
+      expect(sent, hasLength(VpnService.endsAtLaunch));
+      expect(
+        asked.where((m) => m == 'tunnelEndAtLaunch'),
+        hasLength(VpnService.endsAtLaunch),
+      );
     });
 
     test('nothing is filed when the native side has none', () async {

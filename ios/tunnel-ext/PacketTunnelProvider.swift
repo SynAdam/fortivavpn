@@ -77,6 +77,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func start(_ done: @escaping (Error?) -> Void) {
         TunnelRecordStore.removeOldFiles()
+        // The last tunnel ended with no stop, and this start, for example
+        // one iOS made on demand, takes its place in state.json: its record
+        // is kept, so the app still reports that end.
+        let before = TunnelRecordStore.read()
+        if TunnelEndStore.keeps(before, bootMs: BootTime.ms()), let before = before {
+            TunnelEndStore.keep(before)
+            note("kept the end of the last start")
+            os_log("kept the end of the last start", log: log, type: .default)
+        }
         updateRecord { $0 = TunnelRecord(startId: TunnelRecord.nowMs(), state: TunnelRecord.State.starting) }
         note("start")
         os_log("start", log: log, type: .default)

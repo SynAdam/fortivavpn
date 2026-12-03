@@ -135,7 +135,8 @@ xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
 and the core request built from it, the tunnel interface's settings, the
 status lines and failure words, the error codes, the record in the app
 group, the NAT64 prefix reading, the network key, the channel's threading,
-the memory readings and their pace, the drop reports, the control fetch,
+the memory readings and their pace, the drop reports, Connect On Demand's
+rule and the ends kept for it, the control fetch,
 and FortivaCore's simulator slice on the app's link check, its control
 fetch and the extension's start up to the utun. The Go tests of the core
 run in `ios/core/build.sh`. A simulator cannot run a packet tunnel. iOS
@@ -149,6 +150,21 @@ status stays `disconnected`, and the app shows its error bar.
   the whole connect map in the VPN configuration as one versioned JSON
   object, and starts the extension. A start the app did not make (the
   Settings switch, a start by iOS) rebuilds the same tunnel from it.
+- **Connect On Demand.** Once a connect made in the app is connected, the
+  app turns on iOS's Connect On Demand for our configuration, with one
+  rule: connect on any network. When iOS ends the extension without a
+  stop, for example for its memory, iOS starts the tunnel again from the
+  stored connect map, as Android restarts a killed tunnel. Every stop the
+  app makes turns it off first, or iOS would start the tunnel again:
+  Disconnect, the daily allowance, Disconnect on the required update's
+  dialog, account deletion, another VPN in the slot, and the app's own
+  stops while it connects. Dart sends the reason with
+  `disconnect` (`TunnelStop`), and the app logs its number. The Settings
+  switch, another VPN configuration and a failed start the app did not make
+  turn it off too, while the app runs or at its next launch. A start from
+  the Settings switch does not turn it on. The rule is `OnDemand` in
+  `Runner/TunnelManager.swift`, and [DEVICE-TESTS.md](DEVICE-TESTS.md) has
+  its device tests.
 - **Account deletion.** Once the backend confirms it, the app stops the
   tunnel if it is up and saves the VPN configuration without the connect
   map (`forgetLink`). The configuration stays, so the next connect does not
@@ -191,9 +207,13 @@ status stays `disconnected`, and the app shows its error bar.
   neither is one that was up when the phone was switched off or restarted:
   its record's last write came before the phone's current boot, which the
   app reads on the phone only. Only numbers and the record's state word
-  are sent.
+  are sent. When Connect On Demand starts the tunnel again, the new start
+  keeps the record it replaces in `ended-<start id>.json` (the newest ten),
+  and the app reports that end first: `disconnected:killed` before the new
+  tunnel's lines, or at the next launch, where `tunnelEndAtLaunch` gives
+  each kept end in turn, oldest first.
 - **Logging.** Swift logs fixed words and numbers only, and the app
-  group holds only `state.json` with words and numbers.
+  group holds only `state.json` and the kept ends, with words and numbers.
 - **Memory.** The extension reads its `phys_footprint` and the Go
   runtime's memory every 10 seconds, and every second once the footprint
   passes 30 MiB, until it falls below 25 MiB or has stayed at or below
@@ -292,8 +312,16 @@ into every app.
   argument of `realPingDetail`, and `realPingConfig` (design PR 18).
 - **Checking the connection while the app is closed**, as Android does
   (design PR 19).
-- **Always-on and a kill switch**: On Demand rules and `includeAllNetworks`.
-  An extension iOS ended stays down until the person connects again.
+- **A kill switch** (`includeAllNetworks`). While the tunnel is down, for
+  example from the moment iOS ends the extension until Connect On Demand
+  has started it again, the phone's traffic goes outside it.
+- **Connect On Demand on a phone.** It has not run on one yet (device
+  tests L6 and L7). Apple does not say what iOS does with it when the
+  person turns the VPN off in Settings; the app turns it off when it runs
+  or next launches, and L7 records what iOS did.
+- **Connect On Demand after a start from Settings.** Only a connect made
+  in the app turns it on, so a tunnel started with the Settings switch
+  stays down after iOS ends it, as before.
 - **Taking the slot from another VPN on a tap.** `takeSlot` answers false
   and `otherVpnCount` nothing, as Dart expects, and the Dart side asks them
   on Android only.

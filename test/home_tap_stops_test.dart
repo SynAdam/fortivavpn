@@ -155,6 +155,15 @@ class _FakeVpn extends VpnService {
     }
   }
 
+  /// Why each stop was made ([VpnService.stopFor]).
+  final stops = <TunnelStop>[];
+
+  @override
+  Future<void> stopFor(TunnelStop reason) {
+    stops.add(reason);
+    return super.stopFor(reason);
+  }
+
   @override
   Future<void> disconnect() async {
     disconnects++;
@@ -270,6 +279,8 @@ void main() {
     await tapButton(tester);
 
     expect(vpn.disconnects, 1);
+    // The person's own stop, which on iOS turns Connect On Demand off.
+    expect(vpn.stops, [TunnelStop.user]);
     expect(vpn.connects, isEmpty);
     expect(find.text('Checking connection'), findsNothing);
     expect(find.text('Disconnecting'), findsOneWidget);

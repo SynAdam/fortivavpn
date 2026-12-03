@@ -595,7 +595,7 @@ class _AppBootstrapState extends State<_AppBootstrap> {
         // the shared links, so the tunnel comes down.
         final vpn = context.read<VpnService>();
         if (dedicated.isBlocked) {
-          unawaited(vpn.disconnect());
+          unawaited(vpn.stopFor(TunnelStop.allowance));
           return;
         }
         if (dedicated.lastRefreshFailed || dedicated.isLoading) {
@@ -610,7 +610,7 @@ class _AppBootstrapState extends State<_AppBootstrap> {
               }
               if (dedicated.isBlocked &&
                   (vpn.isConnected || vpn.isConnecting)) {
-                return vpn.disconnect();
+                return vpn.stopFor(TunnelStop.allowance);
               }
             }),
           );

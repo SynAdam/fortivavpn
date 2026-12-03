@@ -135,6 +135,10 @@ extension TunnelRecord {
     /// it, or else the last write of the file.
     var lastAliveMs: Int64 { stoppedMs ?? updatedMs }
 
+    /// The tunnel was up and ended with no stop from iOS: iOS ended the
+    /// extension, for example for its memory, or the extension crashed.
+    var endedWithoutStop: Bool { state == State.running && stopCode == nil }
+
     /// What the app sends with a drop about the tunnel this record is of
     /// (the channel's "tunnelEnd" and "tunnelEndAtLaunch"): numbers and the
     /// state word only, never the start id. Every age is counted to `now`,
@@ -308,11 +312,13 @@ enum TunnelRecordStore {
         return record.checked
     }
 
+    /// Writes the record. With `stamp`, its time of last write is now;
+    /// without, the record keeps its own, as a copy of an older record must.
     @discardableResult
-    static func write(_ record: TunnelRecord, to url: URL? = TunnelRecordStore.url) -> Bool {
+    static func write(_ record: TunnelRecord, to url: URL? = TunnelRecordStore.url, stamp: Bool = true) -> Bool {
         guard let url = url else { return false }
         var record = record.checked
-        record.updatedMs = TunnelRecord.nowMs()
+        if stamp { record.updatedMs = TunnelRecord.nowMs() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(record) else { return false }
@@ -330,5 +336,74 @@ enum TunnelRecordStore {
         for name in oldFiles {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
+    }
+}
+
+/// The records of tunnels that ended with no stop and that a later start
+/// replaced in state.json before the app reported them: iOS's Connect On
+/// Demand starts the tunnel again after iOS ends the extension, and the new
+/// start writes its own record. Each is a file of its own in the app group,
+/// `ended-<start id>.json`. Only the extension writes one, when a start
+/// finds the last record ended with no stop; only the app deletes one, once
+/// it has reported that end. So neither process rewrites a file the other
+/// writes.
+enum TunnelEndStore {
+    static let prefix = "ended-"
+    /// The most kept. A phone that piles up more ends than this before the
+    /// app runs again loses the oldest.
+    static let limit = 10
+
+    static var folder: URL? { TunnelIds.groupFolder }
+
+    /// Whether a start that found `record` in state.json keeps it: a
+    /// tunnel that ended with no stop since the phone last started. A
+    /// tunnel last alive before the boot was up when the phone went off,
+    /// and iOS did not end it on its own.
+    static func keeps(_ record: TunnelRecord?, bootMs: Int64?) -> Bool {
+        guard let record = record, record.endedWithoutStop else { return false }
+        if let boot = bootMs, record.lastAliveMs < boot { return false }
+        return true
+    }
+
+    /// Writes the record into its own file, then deletes the oldest files
+    /// beyond `limit`.
+    @discardableResult
+    static func keep(_ record: TunnelRecord, in folder: URL? = TunnelEndStore.folder) -> Bool {
+        guard let folder = folder else { return false }
+        let url = folder.appendingPathComponent("\(prefix)\(record.startId).json")
+        guard TunnelRecordStore.write(record, to: url, stamp: false) else { return false }
+        let kept = all(in: folder)
+        for old in kept.dropLast(limit) { remove(old.startId, in: folder) }
+        return true
+    }
+
+    /// Every record kept, oldest start first.
+    static func all(in folder: URL? = TunnelEndStore.folder) -> [TunnelRecord] {
+        guard let folder = folder,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
+            return []
+        }
+        let records = names
+            .filter { $0.hasPrefix(prefix) && $0.hasSuffix(".json") }
+            .compactMap { TunnelRecordStore.read(from: folder.appendingPathComponent($0)) }
+        return records.sorted { $0.startId < $1.startId }
+    }
+
+    static func remove(_ startId: Int64, in folder: URL? = TunnelEndStore.folder) {
+        guard let folder = folder else { return }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(prefix)\(startId).json"))
+    }
+}
+
+/// When the phone last started, from iOS's kern.boottime.
+enum BootTime {
+    /// In Unix milliseconds, or nil when iOS does not answer. Read on the
+    /// phone only: nothing read from it is sent.
+    static func ms() -> Int64? {
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.stride
+        guard sysctl(&mib, u_int(mib.count), &boot, &size, nil, 0) == 0, boot.tv_sec > 0 else { return nil }
+        return Int64(boot.tv_sec) * 1000 + Int64(boot.tv_usec) / 1000
     }
 }

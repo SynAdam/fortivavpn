@@ -34,6 +34,7 @@ import 'psiphon_entries.dart';
 import 'stall_watch.dart';
 import 'stored_from_background.dart';
 import 'tunnel_channels.dart';
+export 'tunnel_channels.dart' show TunnelStop;
 import 'vpn_event_reporter.dart';
 
 /// A fresh id for one connection attempt: 32 hex characters from the
@@ -458,9 +459,28 @@ class VpnService extends ChangeNotifier {
   /// ("tunnelEndAtLaunchFiled"), and no later launch gives it again. A
   /// launch that ends before then gives it again at the next one, with the
   /// same time, and the backend keeps one row of a type and time.
+  ///
+  /// iOS can end the tunnel more than once while the app is away, when
+  /// Connect On Demand starts it again each time. The native side then
+  /// gives the ends one at a time, oldest first, each once the one before
+  /// is filed, up to [endsAtLaunch].
   Future<void> _reportEndAtLaunch() async {
+    for (var i = 0; i < endsAtLaunch; i++) {
+      if (!await _reportOneEndAtLaunch()) return;
+    }
+  }
+
+  /// The most ends one launch files: the ten the iOS extension keeps
+  /// (TunnelEndStore.limit in ios/Shared/TunnelRecord.swift) and the last
+  /// tunnel's own.
+  @visibleForTesting
+  static const endsAtLaunch = 11;
+
+  /// Files one end found at launch ([_reportEndAtLaunch]). Answers whether
+  /// it did and told the native side, so the next one can be asked for.
+  Future<bool> _reportOneEndAtLaunch() async {
     final facts = await _tunnelEnd('tunnelEndAtLaunch');
-    if (facts.isEmpty) return;
+    if (facts.isEmpty) return false;
     final ended = facts.remove('ended_ms');
     final ran = facts['ran_s'];
     final ago = facts['alive_age_s'];
@@ -477,13 +497,15 @@ class VpnService extends ChangeNotifier {
         'found_at_launch': true,
       },
     );
-    if (!settled) return;
+    if (!settled) return false;
     try {
       await _methodChannel
           .invokeMethod<void>('tunnelEndAtLaunchFiled')
           .timeout(const Duration(seconds: 5));
+      return true;
     } catch (e) {
       debugPrint('VpnService: tunnelEndAtLaunchFiled: $e');
+      return false;
     }
   }
 
@@ -952,6 +974,15 @@ class VpnService extends ChangeNotifier {
   /// comes before it is about something else.
   bool _stopAnswered = false;
 
+  /// Why the next [disconnect] takes the tunnel down, when [stopFor] set
+  /// it. [disconnect] takes it at once and clears it.
+  TunnelStop? _nextStop;
+
+  /// Why the tunnel was last taken down on purpose: a start that comes
+  /// after that stop is stopped again for the same reason
+  /// ([_lateAfterStop]).
+  TunnelStop _lastStop = TunnelStop.user;
+
   /// Set by a stop during a start, and kept until the next attempt's dial
   /// has reached the platform. A "failed" before then cannot be that
   /// attempt's, because its start has not begun. It is the stopped start's.
@@ -1078,7 +1109,7 @@ class VpnService extends ChangeNotifier {
     switch (status) {
       case 'connected':
         _stoppedStartUntil = null;
-        unawaited(_stopPlatform());
+        unawaited(_stopPlatform(_lastStop));
         return true;
       case 'failed':
         _stoppedStartUntil = null;
@@ -1095,12 +1126,13 @@ class VpnService extends ChangeNotifier {
     }
   }
 
-  /// Ask the platform to take the tunnel down. Never throws, and gives up
-  /// after 3 seconds, because no caller can do more when the call fails.
-  Future<void> _stopPlatform() async {
+  /// Ask the platform to take the tunnel down, for [reason]. Never throws,
+  /// and gives up after 3 seconds, because no caller can do more when the
+  /// call fails.
+  Future<void> _stopPlatform(TunnelStop reason) async {
     try {
       await _methodChannel
-          .invokeMethod('disconnect')
+          .invokeMethod('disconnect', reason.arguments)
           .timeout(const Duration(seconds: 3), onTimeout: () => null);
     } catch (_) {}
   }
@@ -1620,7 +1652,7 @@ class VpnService extends ChangeNotifier {
   /// The drop is on record already, so this files nothing more.
   Future<void> dropStalled() async {
     if (!stalled) return;
-    await disconnect();
+    await stopFor(TunnelStop.stalled);
   }
 
   @visibleForTesting
@@ -2491,7 +2523,7 @@ class VpnService extends ChangeNotifier {
     final timeline = _timelineReport;
     try {
       await _methodChannel
-          .invokeMethod('disconnect')
+          .invokeMethod('disconnect', TunnelStop.failed.arguments)
           .timeout(const Duration(seconds: 3), onTimeout: () => null);
     } catch (_) {
       // A teardown that failed is not a reason to lose the report.
@@ -2926,7 +2958,7 @@ class VpnService extends ChangeNotifier {
       _failConnect('Could not start the tunnel. Try another location.');
       // Leave nothing half-started behind.
       _methodChannel
-          .invokeMethod('disconnect')
+          .invokeMethod('disconnect', TunnelStop.failed.arguments)
           .timeout(const Duration(seconds: 3), onTimeout: () => null);
     });
   }
@@ -3019,7 +3051,10 @@ class VpnService extends ChangeNotifier {
       // users picking another server.
       _status = VpnStatus.connecting;
       try {
-        await _methodChannel.invokeMethod('disconnect');
+        await _methodChannel.invokeMethod(
+          'disconnect',
+          TunnelStop.restart.arguments,
+        );
       } catch (_) {}
       // Brief pause to let the tunnel fully tear down
       await Future.delayed(const Duration(milliseconds: 500));
@@ -3340,13 +3375,18 @@ class VpnService extends ChangeNotifier {
   /// is verified. The screen shows "Disconnecting" from this call on. What
   /// the attempt still has in flight gives up (see [_attemptRun]), and
   /// nothing it reports afterwards is shown as a connection or a failure.
+  ///
+  /// The platform hears why: [TunnelStop.user], or what [stopFor] gave.
   Future<void> disconnect() async {
-    if (_status == VpnStatus.error) return _dropFailure();
+    final reason = _nextStop ?? TunnelStop.user;
+    _nextStop = null;
+    if (_status == VpnStatus.error) return _dropFailure(reason);
     if (_status == VpnStatus.disconnecting) {
       // Already stopping. Asking the platform again costs nothing.
-      return _stopPlatform();
+      return _stopPlatform(reason);
     }
     if (!_status.isActive && !_isVerifying && !_isEnablingVpn) return;
+    _lastStop = reason;
 
     final run = ++_attemptRun;
     final starting = _status == VpnStatus.connecting || _isEnablingVpn;
@@ -3374,7 +3414,7 @@ class VpnService extends ChangeNotifier {
           notifyListeners();
         }
       });
-      await _methodChannel.invokeMethod('disconnect');
+      await _methodChannel.invokeMethod('disconnect', reason.arguments);
       if (run == _attemptRun) _stopAnswered = true;
     } on PlatformException catch (e) {
       _errorMessage = e.message ?? 'Disconnection failed';
@@ -3388,7 +3428,7 @@ class VpnService extends ChangeNotifier {
   /// while the connect flow moves on to the next door. The user ended the
   /// search, so the failure is no longer the result to show. It was
   /// reported when it happened.
-  Future<void> _dropFailure() async {
+  Future<void> _dropFailure(TunnelStop reason) async {
     _attemptRun++;
     _errorMessage = null;
     _errorNeedsVpnSettings = false;
@@ -3399,7 +3439,15 @@ class VpnService extends ChangeNotifier {
     notifyListeners();
     // A failed attempt has already been taken down. A stop still makes
     // sure, because a half-started tunnel would hold the phone's routes.
-    await _stopPlatform();
+    await _stopPlatform(reason);
+  }
+
+  /// Take the tunnel down for [reason], as [disconnect] does for the
+  /// person's own stop. A stand-in that overrides [disconnect] still gets
+  /// the call.
+  Future<void> stopFor(TunnelStop reason) {
+    _nextStop = reason;
+    return disconnect();
   }
 
   /// Get current connection duration

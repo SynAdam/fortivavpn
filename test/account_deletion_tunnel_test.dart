@@ -69,10 +69,14 @@ void main() {
   /// What each forgetLink call saw of the deletion around it.
   late List<({bool deleting, bool stopsTunnel})> seen;
 
+  /// The arguments of each forgetLink call.
+  late List<Object?> forgetArguments;
+
   void answerForgetWith(Future<Object?> Function() answer) {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
       if (call.method != 'forgetLink') return null;
+      forgetArguments.add(call.arguments);
       seen.add((
         deleting: DeviceService.deleting,
         stopsTunnel: AccountService.stopsTunnel,
@@ -89,6 +93,7 @@ void main() {
     });
     calls = [];
     seen = [];
+    forgetArguments = [];
     answerForgetWith(() async => null);
     account().backendDelete = () async {};
     AccountService.iosOverride = true;
@@ -119,6 +124,8 @@ void main() {
       await account().deleteAccount();
       expect(backendDone, isTrue);
       expect(calls, ['forgetLink']);
+      // On iOS the stop turns Connect On Demand off, for this reason.
+      expect(forgetArguments.single, {'reason': 'account_deleted'});
       expect(seen.single.deleting, isTrue);
       expect(seen.single.stopsTunnel, isTrue);
       expect(AccountService.stopsTunnel, isFalse);
