@@ -127,3 +127,33 @@ func TestTheChecksTakeTheAppsArguments(t *testing.T) {
 		}
 	}
 }
+
+// realPingConfig is the iOS app's: it takes the arguments the app sends to
+// Android, refuses a field it does not have, and answers "refused" for a
+// check that did not run. The desktop pipe does not have it.
+func TestRealPingConfigIsAnIOSCall(t *testing.T) {
+	ctx := context.Background()
+	ios := handler(true)
+	params := json.RawMessage(`{"config":"not json","url":"https://probe.example/generate_204","timeoutMs":3000,"splitter":"tlshello,10-20,1-2","timed":true}`)
+	got, err := ios(ctx, "realPingConfig", params)
+	if err != nil {
+		t.Fatalf("realPingConfig with the app's arguments: %v", err)
+	}
+	if detail := got.(map[string]any); detail["ms"] != int64(-1) || detail["refused"] != true || detail["error"] != "config could not be read" {
+		t.Errorf("a config that is not JSON: %v", detail)
+	}
+	if got, err := ios(ctx, "realPingConfig", json.RawMessage(`{"config":"{}","url":"https://probe.example/","timeoutMs":3000}`)); err != nil || got.(map[string]any)["refused"] != true {
+		t.Errorf("a config with no outbounds: %v %v", got, err)
+	}
+	if _, err := ios(ctx, "realPingConfig", json.RawMessage(`{"config":"{}","timeout":3000}`)); code(err) != control.CodeBadRequest {
+		t.Errorf("a misspelt field: %v, want %s", err, control.CodeBadRequest)
+	}
+	if _, err := handler(false)(ctx, "realPingConfig", params); code(err) != control.CodeUnknownMethod {
+		t.Errorf("desktop realPingConfig: %v, want %s", err, control.CodeUnknownMethod)
+	}
+	// realPingDetail takes the url too.
+	detail, err := ios(ctx, "realPingDetail", json.RawMessage(`{"link":"not a link","url":"ftp://probe.example/"}`))
+	if err != nil || detail.(map[string]any)["ms"] != int64(-1) {
+		t.Errorf("realPingDetail with a url: %v %v", detail, err)
+	}
+}

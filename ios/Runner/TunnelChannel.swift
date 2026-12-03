@@ -133,6 +133,22 @@ final class TunnelChannel {
                 reply(check(method, params: params, tunnelUp: up))
             }
 
+        case "realPingConfig":
+            // A variant test's own config (lib/services/variant_tests.dart),
+            // checked by FortivaCore in the app. While our tunnel is up it
+            // runs only when the checks are bound around it, as reach does.
+            // A check that did not run answers "refused", which Dart reads
+            // as nothing to report.
+            guard let params = Self.configParams(args) else {
+                return reply(Self.refused("config could not be read"))
+            }
+            let up = tunnel.isUp
+            background { [self] in
+                checks.wait()
+                defer { checks.signal() }
+                reply(checkConfig(params, tunnelUp: up))
+            }
+
         case "reach":
             // The control fetch (lib/services/connect_diagnostics.dart)
             // made by FortivaCore on the phone's own interface while our
@@ -241,8 +257,8 @@ final class TunnelChannel {
 
         default:
             // connectPsiphon and forgetPsiphon (no Psiphon on iOS),
-            // realPingConfig (design PR 18), testConnection and localSocks
-            // (no local port on iOS), and Android's own calls.
+            // testConnection and localSocks (no local port on iOS), and
+            // Android's own calls.
             reply(FlutterMethodNotImplemented)
         }
     }
@@ -337,15 +353,36 @@ final class TunnelChannel {
     /// The core's parameters for a door check, from what Dart sent
     /// (lib/services/ping_service.dart): the link, and when Dart sent them,
     /// the backend's outbound for the door, the app's TLS hello split, how
-    /// long to wait for data and whether to time the check, which Android
-    /// takes too. A timed check answers with Android's timeline. Nil
-    /// without a link.
+    /// long to wait for data, whether to time the check and the address to
+    /// fetch, which Android takes too. A timed check answers with Android's
+    /// timeline. Nil without a link.
     static func checkParams(_ args: [String: Any]) -> [String: Any]? {
         guard let link = args["link"] as? String, !link.isEmpty else { return nil }
-        var params: [String: Any] = ["link": link]
+        var params = commonCheckParams(args)
+        params["link"] = link
         if let outbound = args["doorOutbound"] as? String, !outbound.isEmpty {
             params["doorOutbound"] = outbound
         }
+        return params
+    }
+
+    /// The core's parameters for a variant test's config, from what Dart
+    /// sent (PingService.readConfig): the config, the address to fetch, how
+    /// long to wait, the app's split and whether to time the check. Nil
+    /// without a config. The core refuses a check without the address or
+    /// the wait.
+    static func configParams(_ args: [String: Any]) -> [String: Any]? {
+        guard let config = args["config"] as? String, !config.isEmpty else { return nil }
+        var params = commonCheckParams(args)
+        params["config"] = config
+        return params
+    }
+
+    /// What door checks and config checks both take from Dart: the split,
+    /// the wait, whether to time the check, and the address to fetch. What
+    /// Dart sends empty or false is left out.
+    private static func commonCheckParams(_ args: [String: Any]) -> [String: Any] {
+        var params: [String: Any] = [:]
         if let splitter = args["splitter"] as? String, !splitter.isEmpty {
             params["splitter"] = splitter
         }
@@ -355,7 +392,16 @@ final class TunnelChannel {
         if args["timed"] as? Bool == true {
             params["timed"] = true
         }
+        if let url = args["url"] as? String, !url.isEmpty {
+            params["url"] = url
+        }
         return params
+    }
+
+    /// The answer of a config check that did not run: nothing was dialled,
+    /// so Dart reports nothing.
+    static func refused(_ why: String) -> [String: Any] {
+        ["ms": -1, "refused": true, "error": why]
     }
 
     /// The core's parameters for the control fetch, from what Dart sent:
@@ -386,6 +432,19 @@ final class TunnelChannel {
             return (answer.result as? NSNumber)?.intValue ?? -1
         }
         return answer.map ?? ["ms": -1, "error": answer.message ?? "no answer"]
+    }
+
+    /// One check of a variant test's config through FortivaCore, in the
+    /// app. With our tunnel up it runs only bound around the tunnel.
+    private func checkConfig(_ params: [String: Any], tunnelUp: Bool) -> [String: Any] {
+        guard ensureCore() else { return Self.refused("the core did not start") }
+        let bound = bindChecks(tunnelUp: tunnelUp)
+        if tunnelUp && !(bound && aroundTunnel) {
+            return Self.refused("the check cannot go around the tunnel")
+        }
+        updateNat64(throughTunnel: false)
+        let answer = core.call("realPingConfig", params)
+        return answer.map ?? Self.refused(answer.message ?? "no answer")
     }
 }
 

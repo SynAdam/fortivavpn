@@ -36,7 +36,8 @@ type Options struct {
 	Place func() map[string]any
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
-	// "selfCheck", and "checkLink" for the app's connect. The extension starts a tunnel in
+	// "selfCheck", "checkLink" for the app's connect, and "realPingConfig"
+	// for the app's variant tests. The extension starts a tunnel in
 	// two steps, and the second step takes a file descriptor, so it is a
 	// function of the binding of its own (FortivaAttachTun) rather than a
 	// call.
@@ -78,8 +79,8 @@ func Handler(o Options) control.Handler {
 			return eng.Stats(p.Beat), nil
 
 		case "realPing", "realPingDetail":
-			// {link, doorOutbound?, splitter?, timeoutMs?, timed?}, as the
-			// app sends them to Android (engine.Check).
+			// {link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}, as
+			// the app sends them to Android (engine.Check).
 			var p engine.Check
 			if err := Decode(params, &p); err != nil {
 				return nil, err
@@ -201,6 +202,17 @@ func iosCall(ctx context.Context, eng *engine.Engine, method string, params json
 		}
 		online := p.Online == nil || *p.Online
 		return eng.SelfCheck(ctx, online), nil
+
+	case "realPingConfig":
+		// A variant test's config: {config, url, timeoutMs, splitter?,
+		// timed?}, as the app sends them to Android (engine.ConfigCheck).
+		// The app checks with it, not the extension. The answer is
+		// realPingDetail's, or "refused" for a check that did not run.
+		var p engine.ConfigCheck
+		if err := Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return eng.CheckConfig(ctx, p), nil
 
 	case "checkLink":
 		// Whether the core can read a link and make its outbound, without

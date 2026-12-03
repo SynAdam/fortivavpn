@@ -133,8 +133,12 @@ The calls: `hello`, `status`, `prepare` (the connect arguments of the app's
 channel; answers with the state `connecting`, or with the state `failed`
 and a reason, or `NOT_CONNECTED` when a `stop` or another `prepare`
 replaced it meanwhile), `stop`, `tunnelStats`, `realPing` and
-`realPingDetail` (`{link, doorOutbound?, splitter?, timeoutMs?, timed?}`,
-as the desktop pipe takes them), `setNat64` (`{prefixes, ipv4}`, from the system's
+`realPingDetail` (`{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}`,
+as the desktop pipe takes them), the app's `realPingConfig`
+(`{config, url, timeoutMs, splitter?, timed?}`: checks the first outbound
+of a whole config with the lists a door's outbound is held to, and answers
+as `realPingDetail` does, or with `refused` and nothing dialled when it
+cannot run the check), `setNat64` (`{prefixes, ipv4}`, from the system's
 path), `networkChanged`, `selfCheck` (`{online?}`; answers words and
 numbers only), `diagnostics`, `logs`, and the app's `reach`
 (`{urls, timeoutMs?, answer?}`: asks the addresses at once and answers

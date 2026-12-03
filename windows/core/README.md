@@ -196,8 +196,8 @@ Where a call has a twin on the app's mobile channel
 | `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?, doorOutbounds?, ownDoors?, moveBackEverySec?, sessionSampleMs?, sessionStallMs?, sessionBusyBytes?}` | the status, `connecting`; the outcome arrives through `watch` |
 | `disconnect` | | the status |
 | `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
-| `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?}` | milliseconds, or -1 |
-| `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
+| `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?, url?}` | milliseconds, or -1 |
+| `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
 | `place` | | `{time_zone?}`, an IANA name |
 | `diagnostics` | | `{core, xray, state, failure?, failure_error?, network?, core_log}` |
 | `logs` | `{lines}` | the last lines of the log |
@@ -544,8 +544,9 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - The build option that dials a backend helper through `dialerProxy` inside
   the iOS extension (see "iOS will dial the helper through `dialerProxy`"
   above).
-- `realPingDetail` does not take Android's `url` yet, and
-  `realPingConfig` is not there (design PR 18, iOS readiness notes).
+- The service does not answer `realPingConfig`, which only the iOS
+  binding has, and the desktop app does not send `url` with its checks
+  (design PR 18).
 - The router's agent (`internal/agent`) sends no door outbounds, own doors
   or session settings yet.
 - After a network change, a tunnel with standby doors keeps the

@@ -746,9 +746,9 @@ func pinServers(ctx context.Context, settings map[string]any, names *lookups) (s
 		addr, err := names.addr(ctx, address)
 		switch {
 		case errors.Is(err, errNoAddresses):
-			return "", errors.New("its server's name has no addresses")
+			return "", &LookupError{"its server's name has no addresses"}
 		case err != nil:
-			return "", errors.New("its server's name does not resolve")
+			return "", &LookupError{"its server's name does not resolve"}
 		}
 		server["address"] = addr.String()
 		if i == 0 {
@@ -757,6 +757,14 @@ func pinServers(ctx context.Context, settings map[string]any, names *lookups) (s
 	}
 	return first, nil
 }
+
+// LookupError is a backend outbound whose server's name did not resolve.
+// The outbound itself passed the lists. A variant test's check reads it as a
+// check that failed on the phone's network, not as a config it cannot use
+// (PingConfig). The error never names the host.
+type LookupError struct{ msg string }
+
+func (e *LookupError) Error() string { return e.msg }
 
 // keepName puts name, the host the outbound named its server by, where the
 // core would otherwise have taken it from that server's address: the TLS or

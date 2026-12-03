@@ -375,3 +375,33 @@ func TestTheAppsCheckTakesTheDoorsOutbound(t *testing.T) {
 		t.Fatalf("realPing of the dead link: %s %+v", r.Result, r.Error)
 	}
 }
+
+// A variant test's config through FortivaCore's call: the app's check of a
+// whole config, with the backend's url and wait. A config the check cannot
+// use answers "refused" and dials nothing.
+func TestTheAppsCheckOfAVariantTestsConfig(t *testing.T) {
+	url, addr := web(t)
+	link := door(t, addr)
+	if r := initBinding(t, map[string]any{"process": "app"}); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	u, err := neturl.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := fmt.Sprintf(`{"outbounds":[{"tag":"proxy","protocol":"vless",`+
+		`"settings":{"vnext":[{"address":"127.0.0.1","port":%s,"users":[{"id":%q,"encryption":"none","level":8}]}]},`+
+		`"streamSettings":{"network":"tcp","security":"none","sockopt":{"dialerProxy":"fragment"}}},`+
+		`{"tag":"fragment","protocol":"freedom","settings":{"fragment":{"packets":"tlshello","length":"100-200","interval":"10-20"}}}],`+
+		`"log":{"loglevel":"none"}}`, u.Port(), testUUID)
+	params := map[string]any{"config": config, "url": url, "timeoutMs": 2000, "splitter": "tlshello,10-20,1-2", "timed": true}
+	r := call(t, "realPingConfig", params)
+	if !r.OK || strings.Contains(string(r.Result), `"ms":-1`) || strings.Contains(string(r.Result), `"refused"`) ||
+		!strings.Contains(string(r.Result), `"timed":true`) {
+		t.Fatalf("realPingConfig: %s %+v", r.Result, r.Error)
+	}
+	params["config"] = strings.Replace(config, `"protocol":"vless"`, `"protocol":"wireguard"`, 1)
+	if r := call(t, "realPingConfig", params); !r.OK || !strings.Contains(string(r.Result), `"refused":true`) {
+		t.Fatalf("a WireGuard config: %s %+v", r.Result, r.Error)
+	}
+}

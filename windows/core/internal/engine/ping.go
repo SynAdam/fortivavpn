@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/netip"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -43,6 +44,8 @@ const (
 	// maxPingError keeps the end of the core's error, where it puts the
 	// most specific cause.
 	maxPingError = 120
+	// maxCheckURL is the longest url a check takes.
+	maxCheckURL = 2048
 )
 
 // Check is one door check as the app asks for it: the arguments of the
@@ -69,6 +72,11 @@ type Check struct {
 	// It needs the engine's dialer (InstallDoorTrace); without it the
 	// check runs as an untimed one and its answer has no "timed".
 	Timed bool `json:"timed,omitempty"`
+	// URL is what the check fetches through the door, an http or https
+	// address, or "" for the engine's own (Options.PingURL). The app sends
+	// one for a variant test, whose address the backend sets. A check with
+	// one it cannot use fails at once and dials nothing (checkURL).
+	URL string `json:"url,omitempty"`
 }
 
 // wait is how long c waits for data.
@@ -127,6 +135,12 @@ func (e *Engine) check(parent context.Context, c Check, detail bool) map[string]
 	ctx, cancel := context.WithDeadline(parent, started.Add(wait))
 	defer cancel()
 
+	target, err := e.checkURL(c.URL)
+	if err != nil {
+		out["error"] = err.Error()
+		return out
+	}
+
 	var tl *timeline
 	if c.Timed && dialerInstalled.Load() {
 		tl = &timeline{}
@@ -141,7 +155,7 @@ func (e *Engine) check(parent context.Context, c Check, detail bool) map[string]
 
 	if door := e.doorCheck(ctx, l, c, tl); door != nil {
 		if inst, err := tl.boot(door.Config); err == nil {
-			e.measure(ctx, parent, inst, door.Host, door.Port, wait, detail, out, tl)
+			e.measure(ctx, parent, inst, door.Host, door.Port, target, wait, detail, out, tl)
 			return out
 		}
 	}
@@ -171,8 +185,27 @@ func (e *Engine) check(parent context.Context, c Check, detail bool) map[string]
 		}
 		return out
 	}
-	e.measure(ctx, parent, inst, host, l.Port, wait, detail, out, tl)
+	e.measure(ctx, parent, inst, host, l.Port, target, wait, detail, out, tl)
 	return out
+}
+
+// errCheckURL is a check's url that the check cannot fetch. The error never
+// quotes it.
+var errCheckURL = errors.New("the check's url could not be used")
+
+// checkURL is what a check with url fetches: the engine's own address when
+// url is "", else url when it is an absolute http or https address with a
+// host and no user name or password in it.
+func (e *Engine) checkURL(raw string) (string, error) {
+	if raw == "" {
+		return e.opts.PingURL, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" ||
+		u.User != nil || u.Opaque != "" || len(raw) > maxCheckURL {
+		return "", errCheckURL
+	}
+	return raw, nil
 }
 
 // doorCheck is what the check of c dials with the backend's outbound, or
@@ -240,12 +273,12 @@ func (e *Engine) linkAddr(ctx context.Context, l *link.Link, tl *timeline) (neti
 	return a, nil
 }
 
-// measure runs the two requests through inst within ctx, closes inst, and
-// writes the outcome to out. With detail, a plain TCP connection to host
-// and port runs beside them, and a failed check says how it went. A port
-// of 0 leaves it out. That connection has its own wait (tcpTimeout), on
-// parent, as before the check had one wait for everything.
-func (e *Engine) measure(ctx, parent context.Context, inst *core.Instance, host string, port int, wait time.Duration, detail bool, out map[string]any, tl *timeline) {
+// measure runs the two requests for target through inst within ctx, closes
+// inst, and writes the outcome to out. With detail, a plain TCP connection
+// to host and port runs beside them, and a failed check says how it went. A
+// port of 0 leaves it out. That connection has its own wait (tcpTimeout),
+// on parent, as before the check had one wait for everything.
+func (e *Engine) measure(ctx, parent context.Context, inst *core.Instance, host string, port int, target string, wait time.Duration, detail bool, out map[string]any, tl *timeline) {
 	defer inst.Close()
 	type reach struct {
 		outcome string
@@ -259,7 +292,7 @@ func (e *Engine) measure(ctx, parent context.Context, inst *core.Instance, host 
 			tcp <- reach{outcome, took.Milliseconds()}
 		}()
 	}
-	ms, err := e.fetch(ctx, inst, wait, tl)
+	ms, err := e.fetch(ctx, inst, target, wait, tl)
 	out["ms"] = ms
 	if ms >= 0 {
 		return
@@ -271,12 +304,12 @@ func (e *Engine) measure(ctx, parent context.Context, inst *core.Instance, host 
 	}
 }
 
-// fetch requests the check's URL through inst twice, the second time on
-// the first request's connection when the door keeps it open, and returns
-// the faster of the two in milliseconds. It returns -1 and why when either
-// failed or did not end before ctx's deadline, which is the check's wait.
-// A timed check also records the timeline.
-func (e *Engine) fetch(ctx context.Context, inst *core.Instance, wait time.Duration, tl *timeline) (int64, error) {
+// fetch requests target through inst twice, the second time on the first
+// request's connection when the door keeps it open, and returns the faster
+// of the two in milliseconds. It returns -1 and why when either failed or
+// did not end before ctx's deadline, which is the check's wait. A timed
+// check also records the timeline.
+func (e *Engine) fetch(ctx context.Context, inst *core.Instance, target string, wait time.Duration, tl *timeline) (int64, error) {
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		deadline = time.Now().Add(wait)
@@ -303,10 +336,10 @@ func (e *Engine) fetch(ctx context.Context, inst *core.Instance, wait time.Durat
 		},
 	})
 	first := time.Now()
-	cold, err := fetchOnce(firstCtx, client, e.opts.PingURL)
+	cold, err := fetchOnce(firstCtx, client, target)
 	coldOK, warm := err == nil, cold
 	if coldOK {
-		warm, err = fetchOnce(reqCtx, client, e.opts.PingURL)
+		warm, err = fetchOnce(reqCtx, client, target)
 	}
 	if tl != nil {
 		reply.Lock()

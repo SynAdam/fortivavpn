@@ -70,7 +70,8 @@ typedef VariantResultSender =
 /// * the diagnostics setting must be on;
 /// * nothing the user waits on may be under way ([idle]), with no other
 ///   native test running and no candidate run, and, when the backend says
-///   so, the tunnel must be down;
+///   so, the tunnel must be down. The app's own requests may not go
+///   through the tunnel either, or the result could not be sent;
 /// * the phone must have a network, and a control site must answer, or a
 ///   phone that simply lost its connection would report every variant as
 ///   blocked;
@@ -344,10 +345,14 @@ class VariantTester {
     }
   }
 
-  /// Whether a test may start now.
+  /// Whether a test may start now. Not while the app's own requests go
+  /// through the tunnel, as they do on iOS and the desktop while it is up:
+  /// nothing the test found could be sent ([_throughTunnel]), so it waits
+  /// for a moment when it can be.
   bool _free(VariantTestParams params) =>
       _idle() &&
       !(params.onlyWhenTunnelDown && _tunnelUp()) &&
+      !_throughTunnel() &&
       _checksRunning() == 0 &&
       !CandidateProber.anyRunning;
 

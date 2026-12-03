@@ -8,6 +8,7 @@ import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
 import 'package:fortiva_vpn/api/server_clock.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
+import 'package:fortiva_vpn/core/tunnel_core.dart';
 import 'package:fortiva_vpn/data/models/connection_data.dart';
 import 'package:fortiva_vpn/data/models/probe_candidate.dart';
 import 'package:fortiva_vpn/data/models/variant_test.dart';
@@ -1407,6 +1408,24 @@ void main() {
       expect(dial.link, isNull);
     });
 
+    test('on iOS a link is read as on Android, whose core iOS runs', () {
+      addTearDown(() => TunnelCore.platformForTest = null);
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        TunnelCore.platformForTest = platform;
+        expect(
+          VariantTester.linkOf(of(reality)),
+          isNotNull,
+          reason: '$platform',
+        );
+        expect(
+          VariantTester.linkOf(of(tlsOff)),
+          isNotNull,
+          reason: '$platform',
+        );
+        expect(VariantTester.linkOf(of(tlsBare)), isNull, reason: '$platform');
+      }
+    });
+
     test('the link stays a stand-in that cannot pass for a server', () {
       final link = VariantTester.linkOf(of(reality), android: true)!;
       expect(link.id, 'variant-1');
@@ -1535,18 +1554,40 @@ void main() {
       ]);
     });
 
-    test(
-      'nothing is sent while the app\'s requests go through the tunnel',
-      () async {
-        final r = Rig()..through = true;
-        await r.load([row(1)]);
+    test('no test runs while the app\'s requests go through the tunnel, '
+        'and it runs once they do not', () async {
+      final r = Rig()..through = true;
+      await r.load([row(1)]);
 
-        await r.run();
+      await r.run();
 
-        expect(r.checkedIds, [1]);
-        expect(r.sends, 0);
-      },
-    );
+      expect(r.checkedIds, isEmpty);
+      expect(r.sends, 0);
+      expect(r.tester.pendingCount, 1);
+
+      r.through = false;
+      await r.run();
+
+      expect(r.checkedIds, [1]);
+      expect(r.reportedIds, [
+        [1],
+      ]);
+    });
+
+    test('a run stops when the app\'s requests start to go through the '
+        'tunnel, and nothing is sent', () async {
+      final r = Rig();
+      await r.load([row(1), row(2)]);
+      r.during = (dial) {
+        if (dial.test.assignmentId == 1) r.through = true;
+      };
+
+      await r.run();
+
+      expect(r.checkedIds, [1]);
+      expect(r.sends, 0);
+      expect(r.tester.pendingCount, 1);
+    });
 
     test('a report that failed for a reason a second try can get past is '
         'sent once more', () async {

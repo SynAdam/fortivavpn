@@ -309,8 +309,9 @@ into every app.
   network until they time out. With one server they close, and their apps
   connect again on the new network ([`windows/core`](../windows/core),
   "Not done yet").
-- **Server tests as Android runs them**, on iOS and the desktop: the `url`
-  argument of `realPingDetail`, and `realPingConfig` (design PR 18).
+- **Server tests as Android runs them.** The app has them (`realPingConfig`
+  and the `url` argument of `realPingDetail`, design PR 18), but they are
+  switched off for iOS and have not run on a phone yet.
 - **Checking the connection while the app is closed**, as Android does.
   Part of it still differs from Android, and it has not run on a phone
   yet (design PR 19, clients issue #497).

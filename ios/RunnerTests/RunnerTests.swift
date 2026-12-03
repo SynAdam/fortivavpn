@@ -1524,21 +1524,99 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(call(channel, "realPing", args) as? Int, 80)
         for method in ["realPingDetail", "realPing"] {
             let sent = core.params(of: method).last ?? [:]
-            XCTAssertEqual(Set(sent.keys), ["link", "doorOutbound", "splitter", "timeoutMs", "timed"], method)
+            XCTAssertEqual(Set(sent.keys), ["link", "doorOutbound", "splitter", "timeoutMs", "timed", "url"], method)
             XCTAssertEqual(sent["link"] as? String, testLink)
             XCTAssertEqual(sent["doorOutbound"] as? String, outbound)
             XCTAssertEqual(sent["splitter"] as? String, "tlshello,10-20,1-2")
             XCTAssertEqual(sent["timeoutMs"] as? Int, 8000)
             XCTAssertEqual(sent["timed"] as? Bool, true)
+            XCTAssertEqual(sent["url"] as? String, "https://example.net/generate_204")
         }
 
         // What Dart leaves out or sends empty or false is left out.
-        _ = call(channel, "realPing", ["link": testLink, "doorOutbound": "", "splitter": "", "timed": false])
+        _ = call(channel, "realPing", ["link": testLink, "doorOutbound": "", "splitter": "", "timed": false, "url": ""])
         XCTAssertEqual(Set((core.params(of: "realPing").last ?? [:]).keys), ["link"])
 
         // No link, no check: nothing reaches the core.
         XCTAssertEqual(call(channel, "realPing", ["doorOutbound": outbound]) as? Int, -1)
         XCTAssertEqual(core.params(of: "realPing").count, 2)
+    }
+
+    /// A variant test's config check hands FortivaCore what Dart sent for
+    /// it (PingService.readConfig) and nothing else, and answers with the
+    /// core's map. Without a config, or when the core gives no map, the
+    /// check is refused, which Dart reads as nothing to report.
+    func testAConfigCheckPassesTheArgumentsDartSends() {
+        let core = FakeCore()
+        core.answers["realPingConfig"] = CoreAnswer(ok: true, result: ["ms": 70, "elapsedMs": 75, "timed": true], code: nil, message: nil)
+        let channel = TunnelChannel(tunnel: FakeTunnel(), core: core, facts: FakeFacts())
+        let config = #"{"outbounds":[{"tag":"proxy","protocol":"vless"}],"log":{"loglevel":"none"}}"#
+        let args: [String: Any] = [
+            "config": config, "url": "https://example.net/generate_204", "timeoutMs": 6000,
+            "splitter": "tlshello,10-20,1-2", "timed": true, "link": testLink, "doorOutbound": "{}",
+        ]
+        let answer = call(channel, "realPingConfig", args) as? [String: Any]
+        XCTAssertEqual(answer?["ms"] as? Int, 70)
+        XCTAssertNil(answer?["refused"])
+        let sent = core.params(of: "realPingConfig").last ?? [:]
+        XCTAssertEqual(Set(sent.keys), ["config", "url", "timeoutMs", "splitter", "timed"])
+        XCTAssertEqual(sent["config"] as? String, config)
+        XCTAssertEqual(sent["url"] as? String, "https://example.net/generate_204")
+        XCTAssertEqual(sent["timeoutMs"] as? Int, 6000)
+        XCTAssertEqual(sent["splitter"] as? String, "tlshello,10-20,1-2")
+        XCTAssertEqual(sent["timed"] as? Bool, true)
+        // With the tunnel down the check reads the network's own NAT64 facts.
+        XCTAssertEqual(core.params(of: "setNat64").last?["ipv4"] as? Bool, false)
+        XCTAssertFalse(core.calls.contains { $0.onMain })
+
+        // No config: refused, and the core is not asked.
+        for missing: [String: Any] in [[:], ["config": ""], ["config": 3, "url": "https://example.net/"]] {
+            let refused = call(channel, "realPingConfig", missing) as? [String: Any]
+            XCTAssertEqual(refused?["refused"] as? Bool, true)
+            XCTAssertEqual(refused?["ms"] as? Int, -1)
+        }
+        XCTAssertEqual((call(channel, "realPingConfig", nil) as? [String: Any])?["refused"] as? Bool, true)
+        XCTAssertEqual(core.params(of: "realPingConfig").count, 1)
+
+        // A core that answers with an error: refused too.
+        core.answers["realPingConfig"] = CoreAnswer(ok: false, result: nil, code: "BAD_REQUEST", message: "params")
+        let failed = call(channel, "realPingConfig", ["config": config]) as? [String: Any]
+        XCTAssertEqual(failed?["refused"] as? Bool, true)
+    }
+
+    /// While our tunnel is up a config check runs only when the checks are
+    /// bound around it, with the network's own NAT64 facts; otherwise it is
+    /// refused and the core is not asked to check.
+    func testAConfigCheckWhileUpRunsOnlyAroundTheTunnel() {
+        let core = FakeCore()
+        core.answers["realPingConfig"] = CoreAnswer(ok: true, result: ["ms": 60, "elapsedMs": 65], code: nil, message: nil)
+        let tunnel = FakeTunnel()
+        tunnel.isUp = true
+        let facts = FakeFacts()
+        let channel = TunnelChannel(tunnel: tunnel, core: core, facts: facts)
+        let args: [String: Any] = ["config": "{}", "url": "https://example.net/generate_204", "timeoutMs": 6000]
+
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": false], code: nil, message: nil)
+        XCTAssertEqual((call(channel, "realPingConfig", args) as? [String: Any])?["refused"] as? Bool, true)
+        XCTAssertTrue(core.params(of: "realPingConfig").isEmpty)
+
+        core.answers["bindChecks"] = CoreAnswer(ok: false, result: nil, code: "BAD_REQUEST", message: "no")
+        facts.interface = 7
+        XCTAssertEqual((call(channel, "realPingConfig", args) as? [String: Any])?["refused"] as? Bool, true)
+        XCTAssertTrue(core.params(of: "realPingConfig").isEmpty)
+
+        facts.interface = nil
+        XCTAssertEqual((call(channel, "realPingConfig", args) as? [String: Any])?["refused"] as? Bool, true)
+        XCTAssertTrue(core.params(of: "realPingConfig").isEmpty)
+
+        core.answers["bindChecks"] = CoreAnswer(ok: true, result: ["bound": true, "aroundTunnel": true], code: nil, message: nil)
+        facts.interface = 5
+        XCTAssertEqual((call(channel, "realPingConfig", args) as? [String: Any])?["ms"] as? Int, 60)
+        XCTAssertEqual(core.params(of: "realPingConfig").count, 1)
+        XCTAssertEqual(core.params(of: "bindChecks").last?["interface"] as? Int, 5)
+        XCTAssertEqual(core.params(of: "setNat64").last?["ipv4"] as? Bool, false)
+        let order = core.methods.filter { ["bindChecks", "setNat64", "realPingConfig"].contains($0) }
+        XCTAssertEqual(Array(order.suffix(3)), ["bindChecks", "setNat64", "realPingConfig"])
     }
 
     /// Dart asks every platform with the core to prepare the timed check.
@@ -1585,7 +1663,7 @@ final class ChannelTests: XCTestCase {
         XCTAssertEqual(call(channel, "getStatus", nil) as? String, "disconnected")
         XCTAssertEqual(call(channel, "ipv6Route", nil) as? Bool, true)
         XCTAssertNil(call(channel, "prepareTimedChecks", nil))
-        for missing in ["connectPsiphon", "forgetPsiphon", "realPingConfig", "testConnection", "localSocks"] {
+        for missing in ["connectPsiphon", "forgetPsiphon", "testConnection", "localSocks"] {
             XCTAssertTrue((call(channel, missing, nil) as AnyObject) === FlutterMethodNotImplemented, missing)
         }
         // No answer from the extension is null, never zeros.
