@@ -734,6 +734,19 @@ final class ErrorCodeTests: XCTestCase {
         let error = NSError(domain: NEVPNErrorDomain, code: 1, userInfo: [NSLocalizedDescriptionKey: testLink])
         XCTAssertEqual(TunnelErrors.message(for: error), "[\(NEVPNErrorDomain)] code=1")
     }
+
+    /// The error the channel sends has the code and the message above, also
+    /// now that each one is written to the log as well.
+    func testTheChannelErrorCarriesTheCodeAndTheMessage() {
+        let denied = NSError(domain: NEVPNErrorDomain, code: NEVPNError.Code.configurationReadWriteFailed.rawValue,
+                             userInfo: [NSLocalizedDescriptionKey: "permission denied"])
+        let sent = TunnelErrors.flutter(denied, saving: true)
+        XCTAssertEqual(sent.code, "PERMISSION_DENIED")
+        XCTAssertEqual(sent.message, "[\(NEVPNErrorDomain)] code=5")
+        XCTAssertNil(sent.details)
+        let other = NSError(domain: NSURLErrorDomain, code: -1009, userInfo: [NSLocalizedDescriptionKey: testLink])
+        XCTAssertEqual(TunnelErrors.flutter(other, saving: false).code, "EXCEPTION")
+    }
 }
 
 // MARK: - The record in the app group
@@ -952,6 +965,22 @@ final class ThroughputSampleTests: XCTestCase {
 }
 
 final class NetworkFactTests: XCTestCase {
+    /// What vpnInterfaceIsUp answers, and the counts of its log line: a
+    /// name with tun, ipsec, ppp or tap in it is a VPN's, and the counts
+    /// add up to the names.
+    func testScopedInterfacesCountTheKindsOfTheVpnCheck() {
+        let none = ScopedInterfaces(names: ["en0", "pdp_ip0"])
+        XCTAssertFalse(none.vpnUp)
+        XCTAssertEqual([none.tun, none.ipsec, none.ppp, none.tap, none.other], [0, 0, 0, 0, 2])
+        let some = ScopedInterfaces(names: ["en0", "utun4", "ipsec0", "ppp0", "tap1", "utun5"])
+        XCTAssertTrue(some.vpnUp)
+        XCTAssertEqual([some.tun, some.ipsec, some.ppp, some.tap, some.other], [2, 1, 1, 1, 1])
+        for name in ["utun3", "ipsec2", "ppp0", "tap0"] {
+            XCTAssertTrue(ScopedInterfaces(names: [name]).vpnUp, name)
+        }
+        XCTAssertFalse(ScopedInterfaces(names: [String]()).vpnUp)
+    }
+
     func testTheNat64PrefixIsReadFromASynthesizedAddress() {
         func bytes(_ text: String) -> [UInt8] {
             var raw = in6_addr()

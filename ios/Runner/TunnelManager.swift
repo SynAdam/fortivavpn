@@ -6,6 +6,7 @@
 import Flutter
 import Foundation
 import NetworkExtension
+import os.log
 
 /// Turns NEVPNStatus changes into the lines the status stream carries
 /// (`fortiva/tunnel/status`), in Android's words. Kept apart
@@ -392,7 +393,37 @@ enum TunnelErrors {
     }
 
     static func flutter(_ error: Error, saving: Bool) -> FlutterError {
-        FlutterError(code: code(for: error, saving: saving), message: message(for: error), details: nil)
+        let word = Self.code(for: error, saving: saving)
+        write(error, code: word, saving: saving)
+        return FlutterError(code: word, message: message(for: error), details: nil)
+    }
+
+    private static let log = OSLog(subsystem: "com.example.fortivavpn", category: "tunnel")
+
+    /// One line in the unified log for each error the channel sends, in
+    /// fixed words and the error's number, so a test on a phone can record
+    /// what each iOS version sends. The error's description, which may be
+    /// in the phone's language, is not logged.
+    static func write(_ error: Error, code: String, saving: Bool) {
+        let ns = error as NSError
+        let number = ns.code
+        if ns.domain != NEVPNErrorDomain {
+            if saving {
+                os_log("channel error EXCEPTION while saving: another domain, code %{public}ld",
+                       log: log, type: .default, number)
+            } else {
+                os_log("channel error EXCEPTION: another domain, code %{public}ld", log: log, type: .default, number)
+            }
+        } else if code == permissionDenied {
+            os_log("channel error PERMISSION_DENIED: NEVPNErrorDomain code=%{public}ld", log: log, type: .default, number)
+        } else if code == permissionBlocked {
+            os_log("channel error PERMISSION_BLOCKED: NEVPNErrorDomain code=%{public}ld", log: log, type: .default, number)
+        } else if saving {
+            os_log("channel error EXCEPTION while saving: NEVPNErrorDomain code=%{public}ld",
+                   log: log, type: .default, number)
+        } else {
+            os_log("channel error EXCEPTION: NEVPNErrorDomain code=%{public}ld", log: log, type: .default, number)
+        }
     }
 }
 

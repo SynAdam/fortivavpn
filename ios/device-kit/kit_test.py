@@ -119,8 +119,8 @@ class ScrubTests(unittest.TestCase):
         # a zone, punctuation or a letter after it.
         before = [",", "/", ":", "=", "'", "\"", "[", "(", "_", "-", ".", "...", "x.", "failed.", "x:", "x=", "?ip=",
                   "/v1/peers/", "ip", "v6_", "%2F", "%2E", "。", "…", "\t"]
-        after = ["", ",", "/", ":443", ".", "]", ")", "'", "\"", "\nnext", "_", "-", "x", ".443", ".53.1", "/24", ";",
-                 "/status", "…"]
+        after = ["", ",", "/", ":443", ":443:", ":51000", ":51000:", ":", ".", "]", ")", "'", "\"", "\nnext", "_", "-",
+                 "x", ".443", ".53.1", "/24", ";", "/status", "…"]
         for address in ["198.51.100.7", "2001:db8:85a3::8a2e:370:7334", "2001:db8:85a3:1234:5678:8a2e:370:7334",
                         "::ffff:198.51.100.7", "fe80::1%en0", "2001:db8::198.51.100.7"]:
             for b in before:
@@ -128,7 +128,7 @@ class ScrubTests(unittest.TestCase):
                     text = f"dial {b}{address}{a} end"
                     out, found = kit.scrub(text)
                     self.assertGreaterEqual(found["address"], 1, text)
-                    for piece in ["198.51", "51.100", "100.7", "db8", "85a3", "8a2e", "7334", "fe80"]:
+                    for piece in ["198.51", "51.100", "100.7", ".7", "db8", "85a3", "8a2e", "7334", "fe80"]:
                         self.assertNotIn(piece, out, text)
 
     def test_an_ipv6_address_with_a_zone_or_a_port_and_no_brackets_goes(self):
@@ -138,6 +138,109 @@ class ScrubTests(unittest.TestCase):
             out, found = kit.scrub(text)
             self.assertEqual(out, want, text)
             self.assertEqual(found, {"address": 1}, text)
+
+    def test_an_ipv6_address_with_a_zone_goes_in_every_form(self):
+        # A zone as iOS and Go write it, in brackets with a port, in a URL
+        # as %25, as a number, and in capitals. The interface's name goes
+        # with the address.
+        for text, want in [("2001:db8::1%en0", "<ipv6>"), ("2001:db8::1%utun3 up", "<ipv6> up"),
+                           ("[2001:db8::1%en0]:443", "[<ipv6>]:443"), ("2001:db8::1%25en0", "<ipv6>"),
+                           ("[2001:db8::1%25en0]:443", "[<ipv6>]:443"), ("2001:DB8::A:B%EN0", "<ipv6>"),
+                           ("2001:db8::7%pdp_ip0", "<ipv6>"), ("2001:db8::1%2 up", "<ipv6> up"),
+                           ("dial tcp [2001:db8::1%en0]:443: i/o timeout", "dial tcp [<ipv6>]:443: i/o timeout"),
+                           ("dial tcp [2001:db8::5%25en0]:443: i/o timeout", "dial tcp [<ipv6>]:443: i/o timeout"),
+                           ("x [2001:db8::1%2525en0]:443", "x [<ipv6>]:443")]:
+            out, found = kit.scrub(text)
+            self.assertEqual(out, want, text)
+            self.assertEqual(found, {"address": 1}, text)
+        for text in ["http://[2001:db8::1%25en0]:8080/x", "udp://[2001:db8::1%25utun3]:53"]:
+            self.assertEqual(kit.scrub(text), ("<url>", {"url": 1}), text)
+
+    def test_a_port_and_colon_after_an_address_or_a_line_and_column_are_not_an_address(self):
+        # Go's dial errors put a colon after the port, and Dart and Swift
+        # write a file's line and column. Neither is the start of an IPv6
+        # address.
+        for text, want in [("dial tcp 198.51.100.7:443: i/o timeout", "dial tcp <ipv4>:443: i/o timeout"),
+                           ("dial tcp [2001:db8::5]:443: connect: connection refused",
+                            "dial tcp [<ipv6>]:443: connect: connection refused"),
+                           ("read udp 192.0.2.4:51000->203.0.113.9:53: i/o timeout",
+                            "read udp <ipv4>:51000-><ipv4>:53: i/o timeout"),
+                           # Eight groups, or an IPv4 address inside, then a
+                           # port and a colon, with no brackets.
+                           ("dial tcp 2001:db8:85a3:1234:5678:8a2e:370:7334:443: i/o timeout",
+                            "dial tcp <ipv6>:443: i/o timeout"),
+                           ("dial tcp ::ffff:198.51.100.7:443: i/o timeout", "dial tcp <ipv6>:443: i/o timeout"),
+                           ("dial tcp 2001:db8::198.51.100.7:443: i/o timeout", "dial tcp <ipv6>:443: i/o timeout"),
+                           ("to ::ffff:198.51.100.7:443 up", "to <ipv6>:443 up"),
+                           ("connect ::ffff:198.51.100.7: refused", "connect <ipv6>: refused"),
+                           # A port of five digits after a ::, which no hex
+                           # group has.
+                           ("dial 2001:db8::1:51000: i/o timeout", "dial <ipv6>:51000: i/o timeout"),
+                           ("from 2001:db8:85a3::8a2e:370:7334:51000 up", "from <ipv6>:51000 up")]:
+            out, found = kit.scrub(text)
+            self.assertEqual(out, want, text)
+            self.assertEqual(found["address"], want.count("<ipv"), text)
+            self.assertEqual(sum(found.values()), found["address"], text)
+        for text in ["(package:fortiva/services/vpn_service.dart:3205:7)", "RunnerTests.swift:120:9: error",
+                     "at 10:41:12", "line 1201:15:"]:
+            self.assertEqual(kit.scrub(text), (text, {}), text)
+        # Three groups with one of three digits or more still count, as the
+        # start of an address cut short does.
+        self.assertEqual(kit.scrub("to 2001:db8:85a3:"), ("to <ipv6>", {"address": 1}))
+
+    def test_a_made_up_host_under_a_long_top_level_domain_goes(self):
+        # Top-level domains that do not exist, up to the 63 letters a label
+        # may have: the kit needs no list of them.
+        for tld in ["examplelongtopleveldomain", "a" * 40 + "zz", "abcdefghijklmnopqrstuvwxyz" * 2 + "abcdefghijk"]:
+            for host in [f"edge-7.made-up-door.{tld}", f"example.{tld}", f"x1.example.{tld}."]:
+                for text, want in [(f"dial tcp {host}:443: i/o timeout", "dial tcp <host>:443: i/o timeout"),
+                                   (f"Failed host lookup: '{host}'", "Failed host lookup: '<host>'"),
+                                   (f"sni={host}&fp=chrome", "sni=<host>&fp=chrome"),
+                                   (host.upper(), "<host>")]:
+                    out, found = kit.scrub(text)
+                    self.assertEqual(out, want, text)
+                    self.assertEqual(found, {"host": 1}, text)
+
+    def test_every_kind_of_share_link_goes_whole(self):
+        vmess = "vmess://" + base64.b64encode(json.dumps({
+            "v": "2", "ps": "door b", "add": "198.51.100.7", "port": "443", "id": OTHER_ID, "aid": "0",
+            "net": "ws", "host": "door.example.org", "path": "/ws", "tls": "tls"}).encode()).decode()
+        ss_user = base64.urlsafe_b64encode(b"aes-256-gcm:made-up-pass").decode().rstrip("=")
+        ss_old = base64.b64encode(b"chacha20-ietf-poly1305:made-up-pass@203.0.113.20:8388").decode()
+        links = {
+            "vless": VLESS,
+            "vless over IPv6": (f"vless://{OTHER_ID}@[2001:db8::10]:8443?type=ws&security=tls"
+                                f"&sni=door.example.net&path=%2Fws#door-c"),
+            "vmess": vmess,
+            "trojan": "trojan://made-up-pass@door.example.com:443?sni=door.example.com&type=grpc#door-d",
+            "ss": f"ss://{ss_user}@203.0.113.9:8388#door-e",
+            "ss, old form": f"ss://{ss_old}#door-f",
+            "hy2": "hy2://made-up-pass@[2001:db8::20]:443?sni=door.example.net&obfs=salamander#door-g",
+            "hysteria2": "hysteria2://made-up-pass@198.51.100.30:443/?insecure=0#door-h",
+            "subscription": "https://sub.example.net/api/v1/client/subscribe?token=0a1b2c3d4e5f6a7b",
+        }
+        pieces = ["192.0.2", "198.51.100", "203.0.113", "2001:db8", "example", MADE_UP_ID, OTHER_ID, "made-up",
+                  ss_user, ss_old[:12], vmess[8:20]]
+        for kind, link in links.items():
+            want = "<url>" if kind == "subscription" else "<link>"
+            for text in [f"copied {link} now", f'{{"link":"{link}"}}', f"link={link}",
+                         f"copied {link.replace('/', chr(92) + '/')} now",
+                         f"opened {urllib.parse.quote(link, safe='')} now"]:
+                out, found = kit.scrub(text)
+                self.assertIn(want, out, (kind, text))
+                if text.startswith("opened"):
+                    # The first pass counts what it takes out of the encoded
+                    # link, and the decoded pass takes the rest whole.
+                    self.assertEqual(out, f"opened {want} now", kind)
+                else:
+                    self.assertEqual(sum(found.values()), 1, (kind, text))
+                for piece in pieces:
+                    self.assertNotIn(piece, out, (kind, text))
+        # A subscription's answer is the links in base64, one long token.
+        body = base64.b64encode("\n".join(links.values()).encode()).decode()
+        out, found = kit.scrub(f"body {body}")
+        self.assertEqual(out, "body <token>")
+        self.assertEqual(found, {"key or token": 1})
 
     def test_a_percent_encoded_link_goes_whole(self):
         encoded = urllib.parse.quote(VLESS, safe="")
@@ -718,6 +821,36 @@ class LogTests(unittest.TestCase):
         self.assertEqual(kit.vpn_error_line(codes),
                          "NEVPNErrorDomain codes in the app's lines: 5 (configurationReadWriteFailed) in 2 line(s)")
         self.assertEqual(kit.vpn_error_line(kit.vpn_errors([])), "NEVPNErrorDomain codes in the app's lines: none")
+
+    def test_the_apps_own_lines(self):
+        def event(seconds: int, process: str, message: str) -> str:
+            stamp = (dt.datetime(2026, 12, 8, 11, 0, 0) + dt.timedelta(seconds=seconds)).strftime(
+                "%Y-%m-%d %H:%M:%S.%f")
+            return json.dumps({"timestamp": stamp + "-0600", "eventType": "logEvent", "processID": 321,
+                               "processImagePath": f"/private/var/containers/Bundle/Application/X/Runner.app/{process}",
+                               "senderImagePath": f"/usr/lib/{process}", "subsystem": "com.example.fortivavpn",
+                               "eventMessage": message})
+        events = list(kit.log_events([
+            event(0, "Runner", "other vpn: no; scoped interfaces: tun 0, ipsec 0, ppp 0, tap 0, other 2"),
+            event(5, "Runner", "flutter: DeviceService: registered"),
+            event(9, "Runner", "other vpn: yes; scoped interfaces: tun 1, ipsec 0, ppp 0, tap 0, other 2"),
+            event(12, "Runner", "other vpn: unknown"),
+            event(20, "Runner", "channel error PERMISSION_DENIED: NEVPNErrorDomain code=5"),
+            event(21, "Runner", "channel error EXCEPTION while saving: another domain, code -1009"),
+            event(22, "tunnel-ext", "other vpn: yes; scoped interfaces: tun 1, ipsec 0, ppp 0, tap 0, other 0"),
+            event(23, "Runner", "other vpn: maybe"),
+        ]))
+        self.assertEqual(kit.app_lines(events), [
+            "11:00:00 other vpn: no; scoped interfaces: tun 0, ipsec 0, ppp 0, tap 0, other 2",
+            "11:00:09 other vpn: yes; scoped interfaces: tun 1, ipsec 0, ppp 0, tap 0, other 2",
+            "11:00:12 other vpn: unknown",
+            "11:00:20 channel error PERMISSION_DENIED: NEVPNErrorDomain code=5 (configurationReadWriteFailed)",
+            "11:00:21 channel error EXCEPTION while saving: another domain, code -1009",
+        ])
+        self.assertEqual(kit.vpn_errors(events), {5: 1})
+        scan = kit.scan_events(events)
+        self.assertEqual(scan["ours"], 0)
+        self.assertEqual(scan["counts"], {})
 
     def test_the_scan_fails_on_our_own_lines_only(self):
         scan = kit.scan_events(self.events)

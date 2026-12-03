@@ -96,9 +96,13 @@ LOG_PREDICATE = f'process == "{EXTENSION_PROCESS}" OR process == "{APP_PROCESS}"
 # Private data: find it, and take it out
 # ---------------------------------------------------------------------------
 
-LINK = re.compile(r"\b(?:vless|vmess|trojan|ss|ssr|hysteria2?|hy2|tuic|wireguard|wg|socks5?|anytls)://\S+", re.I)
-# Any other scheme://, http and https among them.
-URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,31}://\S+")
+# A share link. The :// may be written :\/\/, as JSON from Apple's
+# frameworks writes a /.
+LINK = re.compile(r"\b(?:vless|vmess|trojan|ss|ssr|hysteria2?|hy2|tuic|wireguard|wg|socks5?|anytls)"
+                  r":(?:\\?/){2}\S+", re.I)
+# Any other scheme://, http and https among them, so a subscription URL
+# goes whole.
+URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,31}:(?:\\?/){2}\S+")
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # The value after a key's name, as in key=..., token: ..., "password": "..."
 # or password hunter2, whatever its length: a 128-bit key in base64 has 24
@@ -123,11 +127,12 @@ UUID = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4
 UDID = re.compile(r"\b[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{16}\b|\b[0-9A-Fa-f]{40}\b")
 # A run of hex groups and two or more colons, with numbers after a dot (an
 # IPv4 address inside, or the port in the address.port form that tcpdump
-# and netstat write) and a zone. It may follow a letter or a dot, as in
-# addr2001:db8::1 and x.2001:db8::1, and a letter or _ may follow it, as in
-# 2001:db8::1_443 (_ipv6_run says when). It ends at anything that cannot go
-# on an address.
-IPV6_RUN = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f]*(?::[0-9A-Fa-f]*){2,}(?:\.\d+)*"
+# and netstat write), then a port after a colon and a colon at the end, as
+# in ::ffff:198.51.100.7:443: i/o timeout, and a zone. It may follow a
+# letter or a dot, as in addr2001:db8::1 and x.2001:db8::1, and a letter or
+# _ may follow it, as in 2001:db8::1_443 (_ipv6_run says when). It ends at
+# anything that cannot go on an address.
+IPV6_RUN = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f]*(?::[0-9A-Fa-f]*){2,}(?:(?:\.\d+)+(?::\d+)?:?)?"
                       r"(?:%[\w.-]+(?![\w.-])|(?![0-9A-Fa-f:]))")
 # Every run of numbers and dots, with a / and a number after it: a prefix
 # length, or a port as in 198.51.100.7/443. Only a digit, or a dot right
@@ -276,9 +281,12 @@ def _port(text: str) -> bool:
 
 def _ipv6_like(text: str) -> bool:
     """A whole IPv6 address, or the start of one cut short: hex groups of up
-    to four characters, at most one ::, at most eight groups, and a :: or a
-    group of three or four characters, so a time (10:41:12) or a MAC
-    address (aa:bb:cc:dd:ee:ff) is not one."""
+    to four characters, at most one ::, at most eight groups, and a :: or
+    three groups or more with one of three or four characters. So a time
+    (10:41:12), a MAC address (aa:bb:cc:dd:ee:ff), the port and colon after
+    an address (7:443: in 198.51.100.7:443: i/o timeout) and a Dart or
+    Swift line and column (vpn_service.dart:3205:7) are not one. A start of
+    two groups is taken out only where the text may be cut (_cut_word)."""
     with contextlib.suppress(ValueError):
         ipaddress.IPv6Address(text)
         return True
@@ -288,7 +296,7 @@ def _ipv6_like(text: str) -> bool:
     groups = body.split(":")
     if len(groups) > 8 or not all(re.fullmatch(r"[0-9A-Fa-f]{0,4}", g) for g in groups):
         return False
-    return "::" in body or any(len(g) >= 3 for g in groups)
+    return "::" in body or (sum(1 for g in groups if g) >= 3 and any(len(g) >= 3 for g in groups))
 
 
 def _ipv6_run(m: re.Match) -> str | None:
@@ -316,10 +324,20 @@ def _ipv6_run(m: re.Match) -> str | None:
             return None
     if _ipv6_like(run):
         return lead + "<ipv6>"
+    # A colon at the end, as Go's dial errors write after the port, stays.
+    end = ""
+    if run.endswith(":") and not run.endswith("::"):
+        run, end = run[:-1], ":"
+    if _ipv6_like(run):
+        return lead + "<ipv6>" + end
     base, _, port = run.rpartition(":")
-    if run.count(":") == 8 and "::" not in run and _port(port) and _ipv6_like(base):
-        # Eight groups and a port after a colon, with no brackets.
-        return lead + "<ipv6>:" + port
+    if _port(port) and _ipv6_like(base) and ("." in base or len(port) == 5
+                                             or (run.count(":") == 8 and "::" not in run)):
+        # A port after a colon, with no brackets, after eight groups, after
+        # an IPv4 address inside (::ffff:198.51.100.7:443), or of five
+        # digits, which no hex group has (2001:db8::1:51000). A shorter
+        # port after a :: reads as a group, and the run goes whole above.
+        return lead + "<ipv6>:" + port + end
     # Numbers after a dot: the port in the address.port form, which stays,
     # or more numbers (2001:db8::1.53.1), which go with the address.
     base, numbers = run, []
@@ -327,7 +345,7 @@ def _ipv6_run(m: re.Match) -> str | None:
         base, _, number = base.rpartition(".")
         numbers.append(number)
         if _ipv6_like(base):
-            return lead + ("<ipv6>." + number if len(numbers) == 1 and _port(number) else "<ipv6>")
+            return lead + ("<ipv6>." + number if len(numbers) == 1 and _port(number) else "<ipv6>") + end
     return None
 
 
@@ -430,9 +448,15 @@ _DETECTORS: list[tuple[str, re.Pattern, Callable[[re.Match], str | None]]] = [
 
 # Addresses that tell nothing about anyone.
 HARMLESS = {"0.0.0.0", "127.0.0.1", "::", "::1"}
+# The zone of an address already taken out, which a URL writes as %25en0:
+# the first pass takes the address and leaves %25en0, which decodes to
+# %en0. It names an interface of the phone and goes with the address,
+# with no count of its own.
+ZONE_AFTER = re.compile(r"(?<=<ipv6>)%[A-Za-z][\w.-]*")
 
 
 def _detect(text: str, found: collections.Counter) -> str:
+    text = ZONE_AFTER.sub("", text)
     for kind, pattern, replacement in _DETECTORS:
         def replace(m: re.Match, kind=kind, replacement=replacement) -> str:
             out = replacement(m)
@@ -1426,8 +1450,18 @@ def fetch_reports(tools: Tools, device: Device, tmp: Path, since: dt.datetime) -
 # The extension's fixed lines (PacketTunnelProvider.swift).
 LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed|sleep|wake"
                         r"|doors ready: \d+|stop \d+)$")
+# The app's fixed lines (ios/Runner): what its check for another VPN read
+# (NetworkFacts.vpnInterfaceIsUp, which the channel's otherVpn answers from
+# while our tunnel is down), with how many interfaces of each kind it saw,
+# and each error the channel sent for a connect (TunnelErrors), with its
+# code word and its NEVPNError code.
+APP_LINES = re.compile(r"^(?:other vpn: (?:yes|no); scoped interfaces: tun \d+, ipsec \d+, ppp \d+, tap \d+, other \d+"
+                       r"|other vpn: unknown"
+                       r"|channel error [A-Z_]+(?: while saving)?: "
+                       r"(?:NEVPNErrorDomain code=-?\d+|another domain, code -?\d+))$")
 # NetworkExtension's error, as the app's channel words it ("[NEVPNErrorDomain]
-# code=5") and as an NSError prints it ("Domain=NEVPNErrorDomain Code=5").
+# code=5"), as its channel error line does ("NEVPNErrorDomain code=5"), and
+# as an NSError prints it ("Domain=NEVPNErrorDomain Code=5").
 VPN_ERROR = re.compile(r"NEVPNErrorDomain\W{0,3}[Cc]ode\s*=\s*(\d+)")
 VPN_ERROR_NAMES = {
     1: "configurationInvalid", 2: "configurationDisabled", 3: "connectionFailed", 4: "configurationStale",
@@ -1574,6 +1608,24 @@ def life_lines(events: list[dict]) -> list[str]:
     return out
 
 
+def app_lines(events: list[dict]) -> list[str]:
+    """The app's fixed lines (APP_LINES) in order, with their times. An
+    NEVPNError code is named."""
+    out = []
+    for event in events:
+        if process_of(event) != APP_PROCESS:
+            continue
+        message = (event.get("eventMessage") or "").strip()
+        if APP_LINES.match(message):
+            when = parse_log_time(event.get("timestamp") or "")
+            stamp = when.strftime("%H:%M:%S") if when else "?"
+            m = VPN_ERROR.search(message)
+            if m:
+                message += f" ({VPN_ERROR_NAMES.get(int(m.group(1)), 'other')})"
+            out.append(f"{stamp} {message}")
+    return out
+
+
 def scrubbed_log(events: list[dict], known: Iterable[str]) -> str:
     rows = []
     before: dict[tuple[str, str], str] = {}
@@ -1614,6 +1666,8 @@ def cmd_collect(args, tools: Tools) -> int:
         if events is not None:
             life = life_lines(events)
             lines.append("Tunnel lines: " + ("; ".join(life[-40:]) if life else "none in this window"))
+            app = app_lines(events)
+            lines.append("App lines: " + ("; ".join(app[-40:]) if app else "none in this window"))
             mem = memory_from_log(events)
             if mem.heap:
                 lines.append(summary_line(log_summary(mem, record)))

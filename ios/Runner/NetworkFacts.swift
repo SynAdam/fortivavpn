@@ -7,11 +7,14 @@ import CoreTelephony
 import CryptoKit
 import Foundation
 import Network
+import os.log
 
 final class NetworkFacts {
     static let shared = NetworkFacts()
 
     let path = PhysicalPath(label: "com.example.fortivavpn.path")
+
+    private static let log = OSLog(subsystem: "com.example.fortivavpn", category: "network")
 
     // MARK: - Diagnostics and place
 
@@ -48,14 +51,18 @@ final class NetworkFacts {
 
     /// Whether a VPN interface has its own proxy scope, which is how a
     /// running VPN shows up to an app. Nil when the system does not say.
+    /// Each reading goes to the unified log in fixed words and counts
+    /// (ScopedInterfaces), so a test on a phone can record what it says
+    /// with and without another app's VPN up.
     static func vpnInterfaceIsUp() -> Bool? {
         guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
               let scoped = settings["__SCOPED__"] as? [String: Any] else {
+            os_log("other vpn: unknown", log: log, type: .default)
             return nil
         }
-        return scoped.keys.contains { name in
-            ["tun", "tap", "ppp", "ipsec"].contains { name.contains($0) }
-        }
+        let kinds = ScopedInterfaces(names: scoped.keys)
+        kinds.write(to: log)
+        return kinds.vpnUp
     }
 
     // MARK: - Network facts of the channel
@@ -218,6 +225,49 @@ final class NetworkFacts {
             if !name.isEmpty { return name }
         }
         return nil
+    }
+}
+
+/// The interfaces that have their own proxy scope, by kind: the four kinds
+/// vpnInterfaceIsUp counts as a VPN's (a name with tun, ipsec, ppp or tap
+/// in it) and every other, such as Wi-Fi and cellular. Counts only, so the
+/// log line holds no interface's name.
+struct ScopedInterfaces: Equatable {
+    private(set) var tun = 0
+    private(set) var ipsec = 0
+    private(set) var ppp = 0
+    private(set) var tap = 0
+    private(set) var other = 0
+
+    init<Names: Sequence>(names: Names) where Names.Element == String {
+        for name in names {
+            if name.contains("ipsec") {
+                ipsec += 1
+            } else if name.contains("ppp") {
+                ppp += 1
+            } else if name.contains("tap") {
+                tap += 1
+            } else if name.contains("tun") {
+                tun += 1
+            } else {
+                other += 1
+            }
+        }
+    }
+
+    /// Whether one of them is a VPN's.
+    var vpnUp: Bool { tun + ipsec + ppp + tap > 0 }
+
+    /// One line in the unified log: what vpnInterfaceIsUp answers, and the
+    /// counts.
+    func write(to log: OSLog) {
+        if vpnUp {
+            os_log("other vpn: yes; scoped interfaces: tun %{public}ld, ipsec %{public}ld, ppp %{public}ld, tap %{public}ld, other %{public}ld",
+                   log: log, type: .default, tun, ipsec, ppp, tap, other)
+        } else {
+            os_log("other vpn: no; scoped interfaces: tun %{public}ld, ipsec %{public}ld, ppp %{public}ld, tap %{public}ld, other %{public}ld",
+                   log: log, type: .default, tun, ipsec, ppp, tap, other)
+        }
     }
 }
 
