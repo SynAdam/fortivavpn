@@ -180,7 +180,7 @@ class SEs extends S {
 
   @override
   String get dnsExplanation =>
-      'El DNS convierte los nombres de los sitios web en direcciones a las que tu teléfono puede llegar. Usar otro DNS puede hacer que los sitios carguen más rápido y ayudarte a entrar a sitios que tu proveedor bloquea.';
+      'El DNS convierte los nombres de los sitios web en direcciones a las que tu dispositivo puede llegar. Usar otro DNS puede hacer que los sitios carguen más rápido y ayudarte a entrar a sitios que tu proveedor bloquea.';
 
   @override
   String get configuration => 'Configuración';

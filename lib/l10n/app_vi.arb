@@ -55,7 +55,7 @@
   "language": "Ngôn ngữ",
   "languageSubtitle": "Ngôn ngữ giao diện",
   "whatIsDns": "DNS là gì?",
-  "dnsExplanation": "DNS chuyển tên trang web thành địa chỉ mà điện thoại của bạn có thể truy cập. Dùng DNS khác có thể giúp trang web tải nhanh hơn và giúp truy cập những trang mà nhà mạng của bạn chặn.",
+  "dnsExplanation": "DNS chuyển tên trang web thành địa chỉ mà thiết bị của bạn có thể truy cập. Dùng DNS khác có thể giúp trang web tải nhanh hơn và giúp truy cập những trang mà nhà mạng của bạn chặn.",
   "configuration": "Cài đặt",
   "primaryDns": "DNS chính",
   "primaryDnsHint": "Mặc định: 1.1.1.1",

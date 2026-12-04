@@ -20,6 +20,13 @@ import '../core/form_factor.dart';
 /// A page whose bar changes tone as the list scrolls under it wraps that
 /// bar in [FullWidthBar], so on a tablet the tone reaches both edges of
 /// the screen.
+///
+/// The widgets around the page are the same at every width; only their
+/// sizes and color change. An iPad window in Split View or Slide Over can
+/// be resized across [maxWidth] while a page is open, and a different set
+/// of widgets there would rebuild the page from scratch: the chat would
+/// lose what the person was typing, and a dialog the page waits on would
+/// answer to a page that is gone.
 class ReadableWidth extends StatelessWidget {
   const ReadableWidth({super.key, required this.child});
 
@@ -30,17 +37,20 @@ class ReadableWidth extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    if (media.size.width <= maxWidth) return child;
+    final wide = media.size.width > maxWidth;
     return ColoredBox(
-      color: AppDesign.canvas,
+      // Nothing to paint around a page that fills the screen.
+      color: wide ? AppDesign.canvas : Colors.transparent,
       child: Center(
         child: SizedBox(
-          width: maxWidth,
+          width: wide ? maxWidth : double.infinity,
           height: double.infinity,
           child: _Column(
             screenWidth: media.size.width,
             child: MediaQuery(
-              data: media.copyWith(size: Size(maxWidth, media.size.height)),
+              data: wide
+                  ? media.copyWith(size: Size(maxWidth, media.size.height))
+                  : media,
               child: child,
             ),
           ),
@@ -85,20 +95,25 @@ class FullWidthBar extends StatelessWidget implements PreferredSizeWidget {
     // The bar is laid out as wide as the screen, centred on the column,
     // and paints its fill there. The extra padding on each side keeps its
     // title and buttons inside the column, where they were, and where a
-    // tap reaches them.
+    // tap reaches them. On a screen no wider than the column the same
+    // widgets lay the bar out as it was, so a resize across the column's
+    // width keeps the bar's own state, such as its tone.
     final media = MediaQuery.of(context);
+    final wide = column.screenWidth > ReadableWidth.maxWidth;
     final side = EdgeInsets.symmetric(
       horizontal: (column.screenWidth - ReadableWidth.maxWidth) / 2,
     );
     return OverflowBox(
-      minWidth: column.screenWidth,
-      maxWidth: column.screenWidth,
+      minWidth: wide ? column.screenWidth : null,
+      maxWidth: wide ? column.screenWidth : null,
       fit: OverflowBoxFit.deferToChild,
       child: MediaQuery(
-        data: media.copyWith(
-          padding: media.padding + side,
-          viewPadding: media.viewPadding + side,
-        ),
+        data: wide
+            ? media.copyWith(
+                padding: media.padding + side,
+                viewPadding: media.viewPadding + side,
+              )
+            : media,
         child: bar,
       ),
     );

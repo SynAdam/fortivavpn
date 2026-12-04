@@ -55,7 +55,7 @@
   "language": "语言",
   "languageSubtitle": "界面语言",
   "whatIsDns": "什么是 DNS？",
-  "dnsExplanation": "DNS 会把网站名称转换成您的手机可以访问的地址。使用不同的 DNS 可以让网站加载更快，也有助于访问被您的运营商屏蔽的网站。",
+  "dnsExplanation": "DNS 会把网站名称转换成您的设备可以访问的地址。使用不同的 DNS 可以让网站加载更快，也有助于访问被您的运营商屏蔽的网站。",
   "configuration": "设置",
   "primaryDns": "主 DNS",
   "primaryDnsHint": "默认：1.1.1.1",

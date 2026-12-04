@@ -180,7 +180,7 @@ class SVi extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS chuyển tên trang web thành địa chỉ mà điện thoại của bạn có thể truy cập. Dùng DNS khác có thể giúp trang web tải nhanh hơn và giúp truy cập những trang mà nhà mạng của bạn chặn.';
+      'DNS chuyển tên trang web thành địa chỉ mà thiết bị của bạn có thể truy cập. Dùng DNS khác có thể giúp trang web tải nhanh hơn và giúp truy cập những trang mà nhà mạng của bạn chặn.';
 
   @override
   String get configuration => 'Cài đặt';

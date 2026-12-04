@@ -180,7 +180,7 @@ class SId extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS mengubah nama situs web menjadi alamat yang bisa dijangkau ponsel Anda. Memakai DNS lain dapat membuat situs lebih cepat dimuat dan membantu menjangkau situs yang diblokir penyedia internet Anda.';
+      'DNS mengubah nama situs web menjadi alamat yang bisa dijangkau perangkat Anda. Memakai DNS lain dapat membuat situs lebih cepat dimuat dan membantu menjangkau situs yang diblokir penyedia internet Anda.';
 
   @override
   String get configuration => 'Pengaturan';

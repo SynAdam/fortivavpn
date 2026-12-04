@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/support_service.dart';
+import 'package:fortiva_vpn/core/design_system.dart';
 import 'package:fortiva_vpn/core/form_factor.dart';
+import 'package:fortiva_vpn/core/page_transitions.dart';
 import 'package:fortiva_vpn/core/state/support_state.dart';
 import 'package:fortiva_vpn/data/models/support_chat.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
@@ -588,6 +590,26 @@ void main() {
     S l10nOf(WidgetTester tester) =>
         S.of(tester.element(find.byType(SupportScreen)))!;
 
+    /// The line at the top while the AI answers, after Agree: the way back
+    /// to our team only, and under it, in the quieter color, that the
+    /// answers are written automatically and can be wrong. Both inside the
+    /// one line a tap works on.
+    void expectAgreedLines(WidgetTester tester, S l10n) {
+      final line = find.byKey(const ValueKey('support-ai-line'));
+      Finder inLine(String text) =>
+          find.descendant(of: line, matching: find.text(text));
+      expect(inLine(l10n.supportAiAgreedLine), findsOneWidget);
+      expect(inLine(l10n.supportAutomaticNotice), findsOneWidget);
+      expect(
+        tester.getTopLeft(inLine(l10n.supportAutomaticNotice)).dy,
+        greaterThan(tester.getBottomLeft(inLine(l10n.supportAiAgreedLine)).dy),
+      );
+      Color? color(String text) =>
+          tester.widget<Text>(inLine(text)).style?.color;
+      expect(color(l10n.supportAiAgreedLine), AppDesign.textSecondary);
+      expect(color(l10n.supportAutomaticNotice), AppDesign.textTertiary);
+    }
+
     testWidgets(
       'the notice comes before the first question, and Not now sends it to '
       'our team only',
@@ -608,6 +630,7 @@ void main() {
         expect(state.aiChoice, isFalse);
         // Where messages go now, and the way back to the assistant.
         expect(find.text(l10n.supportAiTeamOnlyLine), findsOneWidget);
+        expect(find.text(l10n.supportAutomaticNotice), findsNothing);
         expect(find.text(l10n.supportInputHintTeam), findsOneWidget);
 
         // Asked once: the next message goes without the notice.
@@ -634,9 +657,9 @@ void main() {
         expect(backend.recipients, ['assistant']);
         expect(state.aiChoice, isTrue);
         expect(find.text(l10n.supportAiTeamOnlyLine), findsNothing);
-        // The line now says the AI answers, and is the way back.
-        expect(find.text(l10n.supportAiAgreedLine), findsOneWidget);
-        expect(find.text(l10n.supportAutomaticNotice), findsNothing);
+        // The line now says the AI answers, and is the way back. Under it,
+        // quieter, that the answers can be wrong.
+        expectAgreedLines(tester, l10n);
         await write(tester, 'Still slow');
         expect(find.byType(SupportAiNotice), findsNothing);
         expect(backend.recipients, ['assistant', 'assistant']);
@@ -663,6 +686,103 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    /// The chat opened the way the app opens it, in a window [width]
+    /// points wide.
+    Future<SupportState> pumpChatInWindow(
+      WidgetTester tester,
+      _Backend backend,
+      double width,
+    ) async {
+      tester.view.physicalSize = Size(width, 1024);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = await _ready(backend);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<SupportState>(
+          key: UniqueKey(),
+          create: (_) => state,
+          child: MaterialApp(
+            theme: appThemeFor(const Locale('en')),
+            localizationsDelegates: S.localizationsDelegates,
+            supportedLocales: S.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      SlideUpFadeTransition(page: const SupportScreen()),
+                    ),
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return state;
+    }
+
+    Future<void> resize(WidgetTester tester, double width) async {
+      tester.view.physicalSize = Size(width, 1024);
+      await tester.pumpAndSettle();
+    }
+
+    // Split View at two thirds and at half of a 12.9 inch iPad on its
+    // side, either side of the 720 point column. A computer's window can be
+    // resized across it too.
+    const twoThirds = 981.0;
+    const half = 678.0;
+
+    testWidgets(
+      'a window resized across the column width keeps the draft and its '
+      'focus',
+      (tester) async {
+        await pumpChatInWindow(tester, _Backend(), twoThirds);
+        final chat = tester.state(find.byType(SupportScreen));
+        await tester.enterText(find.byType(TextField), 'It does not connect');
+        await tester.pump();
+        for (final width in [half, twoThirds, half]) {
+          await resize(tester, width);
+          expect(tester.state(find.byType(SupportScreen)), same(chat));
+          final field = tester.widget<TextField>(find.byType(TextField));
+          expect(field.controller?.text, 'It does not connect');
+          expect(field.focusNode?.hasFocus, isTrue);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: TargetPlatformVariant.all(),
+    );
+
+    for (final (from, to) in [(twoThirds, half), (half, twoThirds)]) {
+      testWidgets(
+        'a window resized from ${from.round()} to ${to.round()} while the '
+        'notice is open still sends the question on Agree',
+        (tester) async {
+          final backend = _Backend();
+          final state = await pumpChatInWindow(tester, backend, from);
+          await write(tester, 'It does not connect');
+          expect(find.byType(SupportAiNotice), findsOneWidget);
+          await resize(tester, to);
+          expect(find.byType(SupportAiNotice), findsOneWidget);
+          await tester.tap(find.byKey(SupportAiNotice.agreeKey));
+          await tester.pumpAndSettle();
+          expect(state.aiChoice, isTrue);
+          expect(backend.recipients, ['assistant']);
+          expect(backend.sent.single['text'], 'It does not connect');
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller?.text,
+            isEmpty,
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        variant: TargetPlatformVariant.all(),
+      );
+    }
 
     testWidgets('a suggested question asks for the notice first', (
       tester,
@@ -714,7 +834,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(state.aiChoice, isTrue);
         expect(find.text(l10n.supportAiTeamOnlyLine), findsNothing);
-        expect(find.text(l10n.supportAiAgreedLine), findsOneWidget);
+        expectAgreedLines(tester, l10n);
         expect(find.text(l10n.supportSuggestConnect), findsOneWidget);
         await write(tester, 'It does not connect');
         expect(backend.recipients, ['assistant']);
@@ -750,6 +870,7 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool(SupportState.aiChoiceKey), isFalse);
         expect(find.text(l10n.supportAiAgreedLine), findsNothing);
+        expect(find.text(l10n.supportAutomaticNotice), findsNothing);
         expect(find.text(l10n.supportAiTeamOnlyLine), findsOneWidget);
         expect(find.text(l10n.supportInputHintTeam), findsOneWidget);
         await write(tester, 'This is for a person');
@@ -834,6 +955,7 @@ void main() {
         // It does not say the AI answers, because nothing does now.
         expect(find.text(l10n.supportStaffNotice), findsOneWidget);
         expect(find.text(l10n.supportAiAgreedLine), findsNothing);
+        expect(find.text(l10n.supportAutomaticNotice), findsNothing);
         final toTeam = find.text(l10n.supportAiToTeamLine);
         expect(toTeam, findsOneWidget);
         expect(
@@ -887,6 +1009,7 @@ void main() {
         expect(state.writesToTeam, isTrue);
         expect(find.text(l10n.supportAiAgreedLine), findsNothing);
         expect(find.text(l10n.supportStaffNotice), findsNothing);
+        expect(find.text(l10n.supportAutomaticNotice), findsNothing);
         final toTeam = find.text(l10n.supportAiToTeamLine);
         expect(toTeam, findsOneWidget);
         await write(tester, 'Thanks, it works now');
@@ -982,10 +1105,12 @@ void main() {
       final l10n = l10nOf(tester);
       FocusNode lineFocus() => Focus.of(
         tester.element(
-          find.descendant(
-            of: find.byKey(const ValueKey('support-ai-line')),
-            matching: find.byType(Text),
-          ),
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('support-ai-line')),
+                matching: find.byType(Text),
+              )
+              .first,
         ),
       );
       lineFocus().requestFocus();
@@ -1108,10 +1233,12 @@ void main() {
         }
         expect(tester.takeException(), isNull);
 
-        // Agree, and the line that leads back to our team only.
+        // Agree, and the line that leads back to our team only, with the
+        // quieter line under it.
         await tester.tap(find.byKey(SupportAiNotice.agreeKey));
         await tester.pumpAndSettle();
-        expect(find.text(l10n.supportAiAgreedLine), findsOneWidget);
+        expectAgreedLines(tester, l10n);
+        expect(tester.takeException(), isNull);
         await tester.tap(find.text(l10n.supportAiAgreedLine));
         await tester.pumpAndSettle();
         expect(find.text(l10n.supportAiTeamOnlyLine), findsOneWidget);

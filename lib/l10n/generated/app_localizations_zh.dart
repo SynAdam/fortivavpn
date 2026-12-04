@@ -179,7 +179,7 @@ class SZh extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS 会把网站名称转换成您的手机可以访问的地址。使用不同的 DNS 可以让网站加载更快，也有助于访问被您的运营商屏蔽的网站。';
+      'DNS 会把网站名称转换成您的设备可以访问的地址。使用不同的 DNS 可以让网站加载更快，也有助于访问被您的运营商屏蔽的网站。';
 
   @override
   String get configuration => '设置';

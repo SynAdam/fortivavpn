@@ -462,7 +462,7 @@ abstract class S {
   /// No description provided for @dnsExplanation.
   ///
   /// In en, this message translates to:
-  /// **'DNS turns website names into addresses your phone can reach. Using a different DNS can make sites load faster and can help reach sites your provider blocks.'**
+  /// **'DNS turns website names into addresses your device can reach. Using a different DNS can make sites load faster and can help reach sites your provider blocks.'**
   String get dnsExplanation;
 
   /// No description provided for @configuration.

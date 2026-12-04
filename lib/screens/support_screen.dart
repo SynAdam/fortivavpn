@@ -745,9 +745,11 @@ class _SupportScreenState extends State<SupportScreen> {
   /// messages go to our team for now (automatic answers off for everyone,
   /// or an open ticket once the day's questions are used up), because the
   /// assistant can read those later. Then the line does not say that the
-  /// AI answers. After Not now there is nothing to offer while automatic
-  /// answers are off for everyone, and while the chat is off for this
-  /// phone the line is the one it was before the notice.
+  /// AI answers. While the AI answers, a quieter sentence under the line
+  /// says its answers can be wrong, as the line said before the notice.
+  /// After Not now there is nothing to offer while automatic answers are
+  /// off for everyone, and while the chat is off for this phone the line
+  /// is the one it was before the notice.
   Widget _topLine(S l10n, SupportState state) {
     final plain = state.teamOnly
         ? l10n.supportStaffNotice
@@ -767,12 +769,12 @@ class _SupportScreenState extends State<SupportScreen> {
         announce: announce,
       );
     }
+    final aiAnswers = !state.writesToTeam;
     return _TopLine(
       key: _aiLineKey,
       note: state.teamOnly ? plain : null,
-      text: state.writesToTeam
-          ? l10n.supportAiToTeamLine
-          : l10n.supportAiAgreedLine,
+      text: aiAnswers ? l10n.supportAiAgreedLine : l10n.supportAiToTeamLine,
+      detail: aiAnswers ? l10n.supportAutomaticNotice : null,
       onTap: () => unawaited(_backToTeam(state)),
       announce: announce,
     );
@@ -2110,6 +2112,7 @@ class _TopLine extends StatelessWidget {
     super.key,
     required this.text,
     this.note,
+    this.detail,
     this.onTap,
     this.announce = false,
   });
@@ -2119,6 +2122,10 @@ class _TopLine extends StatelessWidget {
   /// A plain sentence above [text], in the quiet color, inside the same
   /// line.
   final String? note;
+
+  /// A plain sentence under [text], in the quiet color, inside the same
+  /// line.
+  final String? detail;
 
   /// Makes the line a button, in a stronger color. Null leaves it a line.
   final VoidCallback? onTap;
@@ -2137,7 +2144,9 @@ class _TopLine extends StatelessWidget {
         : AppDesign.textSecondary;
     final quiet = Theme.of(context).textTheme.bodySmall;
     final style = quiet?.copyWith(color: color);
+    final plain = quiet?.copyWith(color: AppDesign.textTertiary);
     final note = this.note;
+    final detail = this.detail;
     // The sign beside the middle of the first line, also when the line
     // wraps.
     final line =
@@ -2170,17 +2179,20 @@ class _TopLine extends StatelessWidget {
           ),
           const SizedBox(width: AppDesign.space8),
           Expanded(
-            child: note == null
+            child: note == null && detail == null
                 ? Text(text, style: style)
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        note,
-                        style: quiet?.copyWith(color: AppDesign.textTertiary),
-                      ),
-                      const SizedBox(height: AppDesign.space4),
+                      if (note != null) ...[
+                        Text(note, style: plain),
+                        const SizedBox(height: AppDesign.space4),
+                      ],
                       Text(text, style: style),
+                      if (detail != null) ...[
+                        const SizedBox(height: AppDesign.space4),
+                        Text(detail, style: plain),
+                      ],
                     ],
                   ),
           ),

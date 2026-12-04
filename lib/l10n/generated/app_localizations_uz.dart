@@ -181,7 +181,7 @@ class SUz extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS sayt nomlarini telefoningiz ulana oladigan manzillarga aylantiradi. Boshqa DNS ishlatish saytlarni tezroq yuklashi va provayderingiz bloklagan saytlarga kirishga yordam berishi mumkin.';
+      'DNS sayt nomlarini qurilmangiz ulana oladigan manzillarga aylantiradi. Boshqa DNS ishlatish saytlarni tezroq yuklashi va provayderingiz bloklagan saytlarga kirishga yordam berishi mumkin.';
 
   @override
   String get configuration => 'Sozlamalar';

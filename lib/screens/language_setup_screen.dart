@@ -67,6 +67,18 @@ class _LanguageSetupScreenState extends State<LanguageSetupScreen> {
     '言語',
   ];
 
+  /// The six words with a dot before each but the first. Where the heading
+  /// wraps, as on a screen 320 points wide, each dot starts the line of
+  /// the word after it: the spaces after a dot do not break, so no line
+  /// ends with a dot. The mark before each dot gives it the direction of
+  /// the screen, so the dot stays beside the word after it in a
+  /// right-to-left language too, and in a left-to-right one between the
+  /// two Arabic-script words.
+  static String _heading(TextDirection direction) {
+    final mark = direction == TextDirection.rtl ? '\u200F' : '\u200E';
+    return _headings.join('  $mark·\u00A0\u00A0');
+  }
+
   Future<void> _confirm() async {
     // Persisted even when the suggestion was accepted unchanged: taking
     // the offer is still a choice, and it has to stop this screen coming
@@ -119,7 +131,7 @@ class _LanguageSetupScreenState extends State<LanguageSetupScreen> {
               child: Semantics(
                 header: true,
                 child: Text(
-                  _headings.join('  ·  '),
+                  _heading(Directionality.of(context)),
                   textAlign: TextAlign.center,
                   // Six scripts on one line: the Latin type with the
                   // Persian one behind it for the Arabic letters, Persian's

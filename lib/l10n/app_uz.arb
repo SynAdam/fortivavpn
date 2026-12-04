@@ -55,7 +55,7 @@
   "language": "Til",
   "languageSubtitle": "Interfeys tili",
   "whatIsDns": "DNS nima?",
-  "dnsExplanation": "DNS sayt nomlarini telefoningiz ulana oladigan manzillarga aylantiradi. Boshqa DNS ishlatish saytlarni tezroq yuklashi va provayderingiz bloklagan saytlarga kirishga yordam berishi mumkin.",
+  "dnsExplanation": "DNS sayt nomlarini qurilmangiz ulana oladigan manzillarga aylantiradi. Boshqa DNS ishlatish saytlarni tezroq yuklashi va provayderingiz bloklagan saytlarga kirishga yordam berishi mumkin.",
   "configuration": "Sozlamalar",
   "primaryDns": "Asosiy DNS",
   "primaryDnsHint": "Standart: 1.1.1.1",

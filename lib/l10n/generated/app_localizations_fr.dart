@@ -180,7 +180,7 @@ class SFr extends S {
 
   @override
   String get dnsExplanation =>
-      'Le DNS (Domain Name System) est l\'annuaire d\'Internet. Il traduit les noms de sites web en adresses IP.\n\nPersonnaliser votre DNS peut :\n• Améliorer la vitesse de connexion ⚡\n• Renforcer la confidentialité 🔒\n• Contourner les blocages de censure 🌍';
+      'Le DNS transforme les noms des sites web en adresses que votre appareil peut joindre. Utiliser un autre DNS peut accélérer le chargement des sites et vous aider à accéder aux sites que bloque votre fournisseur.';
 
   @override
   String get configuration => 'Configuration';

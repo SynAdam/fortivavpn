@@ -180,7 +180,7 @@ class SDe extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS (Domain Name System) ist das Telefonbuch des Internets. Es übersetzt Webseiten-Namen in IP-Adressen.\n\nDurch die Anpassung Ihres DNS können Sie:\n• Verbindungsgeschwindigkeit verbessern ⚡\n• Privatsphäre erhöhen 🔒\n• Zensurblockaden umgehen 🌍';
+      'DNS wandelt die Namen von Websites in Adressen um, die dein Gerät erreichen kann. Mit einem anderen DNS können Websites schneller laden, und er kann dir helfen, Websites zu erreichen, die dein Anbieter sperrt.';
 
   @override
   String get configuration => 'Konfiguration';

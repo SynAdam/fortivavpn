@@ -53,7 +53,7 @@
   "language": "Sprache",
   "languageSubtitle": "App-Anzeigesprache",
   "whatIsDns": "Was ist DNS?",
-  "dnsExplanation": "DNS (Domain Name System) ist das Telefonbuch des Internets. Es übersetzt Webseiten-Namen in IP-Adressen.\n\nDurch die Anpassung Ihres DNS können Sie:\n• Verbindungsgeschwindigkeit verbessern ⚡\n• Privatsphäre erhöhen 🔒\n• Zensurblockaden umgehen 🌍",
+  "dnsExplanation": "DNS wandelt die Namen von Websites in Adressen um, die dein Gerät erreichen kann. Mit einem anderen DNS können Websites schneller laden, und er kann dir helfen, Websites zu erreichen, die dein Anbieter sperrt.",
   "configuration": "Konfiguration",
   "primaryDns": "Primäres DNS",
   "primaryDnsHint": "Standard: 1.1.1.1",

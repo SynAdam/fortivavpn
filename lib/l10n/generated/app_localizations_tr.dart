@@ -180,7 +180,7 @@ class STr extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS (Alan Adı Sistemi) internetin telefon rehberidir. Web sitesi adlarını IP adreslerine çevirir.\n\nDNS\'inizi özelleştirmek:\n• Bağlantı hızını artırabilir ⚡\n• Gizliliği güçlendirebilir 🔒\n• Sansür engellerini aşabilir 🌍';
+      'DNS, web sitesi adlarını cihazınızın ulaşabileceği adreslere çevirir. Farklı bir DNS kullanmak sitelerin daha hızlı açılmasını sağlayabilir ve sağlayıcınızın engellediği sitelere ulaşmanıza yardımcı olabilir.';
 
   @override
   String get configuration => 'Yapılandırma';

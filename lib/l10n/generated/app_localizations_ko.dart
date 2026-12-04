@@ -180,7 +180,7 @@ class SKo extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS(도메인 이름 시스템)는 인터넷의 전화번호부입니다. 웹사이트 이름을 IP 주소로 변환합니다.\n\nDNS를 사용자 정의하면:\n• 연결 속도 향상 ⚡\n• 개인정보 보호 강화 🔒\n• 검열 차단 우회 🌍';
+      'DNS는 웹사이트 이름을 기기가 접속할 수 있는 주소로 바꿉니다. 다른 DNS를 쓰면 사이트가 더 빨리 열릴 수 있고, 통신사가 차단한 사이트에 접속하는 데에도 도움이 될 수 있습니다.';
 
   @override
   String get configuration => '설정';

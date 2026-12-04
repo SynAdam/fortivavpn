@@ -74,7 +74,7 @@
   "language": "Language",
   "languageSubtitle": "Interface language",
   "whatIsDns": "What is DNS?",
-  "dnsExplanation": "DNS turns website names into addresses your phone can reach. Using a different DNS can make sites load faster and can help reach sites your provider blocks.",
+  "dnsExplanation": "DNS turns website names into addresses your device can reach. Using a different DNS can make sites load faster and can help reach sites your provider blocks.",
   "configuration": "Settings",
   "primaryDns": "Primary DNS",
   "primaryDnsHint": "Default: 1.1.1.1",

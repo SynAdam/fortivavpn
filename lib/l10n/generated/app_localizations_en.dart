@@ -180,7 +180,7 @@ class SEn extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS turns website names into addresses your phone can reach. Using a different DNS can make sites load faster and can help reach sites your provider blocks.';
+      'DNS turns website names into addresses your device can reach. Using a different DNS can make sites load faster and can help reach sites your provider blocks.';
 
   @override
   String get configuration => 'Settings';

@@ -55,7 +55,7 @@
   "language": "Bahasa",
   "languageSubtitle": "Bahasa antarmuka",
   "whatIsDns": "Apa itu DNS?",
-  "dnsExplanation": "DNS mengubah nama situs web menjadi alamat yang bisa dijangkau ponsel Anda. Memakai DNS lain dapat membuat situs lebih cepat dimuat dan membantu menjangkau situs yang diblokir penyedia internet Anda.",
+  "dnsExplanation": "DNS mengubah nama situs web menjadi alamat yang bisa dijangkau perangkat Anda. Memakai DNS lain dapat membuat situs lebih cepat dimuat dan membantu menjangkau situs yang diblokir penyedia internet Anda.",
   "configuration": "Pengaturan",
   "primaryDns": "DNS utama",
   "primaryDnsHint": "Bawaan: 1.1.1.1",

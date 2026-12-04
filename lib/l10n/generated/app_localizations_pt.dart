@@ -180,7 +180,7 @@ class SPt extends S {
 
   @override
   String get dnsExplanation =>
-      'DNS (Sistema de Nomes de Domínio) é a lista telefônica da internet. Ele traduz nomes de sites em endereços IP.\n\nPersonalizar seu DNS pode:\n• Melhorar a velocidade de conexão ⚡\n• Aumentar a privacidade 🔒\n• Contornar bloqueios de censura 🌍';
+      'O DNS transforma os nomes dos sites em endereços que o seu aparelho consegue acessar. Usar outro DNS pode fazer os sites carregarem mais rápido e ajudar a abrir sites que o seu provedor bloqueia.';
 
   @override
   String get configuration => 'Configuração';

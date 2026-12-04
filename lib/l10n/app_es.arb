@@ -55,7 +55,7 @@
   "language": "Idioma",
   "languageSubtitle": "Idioma de la interfaz",
   "whatIsDns": "¿Qué es el DNS?",
-  "dnsExplanation": "El DNS convierte los nombres de los sitios web en direcciones a las que tu teléfono puede llegar. Usar otro DNS puede hacer que los sitios carguen más rápido y ayudarte a entrar a sitios que tu proveedor bloquea.",
+  "dnsExplanation": "El DNS convierte los nombres de los sitios web en direcciones a las que tu dispositivo puede llegar. Usar otro DNS puede hacer que los sitios carguen más rápido y ayudarte a entrar a sitios que tu proveedor bloquea.",
   "configuration": "Configuración",
   "primaryDns": "DNS primario",
   "primaryDnsHint": "Predeterminado: 1.1.1.1",
