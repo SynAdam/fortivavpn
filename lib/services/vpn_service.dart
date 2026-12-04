@@ -148,6 +148,39 @@ Map<String, Object> tunnelEndFacts(Object? answer) {
   return out;
 }
 
+/// The numbers iOS's native side gives about a start that failed
+/// ([startFailureFacts]): `ne_error_code`, iOS's code for the last
+/// disconnect (NEVPNConnectionError), 0 when iOS has none, and
+/// `start_record`, 1 when the extension wrote a record for this start,
+/// else 0. See takeStartFailure in ios/Runner/TunnelManager.swift.
+const startFailureNumbers = {'ne_error_code', 'start_record'};
+
+/// What iOS's native side said about a start that failed (the channel's
+/// "startFailure"), as the connect_failed row's diag carries it: the
+/// numbers of [startFailureNumbers], the state word of the extension's
+/// record of this start (`record_state`), and the build of the core
+/// (`core`, as "2.5.0+84"), the value a connected row's diag carries.
+/// Nothing else passes, so no id, address, host or link can reach the
+/// report. Empty for anything that is not such an answer.
+Map<String, Object> startFailureFacts(Object? answer) {
+  if (answer is! Map) return const {};
+  final out = <String, Object>{};
+  for (final key in startFailureNumbers) {
+    final value = answer[key];
+    if (value is num && value.isFinite) out[key] = value;
+  }
+  final state = answer['record_state'];
+  if (state is String && RegExp(r'^[a-z][a-z0-9_]{0,31}$').hasMatch(state)) {
+    out['record_state'] = state;
+  }
+  final core = answer['core'];
+  if (core is String &&
+      RegExp(r'^[0-9]{1,4}(\.[0-9]{1,4}){0,2}\+[0-9]{1,9}$').hasMatch(core)) {
+    out['core'] = core;
+  }
+  return out;
+}
+
 /// What the app files when it found the tunnel up and carrying nothing
 /// ([StallWatch]). The app itself ends such a session, by moving to another
 /// door or taking the tunnel down.
@@ -431,7 +464,8 @@ class VpnService extends ChangeNotifier {
 
   /// Stands in for the platform in tests: whether the native side keeps a
   /// record of how each tunnel ended for its drop ([reportDrop],
-  /// [_reportEndAtLaunch]). iOS does (TunnelEnds in
+  /// [_reportEndAtLaunch]), and the facts of a failed start for its report
+  /// ([reportConnectFailure]). iOS does (TunnelEnds and takeStartFailure in
   /// ios/Runner/TunnelManager.swift).
   @visibleForTesting
   static bool? tunnelEndsOverride;
@@ -448,6 +482,21 @@ class VpnService extends ChangeNotifier {
       return tunnelEndFacts(answer);
     } catch (e) {
       debugPrint('VpnService: $method: $e');
+      return const {};
+    }
+  }
+
+  /// What the native side says about the start whose failure it sent last
+  /// ([startFailureFacts]), taken once, or empty when it has nothing or
+  /// does not answer.
+  Future<Map<String, Object>> _takeStartFailure() async {
+    try {
+      final answer = await _methodChannel
+          .invokeMethod<Object?>('startFailure')
+          .timeout(const Duration(seconds: 5));
+      return startFailureFacts(answer);
+    } catch (e) {
+      debugPrint('VpnService: startFailure: $e');
       return const {};
     }
   }
@@ -2916,7 +2965,15 @@ class VpnService extends ChangeNotifier {
     final ready = _verdictReady;
     final since = _tapStartedAt;
     final shown = _failureShown;
+    // On iOS, what the native side knows about the start that failed:
+    // iOS's error code, whether the extension wrote a record for it, and
+    // the core's build. Taken before the diagnosis, while it is still this
+    // start's.
+    final start = _readsTunnelEnds ? _takeStartFailure() : null;
     final diag = await diagnose(host, uri);
+    // Awaited only when asked, and before the verdict, so the row is still
+    // recorded in the same turn as the verdict, as before.
+    final facts = start == null ? const <String, Object>{} : await start;
     _keepDiagnosis(diag, reason, ready, since, native: native, shown: shown);
     await _events.record(
       VpnEventType.connectFailed,
@@ -2925,7 +2982,9 @@ class VpnService extends ChangeNotifier {
       strategy: strategy,
       serverHost: host,
       error: reason,
-      diag: native.isEmpty ? diag : {...?diag, ...native},
+      diag: native.isEmpty && facts.isEmpty
+          ? diag
+          : {...?diag, ...native, ...facts},
     );
   }
 

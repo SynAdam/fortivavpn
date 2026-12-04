@@ -119,6 +119,14 @@ final class FakeTunnel: TunnelControlling {
     func endAtLaunchFiled() {
         flow.filedAtLaunch()
     }
+
+    /// The facts of a failed start, given once.
+    var startFailure: [String: Any]?
+    func takeStartFailure(completion: @escaping ([String: Any]?) -> Void) {
+        let facts = startFailure
+        startFailure = nil
+        completion(facts)
+    }
 }
 
 final class FakeFacts: NetworkFactsProviding {
@@ -1414,6 +1422,8 @@ final class FakeSystem: TunnelSystem {
     /// The error of every save while set.
     var saveError: Error?
     var startError: Error?
+    /// iOS's code for the last disconnect (lastDisconnectCode).
+    var disconnectCode: Int? = 0
     private(set) var starts = 0
     private(set) var stops = 0
     /// Connect On Demand as each save that worked left it.
@@ -1427,6 +1437,17 @@ final class FakeSystem: TunnelSystem {
     /// Gives every answer iOS owes, and those they lead to.
     func settle() {
         while !answers.isEmpty { answers.removeFirst()() }
+    }
+
+    /// Fires the first `count` timers set so far, in order, each followed
+    /// by the answers it leads to. The others stay set.
+    func fire(first count: Int) {
+        let due = Array(timers.prefix(count))
+        timers.removeFirst(due.count)
+        for timer in due {
+            timer.block()
+            settle()
+        }
     }
 
     /// Fires the timers set so far, in order, each followed by the answers
@@ -1483,7 +1504,7 @@ final class FakeSystem: TunnelSystem {
     }
 
     func lastDisconnectCode(_ manager: NETunnelProviderManager, _ done: @escaping (Int?) -> Void) {
-        answers.append { done(0) }
+        answers.append { [unowned self] in done(self.disconnectCode) }
     }
 
     func readRecord() -> TunnelRecord? { record }
@@ -1670,8 +1691,9 @@ final class TunnelManagerRestartTests: XCTestCase {
     }
 
     /// iOS ends the restart's start before the extension runs, so fast that
-    /// no status change of it comes, as it ended build 83's first start at
-    /// 00:31:30. The check 5 seconds after the start finds the tunnel down
+    /// no status change of it comes, as it may have ended build 83's first
+    /// start at 00:31:30 (TunnelManagerStartTests has the other reading of
+    /// that start). The check 5 seconds after the start finds the tunnel down
     /// and turns Connect On Demand off, so iOS does not try that start
     /// again.
     func testARestartWhoseStartEndsUnseenTurnsConnectOnDemandOff() {
@@ -1831,6 +1853,643 @@ final class TunnelManagerRestartTests: XCTestCase {
         XCTAssertEqual(system.timerSeconds, [3])
         system.fire()
         XCTAssertEqual(system.starts, 1)
+    }
+}
+
+/// TunnelManager's own code around a start the app makes (StartWatch): only
+/// the connection of the manager object the start was made on counts until
+/// the start connects or ends, a "disconnected" from another connection or
+/// before any status of the start waits for a check of the start's own
+/// connection, and a failed start keeps its facts for its report. At 00:31
+/// UTC on 2026-12-04 build 83 filed its first start as ended 63 ms after it
+/// made it, and then started another tunnel over it. That start's tunnel
+/// came up, so the "disconnected" was most likely from another connection.
+/// It may instead have been a start iOS ended before its own connection
+/// posted anything (testARestartWhoseStartEndsUnseenTurnsConnectOnDemandOff).
+/// The tests below cover both.
+final class TunnelManagerStartTests: XCTestCase {
+    let system = FakeSystem()
+    let kept = MemoryOnDemand()
+    var lines: [String] = []
+    lazy var tunnel: TunnelManager = {
+        let tunnel = TunnelManager(system: system,
+                                   flow: StatusFlow(reported: MemoryReportedStart(), kept: MemoryKeptEnds()),
+                                   onDemandKept: kept)
+        tunnel.onLine = { [weak self] line in self?.lines.append(line) }
+        return tunnel
+    }()
+
+    /// The manager object the start is made on: the fake gives the same
+    /// one at every load.
+    var ours: ObjectIdentifier { ObjectIdentifier(system.ours!) }
+    /// Another manager object of our configuration, as another load gives
+    /// it in the app, with a connection of its own.
+    let otherManager = NETunnelProviderManager()
+    var other: ObjectIdentifier { ObjectIdentifier(otherManager) }
+
+    var failures: [String] { lines.filter { $0.hasPrefix("failed") } }
+
+    /// The app connects, and the start is made. Answers when, before the
+    /// start (Unix ms).
+    @discardableResult
+    func connect() throws -> Int64 {
+        let before = TunnelRecord.nowMs()
+        var answered = false
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { error in
+            XCTAssertNil(error)
+            answered = true
+        }
+        system.settle()
+        XCTAssertTrue(answered)
+        XCTAssertEqual(system.starts, 1)
+        return before
+    }
+
+    /// The app launches with the tunnel down, then connects.
+    @discardableResult
+    func launchAndConnect() throws -> Int64 {
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(lines, ["disconnected"])
+        return try connect()
+    }
+
+    func record(_ state: String, startId: Int64) -> TunnelRecord {
+        TunnelRecord(startId: startId, state: state)
+    }
+
+    func takeFailure() -> [String: Any]? {
+        var facts: [String: Any]?
+        var answered = false
+        tunnel.takeStartFailure { answer in
+            facts = answer
+            answered = true
+        }
+        system.settle()
+        XCTAssertTrue(answered)
+        return facts
+    }
+
+    /// (a) As at 00:31 UTC on 12-04: while the start connects, the
+    /// connection of another manager object posts "disconnected". The start
+    /// is not filed as failed, it connects, and Connect On Demand goes on.
+    func testADisconnectedFromAnotherConnectionDuringAStartIsLeftOut() throws {
+        try launchAndConnect()
+        let written = TunnelRecord.nowMs()
+        system.status = .connecting
+        system.record = record(TunnelRecord.State.starting, startId: written)
+        tunnel.apply(.connecting, from: ours)
+        tunnel.apply(.disconnected, from: other)
+        tunnel.apply(.invalid, from: other)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        XCTAssertTrue(tunnel.isUp)
+        XCTAssertNil(takeFailure(), "no failed start")
+        // The check reads the start's own connection, which is on its way.
+        XCTAssertEqual(system.timerSeconds, [3, 2, 2], "the read after the start, and the checks")
+        system.fire()
+        XCTAssertEqual(failures, [])
+
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: written)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines, ["disconnected", "connecting", "connected"])
+        XCTAssertTrue(system.onDemand, "the app's start connected")
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.starts, 1)
+    }
+
+    /// Any status of another connection is left out during the start, a
+    /// "connected" too: it is not this start's.
+    func testAConnectedFromAnotherConnectionDoesNotEndTheStart() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.connected, from: other)
+        XCTAssertEqual(lines, ["disconnected"])
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines.last, "failed:session:ended")
+    }
+
+    /// A connect while a tunnel is up stops that tunnel first
+    /// (waitForStop). The stop's "disconnected" can come after the new
+    /// start was made, from the start's own connection and from another
+    /// one. Neither fails the new start.
+    func testTheStopBeforeAStartIsNotItsFailure() throws {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs() - 600_000)
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(lines, ["connected"])
+        try connect()
+        XCTAssertEqual(system.stops, 1)
+
+        system.status = .connecting
+        tunnel.apply(.disconnected, from: ours)
+        tunnel.apply(.disconnected, from: other)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(lines, ["connected"], "the stop for a new start is not news")
+        // The checks read the start's own connection, which is on its way.
+        system.fire()
+        XCTAssertEqual(failures, [])
+
+        let written = TunnelRecord.nowMs()
+        tunnel.apply(.connecting, from: ours)
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: written)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines.last, "connected")
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertTrue(system.onDemand)
+    }
+
+    /// (b) The start's own connection posts "disconnected" before any other
+    /// status of the start. It is left out, and the check a moment later
+    /// finds the start on its way and leaves it be.
+    func testADisconnectedBeforeTheStartsConnectingIsLeftOut() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(system.timerSeconds, [3, 2], "the read after the start, and the check")
+
+        let written = TunnelRecord.nowMs()
+        tunnel.apply(.connecting, from: ours)
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: written)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        system.fire()
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(lines, ["disconnected", "connecting", "connected"])
+        XCTAssertTrue(system.onDemand)
+    }
+
+    /// The check finds the start on its way when its first status comes
+    /// late: nothing happens, and that status goes out when it comes.
+    func testTheCheckLeavesAStartOnItsWayToItsOwnStatuses() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.disconnected, from: ours)
+        system.fire()
+        XCTAssertEqual(lines, ["disconnected"])
+        tunnel.apply(.connecting, from: ours)
+        XCTAssertEqual(lines.last, "connecting")
+    }
+
+    /// iOS ends the start so fast that its connection posts only
+    /// "disconnected". The check finds it down, and the start is filed as
+    /// failed as before.
+    func testAStartIOSEndsBeforeAnyStatusFailsAtTheCheck() throws {
+        try launchAndConnect()
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        system.fire()
+        XCTAssertEqual(failures, ["failed:session:ended"])
+        XCTAssertFalse(system.onDemand)
+        XCTAssertEqual(kept.wish, false)
+        XCTAssertNotNil(takeFailure())
+    }
+
+    /// (c) A start iOS ends after it was seen, with nothing written for it,
+    /// is still filed as failed with session and ended, and Connect On
+    /// Demand stays off.
+    func testAStartThatEndsAfterConnectingWithNothingWrittenStillFails() throws {
+        let before = try launchAndConnect()
+        system.record = record(TunnelRecord.State.stopped, startId: before - 600_000)
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines, ["disconnected", "connecting", "failed:session:ended"])
+        XCTAssertFalse(system.onDemand)
+        XCTAssertEqual(kept.wish, false)
+        XCTAssertFalse(tunnel.isUp)
+    }
+
+    /// The same end read by the app itself, with no connection named.
+    func testAStartThatEndsReadByTheAppStillFails() throws {
+        try launchAndConnect()
+        tunnel.apply(.connecting)
+        system.status = .disconnected
+        tunnel.apply(.disconnected)
+        system.settle()
+        XCTAssertEqual(lines.last, "failed:session:ended")
+    }
+
+    /// The person stops the tunnel while it starts: the stop counts from
+    /// any connection, as before.
+    func testAStopThePersonMakesDuringAStartIsTaken() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        var done = false
+        tunnel.disconnect(reason: .user) { done = true }
+        system.settle()
+        XCTAssertTrue(done)
+        tunnel.apply(.disconnected, from: other)
+        system.settle()
+        XCTAssertEqual(lines.last, "disconnected")
+        XCTAssertEqual(failures, [])
+        XCTAssertFalse(system.onDemand)
+    }
+
+    /// The person turns the VPN off in Settings while it starts: iOS
+    /// stops it, and the start's connection says so.
+    func testAStopFromSettingsDuringAStartIsTaken() throws {
+        try launchAndConnect()
+        let written = TunnelRecord.nowMs()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        var stopped = record(TunnelRecord.State.stopped, startId: written)
+        stopped.stopCode = 1
+        system.record = stopped
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines.last, "disconnected")
+        XCTAssertFalse(system.onDemand)
+        XCTAssertEqual(kept.wish, false)
+    }
+
+    /// (d) A failed start keeps what the next failure needs for its report:
+    /// iOS's error code, that the extension wrote a record for this start
+    /// and its state, and the core's build. Dart takes them once.
+    func testAFailedStartKeepsItsFactsForTheReport() throws {
+        try launchAndConnect()
+        system.disconnectCode = 12
+        let written = TunnelRecord.nowMs()
+        system.status = .connecting
+        system.record = record(TunnelRecord.State.starting, startId: written)
+        tunnel.apply(.connecting, from: ours)
+        var failed = record(TunnelRecord.State.failed, startId: written)
+        failed.step = "core"
+        failed.reason = "start_error"
+        system.record = failed
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines.last, "failed:core:start_error")
+
+        let facts = try XCTUnwrap(takeFailure())
+        XCTAssertEqual(Set(facts.keys), ["start_record", "record_state", "ne_error_code", "core"])
+        XCTAssertEqual(facts["start_record"] as? Int, 1)
+        XCTAssertEqual(facts["record_state"] as? String, "failed")
+        XCTAssertEqual(facts["ne_error_code"] as? Int, 12)
+        XCTAssertEqual(facts["core"] as? String, TunnelIds.version)
+        XCTAssertNil(takeFailure(), "taken once")
+    }
+
+    /// A record of an earlier start is not this start's, even inside the
+    /// slack the failure line allows; iOS with no code of its own says 0.
+    func testAFailedStartWithNothingWrittenSaysSo() throws {
+        let before = try launchAndConnect()
+        system.record = record(TunnelRecord.State.running, startId: before - 1)
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines.last, "failed:session:ended")
+
+        let facts = try XCTUnwrap(takeFailure())
+        XCTAssertEqual(facts["start_record"] as? Int, 0)
+        XCTAssertNil(facts["record_state"])
+        XCTAssertEqual(facts["ne_error_code"] as? Int, 0)
+        XCTAssertEqual(facts["core"] as? String, TunnelIds.version)
+    }
+
+    /// iOS's code waits at most 2 seconds; then the facts go without it.
+    func testTheFactsDoNotWaitForIOSLongerThanTwoSeconds() throws {
+        try launchAndConnect()
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        var facts: [String: Any]?
+        tunnel.takeStartFailure { facts = $0 }
+        XCTAssertEqual(system.timerSeconds, [3, 2], "the read after the start, and the facts' limit")
+        system.fire()
+        XCTAssertEqual(facts?["start_record"] as? Int, 0)
+    }
+
+    /// A new start drops the facts of a failure Dart did not take.
+    func testANewStartDropsTheFactsOfTheLastFailure() throws {
+        try launchAndConnect()
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures.count, 1)
+        var answered = false
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { _ in answered = true }
+        system.settle()
+        XCTAssertTrue(answered)
+        XCTAssertNil(takeFailure())
+    }
+
+    /// A start iOS ends whose end shows only on another connection: the
+    /// start's own connection posts nothing. The check reads the start's
+    /// own connection, finds it down, and files the failure as before, so
+    /// it does not wait for the app's 20 second limit.
+    func testAStartEndedThatShowsOnlyOnAnotherConnectionFailsAtTheCheck() throws {
+        try launchAndConnect()
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: other)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(system.timerSeconds, [3, 2])
+        system.fire()
+        XCTAssertEqual(failures, ["failed:session:ended"])
+        XCTAssertNotNil(takeFailure())
+    }
+
+    /// A connect while a tunnel is up: the stop of the tunnel it replaces
+    /// reaches the app only from another connection, after the new start
+    /// was made. It still counts as that stop, so a failure of the new start
+    /// right after it is filed.
+    func testAStartThatFailsRightAfterASwitchStillFails() throws {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs() - 600_000)
+        tunnel.launch()
+        system.settle()
+        try connect()
+        system.status = .connecting
+        tunnel.apply(.disconnected, from: other)
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures, ["failed:session:ended"])
+    }
+
+    /// A start whose own connection never posts, while its status reads
+    /// connected: the read 3 seconds after the start reports connected,
+    /// turns Connect On Demand on and ends the watch. Later statuses from
+    /// any connection count again, so a later end is a drop, not a failed
+    /// start.
+    func testAStartWhoseConnectionNeverPostsIsSeenConnectedAtTheRead() throws {
+        try launchAndConnect()
+        XCTAssertEqual(system.timerSeconds, [3])
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs())
+        system.fire()
+        XCTAssertEqual(lines, ["disconnected", "connected"])
+        XCTAssertTrue(system.onDemand)
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertTrue(system.timerSeconds.isEmpty, "no more reads once connected")
+
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: other)
+        system.settle()
+        XCTAssertEqual(lines.last, "disconnected:killed")
+        XCTAssertEqual(failures, [])
+    }
+
+    /// A start still on its way at the read is read again 3 seconds later,
+    /// until it connects.
+    func testASlowStartIsReadAgainUntilItConnects() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        system.fire()
+        XCTAssertEqual(lines, ["disconnected"])
+        XCTAssertEqual(system.timerSeconds, [3], "read again")
+        system.fire()
+        XCTAssertEqual(system.timerSeconds, [3], "and again")
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs())
+        system.fire()
+        XCTAssertEqual(lines.last, "connected")
+        XCTAssertTrue(system.onDemand)
+        XCTAssertTrue(system.timerSeconds.isEmpty)
+    }
+
+    /// A start that connects as usual: the read later does nothing.
+    func testTheReadAfterAStartThatConnectedDoesNothing() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs())
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        let before = lines
+        system.status = .disconnected
+        system.fire()
+        XCTAssertEqual(lines, before, "the read is for a start that waits")
+        XCTAssertTrue(system.timerSeconds.isEmpty)
+    }
+
+    /// A server switch whose new start iOS ends at once: only the start's
+    /// own connection posts it, before any post of the old tunnel's stop
+    /// was read. It is read as that stop, and the check 2 seconds later
+    /// finds the start down and files it.
+    func testAStartEndedAtOnceDuringASwitchFailsAtTheCheck() throws {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs() - 600_000)
+        tunnel.launch()
+        system.settle()
+        try connect()
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        system.fire()
+        XCTAssertEqual(failures, ["failed:session:ended"])
+        XCTAssertNotNil(takeFailure())
+    }
+
+    /// A "disconnected" for the start's manager after the start's
+    /// .connecting, while the start's own connection says it is on its
+    /// way. An older connection of the same manager can post it, when a
+    /// reload gave the manager a new one. It goes to the check, the check
+    /// leaves the start alone, and the start connects.
+    func testADisconnectedTheStartsConnectionDoesNotSayIsLeftOut() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(system.timerSeconds, [3, 2])
+        system.fire()
+        XCTAssertEqual(failures, [])
+
+        let written = TunnelRecord.nowMs()
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: written)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines, ["disconnected", "connecting", "connected"])
+        XCTAssertTrue(system.onDemand)
+    }
+
+    /// The same "disconnected" when the start's own connection says down
+    /// later: the check files the failure.
+    func testADisconnectedTheStartsConnectionSaysLaterFailsAtTheCheck() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        tunnel.apply(.disconnected, from: ours)
+        system.status = .disconnected
+        system.fire()
+        XCTAssertEqual(failures, ["failed:session:ended"])
+    }
+
+    /// After the start connects, Connect On Demand's save loads another
+    /// manager object. A "disconnected" from another connection while the
+    /// connection of the manager the app holds says up is not the tunnel's
+    /// end. Once that one says down too, the end counts.
+    func testADisconnectedFromAnotherConnectionAfterTheStartIsNotADrop() throws {
+        try launchAndConnect()
+        let written = TunnelRecord.nowMs()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: written)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        XCTAssertTrue(system.onDemand)
+
+        tunnel.apply(.disconnected, from: other)
+        system.settle()
+        XCTAssertEqual(lines.last, "connected")
+        XCTAssertTrue(tunnel.isUp)
+        XCTAssertTrue(system.onDemand)
+
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: other)
+        system.settle()
+        XCTAssertEqual(lines.last, "disconnected:killed")
+    }
+
+    /// The person's stop while up counts from any connection, as before.
+    func testAStopThePersonMakesWhileUpIsTakenFromAnyConnection() throws {
+        try launchAndConnect()
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: TunnelRecord.nowMs())
+        tunnel.apply(.connecting, from: ours)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        tunnel.disconnect(reason: .user) {}
+        system.settle()
+        system.status = .connected
+        tunnel.apply(.disconnected, from: other)
+        XCTAssertEqual(lines.last, "disconnected")
+    }
+
+    /// A start the app did not make, from Connect On Demand or Settings,
+    /// that fails keeps no facts: Dart files no row for it.
+    func testAStartFromOutsideTheAppKeepsNoFacts() throws {
+        tunnel.launch()
+        system.settle()
+        system.status = .connecting
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures, ["failed:session:ended"])
+        XCTAssertNil(takeFailure())
+    }
+
+    /// A connect drops the facts of the last failure before anything else,
+    /// even when it fails before its start, as when iOS refuses the save.
+    func testAConnectDropsTheFactsOfTheLastFailureBeforeItsStart() throws {
+        try launchAndConnect()
+        tunnel.apply(.connecting, from: ours)
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(failures.count, 1)
+        system.saveError = NSError(domain: NEVPNErrorDomain, code: 5)
+        var refused: FlutterError?
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { refused = $0 }
+        system.settle()
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(system.starts, 1, "no second start")
+        XCTAssertNil(takeFailure())
+    }
+
+    /// iOS refuses the start: the watch ends with it, so a start from
+    /// Settings afterwards is heard from every connection.
+    func testAStartIOSRefusesEndsTheWatch() throws {
+        tunnel.launch()
+        system.settle()
+        system.startError = NSError(domain: NEVPNErrorDomain, code: 1)
+        var refused: FlutterError?
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { refused = $0 }
+        system.settle()
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(system.starts, 0)
+        system.status = .connecting
+        tunnel.apply(.connecting, from: other)
+        XCTAssertEqual(lines.last, "connecting")
+    }
+
+    /// A check made for one start does nothing for the next one.
+    func testACheckForAnEarlierStartLeavesTheNextOneAlone() throws {
+        try launchAndConnect()
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: ours)
+        var answered = false
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { _ in answered = true }
+        system.settle()
+        XCTAssertTrue(answered)
+        XCTAssertEqual(system.starts, 2)
+        XCTAssertEqual(system.timerSeconds, [3, 2, 3], "the first start's read and check, the second start's read")
+        // Only the first start's timers: its read and its check.
+        system.fire(first: 2)
+        XCTAssertEqual(failures, [])
+    }
+
+    /// The account is deleted while the start waits: the watch ends with
+    /// it, so what iOS posts afterwards is heard from every connection.
+    func testDeletingTheAccountDuringAStartEndsTheWatch() throws {
+        try launchAndConnect()
+        system.status = .connecting
+        var done = false
+        tunnel.forgetPayload { _ in done = true }
+        system.settle()
+        XCTAssertTrue(done)
+        XCTAssertEqual(system.stops, 1)
+        tunnel.apply(.connecting, from: other)
+        XCTAssertEqual(lines.last, "connecting")
+    }
+
+    /// The links the app matches a status's source by: a manager's
+    /// connection names that manager, and stays the same object. This holds
+    /// for a manager the app makes. Only a device can show it for managers
+    /// iOS loads and saves, so the device test checks it.
+    func testAConnectionNamesTheManagerItBelongsTo() {
+        let manager = NETunnelProviderManager()
+        XCTAssertTrue(manager.connection.manager === manager)
+        XCTAssertTrue(manager.connection === manager.connection)
+    }
+
+    /// The words of the facts are the ones Dart lets through
+    /// (startFailureFacts in lib/services/vpn_service.dart).
+    func testTheFactsAreNumbersAndWords() {
+        XCTAssertEqual(StartWatch.failureFacts(record: nil, since: 1_000)["start_record"] as? Int, 0)
+        let facts = StartWatch.failureFacts(record: TunnelRecord(startId: 1_000, state: "running"), since: 1_000)
+        XCTAssertEqual(facts["start_record"] as? Int, 1)
+        XCTAssertEqual(facts["record_state"] as? String, "running")
+        XCTAssertNotNil(TunnelIds.version.range(of: "^[0-9]{1,4}(\\.[0-9]{1,4}){0,2}\\+[0-9]{1,9}$",
+                                                options: .regularExpression), "the core's build as Dart reads it")
     }
 }
 

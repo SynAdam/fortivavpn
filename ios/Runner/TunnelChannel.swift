@@ -208,6 +208,12 @@ final class TunnelChannel {
             tunnel.endAtLaunchFiled()
             reply(nil)
 
+        case "startFailure":
+            // What the app knows about the start whose failure the status
+            // stream sent last, for that failure's report, once. Numbers
+            // and words only (TunnelManager.takeStartFailure).
+            tunnel.takeStartFailure { reply($0) }
+
         case "throughputSample":
             guard let bytes = args["bytes"] as? Int, let capMs = args["capMs"] as? Int else { return reply(nil) }
             ThroughputSample.run(bytes: bytes, capMs: capMs) { reply($0) }

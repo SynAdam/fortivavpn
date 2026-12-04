@@ -201,6 +201,87 @@ struct StatusTracker {
     }
 }
 
+/// A start the app made, from the start until it connects or ends: the
+/// manager it was made on, and whether a status of it was seen. Kept apart
+/// from NetworkExtension so the tests can drive it.
+///
+/// iOS posts each status change on the connection of every manager object
+/// the app loaded, and a connection the start was not made on can post a
+/// status that is not this start's. On 2026-12-04 build 83 filed its first
+/// start as ended 63 ms after it made it, and that start's tunnel came up.
+/// The "disconnected" was most likely such a status. It may instead have
+/// been a start iOS ended before its own connection posted anything, as
+/// TunnelManagerRestartTests reads 00:31:30. Both are handled: while the
+/// start waits, only the connection of its own manager counts, and a
+/// "disconnected" from another connection, or from its own before any
+/// other status of the start, makes the app read the start's own
+/// connection a moment later (TunnelManager.checkStart). The app also
+/// reads it a few seconds after every start, and again while the start is
+/// on its way, so a start whose own connection posts nothing is still
+/// seen to connect or end.
+struct StartWatch {
+    enum Verdict: Equatable {
+        /// The status counts.
+        case take
+        /// Posted by the connection of another manager object.
+        case otherConnection
+        /// Down before any status of the start was seen.
+        case downBeforeStart
+    }
+
+    /// The manager the start was made on, while the start waits.
+    private(set) var source: ObjectIdentifier?
+    /// A status of the start other than down was seen.
+    private(set) var seen = false
+    /// Counts the starts, so a check made for one start does nothing for a
+    /// later one.
+    private(set) var serial = 0
+
+    var waiting: Bool { source != nil }
+
+    mutating func began(on source: ObjectIdentifier) {
+        self.source = source
+        seen = false
+        serial += 1
+    }
+
+    mutating func end() {
+        source = nil
+        seen = false
+    }
+
+    /// What to do with `status`, posted by the connection of the manager
+    /// `from`, or read by the app itself when `from` is nil.
+    func verdict(_ status: NEVPNStatus, from: ObjectIdentifier?) -> Verdict {
+        guard let source = source else { return .take }
+        if let from = from, from != source { return .otherConnection }
+        if (status == .disconnected || status == .invalid) && !seen { return .downBeforeStart }
+        return .take
+    }
+
+    /// A status of the start was taken. Connected or down ends the wait.
+    mutating func took(_ status: NEVPNStatus) {
+        guard waiting else { return }
+        switch status {
+        case .connected, .disconnected, .invalid:
+            end()
+        case .connecting, .reasserting, .disconnecting:
+            seen = true
+        @unknown default:
+            break
+        }
+    }
+
+    /// The facts of a failed start for its report: `start_record` 1 when
+    /// state.json holds a record the extension wrote for this start (its
+    /// start id at or after `since`, when the app made the start), with that
+    /// record's state word, else 0. Numbers and words only.
+    static func failureFacts(record: TunnelRecord?, since: Int64) -> [String: Any] {
+        guard let record = record, record.startId >= since else { return ["start_record": 0] }
+        return ["start_record": 1, "record_state": record.state]
+    }
+}
+
 /// The ends of tunnels the app reports as drops, with what the extension's
 /// record says about each (TunnelRecord.endFacts). Dart takes each once:
 /// "tunnelEnd" for a drop it saw while it ran, "tunnelEndAtLaunch" for a
@@ -1008,6 +1089,9 @@ protocol TunnelControlling: AnyObject {
     /// Dart has queued the drop takeEndAtLaunch gave it, so no later
     /// launch gives it again (StatusFlow.filedAtLaunch).
     func endAtLaunchFiled()
+    /// What the app knows about the start whose failure the status stream
+    /// sent last, once, or nil (TunnelManager.takeStartFailure).
+    func takeStartFailure(completion: @escaping ([String: Any]?) -> Void)
 }
 
 /// What TunnelManager asks of NetworkExtension, of the extension's record
@@ -1127,6 +1211,22 @@ final class TunnelManager: TunnelControlling {
     /// checks that iOS did not end that start unseen.
     private let restartWait: TimeInterval = 3
     private let restartCheck: TimeInterval = 5
+    /// The app's start while it waits to connect (StartWatch), and the
+    /// manager it was made on, kept so that manager's connection keeps
+    /// posting the start's statuses.
+    private var startWatch = StartWatch()
+    private var startManager: NETunnelProviderManager?
+    /// How long after a "disconnected" that came before any status of the
+    /// app's start the app reads the start's status itself (checkStart).
+    private let startCheck: TimeInterval = 2
+    /// How long after the app's start, and then again each time while the
+    /// start is on its way, the app reads the start's status itself
+    /// (checkStart), so a start whose own connection posts nothing is
+    /// still seen to connect or end.
+    private let startPoll: TimeInterval = 3
+    /// The facts of the last start of the app that failed, until Dart takes
+    /// them or the next connect begins (takeStartFailure).
+    private var startFailure: [String: Any]?
     /// Connect On Demand in iOS's saved configuration when the app learned
     /// of the last end, read before any save of the app's since: the end's
     /// on_demand fact. Nil when there was none to read.
@@ -1239,24 +1339,100 @@ final class TunnelManager: TunnelControlling {
 
     @objc private func statusChanged(_ note: Notification) {
         guard let connection = note.object as? NEVPNConnection, Self.isOurs(connection.manager) else { return }
-        if Thread.isMainThread {
-            apply(connection.status)
-        } else {
-            DispatchQueue.main.async { [weak self] in self?.apply(connection.status) }
+        // Which manager object's connection posted it (StartWatch), worked
+        // out on the main thread, which alone writes the managers it reads.
+        let take = { [weak self] in
+            guard let self = self else { return }
+            self.apply(connection.status, from: self.sourceId(of: connection))
         }
+        if Thread.isMainThread {
+            take()
+        } else {
+            DispatchQueue.main.async(execute: take)
+        }
+    }
+
+    /// The manager object whose connection posted a status. The start's
+    /// manager and the one the app holds are matched by either link iOS
+    /// gives, the connection's manager or the manager's connection, so the
+    /// match does not hang on one of them alone. Main thread only.
+    private func sourceId(of connection: NEVPNConnection) -> ObjectIdentifier {
+        for held in [startManager, manager].compactMap({ $0 })
+        where connection === held.connection || connection.manager === held {
+            return ObjectIdentifier(held)
+        }
+        return ObjectIdentifier(connection.manager)
     }
 
     /// Sends the lines for a new status of our configuration, if it has
     /// any, and turns Connect On Demand on or off when the change calls for
     /// it (OnDemand.event).
     ///
+    /// `from` is the manager object whose connection posted the status, nil
+    /// when the app read it itself. While a start of the app waits, a
+    /// status from the connection of another manager object is not this
+    /// start's, and a "disconnected" from another connection, from the
+    /// start's own before any status of the start, or one the start's own
+    /// connection does not say, goes to checkStart (StartWatch). The stop
+    /// of the tunnel this start replaces (waitForStop) still counts as
+    /// before. At other times a "disconnected" from another connection
+    /// counts only when the connection of the manager the app holds says
+    /// down too (downElsewhere).
+    ///
     /// A restart after a stop for an internal error that iOS ended once it
     /// was seen turns Connect On Demand off, as any failed start from
     /// outside the app does, so iOS does not try that start again.
-    func apply(_ status: NEVPNStatus) {
-        self.status = status
+    func apply(_ status: NEVPNStatus, from source: ObjectIdentifier? = nil) {
         let down = status == .disconnected || status == .invalid
+        switch startWatch.verdict(status, from: source) {
+        case .otherConnection:
+            os_log("status %{public}ld of another connection left out during a start", log: log, type: .default,
+                   status.rawValue)
+            if down {
+                // The first down while a connect replaces a tunnel is that
+                // tunnel's stop, from whichever connection, as before.
+                flow.tracker.restarting = false
+                // A start iOS ended may show only here.
+                checkStartLater()
+            }
+            return
+        case .downBeforeStart where !flow.tracker.restarting:
+            os_log("status %{public}ld before the start left to the check", log: log, type: .default, status.rawValue)
+            checkStartLater()
+            return
+        case .downBeforeStart:
+            // The stop of the tunnel this start replaces: the tracker reads
+            // it as before, and the start still waits. It can also be the
+            // new start ended at once, so the check reads the start's own
+            // connection.
+            checkStartLater()
+        case .take:
+            if down, startWatch.waiting, let start = startManager,
+               ![.disconnected, .invalid].contains(system.status(of: start)) {
+                // A down the start's own connection does not say: an older
+                // connection of the same manager can post it, as after a
+                // reload. Read as the stop of the tunnel this start
+                // replaces, if it waits for one, as above.
+                os_log("status %{public}ld the start's connection does not say left to the check", log: log,
+                       type: .default, status.rawValue)
+                flow.tracker.restarting = false
+                checkStartLater()
+                return
+            }
+            if !startWatch.waiting, downElsewhere(status, from: source) {
+                os_log("status %{public}ld of another connection left out while ours is up", log: log,
+                       type: .default, status.rawValue)
+                return
+            }
+            startWatch.took(status)
+            if !startWatch.waiting { startManager = nil }
+        }
+        self.status = status
         let record = down || status == .connected ? system.readRecord() : nil
+        // Whether a start the app made waited for this change.
+        let appStart = appStartWaits
+        // When the start that this change may fail was made.
+        let since = flow.tracker.startSince
         // Before any save this change queues.
         if flow.tracker.isDrop(status) { readOnDemandAtEnd() }
         let outcome = restart.changed(to: status)
@@ -1276,8 +1452,70 @@ final class TunnelManager: TunnelControlling {
             restartIfInternalStop(status: status, record: record)
         }
         for line in flow.changed(to: status, record: record, now: TunnelRecord.nowMs()) {
+            if line.hasPrefix("failed"), appStart, let since = since {
+                var facts = StartWatch.failureFacts(record: record, since: since)
+                facts["core"] = TunnelIds.version
+                startFailure = facts
+            }
             send(line)
         }
+    }
+
+    /// Whether `status` is a "disconnected" from the connection of a manager
+    /// object other than the one the app holds, while the connection of the
+    /// one it holds does not say down. After a start connects, Connect On
+    /// Demand's save loads another manager object, and its connection can
+    /// post such a status. The held connection posts the tunnel's own end.
+    /// A down the app's own stop or restart waits for counts as before.
+    private func downElsewhere(_ status: NEVPNStatus, from source: ObjectIdentifier?) -> Bool {
+        guard status == .disconnected || status == .invalid, let source = source, let held = manager,
+              source != ObjectIdentifier(held), !flow.tracker.userStop, !flow.tracker.restarting else {
+            return false
+        }
+        return ![.disconnected, .invalid].contains(system.status(of: held))
+    }
+
+    private func checkStartLater() {
+        let serial = startWatch.serial
+        system.after(startCheck) { [weak self] in self?.checkStart(serial) }
+    }
+
+    /// The read startPoll after the app's start, then again each startPoll
+    /// while the start is on its way, until the start connects or ends.
+    private func pollStartLater() {
+        let serial = startWatch.serial
+        system.after(startPoll) { [weak self] in self?.checkStart(serial, again: true) }
+    }
+
+    /// The app reads the start's own connection itself: a moment after a
+    /// "disconnected" from another connection during the app's start, or
+    /// from the start's own before any other status of it, and each
+    /// startPoll while the start waits (`again`). iOS can end a start so
+    /// fast that its own connection posts no other status of it, and a
+    /// device could post the start's statuses on another connection only.
+    /// Down now, the start failed, and its failure goes out as it did
+    /// before this check. Connected now, the start connected, and that goes
+    /// out as its own status would. Anything else is left to the start's
+    /// own statuses and, with `again`, to the next read.
+    private func checkStart(_ serial: Int, again: Bool = false) {
+        guard startWatch.waiting, startWatch.serial == serial, let manager = startManager else { return }
+        let status = system.status(of: manager)
+        switch status {
+        case .disconnected, .invalid:
+            os_log("start down at the check", log: log, type: .default)
+            endStartWatch()
+            apply(status)
+        case .connected:
+            os_log("start connected at the check", log: log, type: .default)
+            apply(status, from: ObjectIdentifier(manager))
+        default:
+            if again { pollStartLater() }
+        }
+    }
+
+    private func endStartWatch() {
+        startWatch.end()
+        startManager = nil
     }
 
     // MARK: - Restart after a stop for an internal error
@@ -1419,6 +1657,9 @@ final class TunnelManager: TunnelControlling {
         generation += 1
         appStartWaits = false
         restart.cancel()
+        endStartWatch()
+        // Dart asks for the facts of a failed start before any new connect.
+        startFailure = nil
         // Off before a tunnel that is up stops for this start, or iOS would
         // start it again on demand. On again once this start is connected.
         decideOnDemand(.appStop(.restart)) { [weak self] in
@@ -1464,12 +1705,16 @@ final class TunnelManager: TunnelControlling {
                         self.manager = ours
                         self.flow.beginStart(now: TunnelRecord.nowMs())
                         self.appStartWaits = true
+                        self.startWatch.began(on: ObjectIdentifier(ours))
+                        self.startManager = ours
                         do {
                             try self.system.startTunnel(ours)
+                            self.pollStartLater()
                             completion(nil)
                         } catch {
                             self.flow.tracker.startSince = nil
                             self.appStartWaits = false
+                            self.endStartWatch()
                             completion(TunnelErrors.flutter(error, saving: false))
                         }
                     }
@@ -1518,6 +1763,7 @@ final class TunnelManager: TunnelControlling {
         flow.tracker.userStop = true
         appStartWaits = false
         restart.cancel()
+        endStartWatch()
         // Off before the stop, or iOS would start the tunnel again on demand.
         decideOnDemand(.appStop(reason)) { [weak self] in
             self?.loadOurs { ours, _ in
@@ -1572,6 +1818,7 @@ final class TunnelManager: TunnelControlling {
         generation += 1
         appStartWaits = false
         restart.cancel()
+        endStartWatch()
         // Off before the stop, so iOS does not start the tunnel again.
         decideOnDemand(.appStop(.accountDeleted)) { [weak self] in
             self?.forgetPayloadAfterOnDemandOff(completion: completion)
@@ -1664,6 +1911,32 @@ final class TunnelManager: TunnelControlling {
 
     func endAtLaunchFiled() {
         flow.filedAtLaunch()
+    }
+
+    /// The facts of the start whose failure the status stream sent last,
+    /// once: `start_record` and `record_state` (StartWatch.failureFacts),
+    /// `core`, the build the core carries in its diagnostics
+    /// (TunnelIds.version), and `ne_error_code`, iOS's code for the last
+    /// disconnect of our configuration (NEVPNConnectionError), 0 when iOS
+    /// has none. Nil when no start of the app failed since the last
+    /// connect began, or Dart took it already. Numbers and words only. Waits at most 2
+    /// seconds for iOS's code. Runs on the main thread.
+    func takeStartFailure(completion: @escaping ([String: Any]?) -> Void) {
+        guard let facts = startFailure else { return completion(nil) }
+        startFailure = nil
+        guard let manager = manager else { return completion(facts) }
+        var answered = false
+        let finish: ([String: Any]) -> Void = { out in
+            guard !answered else { return }
+            answered = true
+            completion(out)
+        }
+        system.lastDisconnectCode(manager) { code in
+            var out = facts
+            if let code = code { out["ne_error_code"] = code }
+            finish(out)
+        }
+        system.after(2) { finish(facts) }
     }
 
     /// The facts with iOS's own code for the last disconnect of our
