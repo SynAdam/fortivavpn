@@ -14,6 +14,7 @@
   "locationLabel": "Standort:",
   "selectServer": "Server wählen",
   "serverLocation": "Serverstandort",
+  "placeCityCountry": "{city}, {country}",
   "searchServers": "Server suchen",
   "locationsTitle": "Standorte",
   "sortLatency": "Sortierung: Latenz",

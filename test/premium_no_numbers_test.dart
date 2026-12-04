@@ -9,6 +9,7 @@ import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
+import 'package:fortiva_vpn/utils/places.dart';
 import 'package:fortiva_vpn/widgets/limit_sheet.dart';
 import 'package:fortiva_vpn/widgets/premium_offers.dart';
 import 'package:fortiva_vpn/widgets/redeem_code_dialog.dart';
@@ -265,7 +266,9 @@ void main() {
 
         final texts = _shown(tester);
         final l10n = lookupS(Locale(lang));
-        expect(texts, contains(l10n.premiumLockedTitle('Helsinki')));
+        // The city in the app's language (PlaceNames).
+        final city = PlaceNames.cityIn('Helsinki', lang);
+        expect(texts, contains(l10n.premiumLockedTitle(city)));
         expect(texts, contains(l10n.premiumLockedBody));
         expect(texts, contains(l10n.premiumLockedTag));
         expect(texts.where(_digit.hasMatch), isEmpty);
@@ -328,7 +331,7 @@ void main() {
             contains(
               place == null
                   ? l10n.premiumHeadlineLimit
-                  : l10n.premiumHeadlineLocked(place),
+                  : l10n.premiumHeadlineLocked(PlaceNames.cityIn(place, lang)),
             ),
           );
           expect(texts.where(_digit.hasMatch), isEmpty);

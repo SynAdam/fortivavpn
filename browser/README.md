@@ -227,6 +227,11 @@ one file per language. The build refuses a language that lacks a string or
 whose placeholders differ from English. As in the app, no string holds a
 number the backend owns; amounts arrive through placeholders.
 
+A location reads as it does on the app's home card: the city and the
+country in the popup's language ("Helsinki, Finland"). The city names are
+the app's table (`lib/data/place_names.dart`), read by `tool/strings.mjs`
+at build time. A city the table does not hold is shown in English.
+
 The store listing (the manifest's name and description) is English only.
 
 ## Files

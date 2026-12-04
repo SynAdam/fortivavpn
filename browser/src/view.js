@@ -2,6 +2,8 @@
 // from any page, so it is tested in Node: the shield's face, the names of
 // the locations, and the code field's rules.
 
+import { cityName, t } from './i18n.js';
+
 // The shield's face, as the app's power button draws it
 // (lib/widgets/power_face.dart): dark eyes while off, a steel light that
 // sweeps from eye to eye while connecting, green once a proxy carried the
@@ -64,13 +66,16 @@ export function countryName(region, lang) {
 }
 
 // placeName is how a location reads in the popup: the city and the country
-// in the person's language ("Helsinki, Finland"), as the app's server card
-// writes it.
+// in the person's language ("Helsinki, Finland"), as the app's home card
+// writes it. The city comes from the app's table (cityName), and a city
+// that only repeats its country ("Singapore") is said once.
 export function placeName(label, lang) {
   const { region, place } = labelParts(label);
   const country = countryName(region, lang);
-  if (place && country) return `${place}, ${country}`;
-  return place || country || String(label || '');
+  const city = cityName(place, lang);
+  const repeats = city === country || place === countryName(region, 'en');
+  if (city && country && !repeats) return t(lang, 'placeCityCountry', { city, country });
+  return country || city || String(label || '');
 }
 
 // flagOf is the flag emoji of a two-letter country code, or ''.

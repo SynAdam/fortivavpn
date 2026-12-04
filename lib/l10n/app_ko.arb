@@ -14,6 +14,7 @@
   "locationLabel": "위치:",
   "selectServer": "서버 선택",
   "serverLocation": "서버 위치",
+  "placeCityCountry": "{city}, {country}",
   "searchServers": "서버 검색",
   "locationsTitle": "위치",
   "sortLatency": "정렬: 지연 시간",

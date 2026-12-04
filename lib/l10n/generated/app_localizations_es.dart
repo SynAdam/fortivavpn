@@ -51,6 +51,11 @@ class SEs extends S {
   String get serverLocation => 'Ubicación';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Buscar servidores';
 
   @override

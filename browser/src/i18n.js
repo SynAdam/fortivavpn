@@ -2,7 +2,7 @@
 // person's own choice comes first, then the browser's language, then
 // English.
 
-import { STRINGS } from './strings.gen.js';
+import { PLACES, STRINGS } from './strings.gen.js';
 
 export const LANGUAGES = Object.keys(STRINGS);
 
@@ -38,6 +38,18 @@ export function t(lang, key, params = {}) {
   const table = STRINGS[lang] || STRINGS.en;
   const text = table[key] ?? STRINGS.en[key] ?? key;
   return text.replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
+}
+
+// The app's city names by their English name, read without regard to case
+// (PlaceNames in lib/utils/places.dart).
+const CITIES = new Map(Object.entries(PLACES).map(([city, names]) => [city.toLowerCase(), names]));
+
+// cityName is a city in lang, as the app names it. A city the app's table
+// does not hold stays as it arrived.
+export function cityName(city, lang) {
+  const names = CITIES.get(String(city || '').trim().toLowerCase());
+  if (!names) return String(city || '');
+  return names[lang] || names.en || String(city);
 }
 
 // The digits of the languages that have their own, as the app writes them

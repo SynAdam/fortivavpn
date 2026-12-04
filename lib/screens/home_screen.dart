@@ -2657,12 +2657,16 @@ class _ServerCard extends StatelessWidget {
     if (s == null) return l10n.homePreparing;
     final language = appLanguage(context);
     if (_isBackup) return _backupCountry(language) ?? l10n.backupNetworkPlace;
-    final city = s.city.trim();
-    final country = s.countryIn(language).trim();
-    if (city.isNotEmpty && country.isNotEmpty) return '$city, $country';
-    if (country.isNotEmpty) return country;
-    if (city.isNotEmpty) return city;
-    return serverTitle(context, s);
+    // Both in the app's language: the city from the app's table
+    // (PlaceNames), the country from CountryNames.
+    final place = placeLine(
+      l10n,
+      language,
+      city: s.city,
+      country: s.countryIn(language),
+      englishCountry: s.country,
+    );
+    return place.isNotEmpty ? place : serverTitle(context, s);
   }
 
   String _caption(S l10n) {

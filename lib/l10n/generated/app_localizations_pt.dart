@@ -51,6 +51,11 @@ class SPt extends S {
   String get serverLocation => 'Localização do servidor';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Buscar servidores';
 
   @override

@@ -14,6 +14,7 @@
   "locationLabel": "مقام:",
   "selectServer": "سرور منتخب کریں",
   "serverLocation": "سرور کا مقام",
+  "placeCityCountry": "{city}، {country}",
   "searchServers": "سرور تلاش کریں",
   "locationsTitle": "مقامات",
   "sortLatency": "ترتیب: تاخیر",

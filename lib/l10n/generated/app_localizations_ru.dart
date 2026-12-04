@@ -51,6 +51,11 @@ class SRu extends S {
   String get serverLocation => 'Расположение сервера';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Поиск серверов';
 
   @override

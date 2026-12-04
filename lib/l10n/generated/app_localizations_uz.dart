@@ -51,6 +51,11 @@ class SUz extends S {
   String get serverLocation => 'Joylashuv';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Serverlarni qidirish';
 
   @override

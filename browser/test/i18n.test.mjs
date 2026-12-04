@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { browserLanguage, formatBytes, LANGUAGES, NAMES, pickLanguage, resetText, t } from '../src/i18n.js';
-import { STRINGS } from '../src/strings.gen.js';
-import { build, FROM_APP } from '../tool/strings.mjs';
+import { browserLanguage, cityName, formatBytes, LANGUAGES, NAMES, pickLanguage, resetText, t } from '../src/i18n.js';
+import { PLACES, STRINGS } from '../src/strings.gen.js';
+import { build, FROM_APP, places } from '../tool/strings.mjs';
 
 test('the extension has the app\'s 18 languages, each with every string', () => {
   assert.equal(LANGUAGES.length, 18);
@@ -55,4 +55,25 @@ test('the reset reads in hours, minutes or shortly', () => {
   assert.equal(resetText('2026-11-11T12:00:30Z', 'en', now), 'Resets shortly');
   assert.equal(resetText(null, 'en', now), '');
   assert.match(resetText('2026-11-11T17:30:00Z', 'fa', now), /۵/);
+});
+
+test('the app\'s city names, every city in every language', () => {
+  // The generated file is what the tool reads from the app's table today.
+  assert.deepEqual(places(), PLACES);
+  const cities = Object.keys(PLACES);
+  assert.ok(cities.length > 0);
+  const dart = readFileSync(new URL('../../lib/data/place_names.dart', import.meta.url), 'utf8');
+  assert.equal(cities.length, (dart.match(/^  '[^']+': \{$/gm) || []).length);
+  for (const city of cities) {
+    assert.deepEqual(Object.keys(PLACES[city]).sort(), [...LANGUAGES].sort(), city);
+    assert.equal(PLACES[city].en, city);
+  }
+});
+
+test('a city reads as the app names it, and an unknown one as it arrived', () => {
+  assert.equal(cityName('Helsinki', 'fa'), 'هلسینکی');
+  assert.equal(cityName('nuremberg', 'de'), 'Nürnberg');
+  assert.equal(cityName('Atlantis', 'fa'), 'Atlantis');
+  assert.equal(cityName('', 'fa'), '');
+  assert.equal(t('fa', 'placeCityCountry', { city: 'A', country: 'B' }), 'A، B');
 });

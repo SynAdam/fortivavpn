@@ -14,6 +14,7 @@
   "locationLabel": "Vị trí",
   "selectServer": "Chọn vị trí",
   "serverLocation": "Vị trí",
+  "placeCityCountry": "{city}, {country}",
   "searchServers": "Tìm máy chủ",
   "locationsTitle": "Các vị trí",
   "sortLatency": "Sắp xếp: Độ trễ",

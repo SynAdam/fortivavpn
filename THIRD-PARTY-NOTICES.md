@@ -462,13 +462,20 @@ The Dart layer's dependencies are listed in `pubspec.yaml` and are
 permissively licensed (MIT / BSD / Apache-2.0). Run `flutter pub deps` for
 the resolved set.
 
-## Country names (`lib/data/country_names.dart`): Unicode-3.0
+## Country and city names (`lib/data/country_names.dart`, `lib/data/place_names.dart`): Unicode-3.0
 
 The names of the countries in the app's 18 languages come from the Unicode
 Common Locale Data Repository (CLDR), version 48.2.3, as published in
 https://github.com/unicode-org/cldr-json (`cldr-localenames-full`, the
 `territories.json` of each language). The file is generated from that data;
-its header says how. The data is used under the Unicode License V3:
+its header says how.
+
+Most of the city names in `lib/data/place_names.dart` come from the same
+CLDR release: the exemplar city names of `cldr-dates-full` (the
+`timeZoneNames.json` of each language). Its header says which rows those
+are. The browser extension reads the same table when it is built.
+
+The data is used under the Unicode License V3:
 
 ```
 UNICODE LICENSE V3

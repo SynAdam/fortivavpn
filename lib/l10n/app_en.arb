@@ -14,6 +14,18 @@
   "locationLabel": "Location",
   "selectServer": "Choose a location",
   "serverLocation": "Location",
+  "placeCityCountry": "{city}, {country}",
+  "@placeCityCountry": {
+    "description": "A place on the home card and on Check my IP: its city, then its country, both already in this language. Only the punctuation between them is translated: the comma this language writes in a list.",
+    "placeholders": {
+      "city": {
+        "type": "String"
+      },
+      "country": {
+        "type": "String"
+      }
+    }
+  },
   "searchServers": "Search servers",
   "locationsTitle": "Locations",
   "sortLatency": "Sort: Latency",

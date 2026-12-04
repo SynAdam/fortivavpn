@@ -14,6 +14,7 @@
   "locationLabel": "स्थान:",
   "selectServer": "सर्वर चुनें",
   "serverLocation": "सर्वर स्थान",
+  "placeCityCountry": "{city}, {country}",
   "searchServers": "सर्वर खोजें",
   "locationsTitle": "स्थान",
   "sortLatency": "क्रम: विलंबता",

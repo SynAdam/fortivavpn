@@ -115,12 +115,7 @@ void main() {
   });
 
   testWidgets('any other stored name is shown as it is', (tester) async {
-    for (final name in [
-      'Nuremberg',
-      'Community',
-      'My Community 2',
-      'Unknown',
-    ]) {
+    for (final name in ['Atlantis', 'Community', 'My Community 2', 'Unknown']) {
       expect(
         await titleIn(
           tester,

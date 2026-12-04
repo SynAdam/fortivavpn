@@ -51,6 +51,11 @@ class SId extends S {
   String get serverLocation => 'Lokasi';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Cari server';
 
   @override

@@ -1,5 +1,5 @@
 // Writes browser/src/strings.gen.js: every string the extension shows, in
-// the app's 18 languages.
+// the app's 18 languages, and the app's city names.
 //
 //   node browser/tool/strings.mjs
 //
@@ -8,6 +8,9 @@
 // extension needs are in browser/messages/<lang>.json. The build refuses a
 // language that lacks a string, or a string whose placeholders differ from
 // the English one, so no language falls behind the others.
+//
+// The city names are the app's table, read from lib/data/place_names.dart,
+// so a place reads the same in the popup as on the app's home card.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,6 +37,7 @@ export const FROM_APP = [
   'redeemExhausted', 'redeemRateLimited', 'redeemUnavailable',
   'redeemNetwork', 'redeemFailed', 'redeemPromoNoAmount', 'premiumNowOn',
   'redeemSubtitle', 'redeemCancel', 'myServersMoved', 'settings', 'close',
+  'placeCityCountry',
 ];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
@@ -72,12 +76,42 @@ export function build() {
   return out;
 }
 
+// places reads the app's city table (cityNameTables in
+// lib/data/place_names.dart): each city by its English name, then by
+// language. The file is in dart format's shape, one city a block and one
+// language a line, and this refuses a file it cannot read whole: a city
+// without all 18 languages, or a block it did not take.
+export function places() {
+  const dart = readFileSync(join(root, 'lib', 'data', 'place_names.dart'), 'utf8');
+  const out = {};
+  const problems = [];
+  const blocks = [...dart.matchAll(/^  '([^'\\]+)': \{\n([\s\S]*?)^  \},$/gm)];
+  const opened = dart.match(/^  '[^']+': \{$/gm) || [];
+  if (!blocks.length || blocks.length !== opened.length) {
+    problems.push(`read ${blocks.length} of ${opened.length} cities`);
+  }
+  for (const [, city, body] of blocks) {
+    const row = {};
+    for (const [, lang, name] of body.matchAll(/^    '([a-z]{2})': '([^'\\]+)',$/gm)) row[lang] = name;
+    const langs = Object.keys(row).sort().join(',');
+    if (langs !== [...LANGUAGES].sort().join(',')) problems.push(`${city}: languages ${langs}`);
+    out[city] = row;
+  }
+  if (problems.length) throw new Error('places:\n  ' + problems.join('\n  '));
+  return out;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const strings = build();
+  const cities = places();
   const body =
-    '// Written by browser/tool/strings.mjs from lib/l10n and browser/messages.\n' +
-    '// Do not edit; run the tool.\n' +
-    `export const STRINGS = ${JSON.stringify(strings, null, 1)};\n`;
+    '// Written by browser/tool/strings.mjs from lib/l10n, browser/messages\n' +
+    '// and lib/data/place_names.dart. Do not edit; run the tool.\n' +
+    `export const STRINGS = ${JSON.stringify(strings, null, 1)};\n` +
+    `export const PLACES = ${JSON.stringify(cities, null, 1)};\n`;
   writeFileSync(join(browser, 'src', 'strings.gen.js'), body);
-  console.log(`strings: ${Object.keys(strings.en).length} strings in ${LANGUAGES.length} languages`);
+  console.log(
+    `strings: ${Object.keys(strings.en).length} strings in ${LANGUAGES.length} languages, ` +
+      `${Object.keys(cities).length} cities`,
+  );
 }

@@ -51,6 +51,11 @@ class STr extends S {
   String get serverLocation => 'Sunucu Konumu';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Sunucu ara';
 
   @override

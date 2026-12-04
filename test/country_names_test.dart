@@ -123,7 +123,7 @@ void main() {
       expect(ours.country, 'Germany');
       expect(ours.countryIn('de'), 'Deutschland');
       expect(ours.countryIn('fa'), 'آلمان');
-      expect(ServerCard.subtitleFor(ours, language: 'fa'), 'آلمان · Nuremberg');
+      expect(ServerCard.subtitleFor(ours, language: 'fa'), 'آلمان · نورنبرگ');
     });
 
     test('an Iranian region on a server of the list names no country', () {

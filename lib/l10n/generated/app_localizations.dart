@@ -213,6 +213,12 @@ abstract class S {
   /// **'Location'**
   String get serverLocation;
 
+  /// A place on the home card and on Check my IP: its city, then its country, both already in this language. Only the punctuation between them is translated: the comma this language writes in a list.
+  ///
+  /// In en, this message translates to:
+  /// **'{city}, {country}'**
+  String placeCityCountry(String city, String country);
+
   /// No description provided for @searchServers.
   ///
   /// In en, this message translates to:

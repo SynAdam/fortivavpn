@@ -51,6 +51,11 @@ class SZh extends S {
   String get serverLocation => '位置';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city，$country';
+  }
+
+  @override
   String get searchServers => '搜索服务器';
 
   @override

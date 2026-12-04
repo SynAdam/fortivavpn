@@ -51,6 +51,11 @@ class SJa extends S {
   String get serverLocation => 'サーバーの場所';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city、$country';
+  }
+
+  @override
   String get searchServers => 'サーバーを検索';
 
   @override

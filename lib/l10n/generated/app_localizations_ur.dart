@@ -51,6 +51,11 @@ class SUr extends S {
   String get serverLocation => 'سرور کا مقام';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city، $country';
+  }
+
+  @override
   String get searchServers => 'سرور تلاش کریں';
 
   @override

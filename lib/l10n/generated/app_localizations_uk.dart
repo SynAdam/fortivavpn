@@ -51,6 +51,11 @@ class SUk extends S {
   String get serverLocation => 'Локація';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Пошук серверів';
 
   @override

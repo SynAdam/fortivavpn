@@ -62,11 +62,12 @@ class _ServerListScreenState extends State<ServerListScreen> {
     if (_searchQuery.isNotEmpty) {
       final q = _searchQuery.toLowerCase();
       filtered = filtered.where((s) {
-        // The title and the country as the row shows them, so a Persian
-        // user finds «سرور عمومی ۳» or «آلمان» by typing what they see. The
-        // English country stays searchable too.
+        // The title, the country and the city as the row shows them, so a
+        // Persian user finds «سرور عمومی ۳», «آلمان» or «نورنبرگ» by typing
+        // what they see. The English names stay searchable too.
         return serverTitle(context, s).toLowerCase().contains(q) ||
             serverCountry(context, s).toLowerCase().contains(q) ||
+            serverCity(context, s).toLowerCase().contains(q) ||
             s.name.toLowerCase().contains(q) ||
             s.country.toLowerCase().contains(q) ||
             s.city.toLowerCase().contains(q) ||

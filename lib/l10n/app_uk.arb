@@ -14,6 +14,7 @@
   "locationLabel": "Локація",
   "selectServer": "Виберіть локацію",
   "serverLocation": "Локація",
+  "placeCityCountry": "{city}, {country}",
   "searchServers": "Пошук серверів",
   "locationsTitle": "Локації",
   "sortLatency": "Сортування: затримка",

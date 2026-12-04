@@ -12,7 +12,9 @@ import '../data/models/billing.dart';
 import '../data/models/server.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../screens/premium_screen.dart';
+import '../utils/places.dart';
 import 'server_card.dart' show FlagDisc, ServerRow;
+import 'server_title.dart' show appLanguage;
 import 'ui/pressable.dart';
 import 'ui/sheet_handle.dart';
 
@@ -439,7 +441,7 @@ class LockedServerTile extends StatelessWidget {
             const SizedBox(width: AppDesign.space12),
             Expanded(
               child: Text(
-                server.city,
+                PlaceNames.cityIn(server.city, appLanguage(context)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppDesign.textTheme.titleMedium?.copyWith(
@@ -514,7 +516,9 @@ Future<void> showLockedServerSheet(
               ),
               const SizedBox(height: AppDesign.space16),
               Text(
-                l10n.premiumLockedTitle(server.city),
+                l10n.premiumLockedTitle(
+                  PlaceNames.cityIn(server.city, appLanguage(sheetContext)),
+                ),
                 textAlign: TextAlign.center,
                 style: AppDesign.textTheme.headlineSmall,
               ),

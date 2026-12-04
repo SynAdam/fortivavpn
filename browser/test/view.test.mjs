@@ -40,7 +40,14 @@ test('a label reads as the app reads it: the country, then the place', () => {
 
 test('a location is its city and its country in the person\'s language', () => {
   assert.equal(placeName('Fortiva FI Helsinki', 'en'), 'Helsinki, Finland');
-  assert.equal(placeName('Fortiva DE Nuremberg', 'de'), 'Nuremberg, Deutschland');
+  // The city from the app's table, as on the app's home card.
+  assert.equal(placeName('Fortiva DE Nuremberg', 'de'), 'Nürnberg, Deutschland');
+  const finland = countryName('FI', 'fa');
+  assert.equal(placeName('Fortiva 🇫🇮 Helsinki', 'fa'), `هلسینکی، ${finland}`);
+  // A city the table does not hold stays as it arrived.
+  assert.equal(placeName('Fortiva FI Atlantis', 'fa'), `Atlantis، ${finland}`);
+  // A city that only repeats its country is said once.
+  assert.equal(placeName('Fortiva SG Singapore', 'de'), countryName('SG', 'de'));
   assert.equal(placeName('Test server', 'en'), 'Test server');
   assert.equal(placeName('Fortiva FI', 'en'), 'Finland');
   // Node has the browser's CLDR names; a code it does not know stays a code.

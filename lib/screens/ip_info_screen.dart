@@ -22,7 +22,10 @@ import '../l10n/generated/app_localizations.dart';
 /// what the connection protects: the app checks none of that, and the
 /// address shown here can be the phone's own while connected.
 class IpInfoScreen extends StatefulWidget {
-  const IpInfoScreen({super.key});
+  const IpInfoScreen({super.key, this.lookup = IpInfoService.fetchIpInfo});
+
+  /// Reads the address. Tests pass their own answer.
+  final Future<IpInfo?> Function() lookup;
 
   @override
   State<IpInfoScreen> createState() => _IpInfoScreenState();
@@ -45,7 +48,7 @@ class _IpInfoScreenState extends State<IpInfoScreen> {
       _error = null;
     });
     try {
-      final info = await IpInfoService.fetchIpInfo();
+      final info = await widget.lookup();
       if (mounted) {
         setState(() {
           _ipInfo = info;
@@ -147,12 +150,21 @@ class _IpInfoScreenState extends State<IpInfoScreen> {
   /// left out.
   List<(String, String)> _details(BuildContext context, IpInfo info) {
     final l10n = S.of(context)!;
-    final country = info.countryIn(appLanguage(context));
+    final language = appLanguage(context);
+    final country = info.countryIn(language);
     return [
       if (country.isNotEmpty)
         (
           l10n.ipLocation,
-          info.city.isEmpty ? country : '$country, ${info.city}',
+          // As the home card writes a place: the city first, then the
+          // country, with this language's comma.
+          placeLine(
+            l10n,
+            language,
+            city: info.city,
+            country: country,
+            englishCountry: info.country,
+          ),
         ),
       if (info.isp.isNotEmpty) (l10n.ipProvider, info.isp),
       if (info.org.isNotEmpty) (l10n.ipOrganization, info.org),

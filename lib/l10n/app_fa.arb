@@ -14,6 +14,7 @@
   "locationLabel": "موقعیت",
   "selectServer": "یک موقعیت انتخاب کنید",
   "serverLocation": "موقعیت",
+  "placeCityCountry": "{city}، {country}",
   "searchServers": "جستجوی سرور",
   "locationsTitle": "موقعیت‌ها",
   "sortLatency": "مرتب‌سازی: تأخیر",

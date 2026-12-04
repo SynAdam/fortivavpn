@@ -14,6 +14,7 @@
   "locationLabel": "الموقع:",
   "selectServer": "اختيار خادم",
   "serverLocation": "موقع الخادم",
+  "placeCityCountry": "{city}، {country}",
   "searchServers": "البحث عن خادم",
   "locationsTitle": "المواقع",
   "sortLatency": "الترتيب: زمن الاستجابة",

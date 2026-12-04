@@ -13,6 +13,7 @@ import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/my_servers_screen.dart';
 import 'package:fortiva_vpn/screens/server_list_screen.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
+import 'package:fortiva_vpn/utils/places.dart';
 import 'package:fortiva_vpn/widgets/server_card.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -153,18 +154,15 @@ void main() {
       tester,
     ) async {
       await pumpMyServers(tester, locale);
+      // The city in the app's language (PlaceNames).
+      final city = PlaceNames.cityIn('Nuremberg', name);
 
-      final title = tester.renderObject<RenderParagraph>(
-        find.text('Nuremberg'),
-      );
+      final title = tester.renderObject<RenderParagraph>(find.text(city));
       expect(title.didExceedMaxLines, isFalse);
 
       // The pill stays whole and inside its row, beside or under the name.
       final row = tester.getRect(
-        find.ancestor(
-          of: find.text('Nuremberg'),
-          matching: find.byType(ServerRow),
-        ),
+        find.ancestor(of: find.text(city), matching: find.byType(ServerRow)),
       );
       final pill = tester.getRect(find.byType(InUseBadge));
       expect(pill.left, greaterThanOrEqualTo(row.left));

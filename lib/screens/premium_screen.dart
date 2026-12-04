@@ -13,10 +13,12 @@ import '../l10n/generated/app_localizations.dart';
 import '../services/play_billing.dart';
 import '../utils/app_date.dart';
 import '../utils/number_localizer.dart';
+import '../utils/places.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/outside_link.dart';
 import '../widgets/redeem_code_dialog.dart';
 import '../widgets/remote_refresh_button.dart';
+import '../widgets/server_title.dart' show appLanguage;
 
 export '../data/models/billing.dart' show PremiumSource;
 
@@ -61,7 +63,9 @@ class PremiumScreen extends StatefulWidget {
   /// Where the screen was opened from. A purchase made here carries it.
   final PremiumSource source;
 
-  /// The city of the locked location it was opened from, or null.
+  /// The city of the locked location it was opened from, in English as
+  /// the backend sends it, or null. The headline shows it in the app's
+  /// language.
   final String? place;
 
   /// Open the screen from [source]. Does nothing where this platform may
@@ -119,7 +123,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
   String _headline(S l10n) {
     final city = widget.place;
     if (widget.source == PremiumSource.lockedServer && city != null) {
-      return l10n.premiumHeadlineLocked(city);
+      return l10n.premiumHeadlineLocked(
+        PlaceNames.cityIn(city, appLanguage(context)),
+      );
     }
     if (widget.source.aboutTheLimit) return l10n.premiumHeadlineLimit;
     return l10n.premiumHeadline;

@@ -14,6 +14,7 @@
   "locationLabel": "Joylashuv",
   "selectServer": "Joylashuvni tanlang",
   "serverLocation": "Joylashuv",
+  "placeCityCountry": "{city}, {country}",
   "searchServers": "Serverlarni qidirish",
   "locationsTitle": "Joylashuvlar",
   "sortLatency": "Saralash: kechikish",

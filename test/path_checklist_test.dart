@@ -273,9 +273,9 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Nuremberg، مسیر ۱'), findsOneWidget);
-    expect(find.text('Nuremberg، مسیر ۲'), findsOneWidget);
-    expect(find.text('Nuremberg، مسیر ۳'), findsOneWidget);
+    expect(find.text('نورنبرگ، مسیر ۱'), findsOneWidget);
+    expect(find.text('نورنبرگ، مسیر ۲'), findsOneWidget);
+    expect(find.text('نورنبرگ، مسیر ۳'), findsOneWidget);
 
     flow.cancel();
     await tester.pump(const Duration(seconds: 30));
@@ -296,7 +296,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('بررسی اینترنت گوشی'), findsOneWidget);
-    expect(find.text('Helsinki، مسیر ۱'), findsOneWidget);
+    expect(find.text('هلسینکی، مسیر ۱'), findsOneWidget);
 
     flow.cancel();
     // A check in flight ends at its own timeout, and the service's connect

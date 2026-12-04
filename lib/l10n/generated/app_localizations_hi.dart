@@ -51,6 +51,11 @@ class SHi extends S {
   String get serverLocation => 'सर्वर स्थान';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'सर्वर खोजें';
 
   @override

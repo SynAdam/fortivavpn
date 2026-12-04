@@ -14,6 +14,7 @@
   "locationLabel": "位置",
   "selectServer": "选择位置",
   "serverLocation": "位置",
+  "placeCityCountry": "{city}，{country}",
   "searchServers": "搜索服务器",
   "locationsTitle": "位置",
   "sortLatency": "排序：延迟",

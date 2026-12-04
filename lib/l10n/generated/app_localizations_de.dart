@@ -51,6 +51,11 @@ class SDe extends S {
   String get serverLocation => 'Serverstandort';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => 'Server suchen';
 
   @override

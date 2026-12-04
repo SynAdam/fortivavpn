@@ -51,6 +51,11 @@ class SFa extends S {
   String get serverLocation => 'موقعیت';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city، $country';
+  }
+
+  @override
   String get searchServers => 'جستجوی سرور';
 
   @override

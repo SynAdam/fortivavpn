@@ -51,6 +51,11 @@ class SKo extends S {
   String get serverLocation => '서버 위치';
 
   @override
+  String placeCityCountry(String city, String country) {
+    return '$city, $country';
+  }
+
+  @override
   String get searchServers => '서버 검색';
 
   @override
