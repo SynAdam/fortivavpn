@@ -24,6 +24,7 @@ copy. [`../README.md`](../README.md) says how to build the app.
 | Xray-core features | the ones [`windows/core/internal/engine/features.go`](../../windows/core/internal/engine/features.go) imports, not `main/distro/all` |
 | Core | Xray-core at the commit `android/core/stage-xray.sh` pins, with [`android/core/patches`](../../android/core/patches), then the `xray-*.patch` files of [`patches`](patches) on top |
 | golang.org/x/net | the version `windows/core/go.mod` pins, with the `x-net-*.patch` files of [`patches`](patches) |
+| google.golang.org/grpc | the version `windows/core/go.mod` pins, with the `grpc-*.patch` files of [`patches`](patches) |
 | Build tag | `fortiva_nogpl` |
 | Go | the toolchain `windows/core/go.mod` pins |
 | Xcode | 27.1 or later, with the iPhone and simulator SDKs |
@@ -31,19 +32,21 @@ copy. [`../README.md`](../README.md) says how to build the app.
 
 [`stage.sh`](stage.sh) copies Android's patched core to `ios/core/.src/xray-core`
 and applies this folder's `xray-*.patch` files there, so Android's staged
-source and its `.aar` stay as they are. It copies golang.org/x/net from the
-Go module cache to `ios/core/.src/x-net`, after checking it against
-`windows/core/go.sum`, and applies the `x-net-*.patch` files there. It also
+source and its `.aar` stay as they are. It copies golang.org/x/net and
+google.golang.org/grpc from the Go module cache to `ios/core/.src/x-net` and
+`ios/core/.src/grpc`, after checking each against `windows/core/go.sum`, and
+applies the `x-net-*.patch` and `grpc-*.patch` files there. It also
 writes `ios/core/.src/go.ios.mod`, a copy of `windows/core/go.mod` whose
-`replace` lines point at the two iOS copies. Every Go command
+`replace` lines point at the three iOS copies. Every Go command
 for the iOS build runs from `windows/core` with
 `-modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl`.
 
 ## The iOS patches
 
 Each patch says why at its top. Each has the licence of the files it
-changes: the `xray-*.patch` files are MPL-2.0, and the `x-net-*.patch` file
-is BSD-3-Clause. They are published with the rest of this folder.
+changes: the `xray-*.patch` files are MPL-2.0, the `x-net-*.patch` files
+are BSD-3-Clause, and the `grpc-*.patch` files are Apache-2.0. They are
+published with the rest of this folder.
 
 | Patch | What it does |
 |---|---|
@@ -53,15 +56,20 @@ is BSD-3-Clause. They are published with the rest of this folder.
 | `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 512 connections at once (upstream: 65,535). iOS ends an extension over 50 MiB. The numbers are a starting point for the memory test on a phone. |
 | `xray-tun-lookup-flows.patch` | A UDP flow to port 53 through the TUN inbound counts its queries and answers. Once every query has an answer, it ends after 1 s with no packet either way; while one still waits, after 20 s. Upstream keeps it for the idle time, 300 s by default. Each lookup comes from a port of its own, and in a test on a Mac the lookups held this way took the core past the 50 MiB at which iOS ends the extension. TCP, and UDP to other ports, keep the idle time. |
 | `xray-metrics-no-pprof.patch` | The metrics app serves no `/debug/pprof/` routes and no longer imports `net/http/pprof`. That package links Go's profile writer, which calls `mach_vm_region` and `proc_regionfilename`. The iOS SDK declares neither, and Apple's upload check for non-public APIs (ITMS-90338) may refuse a binary that imports them. `infra/conf` imports the metrics app for its configuration type, so the framework links it although the app never turns it on. |
+| `xray-grpc-receive-window.patch` | The gRPC transport's client fixes a link's own `initial_windows_size` at 1 MiB at most, with a connection window of 16 MiB (upstream: the link's window however large, and 64 KiB for the connection). A link without one keeps gRPC's dynamic windows, which `grpc-receive-window.patch` starts at 512 KiB and grows. |
 | `x-net-http2-write-scratch.patch` | golang.org/x/net's HTTP/2 client reads each request body into a buffer of at most 16 KiB (upstream: as large as the server's largest frame, up to 512 KiB) and keeps it until the body ends. A request body of unknown length can stay open for minutes. In a test on a Mac with the extension's settings, these buffers were up to three quarters of the core's heap under heavy browsing, and the core peaked at 67 MiB. With the patch it peaked at 36 to 38 MiB, and a long upload or download ran as fast as before. |
+| `x-net-http2-receive-window.patch` | golang.org/x/net's HTTP/2 client starts each response with a window of 1 MiB (upstream: 4 MiB) and keeps upstream's 1 GiB a connection. Data a reader has not read stays in memory, up to its stream's window. A response grows its window, up to 4 MiB, only while that window limits it: its reader keeps up, and in the last round trip it read more than half its window. The growth comes from a budget of 4 MiB that all responses share, and one of 8 MiB for responses with nothing to read for a second. It goes back when the response needs less, its reader falls behind, or the stream ends; a stream that ends with data its reader has not read keeps the part that data uses until the reader reads it or closes the body. In a test on a Mac with the extension's settings, 8 downloads read slower than the server sent took the core to 54.8 MiB before and 30.6 MiB after, and 16 that stopped being read to 89.2 and 40.5 MiB. One download at a round trip of 200 ms moved as fast as before, alone (19.9 MiB/s with no limit on the link, 11.9 MiB/s on a link of 100 Mbit/s) and after two other connections had downloaded fast and gone quiet (19.9 and 11.8 MiB/s). |
+| `grpc-receive-window.patch` | google.golang.org/grpc's client, when it does not fix its windows, starts each stream with a window of 512 KiB and the connection with 16 MiB, and grows a stream's window by the rules of `x-net-http2-receive-window.patch`, from a budget of its own. A stream that ends with data its reader has not read keeps the growth that data uses until the reader reads it or the stream's context ends. A gRPC stream its reader does not read holds about twice its window, so it starts at half of xhttp's 1 MiB. Upstream, its estimate of the link raises every stream's window up to 16 MiB. In a test on a Mac with the extension's settings, 8 downloads read slower than the server sent took the core to 37.7 MiB before and 30.3 MiB after, 16 that stopped being read to 74.8 and 37.4 MiB, and 6 slow ones beside one fast one at a round trip of 200 ms to 204.4 and 26.0 MiB. One stream at 200 ms moved as fast as before on links of 50 and 100 Mbit/s (5.9 and 11.9 MiB/s). With no limit on the link it moved 14.7 MiB/s against 58.9, because its window stops at 4 MiB. |
 
 ## What build.sh checks
 
 It refuses to finish when:
 
 - `windows/core`'s Go tests fail on the iOS core, or the patched packages'
-  tests fail (Xray-core's, and golang.org/x/net's `http2`), or `go.ios.mod`
-  does not build golang.org/x/net from the iOS copy;
+  tests fail (Xray-core's, its gRPC transport's among them,
+  golang.org/x/net's `http2` and google.golang.org/grpc's
+  `internal/transport`), or `go.ios.mod` does not build golang.org/x/net
+  and google.golang.org/grpc from the iOS copies;
 - the binding links a `main/distro` package of Xray-core or
   `net/http/pprof`, or a slice imports `mach_vm_region` or
   `proc_regionfilename` (`nm -u`). [`../scan_build.sh`](../scan_build.sh)
@@ -90,8 +98,9 @@ its dSYM, made before the binary is stripped.
 
 `tool/core_vulncheck.sh` scans this core too, in Docker: the source of the
 packages the binding links, for ios/arm64, with `go.ios.mod` and
-`-tags fortiva_nogpl`, and in query mode the base versions of the two
-folders `go.ios.mod` replaces (Xray-core and golang.org/x/net). It refuses
+`-tags fortiva_nogpl`, and in query mode the base versions of the three
+folders `go.ios.mod` replaces (Xray-core, golang.org/x/net and
+google.golang.org/grpc). It refuses
 under the same rules and accept list as the Android and Windows cores. See
 "Known vulnerabilities" in
 [`android/core/README.md`](../../android/core/README.md).

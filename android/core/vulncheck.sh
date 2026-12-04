@@ -152,7 +152,8 @@ check_package_list
 export GOFLAGS="-mod=readonly"
 ./stage-xray.sh
 ./stage-psiphon.sh
-# The iOS copy of Xray-core and golang.org/x/net, and the iOS module file.
+# The iOS copies of Xray-core, golang.org/x/net and google.golang.org/grpc,
+# and the iOS module file.
 "$IOS_CORE/stage.sh"
 IOS_MODFILE="$(cd "$IOS_CORE" && pwd)/.src/go.ios.mod"
 readonly IOS_MODFILE
@@ -302,8 +303,9 @@ log "govulncheck, source mode: ios/arm64 (-tags $IOS_TAGS)"
 # --- modules replaced by a folder -----------------------------------------
 # go.mod replaces Xray-core and Psiphon's quic-go fork with the patched trees
 # in .src/, and windows/core/go.mod replaces Xray-core with the same tree.
-# The iOS module file replaces Xray-core with the iOS copy and
-# golang.org/x/net with a patched copy (ios/core/stage.sh).
+# The iOS module file replaces Xray-core with the iOS copy, and
+# golang.org/x/net and google.golang.org/grpc with patched copies
+# (ios/core/stage.sh).
 # govulncheck looks such a module up under the folder's path, and has no
 # version for it, so a source scan never reports an advisory in it. Query
 # mode looks each one up at the version go.mod requires, which is the base

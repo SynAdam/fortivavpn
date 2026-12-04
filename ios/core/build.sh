@@ -28,7 +28,8 @@
 # mach_vm_region or proc_regionfilename, which the iOS SDK does not declare
 # (patches/xray-metrics-no-pprof.patch). It also runs windows/core's Go
 # tests and the patches' own tests on the iOS copy of the core (Xray-core's
-# patched packages, and golang.org/x/net's http2 package), calls each
+# patched packages, its gRPC transport among them, golang.org/x/net's http2
+# package and google.golang.org/grpc's transport), calls each
 # function through the C interface on this Mac, and links a test program
 # against both slices. Last, check_geo.sh refuses routing data under ios/
 # or in the framework that the iOS app may not ship (the GPL-3.0 geoip.dat
@@ -125,7 +126,12 @@ log "testing the patched packages in the iOS core"
 (cd .src/xray-core && go test -tags "$TAGS" -count=1 -run Shadowsocks ./infra/conf \
   && go test -tags "$TAGS" -count=1 ./proxy/tun ./app/metrics) \
   || die "the iOS core's own tests fail"
-# The x/net patch's own test, with the rest of x/net's HTTP/2 tests, on the
+# The gRPC patch's own test, with the rest of the gRPC transport's tests,
+# with the module versions go.ios.mod builds the framework from.
+log "testing the gRPC transport of the iOS core"
+(cd "$CORE" && go test -modfile="$MODFILE" -tags "$TAGS" -count=1 github.com/xtls/xray-core/transport/internet/grpc) \
+  || die "the iOS core's gRPC transport fails its tests"
+# The x/net patches' own tests, with the rest of x/net's HTTP/2 tests, on the
 # copy go.ios.mod builds the framework from.
 log "testing the iOS copy of golang.org/x/net"
 xnet_copy=$(cd "$CORE" && go list -modfile="$MODFILE" -m -f '{{with .Replace}}{{.Path}}{{end}}' golang.org/x/net)
@@ -133,6 +139,14 @@ xnet_copy=$(cd "$CORE" && go list -modfile="$MODFILE" -m -f '{{with .Replace}}{{
   die "go.ios.mod builds golang.org/x/net from '$xnet_copy', not from ios/core/.src/x-net"
 (cd "$CORE" && go test -modfile="$MODFILE" -count=1 golang.org/x/net/http2) \
   || die "the iOS copy of golang.org/x/net fails its tests"
+# The gRPC patch's own tests, with the rest of gRPC's transport tests, on
+# the copy go.ios.mod builds the framework from.
+log "testing the iOS copy of google.golang.org/grpc"
+grpc_copy=$(cd "$CORE" && go list -modfile="$MODFILE" -m -f '{{with .Replace}}{{.Path}}{{end}}' google.golang.org/grpc)
+[[ "$grpc_copy" == "../../ios/core/.src/grpc" ]] || \
+  die "go.ios.mod builds google.golang.org/grpc from '$grpc_copy', not from ios/core/.src/grpc"
+(cd "$CORE" && go test -modfile="$MODFILE" -count=1 google.golang.org/grpc/internal/transport) \
+  || die "the iOS copy of google.golang.org/grpc fails its tests"
 
 # --- 3. the C interface on this Mac -------------------------------------------
 log "calling each function through the C interface on this Mac"

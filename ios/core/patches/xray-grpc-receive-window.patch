@@ -1,0 +1,289 @@
+Xray-core: a gRPC link's own receive window is fixed at 1 MiB at most, for the iOS extension
+
+iOS ends a packet tunnel extension that uses more than 50 MiB. A gRPC
+stream holds in memory what its reader has not read, up to its window.
+Through a gRPC door each connection of an app is one gRPC stream. When
+a link sets initial_windows_size, upstream Xray-core fixes each stream's
+window at that size, however large, and leaves the connection's at
+HTTP/2's 64 KiB.
+
+The dialer now fixes a link's window at 1 MiB at most, and the
+connection's at 16 MiB. gRPC returns the connection's window as data
+arrives, not as it is read, so the connection's window holds no memory,
+and 16 MiB is the most gRPC's own estimate grows it to. A link that sets
+no window keeps gRPC's dynamic windows: the iOS copy of gRPC
+(grpc-receive-window.patch) starts each stream at 512 KiB and grows it
+only while that window limits the stream.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh). It changes
+transport/internet/grpc/dial.go and adds
+transport/internet/grpc/receive_window_test.go, which ios/core/build.sh
+runs: it checks the windows the client announces, and that the client
+measures the link only when the link sets no window. Written for
+Fortiva. Mozilla Public License 2.0, as the file it changes.
+
+--- a/transport/internet/grpc/dial.go
++++ b/transport/internet/grpc/dial.go
+@@ -49,6 +49,17 @@
+ 	globalDialerAccess sync.Mutex
+ )
+ 
++// Fortiva iOS (ios/core/patches/xray-grpc-receive-window.patch): the
++// receive windows of a gRPC client when the link sets its own. A stream
++// holds at most fortivaStreamWindow bytes its reader has not read. gRPC
++// returns the connection's window as data arrives, not as it is read, so
++// fortivaConnWindow holds no memory; it is the most gRPC's own estimate
++// grows a window to.
++const (
++	fortivaStreamWindow = 1 << 20
++	fortivaConnWindow   = 16 << 20
++)
++
+ func dialgRPC(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig) (net.Conn, error) {
+ 	grpcSettings := streamSettings.ProtocolSettings.(*Config)
+ 
+@@ -179,8 +190,18 @@
+ 		}))
+ 	}
+ 
+-	if grpcSettings.InitialWindowsSize > 0 {
+-		dialOptions = append(dialOptions, grpc.WithInitialWindowSize(grpcSettings.InitialWindowsSize))
++	// Fortiva iOS (ios/core/patches/xray-grpc-receive-window.patch): a
++	// window the link sets is fixed at 1 MiB at most, with a connection
++	// window of 16 MiB, where upstream fixes the link's window and leaves
++	// the connection's at 64 KiB. A stream whose reader reads slower than
++	// the server sends holds a full window, and iOS ends a packet tunnel
++	// extension that uses more than 50 MiB. Without one, the iOS copy of
++	// gRPC starts each stream at 512 KiB and grows it only while that
++	// window limits it (ios/core/patches/grpc-receive-window.patch).
++	if w := grpcSettings.InitialWindowsSize; w > 0 {
++		dialOptions = append(dialOptions,
++			grpc.WithStaticStreamWindowSize(min(w, fortivaStreamWindow)),
++			grpc.WithStaticConnWindowSize(fortivaConnWindow))
+ 	}
+ 
+ 	var grpcDestHost string
+--- /dev/null
++++ b/transport/internet/grpc/receive_window_test.go
+@@ -0,0 +1,221 @@
++package grpc
++
++// Fortiva iOS (ios/core/patches/xray-grpc-receive-window.patch): a gRPC
++// client announces 16 MiB for the connection, and a stream window of
++// 1 MiB at most when the link sets one, which stays fixed. When the link
++// sets none, the iOS copy of gRPC starts each stream at 512 KiB and grows
++// it only while it limits the stream
++// (ios/core/patches/grpc-receive-window.patch).
++
++import (
++	"bytes"
++	"context"
++	"encoding/binary"
++	"io"
++	gonet "net"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/transport/internet"
++	"github.com/xtls/xray-core/transport/internet/grpc/encoding"
++	"golang.org/x/net/http2"
++	"golang.org/x/net/http2/hpack"
++)
++
++// announcedWindows dials a raw listener with these settings and reads the
++// windows in the client's first SETTINGS frame and its WINDOW_UPDATE on
++// stream 0. HTTP/2's default of 65,535 bytes stands when the client sends
++// neither.
++func announcedWindows(t *testing.T, settings *Config) (stream, connAdded uint32) {
++	t.Helper()
++	ln, err := gonet.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	type windows struct{ stream, conn uint32 }
++	got := make(chan windows, 1)
++	go func() {
++		w := windows{stream: 65535}
++		defer func() { got <- w }()
++		c, err := ln.Accept()
++		if err != nil {
++			return
++		}
++		defer c.Close()
++		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
++		preface := make([]byte, len(http2.ClientPreface))
++		if _, err := io.ReadFull(c, preface); err != nil || string(preface) != http2.ClientPreface {
++			return
++		}
++		fr := http2.NewFramer(c, c)
++		sawSettings := false
++		// gRPC writes its SETTINGS and then its WINDOW_UPDATE, if any, at
++		// once, before it reads anything from the server. The deadline
++		// ends the wait when no WINDOW_UPDATE comes.
++		for {
++			f, err := fr.ReadFrame()
++			if err != nil {
++				return
++			}
++			switch f := f.(type) {
++			case *http2.SettingsFrame:
++				if !f.IsAck() && !sawSettings {
++					sawSettings = true
++					if v, ok := f.Value(http2.SettingInitialWindowSize); ok {
++						w.stream = v
++					}
++					_ = c.SetDeadline(time.Now().Add(time.Second))
++				}
++			case *http2.WindowUpdateFrame:
++				if f.StreamID == 0 {
++					w.conn = f.Increment
++					return
++				}
++			}
++		}
++	}()
++	port := ln.Addr().(*gonet.TCPAddr).Port
++	s := &internet.MemoryStreamConfig{ProtocolName: protocolName, ProtocolSettings: settings}
++	defer s.Release()
++	if _, err := getGrpcClient(context.Background(), net.TCPDestination(net.LocalHostIP, net.Port(port)), s); err != nil {
++		t.Fatal(err)
++	}
++	w := <-got
++	return w.stream, w.conn
++}
++
++func TestFortivaReceiveWindows(t *testing.T) {
++	const why = ". Without ios/core/patches/grpc-receive-window.patch, gRPC starts both windows at " +
++		"65,535 bytes and grows them up to 16 MiB as it estimates the link; without " +
++		"ios/core/patches/xray-grpc-receive-window.patch, a link's initial_windows_size is not " +
++		"capped and leaves the connection's window at 65,535 bytes"
++	for _, tc := range []struct {
++		name       string
++		linkWindow int32
++		stream     uint32
++	}{
++		{"the link sets none", 0, grpcFirstWindow},
++		{"the link sets a smaller one", 256 << 10, 256 << 10},
++		{"the link sets a larger one", 8 << 20, fortivaStreamWindow},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			stream, conn := announcedWindows(t, &Config{ServiceName: "window-test", InitialWindowsSize: tc.linkWindow})
++			if stream != tc.stream {
++				t.Errorf("stream window %d bytes, want %d%s", stream, tc.stream, why)
++			}
++			// The connection's window starts at 65,535 bytes; the client
++			// raises it by the rest.
++			if want := uint32(fortivaConnWindow - 65535); conn != want {
++				t.Errorf("connection window raised by %d bytes, want %d%s", conn, want, why)
++			}
++		})
++	}
++}
++
++// grpcFirstWindow is the window the iOS copy of gRPC starts a stream with
++// when the client does not fix its windows.
++const grpcFirstWindow = 512 << 10
++
++// bdpPingData is the payload of gRPC's bandwidth-delay ping. A client
++// sends it only when its windows are not fixed.
++var bdpPingData = [8]byte{2, 4, 16, 16, 9, 14, 7, 7}
++
++// sendsBDPPing dials a raw HTTP/2 server with these settings, opens a
++// tunnel stream, sends 60 KiB on it, and reports whether the client then
++// sends gRPC's bandwidth-delay ping.
++func sendsBDPPing(t *testing.T, settings *Config) bool {
++	t.Helper()
++	ln, err := gonet.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	got := make(chan bool, 1)
++	go func() {
++		pinged := false
++		defer func() { got <- pinged }()
++		c, err := ln.Accept()
++		if err != nil {
++			return
++		}
++		defer c.Close()
++		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
++		preface := make([]byte, len(http2.ClientPreface))
++		if _, err := io.ReadFull(c, preface); err != nil || string(preface) != http2.ClientPreface {
++			return
++		}
++		fr := http2.NewFramer(c, c)
++		if fr.WriteSettings() != nil {
++			return
++		}
++		for {
++			f, err := fr.ReadFrame()
++			if err != nil {
++				return
++			}
++			switch f := f.(type) {
++			case *http2.SettingsFrame:
++				if !f.IsAck() && fr.WriteSettingsAck() != nil {
++					return
++				}
++			case *http2.HeadersFrame:
++				var block bytes.Buffer
++				enc := hpack.NewEncoder(&block)
++				_ = enc.WriteField(hpack.HeaderField{Name: ":status", Value: "200"})
++				_ = enc.WriteField(hpack.HeaderField{Name: "content-type", Value: "application/grpc"})
++				if fr.WriteHeaders(http2.HeadersFrameParam{StreamID: f.StreamID, BlockFragment: block.Bytes(), EndHeaders: true}) != nil {
++					return
++				}
++				// One message: a Hunk with 60 KiB of data, in frames of
++				// at most 16 KiB.
++				data := make([]byte, 60<<10)
++				hunk := append([]byte{0x0a}, binary.AppendUvarint(nil, uint64(len(data)))...)
++				hunk = append(hunk, data...)
++				msg := binary.BigEndian.AppendUint32([]byte{0}, uint32(len(hunk)))
++				msg = append(msg, hunk...)
++				for len(msg) > 0 {
++					n := min(len(msg), 16<<10)
++					if fr.WriteData(f.StreamID, false, msg[:n]) != nil {
++						return
++					}
++					msg = msg[n:]
++				}
++				// A client that measures the link pings at its first data.
++				_ = c.SetDeadline(time.Now().Add(2 * time.Second))
++			case *http2.PingFrame:
++				if !f.IsAck() && f.Data == bdpPingData {
++					pinged = true
++					return
++				}
++			}
++		}
++	}()
++	port := ln.Addr().(*gonet.TCPAddr).Port
++	s := &internet.MemoryStreamConfig{ProtocolName: protocolName, ProtocolSettings: settings}
++	defer s.Release()
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	conn, err := getGrpcClient(ctx, net.TCPDestination(net.LocalHostIP, net.Port(port)), s)
++	if err != nil {
++		t.Fatal(err)
++	}
++	stream, err := encoding.NewGRPCServiceClient(conn).(encoding.GRPCServiceClientX).TunCustomName(ctx, settings.getServiceName(), settings.getTunStreamName())
++	if err != nil {
++		t.Fatal(err)
++	}
++	go func() { _, _ = stream.Recv() }()
++	return <-got
++}
++
++func TestFortivaWindowsGrowOnlyWithoutALinkWindow(t *testing.T) {
++	if !sendsBDPPing(t, &Config{ServiceName: "window-test"}) {
++		t.Error("with no initial_windows_size the client sent no bandwidth-delay ping, so its " +
++			"windows are fixed and one stream moves at most one window a round trip. The iOS copy of " +
++			"gRPC grows a stream's window only when the dialer does not fix the windows")
++	}
++	if sendsBDPPing(t, &Config{ServiceName: "window-test", InitialWindowsSize: 256 << 10}) {
++		t.Error("with initial_windows_size the client sent a bandwidth-delay ping, so its windows are not fixed")
++	}
++}

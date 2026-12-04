@@ -234,7 +234,8 @@ What it does:
      other package, or when `ios/core/build.sh` builds with other tags;
    - looks up each module that this `go.mod`, `windows/core/go.mod` or the
      iOS module file replaces with a folder (Xray-core, Psiphon's quic-go
-     fork, and on iOS `golang.org/x/net`) with `govulncheck -mode=query`, at
+     fork, and on iOS `golang.org/x/net` and `google.golang.org/grpc`) with
+     `govulncheck -mode=query`, at
      the version required;
    - runs `go test ./x509distrust/`.
 3. `tool/core_vulncheck.py` reads the results and decides.
@@ -292,8 +293,9 @@ core's entry point, or says that query mode found it. Then:
   `GOFLAGS= go get <module>@<fixed version> && GOFLAGS= go mod tidy`.
   `ios/core/stage.sh` writes the iOS module file from `windows/core/go.mod`,
   so the iOS build follows it;
-- for `golang.org/x/net` on iOS, move it in `windows/core/go.mod` and check
-  that `ios/core/patches/x-net-*.patch` still apply (`ios/core/stage.sh`);
+- for `golang.org/x/net` or `google.golang.org/grpc` on iOS, move it in
+  `windows/core/go.mod` and check that `ios/core/patches/x-net-*.patch` or
+  `ios/core/patches/grpc-*.patch` still apply (`ios/core/stage.sh`);
 - for Xray-core or Psiphon's quic-go fork, move to a fixed version as
   [Bumping the core](#bumping-the-core) or [Bumping Psiphon](#bumping-psiphon)
   says;

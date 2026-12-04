@@ -25,8 +25,9 @@ package the core links but never calls does not block.
 
 govulncheck cannot see into a module that a go.mod replaces with a folder
 (Xray-core and Psiphon's quic-go fork, which the core patches, and on iOS
-golang.org/x/net): it looks the module up under the folder's path and has no version for it. So every
-advisory query mode lists for such a module blocks, called or not.
+golang.org/x/net and google.golang.org/grpc): it looks the module up under
+the folder's path and has no version for it. So every advisory query mode
+lists for such a module blocks, called or not.
 
 The binary scans are only printed: the core is linked with -s, which removes
 the symbol table, so govulncheck can only match modules and versions there.

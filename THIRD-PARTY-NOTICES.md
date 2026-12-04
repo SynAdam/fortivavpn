@@ -236,8 +236,8 @@ its tunnel extension run it.
 ### Xray-core: MPL-2.0
 
 The same pinned commit and the same `android/core/patches` as the Android
-core (see above), and five patches of the iOS build, the `xray-*.patch`
-files in `ios/core/patches/`. All five are Mozilla Public License 2.0 and
+core (see above), and seven patches of the iOS build, the `xray-*.patch`
+files in `ios/core/patches/`. All seven are Mozilla Public License 2.0 and
 were written for Fortiva:
 
 - `xray-nogpl-ss2022.patch` builds Shadowsocks 2022 only without the
@@ -260,6 +260,13 @@ were written for Fortiva:
   TUN inbound end soon after its last answer. It changes
   `proxy/tun/handler.go` and adds `proxy/tun/handler_lookup.go` and
   `proxy/tun/handler_lookup_test.go`.
+- `xray-metrics-no-pprof.patch` makes the metrics app serve no
+  `/debug/pprof/` routes. It changes `app/metrics/metrics.go` and
+  `app/metrics/metrics_test.go`.
+- `xray-grpc-receive-window.patch` fixes a gRPC link's own receive window
+  at 1 MiB at most, and the connection's at 16 MiB. It changes
+  `transport/internet/grpc/dial.go` and adds
+  `transport/internet/grpc/receive_window_test.go`.
 
 The patch files are the source of every Xray-core file we change, and they
 are published with this repository.
@@ -267,13 +274,44 @@ are published with this repository.
 ### golang.org/x/net: BSD-3-Clause
 
 The version pinned in `windows/core/go.mod`, Copyright 2009 The Go Authors,
-with one patch of the iOS build, `ios/core/patches/x-net-http2-write-scratch.patch`.
-It is under the BSD 3-Clause License, like the file it changes, and was
-written for Fortiva. It makes the HTTP/2 client read a request body into a
-buffer of at most 16 KiB, where upstream uses up to 512 KiB, to save memory.
-It changes `http2/transport.go` and adds `http2/transport_write_scratch_test.go`.
-The patch file is the source of the file we change, and it is published with
-this repository.
+with two patches of the iOS build, the `x-net-*.patch` files in
+`ios/core/patches/`. Both are under the BSD 3-Clause License, like the file
+they change, and were written for Fortiva. Both save memory:
+
+- `x-net-http2-write-scratch.patch` makes the HTTP/2 client read a request
+  body into a buffer of at most 16 KiB, where upstream uses up to 512 KiB.
+  It changes `http2/transport.go` and adds
+  `http2/transport_write_scratch_test.go`.
+- `x-net-http2-receive-window.patch` makes the HTTP/2 client start each
+  response with a window of 1 MiB, where upstream gives 4 MiB. A response
+  whose window limits it grows the window up to 4 MiB, from budgets all
+  responses share. It changes `http2/transport.go` and adds
+  `http2/transport_receive_window.go`,
+  `http2/transport_receive_window_test.go` and
+  `http2/transport_receive_window_internal_test.go`.
+
+The patch files are the source of the files we change and add, and they
+are published with this repository.
+
+### google.golang.org/grpc: Apache-2.0
+
+The version pinned in `windows/core/go.mod`, Copyright 2014 gRPC authors,
+with one patch of the iOS build, `ios/core/patches/grpc-receive-window.patch`.
+It is under the Apache License 2.0, like the files it changes, and was
+written for Fortiva. Each file it changes says so at its top, as the
+licence asks. It saves memory: a gRPC client that does not fix its
+windows starts each stream with a window of 512 KiB and grows it up to
+4 MiB only while that window limits the stream, from budgets all streams
+share, where upstream grows every stream's window up to 16 MiB. It
+changes `internal/transport/flowcontrol.go`,
+`internal/transport/http2_client.go` and
+`internal/transport/transport_test.go`, and adds
+`internal/transport/fortiva_receive_window.go` and
+`internal/transport/fortiva_receive_window_test.go`. gRPC's NOTICE file
+is quoted under "Go modules" below.
+
+The patch file is the source of the files we change and add, and it is
+published with this repository.
 
 ### Go modules
 
@@ -295,9 +333,9 @@ iOS build with its licence, and fails when one is GPL or AGPL.
   information of section 4(e). The other terms of the LGPL-3.0 still
   apply, so this notice and the texts of the LGPL-3.0 and the GPL-3.0 must
   travel with the app. https://github.com/juju/ratelimit
-- **gRPC** (`google.golang.org/grpc`), Apache License 2.0. Its NOTICE file
-  reads: "Copyright 2014 gRPC authors. Licensed under the Apache License,
-  Version 2.0".
+- **gRPC** (`google.golang.org/grpc`), Apache License 2.0, with the patch
+  above. Its NOTICE file reads: "Copyright 2014 gRPC authors. Licensed
+  under the Apache License, Version 2.0".
 - **yaml.v2** (`gopkg.in/yaml.v2`), Apache License 2.0, with parts under
   the MIT licence. Its NOTICE file reads: "Copyright 2011-2016 Canonical
   Ltd. Licensed under the Apache License, Version 2.0".

@@ -9,10 +9,13 @@
 #                    requires, checked against windows/core/go.sum, with
 #                    ios/core/patches/x-net-*.patch applied. The other
 #                    builds use it unchanged from the module cache.
-#   .src/go.ios.mod  windows/core/go.mod with xray-core and golang.org/x/net
-#   .src/go.ios.sum  replaced by the copies above, for -modfile. A relative
-#                    replace path is read from the module root
-#                    (windows/core) wherever the file is.
+#   .src/grpc        google.golang.org/grpc the same way, with
+#                    ios/core/patches/grpc-*.patch applied.
+#   .src/go.ios.mod  windows/core/go.mod with xray-core, golang.org/x/net
+#   .src/go.ios.sum  and google.golang.org/grpc replaced by the copies
+#                    above, for -modfile. A relative replace path is read
+#                    from the module root (windows/core) wherever the file
+#                    is.
 #
 # Every go command that builds or tests the iOS core passes
 # -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl, from
@@ -34,21 +37,21 @@ readonly STAMP="$DEST/.fortiva-ios-stamp"
 readonly CORE_MOD="../../windows/core/go.mod"
 readonly CORE_SUM="../../windows/core/go.sum"
 readonly XNET_DEST=".src/x-net"
-readonly XNET_STAMP="$XNET_DEST/.fortiva-ios-stamp"
+readonly GRPC_DEST=".src/grpc"
 
 # Each patch names the module it changes: xray-*.patch Xray-core,
-# x-net-*.patch golang.org/x/net.
+# x-net-*.patch golang.org/x/net, grpc-*.patch google.golang.org/grpc.
 for p in patches/*.patch; do
   case "${p#patches/}" in
-    xray-*.patch | x-net-*.patch) ;;
-    *) die "ios/core/$p: a patch's name starts with xray- (Xray-core) or x-net- (golang.org/x/net)" ;;
+    xray-*.patch | x-net-*.patch | grpc-*.patch) ;;
+    *) die "ios/core/$p: a patch's name starts with xray- (Xray-core), x-net- (golang.org/x/net) or grpc- (google.golang.org/grpc)" ;;
   esac
 done
 
 ../../android/core/stage-xray.sh
 
-# The toolchain windows/core/go.mod pins, so fetching x/net below does not
-# start another one.
+# The toolchain windows/core/go.mod pins, so fetching x/net and gRPC below
+# does not start another one.
 if [[ -z "${GOTOOLCHAIN:-}" ]]; then
   toolchain_pin=$(awk '$1=="toolchain"{print $2}' "$CORE_MOD")
   [[ -z "$toolchain_pin" ]] || export GOTOOLCHAIN="$toolchain_pin"
@@ -76,37 +79,45 @@ else
   log "staged ios/core/$DEST"
 fi
 
-# golang.org/x/net: the version windows/core/go.mod requires, as
-# windows/core/go.sum records it.
-xnet_version=$(awk '$1=="golang.org/x/net" && $2 ~ /^v/ {print $2; exit}' "$CORE_MOD")
-[[ -n "$xnet_version" ]] || die "windows/core/go.mod requires no golang.org/x/net"
-xnet_sum=$(awk -v v="$xnet_version" '$1=="golang.org/x/net" && $2==v {print $3; exit}' "$CORE_SUM")
-[[ "$xnet_sum" == h1:* ]] || die "windows/core/go.sum has no sum for golang.org/x/net $xnet_version"
-want="golang.org/x/net $xnet_version $xnet_sum ios $(cat patches/x-net-*.patch | sha)"
-if [[ -f "$XNET_STAMP" && "$(cat "$XNET_STAMP")" == "$want" ]]; then
-  log "iOS golang.org/x/net already staged in ios/core/$XNET_DEST"
-else
-  log "fetching golang.org/x/net $xnet_version"
+# stage_module MODULE DEST PREFIX: MODULE at the version windows/core/go.mod
+# requires, as windows/core/go.sum records it, in DEST, with
+# patches/PREFIX*.patch applied in name order.
+stage_module() {
+  local mod=$1 dest=$2 prefix=$3 version sum want empty info src p
+  local stamp="$dest/.fortiva-ios-stamp"
+  version=$(awk -v m="$mod" '$1==m && $2 ~ /^v/ {print $2; exit}' "$CORE_MOD")
+  [[ -n "$version" ]] || die "windows/core/go.mod requires no $mod"
+  sum=$(awk -v m="$mod" -v v="$version" '$1==m && $2==v {print $3; exit}' "$CORE_SUM")
+  [[ "$sum" == h1:* ]] || die "windows/core/go.sum has no sum for $mod $version"
+  want="$mod $version $sum ios $(cat patches/"$prefix"*.patch | sha)"
+  if [[ -f "$stamp" && "$(cat "$stamp")" == "$want" ]]; then
+    log "iOS $mod already staged in ios/core/$dest"
+    return
+  fi
+  log "fetching $mod $version"
   # Outside any module, so no go.mod's replace applies.
   empty=$(mktemp -d)
-  info=$(cd "$empty" && GOFLAGS=-mod=mod go mod download -json "golang.org/x/net@$xnet_version")
+  info=$(cd "$empty" && GOFLAGS=-mod=mod go mod download -json "$mod@$version")
   rmdir "$empty"
   field() { printf '%s' "$info" | sed -n "s/^[[:space:]]*\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" | head -1; }
   src=$(field Dir)
-  [[ -d "$src" ]] || die "go mod download did not return a source directory for golang.org/x/net"
-  [[ "$(field Sum)" == "$xnet_sum" ]] || die "golang.org/x/net $xnet_version has the sum $(field Sum), windows/core/go.sum records $xnet_sum"
-  rm -rf "$XNET_DEST" "$XNET_DEST.tmp"
-  cp -R "$src" "$XNET_DEST.tmp"
-  chmod -R u+w "$XNET_DEST.tmp"
+  [[ -d "$src" ]] || die "go mod download did not return a source directory for $mod"
+  [[ "$(field Sum)" == "$sum" ]] || die "$mod $version has the sum $(field Sum), windows/core/go.sum records $sum"
+  rm -rf "$dest" "$dest.tmp"
+  cp -R "$src" "$dest.tmp"
+  chmod -R u+w "$dest.tmp"
   # In name order, each on the tree the ones before it leave.
-  for p in patches/x-net-*.patch; do
+  for p in patches/"$prefix"*.patch; do
     log "applying ios/core/$p"
-    patch -p1 -s -d "$XNET_DEST.tmp" < "$p" || die "$p does not apply on golang.org/x/net $xnet_version"
+    patch -p1 -s -d "$dest.tmp" < "$p" || die "$p does not apply on $mod $version"
   done
-  mv "$XNET_DEST.tmp" "$XNET_DEST"
-  printf '%s\n' "$want" > "$XNET_STAMP"
-  log "staged ios/core/$XNET_DEST"
-fi
+  mv "$dest.tmp" "$dest"
+  printf '%s\n' "$want" > "$stamp"
+  log "staged ios/core/$dest"
+}
+
+stage_module golang.org/x/net "$XNET_DEST" x-net-
+stage_module google.golang.org/grpc "$GRPC_DEST" grpc-
 
 # The module file of the iOS build. Written every time, so it always
 # follows windows/core/go.mod.
@@ -115,9 +126,13 @@ grep -q '=> ../../android/core/.src/xray-core$' "$CORE_MOD" || \
 if grep -Eq '(^|[[:space:]])golang\.org/x/net([[:space:]]+v[^[:space:]]+)?[[:space:]]+=>' "$CORE_MOD"; then
   die "windows/core/go.mod replaces golang.org/x/net itself; the iOS build replaces it with ios/core/$XNET_DEST"
 fi
+if grep -Eq '(^|[[:space:]])google\.golang\.org/grpc([[:space:]]+v[^[:space:]]+)?[[:space:]]+=>' "$CORE_MOD"; then
+  die "windows/core/go.mod replaces google.golang.org/grpc itself; the iOS build replaces it with ios/core/$GRPC_DEST"
+fi
 {
   sed 's#=> ../../android/core/.src/xray-core$#=> ../../ios/core/.src/xray-core#' "$CORE_MOD"
   printf '\nreplace golang.org/x/net => ../../ios/core/%s\n' "$XNET_DEST"
+  printf '\nreplace google.golang.org/grpc => ../../ios/core/%s\n' "$GRPC_DEST"
 } > .src/go.ios.mod
 cp "$CORE_SUM" .src/go.ios.sum
 log "wrote ios/core/.src/go.ios.mod"

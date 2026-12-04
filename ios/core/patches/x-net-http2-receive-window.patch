@@ -1,0 +1,2034 @@
+golang.org/x/net: an HTTP/2 response starts with a 1 MiB window and grows it only while that window limits it
+
+iOS ends a packet tunnel extension that uses more than 50 MiB. The
+HTTP/2 client of golang.org/x/net lets a server send 4 MiB on a stream
+that the reader has not read yet, and it buffers all of it. Through an
+xhttp door each connection of an app is one HTTP/2 stream, so each
+download an app read slower than the door sent, such as a video, held
+up to 4 MiB in the core. In a test on a Mac with the extension's
+settings, 8 such downloads took the core from 19.6 MiB to 55.0 MiB.
+
+The client now announces 1 MiB a stream, past HTTP/2's initial 64 KiB.
+The connection's window stays upstream's 1 GiB: x/net returns it only
+as data is read, so a smaller one lets streams that stopped being read
+stop the other streams of the connection. A window of 1 MiB alone would
+let one stream move at most 1 MiB a round trip, about 5 MiB/s at a round
+trip of 200 ms. So a response gets more window when two things hold:
+its reader keeps up with what arrives, and in the last round trip it
+read at least half its window. It grows to at most twice what it read
+in a round trip, and at most to upstream's 4 MiB, as a TCP receiver
+tunes its buffer. It gives the growth back as it reads when it needs
+less, when its reader falls a whole window behind, and when the stream
+ends. A stream that ends with data its reader has not read keeps the
+growth that data uses past the first window until the reader reads it or
+closes the body, because the data stays in memory until then. The round
+trip time comes from the server's answer to the first
+SETTINGS frame and to each request. A response the server sends slower
+than half a window a round trip, such as most video, never grows.
+
+The growth comes from a budget of 4 MiB that all responses of the
+process share. A response that holds growth but has had nothing to read
+and nothing buffered for a second is idle, such as a kept-alive
+connection after its download: its growth moves to a second budget of
+8 MiB, so it does not hold back the next fast download. When data comes
+for it again, it takes its growth back from the first budget, and gives
+back as it reads what that budget has no room for. Every stream keeps
+at least 1 MiB. The data that readers have not read, of streams that are
+open or ended, is at most 12 MiB past those first windows. The server
+waits for the client's WINDOW_UPDATE frames, so every byte still
+arrives.
+
+In the same test, 8 slow downloads took the core to 30.6 MiB (54.8
+before), and 16 downloads that stopped being read to 40.5 MiB (89.2
+before). With one HTTP/2 connection and 9 or 16 such downloads on it,
+every other request on that connection still finished; with a
+connection window of 8 MiB, 12 and 11 requests failed and pages waited
+up to 30 s. One download read as fast as it came, at a round trip of
+200 ms, moved as fast as before: 19.9 MiB/s with no limit on the link
+and 11.9 MiB/s on a link of 100 Mbit/s. So did one that started after
+two other connections had downloaded fast and gone quiet (19.9 and
+11.8 MiB/s, against 5.0 when quiet connections kept their growth), and
+one beside two videos at 2 Mbit/s (11.3 MiB/s, 11.4 before).
+
+Applied only to the iOS copy of the core (ios/core/stage.sh). It changes
+http2/transport.go and adds http2/transport_receive_window.go and two
+test files, http2/transport_receive_window_test.go and
+http2/transport_receive_window_internal_test.go, which ios/core/build.sh
+runs. It holds for x/net's own HTTP/2 client, which Go 1.26 builds;
+under Go 1.27 x/net wraps net/http's HTTP/2 instead, and the first test
+fails to say so. Written for Fortiva. BSD 3-Clause License, as the file
+it changes (golang.org/x/net's LICENSE).
+
+--- a/http2/transport.go
++++ b/http2/transport.go
+@@ -46,7 +46,13 @@
+ 	// transportDefaultStreamFlow is how many stream-level flow
+ 	// control tokens we announce to the peer, and how many bytes
+ 	// we buffer per stream.
+-	transportDefaultStreamFlow = 4 << 20
++	//
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch):
++	// 1 MiB, where upstream announces 4 MiB. A response its reader reads
++	// slower than the server sends held up to 4 MiB. A response whose
++	// window limits its speed grows it back up to 4 MiB
++	// (transport_receive_window.go).
++	transportDefaultStreamFlow = 1 << 20
+ 
+ 	defaultUserAgent = "Go-http-client/2.0"
+ 
+@@ -223,6 +229,11 @@
+ 	br               *bufio.Reader
+ 	lastActive       time.Time
+ 	lastIdle         time.Time // time last idle
++
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch):
++	// the connection's round trip time, which decides how far a
++	// response's window grows.
++	fortivaRTT fortivaRTT
+ 	// Settings from peer: (also guarded by wmu)
+ 	maxFrameSize                uint32
+ 	maxConcurrentStreams        uint32
+@@ -312,6 +323,14 @@
+ 	bytesRemain int64   // -1 means unknown; owned by transportResponseBody.Read
+ 	readErr     error   // sticky read error; owned by transportResponseBody.Read
+ 
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch):
++	// how far this response's window grew and whether the body was
++	// closed (guarded by cc.mu), and when the request's headers went out
++	// (for the round trip time).
++	fortiva       fortivaWindow
++	fortivaClosed bool
++	fortivaSent   atomic.Int64
++
+ 	reqBody              io.ReadCloser
+ 	reqBodyContentLength int64         // -1 means unknown
+ 	reqBodyClosed        chan struct{} // guarded by cc.mu; non-nil on Close, closed when done
+@@ -536,6 +555,10 @@
+ 		initialSettings = append(initialSettings, Setting{ID: SettingHeaderTableSize, Val: maxHeaderTableSize})
+ 	}
+ 
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch):
++	// the server's acknowledgement of these settings is the first
++	// measure of the round trip time.
++	cc.fortivaRTT.settingsSent = fortivaNow()
+ 	cc.bw.Write(clientPreface)
+ 	cc.fr.WriteSettings(initialSettings...)
+ 	cc.fr.WriteWindowUpdate(0, uint32(conf.MaxUploadBufferPerConnection))
+@@ -1277,6 +1300,8 @@
+ 	// Write the request.
+ 	endStream := !res.HasBody && !res.HasTrailers
+ 	cs.sentHeaders = true
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch).
++	cs.fortivaSent.Store(int64(fortivaNow()))
+ 	err = cc.writeHeaders(cs.ID, endStream, int(cc.maxFrameSize), hdrs)
+ 	traceWroteHeaders(cs.trace)
+ 	return err
+@@ -1754,6 +1779,12 @@
+ 
+ func (cc *ClientConn) forgetStreamID(id uint32) {
+ 	cc.mu.Lock()
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch): an
++	// ended stream gives its growth back, all but what data its reader has
++	// not read yet uses.
++	if cs := cc.streams[id]; cs != nil {
++		cs.fortivaForget()
++	}
+ 	slen := len(cc.streams)
+ 	delete(cc.streams, id)
+ 	if len(cc.streams) != slen-1 {
+@@ -1984,6 +2015,9 @@
+ 		return nil
+ 	}
+ 	if !cs.firstByte {
++		// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch):
++		// the first answer to the request measures the round trip time.
++		cs.fortivaFirstByte()
+ 		if cs.trace != nil {
+ 			// TODO(bradfitz): move first response byte earlier,
+ 			// when we first read the 9 byte header, not waiting
+@@ -2261,7 +2295,10 @@
+ 	connAdd := cc.inflow.add(n)
+ 	var streamAdd int32
+ 	if err == nil { // No need to refresh if the stream is over or failed.
+-		streamAdd = cs.inflow.add(n)
++		// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch):
++		// the window grows while it limits a reader that keeps up, and
++		// shrinks back when the response no longer needs it.
++		streamAdd = cs.inflow.add(cs.fortivaRefill(n))
+ 	}
+ 	cc.mu.Unlock()
+ 
+@@ -2286,6 +2323,11 @@
+ 	cc := cs.cc
+ 
+ 	cs.bufPipe.BreakWithError(errClosedResponseBody)
++	// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch): the
++	// buffer is gone, so an ended stream gives back the growth it kept.
++	cc.mu.Lock()
++	cs.fortivaClose()
++	cc.mu.Unlock()
+ 	cs.abortStream(errClosedResponseBody)
+ 
+ 	unread := cs.bufPipe.Len()
+@@ -2401,6 +2443,9 @@
+ 				// since data will never be read.
+ 				didReset = true
+ 				refund += len(data)
++			} else {
++				// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch).
++				cs.fortivaArrived()
+ 			}
+ 		}
+ 
+@@ -2539,6 +2584,8 @@
+ 	if f.IsAck() {
+ 		if cc.wantSettingsAck {
+ 			cc.wantSettingsAck = false
++			// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch).
++			cc.fortivaRTT.settingsAcked()
+ 			return nil
+ 		}
+ 		return ConnectionError(ErrCodeProtocol)
+--- /dev/null
++++ b/http2/transport_receive_window.go
+@@ -0,0 +1,361 @@
++// Copyright 2026 The Fortiva Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build !(go1.27 && !http2legacy)
++
++// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch): how a
++// response's receive window grows past the 1 MiB the Transport announces
++// (transportDefaultStreamFlow), up to the 4 MiB upstream announces.
++//
++// Data a reader has not read stays in memory, up to the stream's window. A
++// window of 1 MiB bounds that, but one stream then moves at most 1 MiB a
++// round trip. So a response gets more window when two things hold: its
++// reader keeps up with what arrives, and in the last round trip it read at
++// least half its window, so that the window is what limits it. It grows to
++// at most twice what it read in a round trip, as a TCP receiver tunes its
++// buffer, and gives the growth back as it reads when it needs less, when
++// its reader falls a whole window behind, or when the stream ends.
++//
++// When the stream ends, its reader can still read what came, and that data
++// stays in memory until it does or closes the body. So the growth that
++// this data uses past the first window stays in the budget, and goes back
++// as the reader reads it or closes the body.
++//
++// The growth comes from a budget all responses of the process share. A
++// response that holds growth but has had nothing to read for a second is
++// idle: its growth moves to a second, larger budget, so that a kept-alive
++// connection that once downloaded fast does not hold back the next fast
++// download. When data comes for it again, it takes its growth back from
++// the first budget, and gives back as it reads what that budget cannot
++// take. Whatever the rules below decide, every stream keeps at least the
++// window the Transport announced, and the data that readers have not read,
++// of streams that are open or ended, is at most fortivaGrowBudget plus
++// fortivaParkBudget past those windows.
++
++package http2
++
++import (
++	"sync"
++	"time"
++)
++
++const (
++	// fortivaMaxStreamFlow is the most a response's window grows to:
++	// upstream's transportDefaultStreamFlow.
++	fortivaMaxStreamFlow = 4 << 20
++
++	// fortivaGrowBudget is how much window the responses that are not
++	// idle together hold past the window the Transport announced.
++	fortivaGrowBudget = 4 << 20
++
++	// fortivaParkBudget is how much more window idle responses together
++	// hold past the window the Transport announced.
++	fortivaParkBudget = 8 << 20
++
++	// fortivaKeepUp: a read that leaves at most this much in the stream's
++	// buffer shows a reader that keeps up with what arrives.
++	fortivaKeepUp = 64 << 10
++
++	// fortivaIdle: a response with nothing in its buffer that has neither
++	// received nor read data for this long is idle.
++	fortivaIdle = time.Second
++)
++
++var fortivaEpoch = time.Now()
++
++// fortivaNow is the time since the process started, never 0.
++func fortivaNow() time.Duration { return time.Since(fortivaEpoch) + 1 }
++
++// fortivaRTT estimates a connection's round trip time from how long the
++// server takes to acknowledge the client's first SETTINGS frame and to
++// answer each request. Guarded by cc.mu, except settingsSent, which is set
++// before the connection's read loop starts.
++type fortivaRTT struct {
++	settingsSent time.Duration
++	srtt         time.Duration // 0 until the first sample
++}
++
++// sample adds one measure, as TCP smooths its round trip time. A measure
++// counts at most twice the estimate, so a server that waits before it
++// answers moves the estimate up slowly.
++func (r *fortivaRTT) sample(d time.Duration) {
++	if d <= 0 {
++		return
++	}
++	if r.srtt == 0 {
++		r.srtt = d
++		return
++	}
++	d = min(d, 2*r.srtt)
++	r.srtt += (d - r.srtt) / 8
++}
++
++func (r *fortivaRTT) settingsAcked() {
++	if r.settingsSent != 0 {
++		r.sample(fortivaNow() - r.settingsSent)
++		r.settingsSent = 0
++	}
++}
++
++// fortivaBudget counts the window that streams hold past the window the
++// Transport announced.
++type fortivaBudget struct {
++	mu     sync.Mutex
++	active int64                       // growth of responses that are not idle, less what they owe
++	parked int64                       // growth of idle responses, and what the others owe
++	held   map[*fortivaWindow]struct{} // the responses that hold growth
++}
++
++// fortivaShared is the budget of every Transport in the process.
++var fortivaShared fortivaBudget
++
++// fortivaWindow is a response's share of the budget.
++type fortivaWindow struct {
++	// Guarded by cc.mu. grown is written only with b.mu held too, so the
++	// budget reads it with b.mu alone.
++	grown    int32         // window past the window the Transport announced
++	base     int32         // the window the Transport announced
++	read     int64         // bytes read from the body
++	run      int64         // bytes read since a read last left at most fortivaKeepUp
++	start    time.Duration // when the current round trip of reads began
++	got      int64         // bytes read since start
++	need     int64         // twice what the response read in its last round trip
++	measured bool          // need holds a measure
++	done     bool          // the stream ended: grown is what unread data uses past base
++
++	// Guarded by b.mu.
++	held     bool          // in b.held
++	parked   bool          // idle: grown counts in b.parked
++	owed     int32         // part of grown that counts in b.parked while not idle
++	last     time.Duration // the last read or arrival
++	buffered int           // bytes in the buffer after it
++}
++
++// refill returns the stream window to give back to the server for n bytes
++// the reader has just read at now, which left `left` bytes in the stream's
++// buffer: n, n plus what the window grows by, or n less what it shrinks
++// by. base is the window the Transport announced, rtt the connection's
++// round trip time (0 when not known yet).
++func (w *fortivaWindow) refill(b *fortivaBudget, base int32, left, n int, now, rtt time.Duration) int {
++	if w.done {
++		w.settle(b, left)
++		return n
++	}
++	w.base = base
++	w.read += int64(n)
++	w.run += int64(n)
++	if rtt > 0 {
++		// What the response reads in a round trip.
++		if w.start == 0 {
++			w.start = now
++		}
++		w.got += int64(n)
++		if el := now - w.start; el >= rtt {
++			w.need = int64(2 * float64(w.got) * float64(rtt) / float64(el))
++			w.measured = true
++			w.start, w.got = now, 0
++		}
++	}
++	window := int64(base) + int64(w.grown)
++	run := w.run
++	keptUp := left <= fortivaKeepUp
++	if keptUp {
++		w.run = 0
++	}
++	// It grows while it reads more than its first window, its reader has
++	// caught up with what arrived, and it read more than half its window
++	// in the last round trip. By at most what it read since it last caught
++	// up: at most doubling each round trip.
++	grow := keptUp && w.read > int64(base) && w.measured && w.need > window && window < fortivaMaxStreamFlow
++	if w.grown == 0 && !grow {
++		return n
++	}
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	w.last, w.buffered = now, left
++	if w.parked {
++		b.unpark(w)
++	}
++	if grow && w.owed == 0 {
++		g := b.take(w, min(run, w.need-window, fortivaMaxStreamFlow-window), now)
++		w.grown += int32(g)
++		return n + int(g)
++	}
++	// It gives growth back, up to n, while it needs less than its window,
++	// while it owes growth after it was idle, and once its reader fell a
++	// whole window behind.
++	var s int64
++	if w.measured && w.need < window {
++		s = window - w.need
++	}
++	s = max(s, int64(w.owed))
++	if !keptUp && run > window {
++		s = int64(w.grown)
++	}
++	s = min(s, int64(n), int64(w.grown))
++	if s > 0 {
++		b.give(w, int32(s))
++	}
++	return n - int(s)
++}
++
++// arrived notes that data came for the response at now, which left
++// `buffered` bytes in its buffer. An idle response takes its growth back.
++func (w *fortivaWindow) arrived(b *fortivaBudget, buffered int, now time.Duration) {
++	if w.grown == 0 || w.done {
++		return
++	}
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	w.last, w.buffered = now, buffered
++	if w.parked {
++		b.unpark(w)
++	}
++}
++
++// forget runs once the stream ends, with `buffered` bytes in its buffer
++// that its reader can still read. It gives the growth back to the budget,
++// all but what those bytes use past the first window.
++func (w *fortivaWindow) forget(b *fortivaBudget, buffered int) {
++	if w.done {
++		return
++	}
++	w.done = true
++	w.settle(b, buffered)
++}
++
++// settle gives back the growth of an ended stream that its buffer, now
++// `buffered` bytes, no longer uses. The buffer only shrinks once the
++// stream has ended, so neither does what the stream keeps.
++func (w *fortivaWindow) settle(b *fortivaBudget, buffered int) {
++	if w.grown == 0 {
++		return
++	}
++	keep := int32(max(0, min(int64(w.grown), int64(buffered)-int64(w.base))))
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	// Never idle while it keeps growth: its buffer is not empty.
++	w.buffered = buffered
++	if s := w.grown - keep; s > 0 {
++		b.give(w, s)
++	}
++}
++
++// take takes up to n from the budget for w and returns what it took. When
++// the budget is short, idle responses give theirs up first. b.mu must be
++// held.
++func (b *fortivaBudget) take(w *fortivaWindow, n int64, now time.Duration) int64 {
++	if n <= 0 {
++		return 0
++	}
++	if b.active+n > fortivaGrowBudget {
++		b.parkIdle(w, n, now)
++	}
++	n = min(n, fortivaGrowBudget-b.active)
++	if n <= 0 {
++		return 0
++	}
++	b.active += n
++	if !w.held {
++		if b.held == nil {
++			b.held = make(map[*fortivaWindow]struct{})
++		}
++		b.held[w] = struct{}{}
++		w.held = true
++	}
++	return n
++}
++
++// give gives s of w's growth back, what it owes first. b.mu must be held.
++func (b *fortivaBudget) give(w *fortivaWindow, s int32) {
++	if w.parked {
++		b.parked -= int64(s)
++	} else {
++		o := min(s, w.owed)
++		w.owed -= o
++		b.parked -= int64(o)
++		b.active -= int64(s - o)
++	}
++	w.grown -= s
++	if w.grown == 0 && w.held {
++		delete(b.held, w)
++		w.held = false
++	}
++}
++
++// parkIdle moves the growth of idle responses other than w to the second
++// budget, while that has room, until the first has room for n. b.mu must
++// be held.
++func (b *fortivaBudget) parkIdle(w *fortivaWindow, n int64, now time.Duration) {
++	for o := range b.held {
++		if o == w || o.parked || o.buffered > 0 || now-o.last < fortivaIdle {
++			continue
++		}
++		g := int64(o.grown - o.owed)
++		if b.parked+g > fortivaParkBudget {
++			continue
++		}
++		o.parked, o.owed = true, 0
++		b.active -= g
++		b.parked += g
++		if b.active+n <= fortivaGrowBudget {
++			return
++		}
++	}
++}
++
++// unpark brings an idle response back: it takes its growth back from the
++// first budget, and owes what that has no room for. b.mu must be held.
++func (b *fortivaBudget) unpark(w *fortivaWindow) {
++	w.parked = false
++	t := max(0, min(int64(w.grown), fortivaGrowBudget-b.active))
++	b.active += t
++	b.parked -= t
++	w.owed = w.grown - int32(t)
++}
++
++// fortivaRefill is refill for cs. cc.mu must be held.
++func (cs *clientStream) fortivaRefill(n int) int {
++	return cs.fortiva.refill(&fortivaShared, cs.cc.initialStreamRecvWindowSize, cs.bufPipe.Len(), n,
++		fortivaNow(), cs.cc.fortivaRTT.srtt)
++}
++
++// fortivaArrived is arrived for cs. cc.mu must be held.
++func (cs *clientStream) fortivaArrived() {
++	cs.fortiva.arrived(&fortivaShared, cs.bufPipe.Len(), fortivaNow())
++}
++
++// fortivaForget is forget for cs. Its reader can still read what is in its
++// buffer, unless it closed the body, which dropped the buffer. cc.mu must
++// be held.
++func (cs *clientStream) fortivaForget() {
++	buffered := 0
++	if !cs.fortivaClosed {
++		buffered = cs.bufPipe.Len()
++	}
++	cs.fortiva.forget(&fortivaShared, buffered)
++}
++
++// fortivaClose notes that the reader closed the body, which drops its
++// buffer: an ended stream gives back all the growth it kept for it. cc.mu
++// must be held.
++func (cs *clientStream) fortivaClose() {
++	cs.fortivaClosed = true
++	if cs.fortiva.done {
++		cs.fortiva.settle(&fortivaShared, 0)
++	}
++}
++
++// fortivaFirstByte measures the round trip time with the first answer to
++// the request. cc.mu must not be held.
++func (cs *clientStream) fortivaFirstByte() {
++	sent := time.Duration(cs.fortivaSent.Swap(0))
++	if sent == 0 {
++		return
++	}
++	d := fortivaNow() - sent
++	cs.cc.mu.Lock()
++	cs.cc.fortivaRTT.sample(d)
++	cs.cc.mu.Unlock()
++}
+--- /dev/null
++++ b/http2/transport_receive_window_internal_test.go
+@@ -0,0 +1,1237 @@
++// Copyright 2026 The Fortiva Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build !(go1.27 && !http2legacy)
++
++// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch): the
++// rules by which a response's receive window grows past the 1 MiB the
++// Transport announces, and gives the growth back.
++
++package http2
++
++import (
++	"bytes"
++	"context"
++	"crypto/tls"
++	"io"
++	"net"
++	"net/http"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"golang.org/x/net/http2/hpack"
++)
++
++const (
++	fortivaTestBase = 1 << 20
++	fortivaTestRead = 16 << 10
++	fortivaTestRTT  = 200 * time.Millisecond
++)
++
++// fortivaSim is one response read on a clock that the test moves.
++type fortivaSim struct {
++	w     fortivaWindow
++	b     *fortivaBudget
++	clock *time.Duration
++	rtt   time.Duration
++}
++
++func newFortivaSim(b *fortivaBudget, clock *time.Duration) *fortivaSim {
++	return &fortivaSim{b: b, clock: clock, rtt: fortivaTestRTT}
++}
++
++func (s *fortivaSim) window() int { return fortivaTestBase + int(s.w.grown) }
++
++// step reads n bytes `after` the last event, leaving `left` buffered, and
++// returns the window given back.
++func (s *fortivaSim) step(n, left int, after time.Duration) int {
++	*s.clock += after
++	return s.w.refill(s.b, fortivaTestBase, left, n, *s.clock, s.rtt)
++}
++
++// limited reads `total` bytes as a response whose window limits it: the
++// reader keeps up, and a whole window arrives each round trip. It returns
++// the window given back.
++func (s *fortivaSim) limited(total int) (given int) {
++	for read := 0; read < total; read += fortivaTestRead {
++		given += s.step(fortivaTestRead, 0, s.rtt*fortivaTestRead/time.Duration(s.window()))
++	}
++	return given
++}
++
++// paced reads `total` bytes that the server sends at `rate` bytes a second,
++// as they come.
++func (s *fortivaSim) paced(total, rate int) (given int) {
++	for read := 0; read < total; read += fortivaTestRead {
++		given += s.step(fortivaTestRead, 0, time.Second*fortivaTestRead/time.Duration(rate))
++	}
++	return given
++}
++
++// fortivaCheck fails the test unless the budget's counts match the windows
++// and stay within the two budgets.
++func fortivaCheck(t *testing.T, b *fortivaBudget, ws ...*fortivaWindow) {
++	t.Helper()
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	var active, parked int64
++	for _, w := range ws {
++		// An ended stream counts what it kept for its unread data.
++		if w.parked {
++			parked += int64(w.grown)
++		} else {
++			active += int64(w.grown - w.owed)
++			parked += int64(w.owed)
++		}
++		if _, ok := b.held[w]; ok != (w.grown > 0) || w.held != ok {
++			t.Errorf("a window that grew %d is held: %v (marked %v)", w.grown, ok, w.held)
++		}
++	}
++	if active != b.active || parked != b.parked {
++		t.Errorf("the windows hold %d and %d of idle growth, the budget counts %d and %d", active, parked, b.active, b.parked)
++	}
++	if b.active < 0 || b.active > fortivaGrowBudget || b.parked < 0 || b.parked > fortivaParkBudget {
++		t.Errorf("the budget counts %d (most %d) and %d of idle growth (most %d)", b.active, fortivaGrowBudget, b.parked, fortivaParkBudget)
++	}
++}
++
++func TestFortivaWindowGrowsWhileItLimitsTheResponse(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	// The first window: no growth yet.
++	if got := s.limited(fortivaTestBase); got != fortivaTestBase || s.w.grown != 0 {
++		t.Fatalf("first window: gave back %d, grew %d; want %d and 0", got, s.w.grown, fortivaTestBase)
++	}
++	// Then it grows, at most doubling each round trip, up to upstream's
++	// 4 MiB.
++	start := clock
++	s.limited(8 << 20)
++	if s.w.grown != fortivaMaxStreamFlow-fortivaTestBase {
++		t.Fatalf("grew %d, want %d", s.w.grown, fortivaMaxStreamFlow-fortivaTestBase)
++	}
++	if took := clock - start; took < 2*fortivaTestRTT {
++		t.Fatalf("grew from 1 MiB to 4 MiB in %v, less than two round trips of %v", took, fortivaTestRTT)
++	}
++	fortivaCheck(t, &b, &s.w)
++	s.w.forget(&b, 0)
++	if b.active != 0 || b.parked != 0 || s.w.grown != 0 || len(b.held) != 0 {
++		t.Fatalf("after the stream ended the budget holds %d and %d, the stream %d", b.active, b.parked, s.w.grown)
++	}
++	// An ended stream gives back exactly what it read.
++	if got := s.step(fortivaTestRead, 0, time.Millisecond); got != fortivaTestRead {
++		t.Fatalf("an ended stream gave back %d, want %d", got, fortivaTestRead)
++	}
++}
++
++func TestFortivaWindowNeverGrowsForAPacedResponse(t *testing.T) {
++	for _, tc := range []struct {
++		name string
++		rate int
++		rtt  time.Duration
++	}{
++		{"2 Mbit/s at 200 ms", 256 << 10, 200 * time.Millisecond},
++		{"20 Mbit/s at 200 ms", 5 << 19, 200 * time.Millisecond},
++		{"50 Mbit/s at 50 ms", 6 << 20, 50 * time.Millisecond},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			var b fortivaBudget
++			var clock time.Duration
++			s := newFortivaSim(&b, &clock)
++			s.rtt = tc.rtt
++			// Its reader keeps up, but the server sends less than the
++			// window allows: more window would not make it faster.
++			if got := s.paced(16<<20, tc.rate); got != 16<<20 || s.w.grown != 0 || b.active != 0 {
++				t.Fatalf("gave back %d and grew %d, want %d and 0", got, s.w.grown, 16<<20)
++			}
++		})
++	}
++}
++
++func TestFortivaWindowNeverGrowsInItsFirstWindow(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	// 768 KiB read in a little more than a round trip: it needs more than
++	// its window, but it has not read its first 1 MiB yet. A response that
++	// fits in its first window never takes from the budget.
++	every := fortivaTestRTT * 11 / 10 / 47
++	for read := 0; read < fortivaTestBase; read += fortivaTestRead {
++		if got := s.step(fortivaTestRead, 0, every); got != fortivaTestRead {
++			t.Fatalf("after %d bytes it gave back %d of %d", read+fortivaTestRead, got, fortivaTestRead)
++		}
++	}
++	if !s.w.measured || s.w.need <= fortivaTestBase {
++		t.Fatalf("measured %v, need %d: the test reads too slowly", s.w.measured, s.w.need)
++	}
++	if s.w.grown != 0 || b.active != 0 {
++		t.Fatalf("grew %d in its first window, want 0", s.w.grown)
++	}
++	// Past its first window it grows.
++	s.step(fortivaTestRead, 0, every)
++	if s.w.grown == 0 {
++		t.Fatal("past its first window it did not grow")
++	}
++}
++
++func TestFortivaWindowNeverGrowsForASlowReader(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	// A reader slower than the server: its buffer stays nearly full.
++	for read := 0; read < 16<<20; read += fortivaTestRead {
++		s.step(fortivaTestRead, fortivaTestBase-fortivaTestRead, time.Millisecond)
++	}
++	if s.w.grown != 0 || b.active != 0 {
++		t.Fatalf("grew %d and the budget holds %d, want 0", s.w.grown, b.active)
++	}
++}
++
++func TestFortivaWindowNeverGrowsWithoutARoundTripTime(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	s.rtt = 0
++	for read := 0; read < 16<<20; read += fortivaTestRead {
++		s.step(fortivaTestRead, 0, time.Millisecond)
++	}
++	if s.w.grown != 0 {
++		t.Fatalf("grew %d with no round trip time, want 0", s.w.grown)
++	}
++}
++
++func TestFortivaWindowGrowsByABurstAtOnce(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	s.limited(fortivaTestBase + 64<<10)
++	grown := s.w.grown
++	if grown == 0 || grown >= 1<<20 {
++		t.Fatalf("grew %d before the burst; the test needs some growth and room for more", grown)
++	}
++	// A whole window arrives at once and the reader reads it, the buffer
++	// emptying only at the end: no shrinking on the way, and the window
++	// grows by the burst when the reader catches up.
++	window := s.window()
++	run := 0
++	for left := window - fortivaTestRead; left > fortivaKeepUp; left -= fortivaTestRead {
++		if got := s.step(fortivaTestRead, left, time.Millisecond); got != fortivaTestRead {
++			t.Fatalf("in the burst with %d left: gave back %d, want %d", left, got, fortivaTestRead)
++		}
++		run += fortivaTestRead
++	}
++	s.step(fortivaTestRead, 0, s.rtt)
++	run += fortivaTestRead
++	if s.w.grown <= grown || int(s.w.grown-grown) > run {
++		t.Fatalf("a burst of %d grew the window from %d to %d", run, grown, s.w.grown)
++	}
++	// A whole window arriving at once each round trip grows it to 4 MiB,
++	// never past.
++	for range 8 {
++		window := s.window()
++		count := window / fortivaTestRead
++		for i := 1; i < count; i++ {
++			s.step(fortivaTestRead, window-i*fortivaTestRead, s.rtt/time.Duration(count))
++		}
++		s.step(fortivaTestRead, 0, s.rtt/time.Duration(count))
++		if s.window() > fortivaMaxStreamFlow {
++			t.Fatalf("a burst took the window to %d", s.window())
++		}
++	}
++	if s.w.grown != fortivaMaxStreamFlow-fortivaTestBase {
++		t.Fatalf("after more bursts the window grew %d, want %d", s.w.grown, fortivaMaxStreamFlow-fortivaTestBase)
++	}
++	fortivaCheck(t, &b, &s.w)
++}
++
++func TestFortivaWindowShrinksWhenTheReaderFallsBehind(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	s.limited(8 << 20)
++	if s.w.grown == 0 {
++		t.Fatal("did not grow")
++	}
++	window := s.window()
++	// Past a whole window without catching up, it gives the growth back,
++	// read by read.
++	for read := 0; read < 2*window; read += fortivaTestRead {
++		s.step(fortivaTestRead, window/2, time.Microsecond)
++	}
++	if s.w.grown != 0 || b.active != 0 {
++		t.Fatalf("stream holds %d and budget %d, want 0 and 0", s.w.grown, b.active)
++	}
++	fortivaCheck(t, &b, &s.w)
++}
++
++func TestFortivaWindowShrinksToWhatItNeeds(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	s := newFortivaSim(&b, &clock)
++	s.limited(8 << 20)
++	if s.w.grown != fortivaMaxStreamFlow-fortivaTestBase {
++		t.Fatalf("grew %d, want %d", s.w.grown, fortivaMaxStreamFlow-fortivaTestBase)
++	}
++	// The server slows to 4 MiB/s: in a round trip of 200 ms it sends
++	// 0.8 MiB, so the response needs 1.6 MiB, and gives the rest back as
++	// it reads.
++	s.paced(8<<20, 4<<20)
++	if w := s.window(); w < 1500<<10 || w > 1700<<10 {
++		t.Fatalf("window %d after the server slowed, want about 1.6 MiB", w)
++	}
++	// It stops: with nothing for a while, the next reads give the rest
++	// back.
++	s.step(fortivaTestRead, 0, 5*time.Second)
++	s.paced(4<<20, 256<<10)
++	if s.w.grown != 0 || b.active != 0 {
++		t.Fatalf("after a pause at 256 KiB/s the stream holds %d and the budget %d, want 0", s.w.grown, b.active)
++	}
++	fortivaCheck(t, &b, &s.w)
++}
++
++// fortivaRunLimited reads `total` bytes on each response at once, each
++// limited by its window, interleaving their reads in time.
++func fortivaRunLimited(total int, ss ...*fortivaSim) {
++	clock := ss[0].clock
++	next := make([]time.Duration, len(ss))
++	for i, s := range ss {
++		next[i] = *clock + s.rtt*fortivaTestRead/time.Duration(s.window())
++	}
++	read := make([]int, len(ss))
++	for {
++		i := -1
++		for j := range ss {
++			if read[j] < total && (i < 0 || next[j] < next[i]) {
++				i = j
++			}
++		}
++		if i < 0 {
++			return
++		}
++		s := ss[i]
++		s.step(fortivaTestRead, 0, next[i]-*clock)
++		next[i] += s.rtt * fortivaTestRead / time.Duration(s.window())
++		read[i] += fortivaTestRead
++	}
++}
++
++func TestFortivaWindowBudgetIsShared(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	ss := []*fortivaSim{newFortivaSim(&b, &clock), newFortivaSim(&b, &clock), newFortivaSim(&b, &clock)}
++	fortivaRunLimited(8<<20, ss...)
++	total := int64(0)
++	for _, s := range ss {
++		total += int64(s.w.grown)
++	}
++	if total != fortivaGrowBudget || b.active != fortivaGrowBudget || b.parked != 0 {
++		t.Fatalf("streams grew %d in all and the budget holds %d and %d, want %d and 0", total, b.active, b.parked, fortivaGrowBudget)
++	}
++	fortivaCheck(t, &b, &ss[0].w, &ss[1].w, &ss[2].w)
++	// What one gives back, another takes.
++	ss[0].w.forget(&b, 0)
++	fortivaRunLimited(16<<20, ss[1], ss[2])
++	if got := ss[1].w.grown + ss[2].w.grown; got != fortivaGrowBudget {
++		t.Fatalf("after the first ended the others grew %d in all, want %d", got, fortivaGrowBudget)
++	}
++	fortivaCheck(t, &b, &ss[0].w, &ss[1].w, &ss[2].w)
++}
++
++func TestFortivaIdleWindowGivesWayToANewDownload(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	a, c := newFortivaSim(&b, &clock), newFortivaSim(&b, &clock)
++	full := int32(fortivaMaxStreamFlow - fortivaTestBase)
++	// a downloads fast, then keeps its connection with nothing to read.
++	a.limited(8 << 20)
++	if a.w.grown != full {
++		t.Fatalf("a grew %d, want %d", a.w.grown, full)
++	}
++	// Within a second, c gets at most what is left of the budget.
++	clock += fortivaIdle / 5
++	c.limited(2 << 20)
++	if c.w.grown > fortivaGrowBudget-full || a.w.parked {
++		t.Fatalf("c grew %d while a was not idle yet (idle %v), want at most %d", c.w.grown, a.w.parked, fortivaGrowBudget-full)
++	}
++	// Once a has been idle for a second, c grows as far as a did.
++	clock += fortivaIdle
++	c.limited(8 << 20)
++	if c.w.grown != full || !a.w.parked || b.active != int64(full) || b.parked != int64(full) {
++		t.Fatalf("c grew %d, a idle %v; budget %d and %d, want %d, true, %d and %d",
++			c.w.grown, a.w.parked, b.active, b.parked, full, full, full)
++	}
++	fortivaCheck(t, &b, &a.w, &c.w)
++	// Data comes for a again: it takes back what the budget has (1 MiB)
++	// and owes the rest, which its reads give back.
++	clock += time.Millisecond
++	a.w.arrived(&b, 64<<10, clock)
++	if a.w.parked || a.w.owed != full-(fortivaGrowBudget-full) {
++		t.Fatalf("after data came for a, idle %v, owes %d; want false and %d", a.w.parked, a.w.owed, full-(fortivaGrowBudget-full))
++	}
++	fortivaCheck(t, &b, &a.w, &c.w)
++	if got := a.step(fortivaTestRead, 48<<10, time.Millisecond); got != 0 {
++		t.Fatalf("a read %d while it owed growth and gave back %d, want 0", fortivaTestRead, got)
++	}
++	a.paced(4<<20, 8<<20)
++	if a.w.owed != 0 || a.window() > fortivaGrowBudget-int(full)+fortivaTestBase {
++		t.Fatalf("a owes %d, window %d", a.w.owed, a.window())
++	}
++	fortivaCheck(t, &b, &a.w, &c.w)
++	a.w.forget(&b, 0)
++	c.w.forget(&b, 0)
++	if b.active != 0 || b.parked != 0 || len(b.held) != 0 {
++		t.Fatalf("after both ended the budget holds %d and %d", b.active, b.parked)
++	}
++}
++
++func TestFortivaStalledWindowIsNeverIdle(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	a, c := newFortivaSim(&b, &clock), newFortivaSim(&b, &clock)
++	a.limited(8 << 20)
++	// a's reader stops with data in the buffer: the growth is memory in
++	// use, so it stays in the budget however long a waits.
++	a.w.arrived(&b, 512<<10, clock+time.Millisecond)
++	clock += time.Minute
++	c.limited(8 << 20)
++	if a.w.parked || c.w.grown != fortivaGrowBudget-int32(fortivaMaxStreamFlow-fortivaTestBase) {
++		t.Fatalf("a idle %v, c grew %d; want false and what is left of the budget", a.w.parked, c.w.grown)
++	}
++	fortivaCheck(t, &b, &a.w, &c.w)
++}
++
++func TestFortivaIdleBudgetIsBounded(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	full := int32(fortivaMaxStreamFlow - fortivaTestBase)
++	var ss []*fortivaSim
++	// Each downloads fast and goes idle in turn. The idle budget takes two
++	// full growths (6 MiB of 8), so the third stays in the first budget,
++	// and the fourth gets what is left of it (1 MiB). The fifth gets 1 MiB
++	// too, once the fourth's growth is idle (7 MiB of 8).
++	for i, want := range []int32{full, full, full, fortivaGrowBudget - full, fortivaGrowBudget - full} {
++		s := newFortivaSim(&b, &clock)
++		ss = append(ss, s)
++		s.limited(8 << 20)
++		if s.w.grown != want {
++			t.Fatalf("download %d grew %d, want %d", i, s.w.grown, want)
++		}
++		clock += 2 * fortivaIdle
++	}
++	var ws []*fortivaWindow
++	for _, s := range ss {
++		ws = append(ws, &s.w)
++	}
++	fortivaCheck(t, &b, ws...)
++	if b.active != fortivaGrowBudget || b.parked != 2*int64(full)+fortivaGrowBudget-int64(full) {
++		t.Fatalf("the budget holds %d and %d of idle growth", b.active, b.parked)
++	}
++}
++
++// An ended stream keeps in the budget the growth that its unread data uses
++// past the first window, and gives it back as its reader reads that data.
++// Without this, a response that grew, stopped being read and then ended
++// held its data while a new download grew from the same budget.
++func TestFortivaEndedWindowKeepsWhatItsBufferUses(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	a, c := newFortivaSim(&b, &clock), newFortivaSim(&b, &clock)
++	full := int32(fortivaMaxStreamFlow - fortivaTestBase)
++	a.limited(8 << 20)
++	// a's reader stops, the server fills its window and ends the stream.
++	left := fortivaTestBase + int(full)
++	a.w.forget(&b, left)
++	if a.w.grown != full || !a.w.held || b.active != int64(full) {
++		t.Fatalf("an ended stream with %d unread keeps %d (held %v), the budget %d; want %d",
++			left, a.w.grown, a.w.held, b.active, full)
++	}
++	// However long it waits, it is never idle, and a new download gets
++	// only what is left of the budget.
++	clock += time.Minute
++	c.limited(8 << 20)
++	if a.w.parked || c.w.grown != fortivaGrowBudget-full {
++		t.Fatalf("a idle %v, c grew %d; want false and %d", a.w.parked, c.w.grown, fortivaGrowBudget-full)
++	}
++	fortivaCheck(t, &b, &a.w, &c.w)
++	// a's reader reads what came: what it keeps follows its buffer past
++	// the first window, and each read gives the server back what it read.
++	for left > 0 {
++		left -= fortivaTestRead
++		if got := a.step(fortivaTestRead, left, time.Millisecond); got != fortivaTestRead {
++			t.Fatalf("an ended stream gave back %d for a read of %d", got, fortivaTestRead)
++		}
++		if want := int32(max(0, min(int(full), left-fortivaTestBase))); a.w.grown != want {
++			t.Fatalf("with %d unread an ended stream keeps %d, want %d", left, a.w.grown, want)
++		}
++		fortivaCheck(t, &b, &a.w, &c.w)
++	}
++	if a.w.held || b.active != int64(c.w.grown) {
++		t.Fatalf("after its reader read everything a is held %v, the budget %d", a.w.held, b.active)
++	}
++	// c now grows as far as a did.
++	c.limited(8 << 20)
++	if c.w.grown != full {
++		t.Fatalf("c grew %d, want %d", c.w.grown, full)
++	}
++	// c ends with less than its first window unread: it keeps nothing.
++	c.w.forget(&b, fortivaTestBase)
++	if c.w.grown != 0 || b.active != 0 || len(b.held) != 0 {
++		t.Fatalf("c keeps %d, the budget %d", c.w.grown, b.active)
++	}
++	// A stream that ends with its window full gives back all it kept once
++	// its buffer is dropped (the body closed), and reads after that change
++	// nothing.
++	d := newFortivaSim(&b, &clock)
++	d.limited(8 << 20)
++	d.w.forget(&b, fortivaTestBase+int(d.w.grown))
++	if d.w.grown == 0 {
++		t.Fatal("d kept nothing")
++	}
++	d.w.settle(&b, 0)
++	if d.w.grown != 0 || b.active != 0 || len(b.held) != 0 {
++		t.Fatalf("after its buffer was dropped d keeps %d, the budget %d", d.w.grown, b.active)
++	}
++	if got := d.step(fortivaTestRead, 0, time.Millisecond); got != fortivaTestRead || d.w.grown != 0 {
++		t.Fatalf("a read after the end gave back %d and kept %d", got, d.w.grown)
++	}
++}
++
++// An ended stream that was idle has nothing in its buffer, so it gives all
++// its growth back, from the idle budget.
++func TestFortivaEndedIdleWindowKeepsNothing(t *testing.T) {
++	var b fortivaBudget
++	var clock time.Duration
++	a, c := newFortivaSim(&b, &clock), newFortivaSim(&b, &clock)
++	a.limited(8 << 20)
++	clock += 2 * fortivaIdle
++	c.limited(8 << 20)
++	if !a.w.parked {
++		t.Fatal("a is not idle")
++	}
++	a.w.forget(&b, 0)
++	if a.w.grown != 0 || b.parked != 0 || b.active != int64(c.w.grown) {
++		t.Fatalf("a keeps %d, the budget %d and %d", a.w.grown, b.active, b.parked)
++	}
++	fortivaCheck(t, &b, &a.w, &c.w)
++}
++
++func TestFortivaWindowBudgetUnderRace(t *testing.T) {
++	var b fortivaBudget
++	var wg sync.WaitGroup
++	ws := make([]*fortivaWindow, 8)
++	for i := range ws {
++		ws[i] = new(fortivaWindow)
++		wg.Add(1)
++		go func(w *fortivaWindow, clock time.Duration) {
++			defer wg.Done()
++			var mu sync.Mutex // cc.mu
++			// Each has a clock of its own, so that the others look idle
++			// to it now and then.
++			now := func(d time.Duration) time.Duration { clock += d; return clock }
++			for round := range 20 {
++				mu.Lock()
++				for range 400 {
++					w.refill(&b, fortivaTestBase, 0, fortivaTestRead, now(time.Millisecond), fortivaTestRTT)
++				}
++				w.arrived(&b, fortivaTestRead*(round%2), now(time.Second))
++				for range 200 {
++					w.refill(&b, fortivaTestBase, 2<<20, fortivaTestRead, now(time.Microsecond), fortivaTestRTT)
++				}
++				mu.Unlock()
++				b.mu.Lock()
++				if b.active > fortivaGrowBudget || b.parked > fortivaParkBudget || b.active < 0 || b.parked < 0 {
++					t.Errorf("the budget holds %d and %d", b.active, b.parked)
++				}
++				b.mu.Unlock()
++			}
++			// The stream ends with its window full, and its reader then
++			// reads what came.
++			mu.Lock()
++			left := fortivaTestBase + int(w.grown)
++			w.forget(&b, left)
++			mu.Unlock()
++			for left > 0 {
++				n := min(left, fortivaTestRead)
++				left -= n
++				mu.Lock()
++				w.refill(&b, fortivaTestBase, left, n, now(time.Millisecond), fortivaTestRTT)
++				mu.Unlock()
++			}
++		}(ws[i], time.Duration(i)*time.Second)
++	}
++	wg.Wait()
++	if b.active != 0 || b.parked != 0 || len(b.held) != 0 {
++		t.Fatalf("the budget holds %d and %d after every stream ended, want 0", b.active, b.parked)
++	}
++}
++
++func TestFortivaRoundTripTime(t *testing.T) {
++	var r fortivaRTT
++	r.sample(100 * time.Millisecond)
++	if r.srtt != 100*time.Millisecond {
++		t.Fatalf("first sample gave %v", r.srtt)
++	}
++	// A server that waits 5 s before it answers moves the estimate up by
++	// at most an eighth of the estimate.
++	r.sample(5 * time.Second)
++	if r.srtt > 113*time.Millisecond {
++		t.Fatalf("one slow answer moved the estimate to %v", r.srtt)
++	}
++	for range 40 {
++		r.sample(300 * time.Millisecond)
++	}
++	if r.srtt < 290*time.Millisecond || r.srtt > 300*time.Millisecond {
++		t.Fatalf("after many samples of 300 ms the estimate is %v", r.srtt)
++	}
++}
++
++// fortivaWindowServer serves one response of `total` bytes over a raw
++// HTTP/2 connection, in rounds: it waits for window, sends all the window
++// it has (at most roundMax), tells exhausted, and sleeps for pause before
++// the next round. So
++// the window it finds at the start of a round is what the client gave back
++// during the pause. It answers the client's SETTINGS and the request after
++// `delay`, which the client takes for the round trip time, and keeps the
++// connection until the client closes it.
++//
++// A test that needs the window to grow pauses half the round trip time, so
++// that every round trip holds a whole round. With a pause of a whole round
++// trip, a round trip measured from the middle of one round can end just
++// before the next round, catch only the end of the first, and shrink the
++// window.
++type fortivaWindowServer struct {
++	ln          net.Listener
++	total       int
++	delay       time.Duration
++	headerDelay atomic.Int64  // nanoseconds before the response's headers, when not delay
++	pause       atomic.Int64  // nanoseconds
++	roundMax    atomic.Int64  // the most a round sends, 0 for no limit
++	exhausted   chan struct{} // a round ended
++	maxWindow   atomic.Int64  // the most window found at the start of a round
++	err         error
++	done        chan struct{}
++}
++
++func newFortivaWindowServer(t *testing.T, total int, delay time.Duration) *fortivaWindowServer {
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	s := &fortivaWindowServer{ln: ln, total: total, delay: delay, exhausted: make(chan struct{}, 1), done: make(chan struct{})}
++	go s.serve()
++	t.Cleanup(func() {
++		ln.Close()
++		<-s.done
++		if s.err != nil {
++			t.Errorf("server: %v", s.err)
++		}
++	})
++	return s
++}
++
++func (s *fortivaWindowServer) serve() {
++	defer close(s.done)
++	c, err := s.ln.Accept()
++	if err != nil {
++		return
++	}
++	defer c.Close()
++	_ = c.SetDeadline(time.Now().Add(60 * time.Second))
++	preface := make([]byte, len(ClientPreface))
++	if _, err := io.ReadFull(c, preface); err != nil {
++		s.err = err
++		return
++	}
++	fr := NewFramer(c, c)
++	fr.SetMaxReadFrameSize(1 << 20)
++	var (
++		wmu      sync.Mutex // the Framer's writes
++		mu       sync.Mutex
++		cond     = sync.NewCond(&mu)
++		window   = int64(65535) // the stream's window
++		conn     = int64(65535) // the connection's window
++		streamID uint32
++		readErr  error
++	)
++	write := func(f func() error) error {
++		wmu.Lock()
++		defer wmu.Unlock()
++		return f()
++	}
++	if err := write(func() error { return fr.WriteSettings() }); err != nil {
++		s.err = err
++		return
++	}
++	go func() {
++		for {
++			f, err := fr.ReadFrame()
++			mu.Lock()
++			if err != nil {
++				readErr = err
++				cond.Broadcast()
++				mu.Unlock()
++				return
++			}
++			switch f := f.(type) {
++			case *SettingsFrame:
++				if !f.IsAck() {
++					if v, ok := f.Value(SettingInitialWindowSize); ok {
++						window = int64(v)
++					}
++					time.AfterFunc(s.delay, func() { _ = write(func() error { return fr.WriteSettingsAck() }) })
++				}
++			case *WindowUpdateFrame:
++				if f.StreamID == 0 {
++					conn += int64(f.Increment)
++				} else {
++					window += int64(f.Increment)
++				}
++			case *HeadersFrame:
++				streamID = f.StreamID
++			}
++			cond.Broadcast()
++			mu.Unlock()
++		}
++	}()
++	mu.Lock()
++	for streamID == 0 && readErr == nil {
++		cond.Wait()
++	}
++	id := streamID
++	mu.Unlock()
++	if id == 0 {
++		return
++	}
++	if d := s.headerDelay.Load(); d > 0 {
++		time.Sleep(time.Duration(d))
++	} else {
++		time.Sleep(s.delay)
++	}
++	var hb bytes.Buffer
++	_ = hpack.NewEncoder(&hb).WriteField(hpack.HeaderField{Name: ":status", Value: "200"})
++	if err := write(func() error {
++		return fr.WriteHeaders(HeadersFrameParam{StreamID: id, BlockFragment: hb.Bytes(), EndHeaders: true})
++	}); err != nil {
++		s.err = err
++		return
++	}
++	chunk := make([]byte, 16<<10)
++	for sent := 0; sent < s.total; {
++		mu.Lock()
++		for (window <= 0 || conn <= 0) && readErr == nil {
++			cond.Wait()
++		}
++		if readErr != nil {
++			mu.Unlock()
++			return // the client went away early: the test says why
++		}
++		if window > s.maxWindow.Load() {
++			s.maxWindow.Store(window)
++		}
++		round := int(min(window, conn, int64(s.total-sent)))
++		if m := int(s.roundMax.Load()); m > 0 {
++			round = min(round, m)
++		}
++		window -= int64(round)
++		conn -= int64(round)
++		mu.Unlock()
++		for end := sent + round; sent < end; {
++			n := min(len(chunk), end-sent)
++			if err := write(func() error { return fr.WriteData(id, sent+n == s.total, chunk[:n]) }); err != nil {
++				return // the client went away early: the test says why
++			}
++			sent += n
++		}
++		select {
++		case s.exhausted <- struct{}{}:
++		default:
++		}
++		time.Sleep(time.Duration(s.pause.Load()))
++	}
++	// Keep the connection until the client closes it: closing it first
++	// could reset it before the client has read the end of the body.
++	mu.Lock()
++	for readErr == nil {
++		cond.Wait()
++	}
++	mu.Unlock()
++}
++
++func (s *fortivaWindowServer) get(t *testing.T) (*http.Response, *clientStream) {
++	t.Helper()
++	tr := &Transport{
++		AllowHTTP: true,
++		DialTLSContext: func(ctx context.Context, network, _ string, _ *tls.Config) (net.Conn, error) {
++			var d net.Dialer
++			return d.DialContext(ctx, network, s.ln.Addr().String())
++		},
++	}
++	t.Cleanup(tr.CloseIdleConnections)
++	req, err := http.NewRequest("GET", "http://window.test/", nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res, err := tr.RoundTrip(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { res.Body.Close() })
++	return res, res.Body.(transportResponseBody).cs
++}
++
++func fortivaStateOf(cs *clientStream) (grown int32, srtt time.Duration) {
++	cs.cc.mu.Lock()
++	defer cs.cc.mu.Unlock()
++	return cs.fortiva.grown, cs.cc.fortivaRTT.srtt
++}
++
++// Through a Transport: the connection measures its round trip time, a
++// reader that keeps up while the window limits it gets more than 1 MiB of
++// window, and a reader that falls behind gives it back. The body arrives
++// whole.
++func TestFortivaWindowThroughTransport(t *testing.T) {
++	const total = 24 << 20
++	const rtt = 30 * time.Millisecond
++	s := newFortivaWindowServer(t, total, rtt)
++	// Two rounds each round trip: the window limits the response.
++	s.pause.Store(int64(rtt / 2))
++	res, cs := s.get(t)
++	buf := make([]byte, 16<<10)
++	read := 0
++	// Fast: read everything as it arrives.
++	for read < 12<<20 {
++		n, err := res.Body.Read(buf)
++		read += n
++		if err != nil {
++			t.Fatalf("read %d: %v", read, err)
++		}
++	}
++	grown, srtt := fortivaStateOf(cs)
++	if srtt < rtt || srtt > 10*rtt {
++		t.Fatalf("round trip time %v, want about %v", srtt, rtt)
++	}
++	if grown <= 0 {
++		t.Fatalf("after %d bytes read as they came, the window had not grown", read)
++	}
++	// Slow: one read each time the server has used up its window, so the
++	// buffer stays nearly full. The growth goes back. While it does, the
++	// reads send no window back and the server waits, hence the timeout.
++	s.pause.Store(int64(time.Millisecond))
++	select {
++	case <-s.exhausted:
++	default:
++	}
++	for read < total-(2<<20) {
++		if g, _ := fortivaStateOf(cs); g == 0 {
++			break
++		}
++		select {
++		case <-s.exhausted:
++		case <-time.After(5 * time.Millisecond):
++		}
++		n, err := res.Body.Read(buf)
++		read += n
++		if err != nil {
++			t.Fatalf("read %d: %v", read, err)
++		}
++	}
++	if g, _ := fortivaStateOf(cs); g != 0 {
++		t.Fatalf("after reading behind the server the window still holds %d of growth (it grew %d)", g, grown)
++	}
++	rest, err := io.Copy(io.Discard, res.Body)
++	if err != nil || read+int(rest) != total {
++		t.Fatalf("read %d of %d bytes: %v", read+int(rest), total, err)
++	}
++	if m := s.maxWindow.Load(); m <= fortivaTestBase {
++		t.Fatalf("the server never had more than %d of window", m)
++	}
++}
++
++// Through a Transport: a response the server sends slower than its window
++// allows never grows, though its reader keeps up.
++func TestFortivaPacedResponseThroughTransport(t *testing.T) {
++	const rtt = 30 * time.Millisecond
++	s := newFortivaWindowServer(t, 4<<20, rtt)
++	// 128 KiB each 50 ms, 2.5 MiB/s: with a round trip of 30 ms the
++	// response needs about 150 KiB of window.
++	s.pause.Store(int64(50 * time.Millisecond))
++	s.roundMax.Store(128 << 10)
++	res, cs := s.get(t)
++	buf := make([]byte, 16<<10)
++	read := 0
++	for {
++		n, err := res.Body.Read(buf)
++		read += n
++		if g, _ := fortivaStateOf(cs); g != 0 {
++			t.Fatalf("a paced response grew its window by %d after %d bytes", g, read)
++		}
++		if err == io.EOF {
++			break
++		}
++		if err != nil {
++			t.Fatalf("read %d: %v", read, err)
++		}
++	}
++	if read != 4<<20 {
++		t.Fatalf("read %d of %d bytes", read, 4<<20)
++	}
++}
++
++// fortivaGrowAndStop reads a response as it comes until its window grew by
++// 2 MiB, then stops reading for ten round trips, so the server fills the
++// window.
++func fortivaGrowAndStop(t *testing.T, res *http.Response, cs *clientStream, rtt time.Duration) {
++	t.Helper()
++	buf := make([]byte, 16<<10)
++	for read := 0; ; {
++		n, err := res.Body.Read(buf)
++		read += n
++		if err != nil {
++			t.Fatalf("read %d: %v", read, err)
++		}
++		g, _ := fortivaStateOf(cs)
++		if g >= 2<<20 {
++			break
++		}
++		if read > 32<<20 {
++			t.Fatalf("after %d bytes read as they came the window grew only %d", read, g)
++		}
++	}
++	time.Sleep(10 * rtt)
++}
++
++// fortivaEnded waits until cs's stream has ended and returns what it keeps
++// of its growth and how many bytes its buffer holds.
++func fortivaEnded(t *testing.T, cs *clientStream) (kept int32, buffered int) {
++	t.Helper()
++	deadline := time.Now().Add(10 * time.Second)
++	for {
++		cs.cc.mu.Lock()
++		done, grown, n := cs.fortiva.done, cs.fortiva.grown, cs.bufPipe.Len()
++		cs.cc.mu.Unlock()
++		if done {
++			return grown, n
++		}
++		if time.Now().After(deadline) {
++			t.Fatal("10 s on, the stream has not ended")
++		}
++		time.Sleep(5 * time.Millisecond)
++	}
++}
++
++// fortivaKeeps fails the test unless an ended stream keeps in the budget
++// the growth that its unread data uses past the first window.
++func fortivaKeeps(t *testing.T, cs *clientStream, kept int32, buffered int) {
++	t.Helper()
++	fortivaShared.mu.Lock()
++	held := cs.fortiva.held
++	fortivaShared.mu.Unlock()
++	if past := buffered - fortivaTestBase; past > 0 && (int(kept) < past || !held) {
++		t.Fatalf("an ended stream with %d bytes unread, %d past its first window, keeps %d of growth (in the budget: %v)",
++			buffered, past, kept, held)
++	}
++}
++
++// Through a Transport: a response that grew, stopped being read and then
++// ended keeps in the budget the growth that its unread data uses, gives it
++// back as the reader reads, and the body arrives whole.
++func TestFortivaEndedResponseKeepsItsGrowthUntilRead(t *testing.T) {
++	const rtt = 30 * time.Millisecond
++	const total = 10 << 20
++	s := newFortivaWindowServer(t, total, rtt)
++	s.pause.Store(int64(rtt / 2))
++	res, cs := s.get(t)
++	read := fortivaReadUntilTheRestFits(t, res, cs, total)
++	kept, buffered := fortivaEnded(t, cs)
++	if buffered != total-read || buffered <= fortivaTestBase {
++		t.Fatalf("the ended stream holds %d bytes unread, want %d, more than %d", buffered, total-read, fortivaTestBase)
++	}
++	fortivaKeeps(t, cs, kept, buffered)
++	rest, err := io.Copy(io.Discard, res.Body)
++	if err != nil || read+int(rest) != total {
++		t.Fatalf("read %d of %d bytes: %v", read+int(rest), total, err)
++	}
++	if g, _ := fortivaStateOf(cs); g != 0 {
++		t.Fatalf("after its reader read everything the ended stream keeps %d of growth", g)
++	}
++}
++
++// fortivaReadUntilTheRestFits reads a response of `total` bytes as it
++// comes until its window grew by 2 MiB and the rest fits in it, less
++// 64 KiB, then stops: the server sends the rest and ends the stream while
++// the reader waits. It returns what it read.
++func fortivaReadUntilTheRestFits(t *testing.T, res *http.Response, cs *clientStream, total int) (read int) {
++	t.Helper()
++	buf := make([]byte, 16<<10)
++	for {
++		n, err := res.Body.Read(buf)
++		read += n
++		if err != nil {
++			t.Fatalf("read %d: %v", read, err)
++		}
++		g, _ := fortivaStateOf(cs)
++		if g >= 2<<20 && total-read <= fortivaTestBase+int(g)-(64<<10) {
++			return read
++		}
++		if read > total-(1<<20) {
++			t.Fatalf("after %d bytes read as they came the window grew only %d", read, g)
++		}
++	}
++}
++
++// Through a Transport: a response that grew and stopped being read, whose
++// connection is then lost, keeps in the budget the growth that its unread
++// data uses. Its reader still reads that data, which gives the growth
++// back.
++func TestFortivaLostConnectionKeepsItsGrowthUntilRead(t *testing.T) {
++	const rtt = 30 * time.Millisecond
++	s := newFortivaWindowServer(t, 64<<20, rtt)
++	s.pause.Store(int64(rtt / 2))
++	res, cs := s.get(t)
++	fortivaGrowAndStop(t, res, cs, rtt)
++	cs.cc.tconn.Close() // the network goes away
++	kept, buffered := fortivaEnded(t, cs)
++	if buffered <= fortivaTestBase {
++		t.Fatalf("the stream had %d bytes unread when its connection went, want more than %d", buffered, fortivaTestBase)
++	}
++	fortivaKeeps(t, cs, kept, buffered)
++	buf := make([]byte, 16<<10)
++	got := 0
++	for {
++		n, err := res.Body.Read(buf)
++		got += n
++		if err != nil {
++			break
++		}
++	}
++	if got != buffered {
++		t.Fatalf("after the connection went the reader read %d of the %d bytes that came", got, buffered)
++	}
++	if g, _ := fortivaStateOf(cs); g != 0 {
++		t.Fatalf("after its reader read everything the ended stream keeps %d of growth", g)
++	}
++}
++
++// Through a Transport: closing the body drops what its reader had not
++// read, so the stream gives back all its growth, whether the stream had
++// ended before or ends after.
++func TestFortivaClosedBodyGivesItsGrowthBack(t *testing.T) {
++	const rtt = 30 * time.Millisecond
++	t.Run("ended", func(t *testing.T) {
++		const total = 10 << 20
++		s := newFortivaWindowServer(t, total, rtt)
++		s.pause.Store(int64(rtt / 2))
++		res, cs := s.get(t)
++		fortivaReadUntilTheRestFits(t, res, cs, total)
++		if kept, buffered := fortivaEnded(t, cs); kept == 0 || buffered <= fortivaTestBase {
++			t.Fatalf("the ended stream keeps %d with %d bytes unread", kept, buffered)
++		}
++		res.Body.Close()
++		if g, _ := fortivaStateOf(cs); g != 0 {
++			t.Fatalf("after its body was closed the ended stream keeps %d of growth", g)
++		}
++	})
++	t.Run("open", func(t *testing.T) {
++		s := newFortivaWindowServer(t, 64<<20, rtt)
++		s.pause.Store(int64(rtt / 2))
++		res, cs := s.get(t)
++		fortivaGrowAndStop(t, res, cs, rtt)
++		cs.cc.mu.Lock()
++		buffered := cs.bufPipe.Len()
++		cs.cc.mu.Unlock()
++		if buffered <= fortivaTestBase {
++			t.Fatalf("the stream has %d bytes unread, want more than %d", buffered, fortivaTestBase)
++		}
++		res.Body.Close()
++		if kept, _ := fortivaEnded(t, cs); kept != 0 {
++			t.Fatalf("a stream whose body was closed with %d bytes unread keeps %d of growth once it ended", buffered, kept)
++		}
++	})
++}
++
++// Through a Transport: responses that grew, stopped being read and lost
++// their connections, one after another, hold at most the two budgets past
++// their first windows, because each keeps in the budget what its unread
++// data uses and the next cannot grow from that. Without this, 7 such
++// responses held 15.3 MiB past their first windows.
++func TestFortivaEndedResponsesStayWithinTheBudgets(t *testing.T) {
++	const rtt = 30 * time.Millisecond
++	const rounds = 7
++	past := 0
++	for i := range rounds {
++		s := newFortivaWindowServer(t, 64<<20, rtt)
++		s.pause.Store(int64(rtt / 2))
++		res, cs := s.get(t)
++		buf := make([]byte, 16<<10)
++		// As it comes, until the window grew by 2 MiB, or for 8 MiB once
++		// the budget has nothing left to give.
++		for read := 0; read < 8<<20; {
++			n, err := res.Body.Read(buf)
++			read += n
++			if err != nil {
++				t.Fatalf("round %d, read %d: %v", i, read, err)
++			}
++			if g, _ := fortivaStateOf(cs); g >= 2<<20 {
++				break
++			}
++		}
++		time.Sleep(10 * rtt)
++		cs.cc.tconn.Close()
++		kept, buffered := fortivaEnded(t, cs)
++		fortivaKeeps(t, cs, kept, buffered)
++		past += max(0, buffered-fortivaTestBase)
++		t.Logf("round %d: %d bytes unread, %d of growth kept", i, buffered, kept)
++	}
++	if past > fortivaGrowBudget+fortivaParkBudget {
++		t.Fatalf("%d responses hold %d bytes unread past their first windows, more than the budgets' %d",
++			rounds, past, fortivaGrowBudget+fortivaParkBudget)
++	}
++}
++
++// dial makes a ClientConn to the server.
++func (s *fortivaWindowServer) dial(t *testing.T) *ClientConn {
++	t.Helper()
++	c, err := net.Dial("tcp", s.ln.Addr().String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	cc, err := (&Transport{AllowHTTP: true}).NewClientConn(c)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { cc.Close() })
++	return cc
++}
++
++// Through a ClientConn: the round trip time comes from the server's
++// acknowledgement of the client's SETTINGS, then moves with the time to
++// each response's headers.
++func TestFortivaRoundTripTimeThroughTransport(t *testing.T) {
++	const settings = 40 * time.Millisecond
++	s := newFortivaWindowServer(t, 64<<10, settings)
++	s.headerDelay.Store(int64(4 * settings))
++	cc := s.dial(t)
++	srtt := func() time.Duration {
++		cc.mu.Lock()
++		defer cc.mu.Unlock()
++		return cc.fortivaRTT.srtt
++	}
++	deadline := time.Now().Add(5 * time.Second)
++	for srtt() == 0 {
++		if time.Now().After(deadline) {
++			t.Fatal("5 s after the connection opened, the acknowledgement of its SETTINGS gave no round trip time")
++		}
++		time.Sleep(time.Millisecond)
++	}
++	first := srtt()
++	if first < settings || first > 2*settings {
++		t.Fatalf("the SETTINGS acknowledgement after %v gave a round trip time of %v", settings, first)
++	}
++	req, err := http.NewRequest("GET", "http://window.test/", nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res, err := cc.RoundTrip(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := io.Copy(io.Discard, res.Body); err != nil {
++		t.Fatal(err)
++	}
++	res.Body.Close()
++	// Headers after 160 ms count at most twice the estimate: it moves up
++	// by an eighth.
++	if got := srtt(); got <= first || got > 2*first {
++		t.Fatalf("after a response whose headers took %v, the round trip time moved from %v to %v", 4*settings, first, got)
++	}
++}
++
++// fortivaParkIdle asks the budget to make room, as a new download would,
++// and reports whether cs's growth is then counted as idle.
++func fortivaParkIdle(cs *clientStream) bool {
++	b := &fortivaShared
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	b.parkIdle(nil, fortivaGrowBudget+1, fortivaNow())
++	return cs.fortiva.parked
++}
++
++// Through a Transport: a response that grew and then has nothing to read
++// for a second is idle, and data for it ends that at once, before its
++// reader reads. A response with data its reader has not read is never
++// idle.
++func TestFortivaIdleResponseThroughTransport(t *testing.T) {
++	const total = 32 << 20
++	// Long enough that reading the last round takes no round trip, so the
++	// response keeps its growth when the server stops.
++	const rtt = 200 * time.Millisecond
++	s := newFortivaWindowServer(t, total, rtt)
++	s.pause.Store(int64(rtt / 2))
++	res, cs := s.get(t)
++	buffered := func() int {
++		cs.cc.mu.Lock()
++		defer cs.cc.mu.Unlock()
++		return cs.bufPipe.Len()
++	}
++	buf := make([]byte, 16<<10)
++	read := 0
++	readSome := func(n int) {
++		t.Helper()
++		for end := read + n; read < end; {
++			m, err := res.Body.Read(buf)
++			read += m
++			if err != nil {
++				t.Fatalf("read %d: %v", read, err)
++			}
++		}
++	}
++	readSome(8 << 20)
++	if g, _ := fortivaStateOf(cs); g <= 0 {
++		t.Fatal("the window had not grown")
++	}
++	// The server stops for 3 s after its current round; the reader reads
++	// all that came.
++	s.pause.Store(int64(3 * time.Second))
++	select {
++	case <-s.exhausted:
++	default:
++	}
++	<-s.exhausted
++	time.Sleep(20 * time.Millisecond)
++	for buffered() > 0 {
++		readSome(1)
++	}
++	if g, _ := fortivaStateOf(cs); g <= 0 {
++		t.Fatal("the response gave its growth back when the server stopped")
++	}
++	time.Sleep(fortivaIdle + 100*time.Millisecond)
++	if !fortivaParkIdle(cs) {
++		t.Fatal("a response with nothing to read for more than a second is not idle")
++	}
++	// The server sends again; the reader does not read.
++	deadline := time.Now().Add(5 * time.Second)
++	for buffered() == 0 {
++		if time.Now().After(deadline) {
++			t.Fatal("the server sent nothing more")
++		}
++		time.Sleep(time.Millisecond)
++	}
++	fortivaShared.mu.Lock()
++	parked, n := cs.fortiva.parked, cs.fortiva.buffered
++	fortivaShared.mu.Unlock()
++	if parked || n == 0 {
++		t.Fatalf("after data came for an idle response: idle %v, buffered %d", parked, n)
++	}
++	time.Sleep(fortivaIdle + 100*time.Millisecond)
++	if fortivaParkIdle(cs) {
++		t.Fatal("a response whose reader has not read what came is idle")
++	}
++	s.pause.Store(int64(time.Millisecond))
++	rest, err := io.Copy(io.Discard, res.Body)
++	if err != nil || read+int(rest) != total {
++		t.Fatalf("read %d of %d bytes: %v", read+int(rest), total, err)
++	}
++}
+--- /dev/null
++++ b/http2/transport_receive_window_test.go
+@@ -0,0 +1,236 @@
++// Copyright 2026 The Fortiva Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++// Fortiva iOS (ios/core/patches/x-net-http2-receive-window.patch): the
++// Transport announces 1 MiB a stream, where upstream announces 4 MiB, and
++// keeps upstream's 1 GiB a connection past HTTP/2's initial 65,535 bytes.
++// How a stream's window grows from there is tested in
++// transport_receive_window_internal_test.go.
++
++package http2_test
++
++import (
++	"bytes"
++	"context"
++	"crypto/tls"
++	"io"
++	"net"
++	"net/http"
++	"testing"
++	"time"
++
++	"golang.org/x/net/http2"
++	"golang.org/x/net/http2/hpack"
++)
++
++const (
++	fortivaStreamWindow = 1 << 20
++	fortivaConnWindow   = 1 << 30
++)
++
++func fortivaH2CTransport(addr string) *http2.Transport {
++	return &http2.Transport{
++		AllowHTTP: true,
++		DialTLSContext: func(ctx context.Context, network, _ string, _ *tls.Config) (net.Conn, error) {
++			var d net.Dialer
++			return d.DialContext(ctx, network, addr)
++		},
++	}
++}
++
++// The windows the Transport announces when it opens a connection: the
++// stream window in its first SETTINGS frame, and what it adds to the
++// connection's window in its first WINDOW_UPDATE on stream 0.
++func TestFortivaReceiveWindows(t *testing.T) {
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	type windows struct {
++		stream, conn         uint32
++		sawSettings, sawConn bool
++	}
++	got := make(chan windows, 1)
++	go func() {
++		var w windows
++		defer func() { got <- w }()
++		c, err := ln.Accept()
++		if err != nil {
++			return
++		}
++		defer c.Close()
++		_ = c.SetDeadline(time.Now().Add(20 * time.Second))
++		preface := make([]byte, len(http2.ClientPreface))
++		if _, err := io.ReadFull(c, preface); err != nil || string(preface) != http2.ClientPreface {
++			return
++		}
++		fr := http2.NewFramer(c, c)
++		_ = fr.WriteSettings()
++		// HTTP/2's default when the client does not send the setting.
++		w.stream = 65535
++		for {
++			f, err := fr.ReadFrame()
++			if err != nil {
++				return
++			}
++			switch f := f.(type) {
++			case *http2.SettingsFrame:
++				if f.IsAck() {
++					continue
++				}
++				if !w.sawSettings {
++					w.sawSettings = true
++					if v, ok := f.Value(http2.SettingInitialWindowSize); ok {
++						w.stream = v
++					}
++				}
++				_ = fr.WriteSettingsAck()
++			case *http2.WindowUpdateFrame:
++				if f.StreamID == 0 && !w.sawConn {
++					w.sawConn, w.conn = true, f.Increment
++				}
++			case *http2.HeadersFrame:
++				var hb bytes.Buffer
++				_ = hpack.NewEncoder(&hb).WriteField(hpack.HeaderField{Name: ":status", Value: "200"})
++				_ = fr.WriteHeaders(http2.HeadersFrameParam{
++					StreamID: f.StreamID, BlockFragment: hb.Bytes(), EndStream: true, EndHeaders: true,
++				})
++				return
++			}
++		}
++	}()
++
++	tr := fortivaH2CTransport(ln.Addr().String())
++	defer tr.CloseIdleConnections()
++	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
++	defer cancel()
++	req, err := http.NewRequestWithContext(ctx, "GET", "http://window.test/", nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res, err := tr.RoundTrip(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res.Body.Close()
++	w := <-got
++	if !w.sawSettings {
++		t.Fatal("the Transport sent no SETTINGS frame")
++	}
++	const why = ". Either this copy of x/net lacks ios/core/patches/x-net-http2-receive-window.patch, " +
++		"or the Go version (1.27 or later) makes x/net's Transport wrap net/http's HTTP/2, which the " +
++		"patch does not change"
++	if w.stream != fortivaStreamWindow {
++		t.Errorf("stream window %d bytes, want %d%s", w.stream, fortivaStreamWindow, why)
++	}
++	if !w.sawConn || w.conn != fortivaConnWindow {
++		t.Errorf("connection window raised by %d bytes (sent: %v), want %d%s", w.conn, w.sawConn, fortivaConnWindow, why)
++	}
++}
++
++// A body several times larger than the largest stream window still arrives
++// whole from x/net's own server, which waits for the Transport's
++// WINDOW_UPDATE frames.
++func TestFortivaReceiveWindowLargeBody(t *testing.T) {
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	const size = 24 << 20
++	chunk := bytes.Repeat([]byte("0123456789abcdef"), 4<<10)
++	go func() {
++		c, err := ln.Accept()
++		if err != nil {
++			return
++		}
++		(&http2.Server{}).ServeConn(c, &http2.ServeConnOpts{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			for sent := 0; sent < size; sent += len(chunk) {
++				if _, err := w.Write(chunk); err != nil {
++					return
++				}
++			}
++		})})
++	}()
++	tr := fortivaH2CTransport(ln.Addr().String())
++	defer tr.CloseIdleConnections()
++	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
++	defer cancel()
++	req, err := http.NewRequestWithContext(ctx, "GET", "http://window.test/", nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res, err := tr.RoundTrip(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer res.Body.Close()
++	n, err := io.Copy(io.Discard, res.Body)
++	if err != nil || n != size {
++		t.Fatalf("read %d of %d bytes: %v", n, size, err)
++	}
++}
++
++// Responses that stop being read hold their stream windows, and with them
++// the connection's window, which x/net gives back only as a body is read.
++// The connection's window must outlast them: a 1 MiB response on the same
++// connection still arrives while 12 responses of 16 MiB are not read.
++func TestFortivaStalledResponsesLeaveTheConnectionOpen(t *testing.T) {
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	chunk := bytes.Repeat([]byte("0123456789abcdef"), 1<<10)
++	go func() {
++		c, err := ln.Accept()
++		if err != nil {
++			return
++		}
++		(&http2.Server{}).ServeConn(c, &http2.ServeConnOpts{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			size := 1 << 20
++			if r.URL.Path == "/stalled" {
++				size = 16 << 20
++			}
++			w.WriteHeader(http.StatusOK)
++			w.(http.Flusher).Flush()
++			for sent := 0; sent < size; sent += len(chunk) {
++				if _, err := w.Write(chunk); err != nil {
++					return
++				}
++			}
++		})})
++	}()
++	tr := fortivaH2CTransport(ln.Addr().String())
++	defer tr.CloseIdleConnections()
++	get := func(ctx context.Context, path string) *http.Response {
++		t.Helper()
++		req, err := http.NewRequestWithContext(ctx, "GET", "http://window.test"+path, nil)
++		if err != nil {
++			t.Fatal(err)
++		}
++		res, err := tr.RoundTrip(req)
++		if err != nil {
++			t.Fatalf("%s: %v", path, err)
++		}
++		return res
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	for range 12 {
++		res := get(ctx, "/stalled")
++		defer res.Body.Close()
++	}
++	// Let the server fill the stalled responses' windows.
++	time.Sleep(500 * time.Millisecond)
++	small, cancelSmall := context.WithTimeout(ctx, 10*time.Second)
++	defer cancelSmall()
++	res := get(small, "/small")
++	defer res.Body.Close()
++	n, err := io.Copy(io.Discard, res.Body)
++	if err != nil || n != 1<<20 {
++		t.Fatalf("beside 12 responses that are not read, another read %d of %d bytes: %v", n, 1<<20, err)
++	}
++}

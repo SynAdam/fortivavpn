@@ -50,6 +50,10 @@ changes Xray-core only with patches, which are themselves under the MPL
 https://github.com/SynAdam/fortivavpn. Every file the patches do not
 change, and REALITY, are shipped unmodified; their source is at
 https://github.com/XTLS/Xray-core and https://github.com/XTLS/REALITY.
+
+Fortiva also changes golang.org/x/net and gRPC (google.golang.org/grpc)
+with patches, published in the same place under the licences of the
+files they change. Each gRPC file a patch changes says so at its top.
 EOF
 
   rule "Routing data"
