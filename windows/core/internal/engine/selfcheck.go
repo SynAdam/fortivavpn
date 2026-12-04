@@ -67,7 +67,8 @@ const (
 	SelfCheckPassed = "passed"
 	// SelfCheckStalled: every fetch failed.
 	SelfCheckStalled = "stalled"
-	// SelfCheckStopped: the tunnel stopped or changed during the check.
+	// SelfCheckStopped: the tunnel stopped or changed during the check, or
+	// the check was ended (SelfCheckCancel).
 	SelfCheckStopped = "stopped"
 )
 
@@ -82,6 +83,7 @@ type SelfCheckResult struct {
 	Tries  int `json:"tries"`
 	Failed int `json:"failed"`
 	// Kicked is whether a door group was asked to measure its doors again.
+	// Only the first stall in a row asks (selfWatch.kicked).
 	Kicked bool `json:"kicked"`
 	// Checks and Stalls count, for this tunnel, the checks that fetched and
 	// the ones that found the door stalled.
@@ -124,6 +126,13 @@ type selfWatch struct {
 	// seen is every door's bytes when the last check looked.
 	seen map[int]doorBytes
 	busy bool
+	// end ends the check under way (cancelCheck); nil while none runs.
+	end context.CancelFunc
+	// kicked is whether a stalled check asked a door group to measure its
+	// doors, and no check since found the door in use working: a fetch
+	// answered, or it brought data back. The next stall then asks no
+	// group.
+	kicked bool
 	// checks and stalls are counted for the tunnel, and beatChecks and
 	// beatStalls since the last heartbeat.
 	checks, stalls         int
@@ -134,6 +143,22 @@ type selfWatch struct {
 // with the bytes its doors had carried by then.
 func newSelfWatch(now func() time.Time, carried map[int]doorBytes) *selfWatch {
 	return &selfWatch{now: now, wait: waitFor, appAsked: now(), seen: carried}
+}
+
+// cancelCheck ends the check under way: its fetches stop, and it answers
+// SelfCheckStopped, counts nothing and asks no group. It reports whether a
+// check was under way. Safe on a nil watch.
+func (w *selfWatch) cancelCheck() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.end == nil {
+		return false
+	}
+	w.end()
+	return true
 }
 
 // noteApp notes that the app asked for the counters. Safe on a nil watch.
@@ -167,9 +192,13 @@ func (w *selfWatch) beat() map[string]any {
 // the bytes of the door in use since the last check. With selfCheckMinUp or
 // more sent and less than selfCheckMinDown back, it makes up to
 // selfCheckTries fetches selfCheckGap apart, and calls kick when none
-// answered. ctx ends when the tunnel stops or changes.
+// answered, unless the last stall called it and no check found the door
+// working since. ctx ends when the tunnel stops or changes; cancelCheck
+// ends the check too.
 func (w *selfWatch) check(ctx context.Context, s selfCheckSteps) (out SelfCheckResult) {
 	started := w.now()
+	ctx, end := context.WithCancel(ctx)
+	defer end()
 	w.mu.Lock()
 	if w.busy {
 		w.mu.Unlock()
@@ -185,13 +214,17 @@ func (w *selfWatch) check(ctx context.Context, s selfCheckSteps) (out SelfCheckR
 	moved := since(carried[index], w.seen[index])
 	w.seen = carried
 	appAway := started.Sub(w.appAsked) >= selfCheckAppAway
-	w.busy = true
+	if moved.down >= selfCheckMinDown {
+		w.kicked = false
+	}
+	kicked := w.kicked
+	w.busy, w.end = true, end
 	w.mu.Unlock()
 
 	out = SelfCheckResult{Up: moved.up, Down: moved.down}
 	defer func() {
 		w.mu.Lock()
-		w.busy = false
+		w.busy, w.end = false, nil
 		out.Checks, out.Stalls = w.checks, w.stalls
 		w.mu.Unlock()
 		out.Ms = w.now().Sub(started).Milliseconds()
@@ -228,7 +261,7 @@ func (w *selfWatch) check(ctx context.Context, s selfCheckSteps) (out SelfCheckR
 		out.Result = SelfCheckStopped
 		return out
 	}
-	if !passed {
+	if !passed && !kicked {
 		out.Kicked = s.kick()
 	}
 
@@ -238,9 +271,12 @@ func (w *selfWatch) check(ctx context.Context, s selfCheckSteps) (out SelfCheckR
 	w.seen = s.carried()
 	w.checks++
 	w.beatChecks++
-	if !passed {
+	if passed {
+		w.kicked = false
+	} else {
 		w.stalls++
 		w.beatStalls++
+		w.kicked = w.kicked || out.Kicked
 	}
 	w.mu.Unlock()
 	if passed {
@@ -254,6 +290,13 @@ func (w *selfWatch) check(ctx context.Context, s selfCheckSteps) (out SelfCheckR
 // since is what b carried after a, never below zero.
 func since(b, a doorBytes) doorBytes {
 	return doorBytes{up: max(b.up-a.up, 0), down: max(b.down-a.down, 0)}
+}
+
+// SelfCheckCancel ends the running tunnel's check under way
+// (selfWatch.cancelCheck), as the phone goes to sleep, and reports whether
+// one was under way. The check answers SelfCheckStopped.
+func (e *Engine) SelfCheckCancel() bool {
+	return e.running().watch.cancelCheck()
 }
 
 // SelfCheck runs one check on the running tunnel (selfWatch.check), with

@@ -306,6 +306,130 @@ func TestAStopDuringTheCheckCountsNothing(t *testing.T) {
 	}
 }
 
+// The phone goes to sleep during the fetches: the check ends at once,
+// counts nothing and asks no group, and the next check runs as before.
+func TestACancelDuringTheCheckEndsItWithNoKick(t *testing.T) {
+	r := newRig(t)
+	if r.watch.cancelCheck() {
+		t.Fatal("a cancel with no check under way reported one")
+	}
+	r.away()
+	r.send(0, 8000, 0)
+	cancelled := false
+	r.duringFetch = func() { cancelled = r.watch.cancelCheck() }
+	got := r.check(context.Background())
+	if !cancelled {
+		t.Fatal("the cancel during a fetch found no check under way")
+	}
+	if got.Result != SelfCheckStopped || got.Tries != 1 || got.Kicked || r.kicks != 0 {
+		t.Fatalf("%+v with %d kicks, want stopped after one fetch and no kick", got, r.kicks)
+	}
+	if got.Checks != 0 || got.Stalls != 0 || r.watch.beat() != nil {
+		t.Fatalf("%+v, want nothing counted", got)
+	}
+	if r.watch.cancelCheck() {
+		t.Fatal("a cancel after the check ended reported one under way")
+	}
+
+	// Five minutes on, a check runs in full and asks the group.
+	r.duringFetch = nil
+	r.clock.move(SelfCheckEvery)
+	r.send(0, 8000, 0)
+	got = r.check(context.Background())
+	if got.Result != SelfCheckStalled || got.Tries != selfCheckTries || !got.Kicked || r.kicks != 1 {
+		t.Fatalf("the next check %+v with %d kicks, want stalled with one kick", got, r.kicks)
+	}
+}
+
+// Stalls in a row ask the group once. A check that finds the door in use
+// working, by a fetch that answered or by data that came back, lets the
+// next stall ask again.
+func TestStallsInARowAskTheGroupOnce(t *testing.T) {
+	r := newRig(t)
+	r.away()
+	stall := func(name string, wantKick bool) {
+		t.Helper()
+		r.send(r.door, 8000, 0)
+		before := r.kicks
+		got := r.check(context.Background())
+		wantKicks := 0
+		if wantKick {
+			wantKicks = 1
+		}
+		if got.Result != SelfCheckStalled || got.Kicked != wantKick || r.kicks-before != wantKicks {
+			t.Fatalf("%s: %+v with %d new kicks, want stalled and kicked %v", name, got, r.kicks-before, wantKick)
+		}
+		r.clock.move(SelfCheckEvery)
+	}
+	stall("first stall", true)
+	stall("second stall in a row", false)
+	stall("third stall in a row", false)
+	if got := r.watch.beat(); got["checks"] != 3 || got["stalls"] != 3 {
+		t.Fatalf("beat %v, want every stall counted", got)
+	}
+
+	// A fetch answers: the next stall asks again.
+	r.send(r.door, 8000, 0)
+	r.answers = []bool{true}
+	if got := r.check(context.Background()); got.Result != SelfCheckPassed {
+		t.Fatalf("%+v, want passed", got)
+	}
+	r.clock.move(SelfCheckEvery)
+	stall("stall after a pass", true)
+	stall("stall after that", false)
+
+	// The door brought data back: the next stall asks again.
+	r.send(r.door, 8000, selfCheckMinDown)
+	if got := r.check(context.Background()); got.Result != SelfCheckCarrying {
+		t.Fatalf("%+v, want carrying", got)
+	}
+	r.clock.move(SelfCheckEvery)
+	stall("stall after the door carried", true)
+
+	// Checks that say nothing of the door keep the group unasked.
+	r.send(r.door, 10, 0)
+	if got := r.check(context.Background()); got.Result != SelfCheckIdle {
+		t.Fatalf("%+v, want idle", got)
+	}
+	r.clock.move(SelfCheckEvery)
+	r.online = false
+	r.send(r.door, 8000, 0)
+	if got := r.check(context.Background()); got.Result != SelfCheckOffline {
+		t.Fatalf("%+v, want offline", got)
+	}
+	r.online = true
+	r.clock.move(SelfCheckEvery)
+	stall("stall after idle and offline checks", false)
+
+	// A check ended by a cancel says nothing of the door either.
+	r.send(r.door, 8000, 0)
+	r.duringFetch = func() { r.watch.cancelCheck() }
+	if got := r.check(context.Background()); got.Result != SelfCheckStopped {
+		t.Fatalf("%+v, want stopped", got)
+	}
+	r.duringFetch = nil
+	r.clock.move(SelfCheckEvery)
+	stall("stall after a cancelled check", false)
+}
+
+// With one door there is no group to ask, so no stall counts as one that
+// asked, and each stall tries.
+func TestWithoutAGroupEveryStallTries(t *testing.T) {
+	r := newRig(t)
+	r.group = false
+	r.away()
+	for i := 0; i < 2; i++ {
+		r.send(0, 8000, 0)
+		if got := r.check(context.Background()); got.Result != SelfCheckStalled || got.Kicked {
+			t.Fatalf("stall %d: %+v, want stalled and not kicked", i+1, got)
+		}
+		r.clock.move(SelfCheckEvery)
+	}
+	if r.kicks != 2 {
+		t.Fatalf("%d tries to ask a group, want one for each stall", r.kicks)
+	}
+}
+
 func TestASecondCheckWhileOneRunsAnswersBusy(t *testing.T) {
 	r := newRig(t)
 	r.away()
@@ -693,5 +817,55 @@ func TestAStopEndsTheCheck(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the check did not end with the tunnel")
+	}
+}
+
+func TestACancelEndsTheCheckAndKeepsTheTunnel(t *testing.T) {
+	url, webAddr, _, hang := groupWeb(t)
+	a, closeA := door(t, webAddr)
+	defer closeA()
+	e := testEngine(url)
+	e.opts.SelfCheckURL = url
+	if e.SelfCheckCancel() {
+		t.Fatal("a cancel with no tunnel reported a check under way")
+	}
+	st, err := e.Connect(config.Request{Link: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st = settle(t, e, st.Seq); st.State != Connected {
+		t.Fatalf("state %s (%s: %s)", st.State, st.Reason, st.Error)
+	}
+	defer e.Disconnect()
+	if e.SelfCheckCancel() {
+		t.Fatal("a cancel with no check under way reported one")
+	}
+	// The web server stops answering: each fetch would wait for its whole
+	// timeout.
+	hang.Store(true)
+	checkNow(t, e)
+	done := make(chan SelfCheckResult, 1)
+	started := time.Now()
+	go func() { done <- e.SelfCheck(context.Background(), true) }()
+	time.Sleep(300 * time.Millisecond)
+	if !e.SelfCheckCancel() {
+		t.Fatal("the cancel found no check under way")
+	}
+	select {
+	case got := <-done:
+		if got.Result != SelfCheckStopped || got.Kicked {
+			t.Fatalf("%+v, want stopped with no kick", got)
+		}
+		if took := time.Since(started); took > 3*time.Second {
+			t.Fatalf("the check ended %v after the start, want soon after the cancel", took)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cancel did not end the check")
+	}
+	if st := e.Status(); st.State != Connected {
+		t.Fatalf("after the cancel the tunnel is %s, want connected", st.State)
+	}
+	if e.SelfCheckCancel() {
+		t.Fatal("a cancel after the check ended reported one under way")
 	}
 }

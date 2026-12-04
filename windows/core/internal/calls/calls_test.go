@@ -32,7 +32,7 @@ func code(err error) string {
 func TestEachPlatformHasItsOwnCalls(t *testing.T) {
 	ctx := context.Background()
 	desktop, ios := handler(false), handler(true)
-	for _, m := range []string{"prepare", "stop", "networkChanged", "selfCheck"} {
+	for _, m := range []string{"prepare", "stop", "networkChanged", "selfCheck", "selfCheckCancel"} {
 		if _, err := desktop(ctx, m, nil); code(err) != control.CodeUnknownMethod {
 			t.Errorf("desktop %s: %v, want %s", m, err, control.CodeUnknownMethod)
 		}
@@ -83,6 +83,16 @@ func TestIOSCalls(t *testing.T) {
 	}
 	if _, err := ios(ctx, "selfCheck", json.RawMessage(`{"onlne":true}`)); code(err) != control.CodeBadRequest {
 		t.Fatalf("selfCheck with an unknown field: %v, want %s", err, control.CodeBadRequest)
+	}
+	// Its cancel, with no check under way, takes no parameters.
+	for _, params := range []json.RawMessage{nil, json.RawMessage(`null`), json.RawMessage(`{}`)} {
+		got, err := ios(ctx, "selfCheckCancel", params)
+		if err != nil || got.(map[string]any)["cancelled"] != false {
+			t.Fatalf("selfCheckCancel %s with no tunnel: %v %v, want cancelled false", params, got, err)
+		}
+	}
+	if _, err := ios(ctx, "selfCheckCancel", json.RawMessage(`{"online":true}`)); code(err) != control.CodeBadRequest {
+		t.Fatalf("selfCheckCancel with a field: %v, want %s", err, control.CodeBadRequest)
 	}
 	if _, err := ios(ctx, "checkLink", json.RawMessage(`{"link":"not a link"}`)); code(err) != control.CodeInvalidLink {
 		t.Fatalf("checkLink with a bad link: %v, want %s", err, control.CodeInvalidLink)

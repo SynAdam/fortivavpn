@@ -7,10 +7,12 @@
 import Foundation
 
 /// Calls `onFire` on `queue` every `every` seconds while it is started and
-/// not paused. The next call is timed from the end of the last one, so two
-/// calls are never closer than `every`, however long a call takes. A pause
-/// (the phone goes to sleep) drops the call that was waiting, and a resume
-/// (the phone wakes) times the next one from the resume.
+/// the phone is awake. The next call is timed from the end of the last one,
+/// so two calls are never closer than `every`, however long a call takes. A
+/// pause (the phone goes to sleep) drops the call that was waiting and ends
+/// a call under way with `onCancel`. Until the resume (the phone wakes) no
+/// call is timed, even for a start that comes in between, and the resume
+/// times the next one from the resume.
 final class SelfCheckTimer {
     /// The core's SelfCheckEvery: the core answers "early" to a call that
     /// comes sooner.
@@ -25,9 +27,13 @@ final class SelfCheckTimer {
 
     private let lock = NSLock()
     private var fire: (() -> Void)?
+    private var cancel: (() -> Void)?
     private var source: DispatchSourceTimer?
     private var started = false
-    private var paused = false
+    /// From a pause to the resume, whether or not the timer is started.
+    private var asleep = false
+    /// Whether `onFire` runs now.
+    private var calling = false
     /// Moved on by every schedule, so a call that ends after a stop, a
     /// pause or a newer schedule does not schedule another.
     private var generation = 0
@@ -54,15 +60,34 @@ final class SelfCheckTimer {
         }
     }
 
+    /// What a pause runs while `onFire` runs, on the thread that pauses, to
+    /// end that call. It must not wait on the call itself. Nil runs nothing.
+    var onCancel: (() -> Void)? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancel
+        }
+        set {
+            lock.lock()
+            cancel = newValue
+            lock.unlock()
+        }
+    }
+
     deinit { source?.cancel() }
 
-    /// A tunnel is up: the first call comes `every` from now.
+    /// A tunnel is up: the first call comes `every` from now, or `every`
+    /// from the resume while the phone sleeps.
     func start() {
         lock.lock()
         defer { lock.unlock() }
         started = true
-        paused = false
-        scheduleLocked()
+        if asleep {
+            cancelLocked()
+        } else {
+            scheduleLocked()
+        }
     }
 
     /// The tunnel is down: no more calls.
@@ -70,26 +95,28 @@ final class SelfCheckTimer {
         lock.lock()
         defer { lock.unlock() }
         started = false
-        paused = false
         cancelLocked()
     }
 
-    /// The phone goes to sleep: the waiting call is dropped.
+    /// The phone goes to sleep: the waiting call is dropped, a call under
+    /// way is ended (`onCancel`), and no call is timed until the resume.
     func pause() {
         lock.lock()
-        defer { lock.unlock() }
-        guard started else { return }
-        paused = true
+        asleep = true
         cancelLocked()
+        let end = calling ? cancel : nil
+        lock.unlock()
+        end?()
     }
 
-    /// The phone woke: the next call comes `every` from now.
+    /// The phone woke: with a tunnel up, the next call comes `every` from
+    /// now.
     func resume() {
         lock.lock()
         defer { lock.unlock() }
-        guard started, paused else { return }
-        paused = false
-        scheduleLocked()
+        guard asleep else { return }
+        asleep = false
+        if started { scheduleLocked() }
     }
 
     /// Whether a call is waiting. For the tests.
@@ -117,18 +144,54 @@ final class SelfCheckTimer {
 
     private func tick(_ mine: Int) {
         lock.lock()
-        guard started, !paused, mine == generation else {
+        guard started, !asleep, mine == generation else {
             lock.unlock()
             return
         }
         source = nil
+        calling = true
         let call = fire
         lock.unlock()
         call?()
         lock.lock()
         defer { lock.unlock() }
-        if started, !paused, mine == generation {
+        calling = false
+        if started, !asleep, mine == generation {
             scheduleLocked()
+        }
+    }
+
+    /// Ends the core's check under way (its call selfCheckCancel), for
+    /// `onCancel`. FortivaCore refuses the main thread, which may be the one
+    /// that pauses, so the call runs on `queue`, and this waits for it up to
+    /// `wait` seconds. Answers whether the core ended a check in that time.
+    static func endCheck(_ core: CoreCalling, on queue: DispatchQueue, wait: TimeInterval = 1) -> Bool {
+        let ended = Ended()
+        queue.async {
+            let answer = core.call("selfCheckCancel", nil)
+            ended.set(answer.ok && answer.map?["cancelled"] as? Bool == true)
+        }
+        return ended.wait(wait)
+    }
+
+    /// The answer of endCheck's call, handed from `queue`.
+    private final class Ended {
+        private let done = DispatchSemaphore(value: 0)
+        private let lock = NSLock()
+        private var value = false
+
+        func set(_ ended: Bool) {
+            lock.lock()
+            value = ended
+            lock.unlock()
+            done.signal()
+        }
+
+        func wait(_ seconds: TimeInterval) -> Bool {
+            guard done.wait(timeout: .now() + seconds) == .success else { return false }
+            lock.lock()
+            defer { lock.unlock() }
+            return value
         }
     }
 }

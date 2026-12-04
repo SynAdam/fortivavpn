@@ -1459,11 +1459,12 @@ def fetch_reports(tools: Tools, device: Device, tmp: Path, since: dt.datetime) -
 # the last start" is a start that found the last tunnel ended with no stop, as
 # when iOS ended the extension and Connect On Demand started it again. The
 # "self check" lines are the tunnel's own checks that fetched while the app
-# was away (design PR 19), with the counts for this tunnel.
+# was away (design PR 19), with the counts for this tunnel, and a check that
+# the phone's sleep ended.
 LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed|sleep|wake"
                         r"|doors ready: \d+|stop \d+|kept the end of the last start"
                         r"|self check passed, checks \d+|self check stalled, stalls \d+ of \d+"
-                        r"|self check not run)$")
+                        r"|self check not run|self check ended at sleep)$")
 # The app's fixed lines (ios/Runner): what its check for another VPN read
 # (NetworkFacts.vpnInterfaceIsUp, which the channel's otherVpn answers from
 # while our tunnel is down), with how many interfaces of each kind it saw,

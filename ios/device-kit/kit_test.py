@@ -821,7 +821,8 @@ class LogTests(unittest.TestCase):
         self.assertFalse(kit.LIFE_LINES.match("kept the end of the last start at 192.0.2.1"))
 
     def test_the_tunnels_own_check_is_in_the_life(self):
-        for line in ["self check passed, checks 2", "self check stalled, stalls 1 of 3", "self check not run"]:
+        for line in ["self check passed, checks 2", "self check stalled, stalls 1 of 3", "self check not run",
+                     "self check ended at sleep"]:
             self.assertTrue(kit.LIFE_LINES.match(line), line)
         self.assertFalse(kit.LIFE_LINES.match("self check stalled at 192.0.2.1"))
 

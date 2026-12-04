@@ -140,7 +140,9 @@ of a whole config with the lists a door's outbound is held to, and answers
 as `realPingDetail` does, or with `refused` and nothing dialled when it
 cannot run the check), `setNat64` (`{prefixes, ipv4}`, from the system's
 path), `networkChanged`, `selfCheck` (`{online?}`; answers words and
-numbers only), `diagnostics`, `logs`, and the app's `reach`
+numbers only), `selfCheckCancel` (no parameters; ends a `selfCheck` under
+way, which then answers `stopped`, and answers `{cancelled}`),
+`diagnostics`, `logs`, and the app's `reach`
 (`{urls, timeoutMs?, answer?}`: asks the addresses at once and answers
 `{ok, ms, url?}`).
 

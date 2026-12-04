@@ -2750,7 +2750,7 @@ final class CoreSliceTests: XCTestCase {
 
     /// The real core answers the extension's timer call with words and
     /// numbers: with no tunnel up, "down", and a parameter it does not know
-    /// is refused.
+    /// is refused. Its cancel, which sleep() sends, finds no check.
     func testTheExtensionsSelfCheckInTheCore() {
         let (online, offline, misspelt) = onBackground { () -> (CoreAnswer, CoreAnswer, CoreAnswer) in
             _ = self.initCore(assets: false)
@@ -2758,6 +2758,10 @@ final class CoreSliceTests: XCTestCase {
                     self.core.call("selfCheck", ["online": false]),
                     self.core.call("selfCheck", ["onlne": true]))
         }
+        XCTAssertFalse(SelfCheckTimer.endCheck(core, on: .global()))
+        let cancel = onBackground { self.core.call("selfCheckCancel", nil) }
+        XCTAssertTrue(cancel.ok, cancel.message ?? "")
+        XCTAssertEqual(cancel.map?["cancelled"] as? Bool, false)
         for answer in [online, offline] {
             XCTAssertTrue(answer.ok, answer.message ?? "")
             XCTAssertEqual(answer.map?["result"] as? String, "down")
@@ -2969,6 +2973,132 @@ final class SelfCheckTimerTests: XCTestCase {
         pass(every * 3)
         XCTAssertEqual(calls.count, 2, "a call after a stop made during a call")
         XCTAssertFalse(timer.waiting)
+    }
+
+    /// sleep() before the start, as when it comes during a connect: the
+    /// start times no call until the wake, and a stop and a second start
+    /// while the phone sleeps time none either.
+    func testASleepBeforeTheStartHoldsTheFirstCallUntilTheWake() {
+        let calls = Calls()
+        let timer = timer(calls)
+        timer.pause()
+        timer.start()
+        XCTAssertFalse(timer.waiting, "the start timed a call while asleep")
+        timer.stop()
+        timer.start()
+        XCTAssertFalse(timer.waiting, "a second start timed a call while asleep")
+        pass(every * 2.5)
+        XCTAssertEqual(calls.count, 0, "a call while asleep")
+
+        let woke = Date()
+        timer.resume()
+        XCTAssertTrue(timer.waiting)
+        pass(every * 1.6)
+        timer.stop()
+        XCTAssertEqual(calls.count, 1)
+        if let first = calls.all.first {
+            XCTAssertGreaterThanOrEqual(first.timeIntervalSince(woke), every - 0.02)
+        }
+    }
+
+    /// A core whose selfCheck blocks until its selfCheckCancel comes, or
+    /// for `holds` seconds.
+    final class BlockingCore: CoreCalling {
+        let holds: TimeInterval = 5
+        let entered = DispatchSemaphore(value: 0)
+        private let released = DispatchSemaphore(value: 0)
+        private let lock = NSLock()
+        private var log: [(method: String, onMain: Bool)] = []
+        private var held: TimeInterval = 0
+
+        var methods: [String] { lock.lock(); defer { lock.unlock() }; return log.map { $0.method } }
+        var anyOnMain: Bool { lock.lock(); defer { lock.unlock() }; return log.contains { $0.onMain } }
+        /// How long the last selfCheck blocked.
+        var heldFor: TimeInterval { lock.lock(); defer { lock.unlock() }; return held }
+
+        func initialize(_ params: [String: Any]) -> CoreAnswer {
+            CoreAnswer(ok: true, result: [String: Any](), code: nil, message: nil)
+        }
+
+        func call(_ method: String, _ params: [String: Any]?) -> CoreAnswer {
+            lock.lock()
+            log.append((method, Thread.isMainThread))
+            lock.unlock()
+            switch method {
+            case "selfCheck":
+                let began = Date()
+                entered.signal()
+                _ = released.wait(timeout: .now() + holds)
+                lock.lock()
+                held = Date().timeIntervalSince(began)
+                lock.unlock()
+                return CoreAnswer(ok: true, result: ["result": "stopped", "checks": 0, "stalls": 0], code: nil, message: nil)
+            case "selfCheckCancel":
+                released.signal()
+                return CoreAnswer(ok: true, result: ["cancelled": true], code: nil, message: nil)
+            default:
+                return CoreAnswer(ok: true, result: nil, code: nil, message: nil)
+            }
+        }
+
+        func attachTun(_ fd: Int32) -> CoreAnswer {
+            CoreAnswer(ok: true, result: nil, code: nil, message: nil)
+        }
+    }
+
+    /// sleep() while the core's selfCheck runs, as the extension wires it:
+    /// the pause sends selfCheckCancel off the main thread, the check ends
+    /// at once, and no call follows until the wake.
+    func testASleepDuringACheckEndsItInTheCore() {
+        let core = BlockingCore()
+        let cancels = DispatchQueue(label: "self-check-tests.cancels", attributes: .concurrent)
+        var ended: [Bool] = []
+        let timer = SelfCheckTimer(queue: queue, every: every, leeway: .milliseconds(0))
+        timer.onFire = { _ = core.call("selfCheck", ["online": true]) }
+        timer.onCancel = { ended.append(SelfCheckTimer.endCheck(core, on: cancels)) }
+        timer.start()
+        XCTAssertEqual(core.entered.wait(timeout: .now() + every * 10), .success, "no check began")
+
+        // XCTest runs this on the main thread, which FortivaCore refuses:
+        // the cancel must still reach the core.
+        timer.pause()
+        XCTAssertEqual(ended, [true], "the pause did not end the check under way")
+        XCTAssertEqual(core.methods, ["selfCheck", "selfCheckCancel"])
+        XCTAssertFalse(core.anyOnMain)
+        queue.sync {}
+        XCTAssertLessThan(core.heldFor, 1, "the check ran on after the pause")
+        XCTAssertFalse(timer.waiting)
+        pass(every * 2.5)
+        XCTAssertEqual(core.methods, ["selfCheck", "selfCheckCancel"], "a call while asleep")
+
+        // A pause with no call under way sends nothing.
+        timer.resume()
+        timer.pause()
+        XCTAssertEqual(ended, [true])
+        XCTAssertEqual(core.methods, ["selfCheck", "selfCheckCancel"])
+        timer.stop()
+    }
+
+    /// The cancel waits for the core a bounded time: a core that does not
+    /// answer leaves the pause after `wait`, reporting no check ended.
+    func testTheCancelWaitsForTheCoreABoundedTime() {
+        final class SlowCore: CoreCalling {
+            func initialize(_ params: [String: Any]) -> CoreAnswer { CoreAnswer(ok: true, result: nil, code: nil, message: nil) }
+            func call(_ method: String, _ params: [String: Any]?) -> CoreAnswer {
+                Thread.sleep(forTimeInterval: 1)
+                return CoreAnswer(ok: true, result: ["cancelled": true], code: nil, message: nil)
+            }
+            func attachTun(_ fd: Int32) -> CoreAnswer { CoreAnswer(ok: true, result: nil, code: nil, message: nil) }
+        }
+        let began = Date()
+        XCTAssertFalse(SelfCheckTimer.endCheck(SlowCore(), on: .global(), wait: 0.1))
+        XCTAssertLessThan(Date().timeIntervalSince(began), 0.8)
+
+        // No check under way: the core answers false.
+        let idle = FakeCore()
+        idle.answers["selfCheckCancel"] = CoreAnswer(ok: true, result: ["cancelled": false], code: nil, message: nil)
+        XCTAssertFalse(SelfCheckTimer.endCheck(idle, on: .global()))
+        XCTAssertEqual(idle.methods, ["selfCheckCancel"])
     }
 
     func testTheExtensionsIntervalIsTheCoresLeastGap() {

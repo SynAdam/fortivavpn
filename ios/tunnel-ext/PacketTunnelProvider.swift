@@ -82,6 +82,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         stopRequested = false
         recordLock.unlock()
         selfCheckTimer.onFire = { [weak self] in self?.selfCheck() }
+        selfCheckTimer.onCancel = { [weak self] in self?.endSelfCheck() }
         work.async { self.start(completionHandler) }
     }
 
@@ -349,7 +350,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     /// The phone goes to sleep: the tunnel's own check waits until it
-    /// wakes, so it never wakes the phone itself.
+    /// wakes, so it never wakes the phone itself, and a check under way
+    /// ends first (endSelfCheck).
     override func sleep(completionHandler: @escaping () -> Void) {
         os_log("sleep", log: log, type: .default)
         selfCheckTimer.pause()
@@ -387,6 +389,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             note("self check passed after \(check.tries) tries, checks \(check.checks)")
             os_log("self check passed, checks %{public}ld", log: log, type: .default, check.checks)
         }
+    }
+
+    /// The phone goes to sleep while a check runs: the core ends it, and it
+    /// counts nothing. Runs in sleep(), before iOS hears that the extension
+    /// is ready to sleep.
+    private func endSelfCheck() {
+        guard SelfCheckTimer.endCheck(core, on: messages) else { return }
+        note("self check ended at sleep")
+        os_log("self check ended at sleep", log: log, type: .default)
     }
 
     private func setOnline(_ value: Bool) {

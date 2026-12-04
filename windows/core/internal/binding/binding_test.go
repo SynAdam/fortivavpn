@@ -201,6 +201,9 @@ func TestInitAndCalls(t *testing.T) {
 	if r := call(t, "selfCheck", map[string]any{"online": true}); !r.OK || !strings.Contains(string(r.Result), `"result":"down"`) {
 		t.Fatalf("selfCheck with no tunnel: %s %+v", r.Result, r.Error)
 	}
+	if r := call(t, "selfCheckCancel", nil); !r.OK || string(r.Result) != `{"cancelled":false}` {
+		t.Fatalf("selfCheckCancel with no tunnel: %s %+v", r.Result, r.Error)
+	}
 	raw := []byte(`{"v": 2, "method": "hello"}`)
 	if r := decodeReply(t, Call(raw)); r.OK || r.Error.Code != "VERSION" {
 		t.Fatalf("another protocol: %+v", r)

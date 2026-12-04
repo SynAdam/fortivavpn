@@ -36,11 +36,11 @@ type Options struct {
 	Place func() map[string]any
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
-	// "selfCheck", "checkLink" for the app's connect, and "realPingConfig"
-	// for the app's variant tests. The extension starts a tunnel in
-	// two steps, and the second step takes a file descriptor, so it is a
-	// function of the binding of its own (FortivaAttachTun) rather than a
-	// call.
+	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
+	// connect, and "realPingConfig" for the app's variant tests. The
+	// extension starts a tunnel in two steps, and the second step takes a
+	// file descriptor, so it is a function of the binding of its own
+	// (FortivaAttachTun) rather than a call.
 	IOS bool
 }
 
@@ -202,6 +202,16 @@ func iosCall(ctx context.Context, eng *engine.Engine, method string, params json
 		}
 		online := p.Online == nil || *p.Online
 		return eng.SelfCheck(ctx, online), nil
+
+	case "selfCheckCancel":
+		// The phone goes to sleep: the check under way ends at once
+		// (engine.SelfCheckCancel) and answers "stopped". It takes no
+		// parameters and answers {cancelled}, whether a check was under
+		// way.
+		if err := Decode(params, &struct{}{}); err != nil {
+			return nil, err
+		}
+		return map[string]any{"cancelled": eng.SelfCheckCancel()}, nil
 
 	case "realPingConfig":
 		// A variant test's config: {config, url, timeoutMs, splitter?,
