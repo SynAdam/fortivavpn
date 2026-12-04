@@ -136,7 +136,9 @@ and the core request built from it, the tunnel interface's settings, the
 status lines and failure words, the error codes, the record in the app
 group, the NAT64 prefix reading, the network key, the channel's threading,
 the memory readings and their pace, the drop reports, Connect On Demand's
-rule and the ends kept for it, the control fetch, the check while the
+rule and the ends kept for it, the restart after a stop iOS makes for an
+internal error (on TunnelManager itself, with a fake in place of
+NetworkExtension), the control fetch, the check while the
 app is closed and its record, and FortivaCore's simulator slice on the
 app's link check, its control fetch, the check's call and the extension's
 start up to the utun. The Go tests of the core run in

@@ -104,7 +104,11 @@ const dropReasonKilled = 'killed';
 /// ([tunnelEndFacts]). See TunnelRecord.endFacts in
 /// ios/Shared/TunnelRecord.swift. `ended_ms`, when the tunnel ended in Unix
 /// milliseconds, comes only with a drop found at launch and is that row's
-/// time, not part of its diag.
+/// time, not part of its diag. The app's side adds what it knows of
+/// Connect On Demand at the end, each 1 or 0 but the error code
+/// (withDisconnectCode in ios/Runner/TunnelManager.swift): `on_demand`,
+/// `on_demand_wish`, `on_demand_save_error`, and `restarted` when the app
+/// starts the tunnel again after a stop iOS made for an internal error.
 const tunnelEndNumbers = {
   'ended_ms',
   'stop_code',
@@ -119,6 +123,10 @@ const tunnelEndNumbers = {
   'go_heap_peak_mib',
   'go_mib',
   'goroutines',
+  'on_demand',
+  'on_demand_wish',
+  'on_demand_save_error',
+  'restarted',
 };
 
 /// What iOS's native side said about a tunnel that ended (the channel's

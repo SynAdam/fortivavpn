@@ -853,6 +853,13 @@ class LogTests(unittest.TestCase):
             event(31, "Runner", "on demand 0 after event 101"),
             event(32, "Runner", "on demand save failed, code 5"),
             event(33, "Runner", "on demand 2 after event 1"),
+            event(40, "Runner", "restart after stop 17"),
+            event(43, "Runner", "on demand 1 after event 5"),
+            event(44, "Runner", "restart connected"),
+            event(50, "Runner", "restart failed"),
+            event(51, "Runner", "restart failed, code 2"),
+            event(52, "Runner", "restart skipped 3"),
+            event(53, "Runner", "restart after stop"),
         ]))
         self.assertEqual(kit.app_lines(events), [
             "11:00:00 other vpn: no; scoped interfaces: tun 0, ipsec 0, ppp 0, tap 0, other 2",
@@ -863,6 +870,12 @@ class LogTests(unittest.TestCase):
             "11:00:30 on demand 1 after event 1",
             "11:00:31 on demand 0 after event 101",
             "11:00:32 on demand save failed, code 5",
+            "11:00:40 restart after stop 17",
+            "11:00:43 on demand 1 after event 5",
+            "11:00:44 restart connected",
+            "11:00:50 restart failed",
+            "11:00:51 restart failed, code 2",
+            "11:00:52 restart skipped 3",
         ])
         self.assertEqual(kit.vpn_errors(events), {5: 1})
         scan = kit.scan_events(events)

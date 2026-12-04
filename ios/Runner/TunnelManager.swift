@@ -91,7 +91,8 @@ struct StatusTracker {
     /// The line when the app learns the status at launch, with the record of
     /// the last start. A record still "running" while iOS says the tunnel is
     /// down means iOS ended the extension without a stop, unless that record
-    /// was already reported.
+    /// was already reported. So does a record of a tunnel iOS stopped for an
+    /// internal error after it was up (endedUnreported).
     mutating func initialLine(status: NEVPNStatus, record: TunnelRecord?, reportedStartId: Int64?) -> String {
         switch status {
         case .connected, .reasserting:
@@ -110,18 +111,20 @@ struct StatusTracker {
         }
     }
 
-    /// Whether the launch finds a tunnel that ended with no stop and that
-    /// no line reported yet: iOS says it is down while the extension's
-    /// record still says running and holds no stop code. A tunnel the
-    /// person stopped has a record with a stop code, so it never counts.
+    /// Whether the launch finds a tunnel that ended and that no line
+    /// reported yet, while iOS says it is down: the extension's record still
+    /// says running and holds no stop code, or says iOS stopped the tunnel
+    /// for an internal error after it was up
+    /// (TunnelRecord.internalStopWhileUp). Both are drops no status change
+    /// told while the app was away. A tunnel the person stopped has a record
+    /// with another stop code, so it never counts.
     static func endedUnreported(status: NEVPNStatus, record: TunnelRecord?, reportedStartId: Int64?) -> Bool {
         switch status {
         case .connected, .reasserting, .connecting, .disconnecting:
             return false
         default:
-            guard let record = record else { return false }
-            return record.state == TunnelRecord.State.running && record.stopCode == nil
-                && record.startId != reportedStartId
+            guard let record = record, record.startId != reportedStartId else { return false }
+            return record.endedWithoutStop || record.internalStopWhileUp
         }
     }
 
@@ -250,11 +253,12 @@ struct TunnelEnds {
         return keptGiven
     }
 
-    /// The facts of the drop seen last, once.
-    mutating func takeSeen() -> [String: Any]? {
+    /// The facts of the drop seen last, once. An end whose start id is in
+    /// `restarted` says so (`restarted` 1).
+    mutating func takeSeen(restarted: Set<Int64> = []) -> [String: Any]? {
         guard let end = seen else { return nil }
         seen = nil
-        return end.record.endFacts(now: end.at)
+        return Self.marked(end.record.endFacts(now: end.at), end.record, restarted)
     }
 
     /// The facts of the tunnel the launch found ended, once, counted to
@@ -267,22 +271,30 @@ struct TunnelEnds {
     ///
     /// The kept ends of earlier tunnels come first, one at a time: the next
     /// is given only once Dart has filed the one before.
-    mutating func takeAtLaunch(now: Int64) -> [String: Any]? {
+    mutating func takeAtLaunch(now: Int64, restarted: Set<Int64> = []) -> [String: Any]? {
         if keptGiven != nil { return nil }
         if !kept.isEmpty {
             let record = kept.removeFirst()
             keptGiven = record.startId
-            return Self.foundFacts(record, now: now)
+            return Self.foundFacts(record, now: now, restarted)
         }
         guard let record = atLaunch else { return nil }
         atLaunch = nil
-        return Self.foundFacts(record, now: now)
+        return Self.foundFacts(record, now: now, restarted)
     }
 
-    private static func foundFacts(_ record: TunnelRecord, now: Int64) -> [String: Any] {
+    private static func foundFacts(_ record: TunnelRecord, now: Int64, _ restarted: Set<Int64>) -> [String: Any] {
         var facts = record.endFacts(now: now)
         facts["ended_ms"] = record.lastAliveMs
-        return facts
+        return marked(facts, record, restarted)
+    }
+
+    private static func marked(_ facts: [String: Any], _ record: TunnelRecord,
+                               _ restarted: Set<Int64>) -> [String: Any] {
+        guard restarted.contains(record.startId) else { return facts }
+        var out = facts
+        out["restarted"] = 1
+        return out
     }
 
     /// Dart has filed the drop that takeAtLaunch gave it: the start id to
@@ -358,6 +370,10 @@ struct StatusFlow {
     /// The launch found kept ends of earlier tunnels, which Dart may take
     /// before the launch's lines go out.
     private var launchFoundKept = false
+    /// The start ids of tunnels iOS stopped for an internal error that the
+    /// app decided to start again (OnDemand.restartAfterInternalStop). The
+    /// facts of their ends say so.
+    private(set) var restarted: Set<Int64> = []
 
     init(reported: ReportedStartKeeping, kept: TunnelEndKeeping = NoKeptEnds()) {
         self.reported = reported
@@ -459,11 +475,16 @@ struct StatusFlow {
     }
 
     mutating func takeSeen() -> [String: Any]? {
-        ends.takeSeen()
+        ends.takeSeen(restarted: restarted)
     }
 
     mutating func takeAtLaunch(now: Int64) -> [String: Any]? {
-        ends.takeAtLaunch(now: now)
+        ends.takeAtLaunch(now: now, restarted: restarted)
+    }
+
+    /// The app decided to start the tunnel of `startId` again.
+    mutating func noteRestarted(_ startId: Int64) {
+        restarted.insert(startId)
     }
 
     /// Dart has queued the drop that takeAtLaunch gave it, so its start is
@@ -590,6 +611,9 @@ enum OnDemand {
         case outsideStartFailed
         /// Our configuration is switched off: another app's VPN was chosen.
         case configurationOff
+        /// The app starts our tunnel again after iOS stopped it for an
+        /// internal error (restartAfterInternalStop).
+        case internalStopRestart
 
         /// Its number in the unified log.
         var number: Int {
@@ -600,6 +624,7 @@ enum OnDemand {
             case .endedWithoutStop: return 2
             case .outsideStartFailed: return 3
             case .configurationOff: return 4
+            case .internalStopRestart: return 5
             }
         }
     }
@@ -608,7 +633,8 @@ enum OnDemand {
     /// it as it is.
     ///
     /// Only a start the app made turns it on, so it never starts a tunnel
-    /// the person did not start. Every stop the app makes turns it off
+    /// the person did not start. The app's restart after a stop for an
+    /// internal error is such a start, of a tunnel the person still wants. Every stop the app makes turns it off
     /// before the stop, or iOS would start the tunnel again. A stop from
     /// outside the app turns it off when the person made it (the switch in
     /// Settings, iOS's userInitiated) or another configuration took the
@@ -618,7 +644,7 @@ enum OnDemand {
     /// off, so iOS does not try the same start over and over.
     static func wanted(after event: Event) -> Bool? {
         switch event {
-        case .appStartConnected:
+        case .appStartConnected, .internalStopRestart:
             return true
         case .appStop:
             return false
@@ -689,6 +715,35 @@ enum OnDemand {
         }
     }
 
+    /// The most restarts after a stop for an internal error in an hour.
+    static let restartsPerHour = 3
+
+    /// Whether the app starts our tunnel again itself after iOS stopped it
+    /// for an internal error (StopReason.internalError), as Connect On
+    /// Demand is there to do. Only while iOS says the tunnel is down and the
+    /// extension's record says it stopped for that error, once per record
+    /// (`lastRestartedStartId`), while the person wants Fortiva on (`wish`,
+    /// the app's last decision), while our configuration holds the slot
+    /// (`enabled`), while no connect or disconnect of the app is under way
+    /// (`appBusy`), and with fewer than restartsPerHour restarts in the last
+    /// hour. Every other stop keeps what Connect On Demand does with it, and
+    /// a stop the person made never restarts.
+    static func restartAfterInternalStop(status: NEVPNStatus, record: TunnelRecord?, wish: Bool, enabled: Bool,
+                                         appBusy: Bool, lastRestartedStartId: Int64?,
+                                         restartsLastHour: Int) -> Bool {
+        guard status == .disconnected || status == .invalid, let record = record,
+              record.state == TunnelRecord.State.stopped, record.stopCode == StopReason.internalError else {
+            return false
+        }
+        return record.startId != lastRestartedStartId && wish && enabled && !appBusy
+            && restartsLastHour < restartsPerHour
+    }
+
+    /// The times of `times` (Unix ms) in the hour up to `now`.
+    static func restartsInLastHour(_ times: [Int64], now: Int64) -> [Int64] {
+        times.filter { $0 > now - 3_600_000 && $0 <= now }
+    }
+
     /// Whether the configuration differs from `on`: the switch, and with it
     /// on, the one rule.
     static func differs(_ manager: NEVPNManager, from on: Bool) -> Bool {
@@ -704,6 +759,158 @@ enum OnDemand {
         rule.interfaceTypeMatch = .any
         manager.onDemandRules = [rule]
         manager.isOnDemandEnabled = on
+    }
+}
+
+/// The app's restart after a stop for an internal error
+/// (OnDemand.restartAfterInternalStop), from the decision until its tunnel
+/// connects or its start ends. Kept apart from NetworkExtension so the tests
+/// can drive it.
+struct InternalStopRestart: Equatable {
+    enum Phase: Equatable {
+        /// No restart under way.
+        case idle
+        /// Decided, and the start is not made yet.
+        case decided
+        /// The start is made, and no status of it was seen yet.
+        case started
+        /// A status of the start was seen.
+        case seen
+    }
+
+    enum Outcome: Equatable {
+        case connected
+        case failed
+    }
+
+    private(set) var phase = Phase.idle
+    /// The generation of the app's connects and disconnects at the decision.
+    private(set) var generation = 0
+    /// The start id of the record of the stop the restart was decided for.
+    private(set) var startId: Int64?
+
+    var pending: Bool { phase != .idle }
+
+    /// Decided, and the start is not made yet.
+    var waitsForStart: Bool { phase == .decided }
+
+    mutating func decide(generation: Int, startId: Int64) {
+        phase = .decided
+        self.generation = generation
+        self.startId = startId
+    }
+
+    /// Whether `record`, state.json read now, is still the stop the restart
+    /// was decided for. Any start since, from Settings, from iOS or from the
+    /// app, writes a record of its own, so the restart is not for it.
+    func isStill(_ record: TunnelRecord?) -> Bool {
+        guard let record = record, let startId = startId else { return false }
+        return record.startId == startId && record.state == TunnelRecord.State.stopped
+            && record.stopCode == StopReason.internalError
+    }
+
+    /// The start is made, or iOS's own start was found under way.
+    mutating func started() {
+        if phase == .decided { phase = .started }
+    }
+
+    mutating func cancel() {
+        phase = .idle
+    }
+
+    /// A new status while the restart is under way. Connected ends it well.
+    /// Down after a status of its start was seen ends it as failed. Down
+    /// before that is not counted, because it can be the status change of
+    /// the stop itself, read after the start was made.
+    mutating func changed(to status: NEVPNStatus) -> Outcome? {
+        guard phase == .started || phase == .seen else { return nil }
+        switch status {
+        case .connected:
+            phase = .idle
+            return .connected
+        case .connecting, .reasserting, .disconnecting:
+            phase = .seen
+            return nil
+        case .disconnected, .invalid:
+            guard phase == .seen else { return nil }
+            phase = .idle
+            return .failed
+        @unknown default:
+            return nil
+        }
+    }
+
+    /// The Connect On Demand event of a status change once the restart's
+    /// outcome is known. A restart that failed is a failed start from
+    /// outside the app, which turns Connect On Demand off, so iOS does not
+    /// try that start again. Its record can still be the one of the stop it
+    /// restarted after, whose own event leaves Connect On Demand on.
+    static func event(_ event: OnDemand.Event?, after outcome: Outcome?) -> OnDemand.Event? {
+        outcome == .failed ? .outsideStartFailed : event
+    }
+
+    /// The check a few seconds after the start. Down while no status of the
+    /// start was seen means iOS ended the start before the app could see
+    /// it, as when it ends a start before the extension runs: the restart
+    /// failed.
+    mutating func checked(_ status: NEVPNStatus) -> Outcome? {
+        guard phase == .started else { return nil }
+        switch status {
+        case .disconnected, .invalid:
+            phase = .idle
+            return .failed
+        case .connected:
+            phase = .idle
+            return .connected
+        case .connecting, .reasserting, .disconnecting:
+            phase = .seen
+            return nil
+        @unknown default:
+            return nil
+        }
+    }
+}
+
+/// What the app keeps about Connect On Demand across launches. A protocol,
+/// so the tests keep it in memory.
+protocol OnDemandKeeping: AnyObject {
+    /// The app's last decision (OnDemand.wanted), or nil before this build
+    /// made one.
+    var wish: Bool? { get set }
+    /// iOS's error code of the last save of Connect On Demand that failed,
+    /// until a save works.
+    var saveError: Int? { get set }
+    /// The start id of the last record the app restarted after.
+    var restartedStartId: Int64? { get set }
+    /// When the app restarted (Unix ms), in the last hour.
+    var restartTimes: [Int64] { get set }
+}
+
+/// Kept in UserDefaults, which outlive a launch.
+final class SavedOnDemand: OnDemandKeeping {
+    private static let wishKey = "fortiva_on_demand_wish"
+    private static let saveErrorKey = "fortiva_on_demand_save_error"
+    private static let restartedKey = "fortiva_restarted_start_id"
+    private static let timesKey = "fortiva_restart_times"
+
+    var wish: Bool? {
+        get { UserDefaults.standard.object(forKey: Self.wishKey) as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: Self.wishKey) }
+    }
+
+    var saveError: Int? {
+        get { UserDefaults.standard.object(forKey: Self.saveErrorKey) as? Int }
+        set { UserDefaults.standard.set(newValue, forKey: Self.saveErrorKey) }
+    }
+
+    var restartedStartId: Int64? {
+        get { UserDefaults.standard.object(forKey: Self.restartedKey) as? Int64 }
+        set { UserDefaults.standard.set(newValue, forKey: Self.restartedKey) }
+    }
+
+    var restartTimes: [Int64] {
+        get { (UserDefaults.standard.array(forKey: Self.timesKey) as? [NSNumber])?.map { $0.int64Value } ?? [] }
+        set { UserDefaults.standard.set(newValue.map { NSNumber(value: $0) }, forKey: Self.timesKey) }
     }
 }
 
@@ -803,6 +1010,84 @@ protocol TunnelControlling: AnyObject {
     func endAtLaunchFiled()
 }
 
+/// What TunnelManager asks of NetworkExtension, of the extension's record
+/// and of the main queue's timers. A protocol, so the tests can drive
+/// TunnelManager itself. Every call back comes on the main thread.
+protocol TunnelSystem: AnyObject {
+    /// Our configuration, or nil when none is saved.
+    func loadOurs(_ done: @escaping (NETunnelProviderManager?, Error?) -> Void)
+    /// iOS's status of the tunnel of `manager`.
+    func status(of manager: NETunnelProviderManager) -> NEVPNStatus
+    /// Starts the saved configuration's tunnel. Throws when iOS refuses.
+    func startTunnel(_ manager: NETunnelProviderManager) throws
+    func stopTunnel(_ manager: NETunnelProviderManager)
+    /// Saves `manager` in iOS's preferences.
+    func save(_ manager: NETunnelProviderManager, _ done: @escaping (Error?) -> Void)
+    /// Loads `manager` again from iOS's preferences.
+    func reload(_ manager: NETunnelProviderManager, _ done: @escaping (Error?) -> Void)
+    /// iOS's code for the last disconnect of `manager`
+    /// (NEVPNConnectionError), 0 when iOS has none, nil for an error of
+    /// another domain.
+    func lastDisconnectCode(_ manager: NETunnelProviderManager, _ done: @escaping (Int?) -> Void)
+    /// The extension's record of the last start (state.json).
+    func readRecord() -> TunnelRecord?
+    /// Runs `block` on the main queue after `seconds`.
+    func after(_ seconds: TimeInterval, _ block: @escaping () -> Void)
+}
+
+/// NetworkExtension, the app group and the main queue.
+final class NetworkExtensionSystem: TunnelSystem {
+    func loadOurs(_ done: @escaping (NETunnelProviderManager?, Error?) -> Void) {
+        NETunnelProviderManager.loadAllFromPreferences { managers, error in
+            let ours = managers?.first { TunnelManager.isOurs($0) }
+            DispatchQueue.main.async { done(ours, error) }
+        }
+    }
+
+    func status(of manager: NETunnelProviderManager) -> NEVPNStatus {
+        manager.connection.status
+    }
+
+    func startTunnel(_ manager: NETunnelProviderManager) throws {
+        guard let session = manager.connection as? NETunnelProviderSession else {
+            throw NEVPNError(.configurationInvalid)
+        }
+        try session.startTunnel(options: nil)
+    }
+
+    func stopTunnel(_ manager: NETunnelProviderManager) {
+        manager.connection.stopVPNTunnel()
+    }
+
+    func save(_ manager: NETunnelProviderManager, _ done: @escaping (Error?) -> Void) {
+        manager.saveToPreferences { error in DispatchQueue.main.async { done(error) } }
+    }
+
+    func reload(_ manager: NETunnelProviderManager, _ done: @escaping (Error?) -> Void) {
+        manager.loadFromPreferences { error in DispatchQueue.main.async { done(error) } }
+    }
+
+    func lastDisconnectCode(_ manager: NETunnelProviderManager, _ done: @escaping (Int?) -> Void) {
+        manager.connection.fetchLastDisconnectError { error in
+            let code: Int?
+            if let ns = error.map({ $0 as NSError }) {
+                code = ns.domain == NEVPNConnectionErrorDomain ? ns.code : nil
+            } else {
+                code = 0
+            }
+            DispatchQueue.main.async { done(code) }
+        }
+    }
+
+    func readRecord() -> TunnelRecord? {
+        TunnelRecordStore.read()
+    }
+
+    func after(_ seconds: TimeInterval, _ block: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: block)
+    }
+}
+
 /// The VPN configuration of this app (NETunnelProviderManager). Every
 /// method is called on the main thread and calls back on it.
 final class TunnelManager: TunnelControlling {
@@ -813,8 +1098,9 @@ final class TunnelManager: TunnelControlling {
     /// The last line, for a listener that comes later.
     private(set) var lastLine: String?
 
+    private let system: TunnelSystem
     private var manager: NETunnelProviderManager?
-    private var flow = StatusFlow(reported: SavedReportedStart(), kept: KeptEndFiles())
+    private var flow: StatusFlow
     private var status: NEVPNStatus = .invalid
     /// Moved on by every connect and disconnect, so a status read begun
     /// before one is not sent after it.
@@ -826,11 +1112,28 @@ final class TunnelManager: TunnelControlling {
     private var launchRead = false
     private var afterLaunchRead: [() -> Void] = []
     /// Whether Connect On Demand is to be on, as the app last decided
-    /// (OnDemand.wanted). The configuration's own switch follows it.
+    /// (OnDemand.wanted). The configuration's own switch follows it. Kept
+    /// across launches in `onDemandKept`.
     private var onDemandWanted = false
+    private let onDemandKept: OnDemandKeeping
     /// A start the app made waits to reach connected: then Connect On
     /// Demand goes on.
     private var appStartWaits = false
+    /// The restart after a stop for an internal error, while one is under
+    /// way (restartIfInternalStop).
+    private var restart = InternalStopRestart()
+    /// How long a restart waits before its start, so iOS's own Connect On
+    /// Demand can start the tunnel first, and how long after its start it
+    /// checks that iOS did not end that start unseen.
+    private let restartWait: TimeInterval = 3
+    private let restartCheck: TimeInterval = 5
+    /// Connect On Demand in iOS's saved configuration when the app learned
+    /// of the last end, read before any save of the app's since: the end's
+    /// on_demand fact. Nil when there was none to read.
+    private var onDemandAtEnd: Bool?
+    /// Reads of it under way, and the calls waiting for them.
+    private var onDemandReads = 0
+    private var afterOnDemandRead: [() -> Void] = []
     /// Writes of our configuration that must not overlap, run one at a
     /// time in order. Each loads the configuration afresh, so none saves
     /// over another's change with what it loaded before.
@@ -839,6 +1142,16 @@ final class TunnelManager: TunnelControlling {
     private let log = OSLog(subsystem: "com.example.fortivavpn", category: "tunnel")
 
     var isUp: Bool { [.connected, .connecting, .reasserting].contains(status) }
+
+    /// `system` is NetworkExtension itself except in the tests, which keep
+    /// the start id, the ends and Connect On Demand's facts in memory too.
+    init(system: TunnelSystem = NetworkExtensionSystem(),
+         flow: StatusFlow = StatusFlow(reported: SavedReportedStart(), kept: KeptEndFiles()),
+         onDemandKept: OnDemandKeeping = SavedOnDemand()) {
+        self.system = system
+        self.flow = flow
+        self.onDemandKept = onDemandKept
+    }
 
     /// Starts watching our configuration's status. Called once at launch.
     func start() {
@@ -850,16 +1163,35 @@ final class TunnelManager: TunnelControlling {
         NotificationCenter.default.addObserver(
             self, selector: #selector(becameActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil
         )
+        launch()
+    }
+
+    /// Reads the status and the record at launch, sends the first lines,
+    /// and takes the launch's decisions about Connect On Demand and the
+    /// restart. start() calls it once.
+    func launch() {
         let generation = self.generation
         loadOurs { [weak self] ours, _ in
             guard let self = self else { return }
             if self.manager == nil { self.manager = ours }
-            let status = ours?.connection.status ?? .invalid
+            let status = ours.map { self.system.status(of: $0) } ?? .invalid
             self.status = status
-            let record = TunnelRecordStore.read()
+            let record = self.system.readRecord()
             let boot = BootTime.ms()
             // Read before a connect can start a new record.
             self.flow.noteLaunch(status: status, record: record, bootMs: boot)
+            // Read from iOS just now, before any save of the app's: the
+            // fact for an end found at launch.
+            self.onDemandAtEnd = ours?.isOnDemandEnabled
+            // The app's last decision, which a save that failed did not
+            // reach iOS with.
+            let wish = self.onDemandKept.wish ?? ours?.isOnDemandEnabled ?? false
+            // Decided before Dart can take the end found at launch, whose
+            // facts say whether the app starts the tunnel again.
+            if generation == self.generation {
+                self.restartIfInternalStop(status: status, record: record, wish: wish,
+                                           enabled: ours?.isEnabled ?? false)
+            }
             self.launchRead = true
             let waiting = self.afterLaunchRead
             self.afterLaunchRead = []
@@ -868,7 +1200,7 @@ final class TunnelManager: TunnelControlling {
             // Demand.
             guard generation == self.generation else { return }
             if let ours = ours {
-                self.onDemandWanted = ours.isOnDemandEnabled
+                self.onDemandWanted = wish
                 if let event = OnDemand.launchEvent(status: status, record: record, enabled: ours.isEnabled) {
                     self.decideOnDemand(event)
                 }
@@ -880,11 +1212,29 @@ final class TunnelManager: TunnelControlling {
     /// The app is in front again. While it was suspended, iOS may have
     /// ended the tunnel and started it again on demand, with no status
     /// change left to tell: the tunnel is up now as it was before. Then the
-    /// end is reported as a status change would report it.
+    /// end is reported as a status change would report it. With the tunnel
+    /// down, a tunnel this run saw up is reported the same way, and a stop
+    /// for an internal error gets its restart (restartIfInternalStop) even
+    /// when no status change comes.
     @objc private func becameActive(_ note: Notification) {
-        guard launchRead, let connection = manager?.connection, connection.status == .connected,
-              flow.endedMeanwhile() else { return }
-        apply(connection.status)
+        resumed()
+    }
+
+    func resumed() {
+        guard launchRead, let manager = manager else { return }
+        let status = system.status(of: manager)
+        switch status {
+        case .connected:
+            if flow.endedMeanwhile() { apply(status) }
+        case .disconnected, .invalid:
+            if flow.tracker.connected {
+                apply(status)
+            } else {
+                restartIfInternalStop(status: status, record: system.readRecord())
+            }
+        default:
+            break
+        }
     }
 
     @objc private func statusChanged(_ note: Notification) {
@@ -899,19 +1249,168 @@ final class TunnelManager: TunnelControlling {
     /// Sends the lines for a new status of our configuration, if it has
     /// any, and turns Connect On Demand on or off when the change calls for
     /// it (OnDemand.event).
-    private func apply(_ status: NEVPNStatus) {
+    ///
+    /// A restart after a stop for an internal error that iOS ended once it
+    /// was seen turns Connect On Demand off, as any failed start from
+    /// outside the app does, so iOS does not try that start again.
+    func apply(_ status: NEVPNStatus) {
         self.status = status
         let down = status == .disconnected || status == .invalid
-        let record = down || status == .connected ? TunnelRecordStore.read() : nil
-        let event = OnDemand.event(
+        let record = down || status == .connected ? system.readRecord() : nil
+        // Before any save this change queues.
+        if flow.tracker.isDrop(status) { readOnDemandAtEnd() }
+        let outcome = restart.changed(to: status)
+        let event = InternalStopRestart.event(OnDemand.event(
             for: status, record: down ? record : nil, appStart: appStartWaits,
             appStopping: flow.tracker.userStop || flow.tracker.restarting, wasUp: flow.tracker.connected
-        )
+        ), after: outcome)
+        if outcome == .connected {
+            os_log("restart connected", log: log, type: .default)
+        } else if outcome == .failed {
+            os_log("restart failed", log: log, type: .default)
+        }
         appStartWaits = OnDemand.startStillWaits(appStartWaits, after: status, restarting: flow.tracker.restarting)
         if let event = event { decideOnDemand(event) }
+        // Decided before the line goes out, so the drop's facts say so.
+        if down, event == .stoppedOutsideApp(code: StopReason.internalError) {
+            restartIfInternalStop(status: status, record: record)
+        }
         for line in flow.changed(to: status, record: record, now: TunnelRecord.nowMs()) {
             send(line)
         }
+    }
+
+    // MARK: - Restart after a stop for an internal error
+
+    /// No connect, disconnect or VPN permission alert of the app is under
+    /// way.
+    private var appBusy: Bool {
+        flow.tracker.userStop || flow.tracker.restarting || appStartWaits || awaitingPermission
+    }
+
+    /// Why a restart the app decided made no start, by its number in the
+    /// log.
+    private enum RestartSkip: Int {
+        /// A connect or disconnect of the app came since.
+        case appBusy = 1
+        /// Our configuration is gone or switched off.
+        case notOurs = 2
+        /// The tunnel is up or on its way: iOS's Connect On Demand started it.
+        case alreadyUp = 3
+        /// Connect On Demand was turned off after the decision: the person
+        /// stopped a tunnel in Settings, or a start from outside the app
+        /// failed.
+        case notWanted = 4
+        /// state.json holds a start that came after the decision.
+        case newerStart = 5
+    }
+
+    /// Starts our tunnel again once when iOS stopped it for an internal error
+    /// (OnDemand.restartAfterInternalStop), and answers whether it decided
+    /// to. iOS's Connect On Demand is there to do that, and when it does
+    /// not, the app does it once it runs. `wish` and `enabled` default to
+    /// what the app holds now.
+    ///
+    /// The start waits restartWait first, so iOS's own Connect On Demand can
+    /// start the tunnel. Then Connect On Demand goes on, which also repairs
+    /// a save of it that failed, and the saved configuration starts with no
+    /// new payload and no call to Dart, as iOS would start it. The start
+    /// counts as one from outside the app (appStartWaits stays false). If
+    /// it fails, Connect On Demand goes off and the person is at Tap to
+    /// connect.
+    ///
+    /// The wait has no upper bound, because the timer does not run while
+    /// the app is suspended. So before the save and again before the start
+    /// the app checks that Connect On Demand is still wanted and that
+    /// state.json still holds the stop (restartGivenUp). A decision to turn
+    /// Connect On Demand off gives the restart up at once (decideOnDemand).
+    @discardableResult
+    private func restartIfInternalStop(status: NEVPNStatus, record: TunnelRecord?, wish: Bool? = nil,
+                                       enabled: Bool? = nil) -> Bool {
+        let now = TunnelRecord.nowMs()
+        let recent = OnDemand.restartsInLastHour(onDemandKept.restartTimes, now: now)
+        guard let record = record, OnDemand.restartAfterInternalStop(
+            status: status, record: record, wish: wish ?? onDemandWanted,
+            enabled: enabled ?? manager?.isEnabled ?? false, appBusy: appBusy || restart.pending,
+            lastRestartedStartId: onDemandKept.restartedStartId, restartsLastHour: recent.count
+        ) else { return false }
+        onDemandKept.restartedStartId = record.startId
+        onDemandKept.restartTimes = recent + [now]
+        flow.noteRestarted(record.startId)
+        restart.decide(generation: generation, startId: record.startId)
+        os_log("restart after stop %{public}ld", log: log, type: .default, record.stopCode ?? 0)
+        system.after(restartWait) { [weak self] in
+            self?.restartAfterWait()
+        }
+        return true
+    }
+
+    private func restartAfterWait() {
+        guard restart.pending else { return }
+        loadOurs { [weak self] ours, _ in
+            guard let self = self, self.restart.pending else { return }
+            guard self.restart.generation == self.generation, !self.appBusy else { return self.skipRestart(.appBusy) }
+            guard let ours = ours, ours.isEnabled else { return self.skipRestart(.notOurs) }
+            guard [.disconnected, .invalid].contains(self.system.status(of: ours)) else {
+                return self.skipRestart(.alreadyUp)
+            }
+            if let why = self.restartGivenUp() { return self.skipRestart(why) }
+            self.manager = ours
+            self.decideOnDemand(.internalStopRestart) { [weak self] in self?.startRestart() }
+        }
+    }
+
+    /// Why a restart decided earlier is no longer for the person, or nil.
+    /// Connect On Demand is off now: the person stopped a tunnel in
+    /// Settings since, or a start from outside the app failed. Or state.json
+    /// holds a newer start than the stop: the person or iOS started the
+    /// tunnel since, and that tunnel ended.
+    private func restartGivenUp() -> RestartSkip? {
+        guard onDemandWanted else { return .notWanted }
+        return restart.isStill(system.readRecord()) ? nil : .newerStart
+    }
+
+    /// The restart's start, once Connect On Demand is saved on. Saving it
+    /// on can make iOS start the tunnel itself: that start is then the
+    /// restart's.
+    private func startRestart() {
+        guard restart.pending else { return }
+        guard restart.generation == generation, !appBusy else { return skipRestart(.appBusy) }
+        guard let manager = manager else { return skipRestart(.notOurs) }
+        if [.disconnected, .invalid].contains(system.status(of: manager)) {
+            if let why = restartGivenUp() { return skipRestart(why) }
+            do {
+                try system.startTunnel(manager)
+            } catch {
+                os_log("restart failed, code %{public}ld", log: log, type: .default, (error as NSError).code)
+                restart.cancel()
+                return decideOnDemand(.outsideStartFailed)
+            }
+        }
+        restart.started()
+        system.after(restartCheck) { [weak self] in
+            self?.checkRestart()
+        }
+    }
+
+    /// iOS can end a start before the extension runs, so fast that no status
+    /// change of it is seen. A restart still down then failed.
+    private func checkRestart() {
+        guard let manager = manager else { return }
+        switch restart.checked(system.status(of: manager)) {
+        case .connected?:
+            os_log("restart connected", log: log, type: .default)
+        case .failed?:
+            os_log("restart failed", log: log, type: .default)
+            decideOnDemand(.outsideStartFailed)
+        case nil:
+            break
+        }
+    }
+
+    private func skipRestart(_ why: RestartSkip) {
+        restart.cancel()
+        os_log("restart skipped %{public}ld", log: log, type: .default, why.rawValue)
     }
 
     // MARK: - connect and disconnect
@@ -919,6 +1418,7 @@ final class TunnelManager: TunnelControlling {
     func connect(_ payload: TunnelPayload, completion: @escaping (FlutterError?) -> Void) {
         generation += 1
         appStartWaits = false
+        restart.cancel()
         // Off before a tunnel that is up stops for this start, or iOS would
         // start it again on demand. On again once this start is connected.
         decideOnDemand(.appStop(.restart)) { [weak self] in
@@ -950,34 +1450,27 @@ final class TunnelManager: TunnelControlling {
                     self.awaitingPermission = true
                     self.send("awaiting_permission")
                 }
-                ours.saveToPreferences { error in
-                    DispatchQueue.main.async {
-                        self.awaitingPermission = false
+                self.system.save(ours) { error in
+                    self.awaitingPermission = false
+                    if let error = error {
+                        return completion(TunnelErrors.flutter(error, saving: true))
+                    }
+                    // A configuration saved for the first time must be
+                    // loaded again before it starts.
+                    self.system.reload(ours) { error in
                         if let error = error {
-                            return completion(TunnelErrors.flutter(error, saving: true))
+                            return completion(TunnelErrors.flutter(error, saving: false))
                         }
-                        // A configuration saved for the first time must be
-                        // loaded again before it starts.
-                        ours.loadFromPreferences { error in
-                            DispatchQueue.main.async {
-                                if let error = error {
-                                    return completion(TunnelErrors.flutter(error, saving: false))
-                                }
-                                self.manager = ours
-                                self.flow.beginStart(now: TunnelRecord.nowMs())
-                                self.appStartWaits = true
-                                do {
-                                    guard let session = ours.connection as? NETunnelProviderSession else {
-                                        throw NEVPNError(.configurationInvalid)
-                                    }
-                                    try session.startTunnel(options: nil)
-                                    completion(nil)
-                                } catch {
-                                    self.flow.tracker.startSince = nil
-                                    self.appStartWaits = false
-                                    completion(TunnelErrors.flutter(error, saving: false))
-                                }
-                            }
+                        self.manager = ours
+                        self.flow.beginStart(now: TunnelRecord.nowMs())
+                        self.appStartWaits = true
+                        do {
+                            try self.system.startTunnel(ours)
+                            completion(nil)
+                        } catch {
+                            self.flow.tracker.startSince = nil
+                            self.appStartWaits = false
+                            completion(TunnelErrors.flutter(error, saving: false))
                         }
                     }
                 }
@@ -990,11 +1483,11 @@ final class TunnelManager: TunnelControlling {
     /// other stop goes out as the app's own, with no reason.
     private func waitForStop(_ ours: NETunnelProviderManager?, restart: Bool = true,
                              then next: @escaping () -> Void) {
-        guard let connection = ours?.connection else { return next() }
-        switch connection.status {
+        guard let ours = ours else { return next() }
+        switch system.status(of: ours) {
         case .connected, .connecting, .reasserting:
             if restart { flow.tracker.restarting = true } else { flow.tracker.userStop = true }
-            connection.stopVPNTunnel()
+            system.stopTunnel(ours)
         case .disconnecting:
             break
         default:
@@ -1002,20 +1495,20 @@ final class TunnelManager: TunnelControlling {
         }
         let deadline = Date().addingTimeInterval(8)
         func check() {
-            let status = connection.status
+            let status = system.status(of: ours)
             if status == .disconnected || status == .invalid || Date() > deadline {
                 self.status = status
                 if restart {
                     // The tracker clears `restarting` when the stop's own
                     // status change arrives. Should none arrive, it is
                     // cleared here.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    system.after(2) { [weak self] in
                         self?.flow.tracker.restarting = false
                     }
                 }
                 return next()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: check)
+            system.after(0.1, check)
         }
         check()
     }
@@ -1024,10 +1517,11 @@ final class TunnelManager: TunnelControlling {
         generation += 1
         flow.tracker.userStop = true
         appStartWaits = false
+        restart.cancel()
         // Off before the stop, or iOS would start the tunnel again on demand.
         decideOnDemand(.appStop(reason)) { [weak self] in
             self?.loadOurs { ours, _ in
-                ours?.connection.stopVPNTunnel()
+                if let ours = ours { self?.system.stopTunnel(ours) }
                 completion()
             }
         }
@@ -1038,7 +1532,7 @@ final class TunnelManager: TunnelControlling {
     func statusWord(completion: @escaping (String) -> Void) {
         loadOurs { [weak self] ours, _ in
             guard let self = self else { return }
-            if ours?.connection.status == .connected { return completion("connected") }
+            if let ours = ours, self.system.status(of: ours) == .connected { return completion("connected") }
             completion(self.awaitingPermission ? "awaiting_permission" : "disconnected")
         }
     }
@@ -1064,7 +1558,7 @@ final class TunnelManager: TunnelControlling {
                 }
                 config.providerConfiguration = payload.settingBlockAdult(on).providerConfiguration
                 ours.protocolConfiguration = config
-                ours.saveToPreferences { _ in DispatchQueue.main.async(execute: finish) }
+                self.system.save(ours) { _ in finish() }
             }
         }
     }
@@ -1077,6 +1571,7 @@ final class TunnelManager: TunnelControlling {
     func forgetPayload(completion: @escaping (FlutterError?) -> Void) {
         generation += 1
         appStartWaits = false
+        restart.cancel()
         // Off before the stop, so iOS does not start the tunnel again.
         decideOnDemand(.appStop(.accountDeleted)) { [weak self] in
             self?.forgetPayloadAfterOnDemandOff(completion: completion)
@@ -1090,17 +1585,15 @@ final class TunnelManager: TunnelControlling {
                 return completion(TunnelErrors.flutter(error, saving: false))
             }
             guard let ours = ours else { return completion(nil) }
-            let wasUp = [.connected, .connecting, .reasserting, .disconnecting].contains(ours.connection.status)
+            let wasUp = [.connected, .connecting, .reasserting, .disconnecting].contains(self.system.status(of: ours))
             self.waitForStop(ours, restart: false) {
                 // The stop's line goes out before the answer, so the app
                 // hears that the tunnel is down while the deletion runs.
-                if wasUp { self.apply(ours.connection.status) }
+                if wasUp { self.apply(self.system.status(of: ours)) }
                 self.manager = ours
                 guard Self.removePayload(from: ours) else { return completion(nil) }
-                ours.saveToPreferences { error in
-                    DispatchQueue.main.async {
-                        completion(error.map { TunnelErrors.flutter($0, saving: false) })
-                    }
+                self.system.save(ours) { error in
+                    completion(error.map { TunnelErrors.flutter($0, saving: false) })
                 }
             }
         }
@@ -1174,28 +1667,68 @@ final class TunnelManager: TunnelControlling {
     }
 
     /// The facts with iOS's own code for the last disconnect of our
-    /// configuration (NEVPNConnectionError), 0 when iOS has none. Only the
-    /// number, never the error's text.
+    /// configuration (NEVPNConnectionError, `ne_error_code`), 0 when iOS has
+    /// none, and what the app knows of Connect On Demand at this end:
+    ///
+    /// - on_demand: 1 when it was on in iOS's saved configuration as the
+    ///   app learned of the end, before any save of the app's since, else 0;
+    /// - on_demand_wish: 1 when the app wants it on, else 0;
+    /// - on_demand_save_error: iOS's error code of the last save of it that
+    ///   failed, until a save works.
+    ///
+    /// `restarted` comes with the facts (StatusFlow). Numbers only, never an
+    /// error's text. Waits at most 2 seconds. Runs on the main thread.
     private func withDisconnectCode(_ facts: [String: Any], _ completion: @escaping ([String: Any]?) -> Void) {
-        guard let connection = manager?.connection else { return completion(facts) }
-        let lock = NSLock()
+        var out = facts
+        out["on_demand_wish"] = onDemandWanted ? 1 : 0
+        if let code = onDemandKept.saveError { out["on_demand_save_error"] = code }
+        var waiting = 2
         var answered = false
-        let finish: (Int?) -> Void = { code in
-            lock.lock()
-            let first = !answered
+        let finish: (Bool) -> Void = { force in
+            guard !answered, force || waiting == 0 else { return }
             answered = true
-            lock.unlock()
-            guard first else { return }
-            var out = facts
-            if let code = code { out["ne_error_code"] = code }
-            DispatchQueue.main.async { completion(out) }
+            completion(out)
         }
-        connection.fetchLastDisconnectError { error in
-            guard let error = error else { return finish(0) }
-            let ns = error as NSError
-            finish(ns.domain == NEVPNConnectionErrorDomain ? ns.code : nil)
+        whenOnDemandRead { [weak self] in
+            if !answered, let on = self?.onDemandAtEnd { out["on_demand"] = on ? 1 : 0 }
+            waiting -= 1
+            finish(false)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
+        if let manager = manager {
+            system.lastDisconnectCode(manager) { code in
+                if !answered, let code = code { out["ne_error_code"] = code }
+                waiting -= 1
+                finish(false)
+            }
+        } else {
+            waiting -= 1
+            finish(false)
+        }
+        system.after(2) { finish(true) }
+    }
+
+    /// Reads Connect On Demand as iOS holds it now, for the end the app has
+    /// just learned of (onDemandAtEnd). It runs in the order of the writes,
+    /// so before any save queued after it.
+    private func readOnDemandAtEnd() {
+        onDemandReads += 1
+        write { [weak self] done in
+            guard let self = self else { return done() }
+            self.loadOurs { ours, _ in
+                self.onDemandAtEnd = ours?.isOnDemandEnabled
+                self.onDemandReads -= 1
+                if self.onDemandReads == 0 {
+                    let waiting = self.afterOnDemandRead
+                    self.afterOnDemandRead = []
+                    waiting.forEach { $0() }
+                }
+                done()
+            }
+        }
+    }
+
+    private func whenOnDemandRead(_ next: @escaping () -> Void) {
+        if onDemandReads == 0 { next() } else { afterOnDemandRead.append(next) }
     }
 
     // MARK: - Connect On Demand
@@ -1203,13 +1736,20 @@ final class TunnelManager: TunnelControlling {
     /// Takes the decision for `event` (OnDemand.wanted) and makes the
     /// configuration follow it, then runs `next`. An event that leaves it
     /// as it is runs `next` at once.
+    ///
+    /// A decision to turn it off gives up a restart that waits for its
+    /// start (restartIfInternalStop): the person stopped a tunnel in
+    /// Settings, or a start from outside the app failed, since the restart
+    /// was decided.
     private func decideOnDemand(_ event: OnDemand.Event, then next: (() -> Void)? = nil) {
         guard let want = OnDemand.wanted(after: event) else {
             next?()
             return
         }
         onDemandWanted = want
+        onDemandKept.wish = want
         os_log("on demand %{public}ld after event %{public}ld", log: log, type: .default, want ? 1 : 0, event.number)
+        if !want, restart.waitsForStart { skipRestart(.notWanted) }
         syncOnDemand(then: next)
     }
 
@@ -1228,21 +1768,19 @@ final class TunnelManager: TunnelControlling {
             self.loadOurs { ours, _ in
                 guard let ours = ours, OnDemand.differs(ours, from: want) else { return finish() }
                 OnDemand.set(ours, on: want)
-                ours.saveToPreferences { error in
-                    DispatchQueue.main.async {
-                        if let error = error {
-                            os_log("on demand save failed, code %{public}ld", log: self.log, type: .error,
-                                   (error as NSError).code)
-                            return finish()
-                        }
-                        // Loaded again after the save, so the instance the
-                        // app keeps holds what iOS saved.
-                        ours.loadFromPreferences { _ in
-                            DispatchQueue.main.async {
-                                self.manager = ours
-                                finish()
-                            }
-                        }
+                self.system.save(ours) { error in
+                    if let error = error {
+                        os_log("on demand save failed, code %{public}ld", log: self.log, type: .error,
+                               (error as NSError).code)
+                        self.onDemandKept.saveError = (error as NSError).code
+                        return finish()
+                    }
+                    self.onDemandKept.saveError = nil
+                    // Loaded again after the save, so the instance the app
+                    // keeps holds what iOS saved.
+                    self.system.reload(ours) { _ in
+                        self.manager = ours
+                        finish()
                     }
                 }
             }
@@ -1275,13 +1813,10 @@ final class TunnelManager: TunnelControlling {
 
     /// Our configuration, or nil when none is saved. Calls back on main.
     private func loadOurs(_ done: @escaping (NETunnelProviderManager?, Error?) -> Void) {
-        NETunnelProviderManager.loadAllFromPreferences { managers, error in
-            let ours = managers?.first { Self.isOurs($0) }
-            DispatchQueue.main.async { done(ours, error) }
-        }
+        system.loadOurs(done)
     }
 
-    private static func isOurs(_ manager: NEVPNManager?) -> Bool {
+    static func isOurs(_ manager: NEVPNManager?) -> Bool {
         (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
             == TunnelIds.extensionBundleId
     }

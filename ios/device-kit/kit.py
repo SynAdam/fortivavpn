@@ -1470,12 +1470,17 @@ LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|net
 # and each error the channel sent for a connect (TunnelErrors), with its
 # code word and its NEVPNError code, and each decision about Connect On
 # Demand (1 on, 0 off) with the number of the event behind it
-# (OnDemand.Event.number in TunnelManager.swift).
+# (OnDemand.Event.number in TunnelManager.swift). The "restart" lines are
+# the app's own start after iOS stopped the tunnel for an internal error
+# (stop 17): decided, connected, failed (with iOS's error code when the
+# start was refused), or skipped with the number of why (RestartSkip).
 APP_LINES = re.compile(r"^(?:other vpn: (?:yes|no); scoped interfaces: tun \d+, ipsec \d+, ppp \d+, tap \d+, other \d+"
                        r"|other vpn: unknown"
                        r"|channel error [A-Z_]+(?: while saving)?: "
                        r"(?:NEVPNErrorDomain code=-?\d+|another domain, code -?\d+)"
-                       r"|on demand [01] after event \d+|on demand save failed, code -?\d+)$")
+                       r"|on demand [01] after event \d+|on demand save failed, code -?\d+"
+                       r"|restart after stop \d+|restart connected|restart failed(?:, code -?\d+)?"
+                       r"|restart skipped \d+)$")
 # NetworkExtension's error, as the app's channel words it ("[NEVPNErrorDomain]
 # code=5"), as its channel error line does ("NEVPNErrorDomain code=5"), and
 # as an NSError prints it ("Domain=NEVPNErrorDomain Code=5").

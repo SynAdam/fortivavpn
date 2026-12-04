@@ -152,6 +152,14 @@ extension TunnelRecord {
     /// extension, for example for its memory, or the extension crashed.
     var endedWithoutStop: Bool { state == State.running && stopCode == nil }
 
+    /// iOS stopped the tunnel for an internal error of its own
+    /// (StopReason.internalError) after the tunnel was up. The extension
+    /// reads its memory only once the tunnel is up, so a record with a
+    /// reading was up. No person makes this stop.
+    var internalStopWhileUp: Bool {
+        state == State.stopped && stopCode == StopReason.internalError && footprintMs != nil
+    }
+
     /// What the app sends with a drop about the tunnel this record is of
     /// (the channel's "tunnelEnd" and "tunnelEndAtLaunch"): numbers and the
     /// state word only, never the start id. Every age is counted to `now`,
@@ -292,6 +300,11 @@ enum StopReason {
     static let replaced = "replaced"
     static let networkLost = "network_lost"
     static let killed = "killed"
+
+    /// NEProviderStopReason.internalError: an internal error of
+    /// NetworkExtension. A number here, because that case of the enum is
+    /// iOS 18.1 or later and the app runs from iOS 17.
+    static let internalError = 17
 
     /// Nil for a stop the person made. The raw numbers are
     /// NEProviderStopReason's.

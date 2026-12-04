@@ -162,6 +162,29 @@ void main() {
       expect(tunnelEndFacts(null), {});
       expect(tunnelEndFacts('running'), {});
     });
+
+    test('what the app knows of Connect On Demand passes as numbers', () {
+      expect(
+        tunnelEndFacts({
+          'record_state': 'stopped',
+          'stop_code': 17,
+          'on_demand': 0,
+          'on_demand_wish': 1,
+          'on_demand_save_error': 5,
+          'restarted': 1,
+          'on_demand_rules': 'connect',
+          'restarted_at': '00:37',
+        }),
+        {
+          'record_state': 'stopped',
+          'stop_code': 17,
+          'on_demand': 0,
+          'on_demand_wish': 1,
+          'on_demand_save_error': 5,
+          'restarted': 1,
+        },
+      );
+    });
   });
 
   group('a drop while the app runs', () {

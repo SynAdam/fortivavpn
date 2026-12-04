@@ -1,7 +1,7 @@
 # iOS device tests: Connect On Demand
 
-These two tests need a real iPhone or iPad, because a simulator cannot run a
-VPN tunnel. They are tests L6 and L7 of the team's device checklist. Run them
+These three tests need a real iPhone or iPad, because a simulator cannot run a
+VPN tunnel. They are tests L6, L7 and L10 of the team's device checklist. Run them
 on both devices, with a debug build that Xcode installed on the device
 ([README.md](README.md), "Build"), so that Xcode can attach to the tunnel
 extension. Keep the device connected to the Mac by cable.
@@ -24,6 +24,13 @@ What the app does, so you know what to expect:
   `on demand 0 after event N`.
 - When the person turns the VPN off in Settings, Connect On Demand must end
   up off, so the VPN stays off.
+- iOS can stop the tunnel for an internal error of its own (`stop 17` in the
+  tunnel's lines), and its Connect On Demand does not always start it again.
+  Then the app starts it once it runs: it writes `restart after stop 17`,
+  waits 3 seconds for iOS to start it first, turns Connect On Demand on, and
+  starts the tunnel. It writes `restart connected`, `restart failed` or
+  `restart skipped N`. After a failed restart Connect On Demand is off, and
+  the app shows that the tunnel did not start, with Connect.
 
 The switch called Connect On Demand is iOS's own. Find it in Settings > VPN
 (on the first page of Settings, or under General > VPN & Device Management >
@@ -77,3 +84,34 @@ app has been opened.
 Record: what step 3 showed in each run, and the number in the `stop N` line
 of step 6. If the tunnel came back by itself, the test fails: record after how
 many seconds, and whether the app was open.
+
+## L10. A stop iOS makes for an internal error, and the app starts the tunnel again
+
+iOS 18.1 or later names this stop: the tunnel's line `stop 17`. No setting
+or tool makes iOS do it, so steps 1 and 2 check that no other stop comes
+back by itself, steps 3 and 4 give iOS the chance, and step 5 is what to
+check when it happens.
+
+1. Connect in the app and wait for Connected. On the (i) screen of Fortiva
+   VPN, Connect On Demand is on.
+2. Turn the VPN off in Settings. It stays off, and once the app is opened,
+   Connect On Demand is off. Connect in the app again, then tap Disconnect
+   in the app. It stays off too. `collect` shows no `restart` line.
+3. Run this 10 times: connect in the app, start a video in Brave or Safari,
+   swipe Fortiva away in the App Switcher, open it again about 5 minutes
+   after the connect, and let the video play 2 more minutes.
+4. Then leave a video playing for 60 minutes with the screen on.
+5. After each step, on the Mac:
+   `python3 ios/device-kit/kit.py collect --label L10 --last <minutes>`.
+   Look for `stop 17` in the tunnel's lines. After one, open the app. Within
+   10 seconds `collect` shows `restart after stop 17`, then a new `start`
+   from the tunnel within 6 seconds of it, then `restart connected`. The app
+   shows Connected with no tap. Within 10 minutes of the stop, take a
+   sysdiagnose (press both volume buttons and the side button for a
+   second) and keep it for the team.
+
+Pass: no stop of step 2 comes back by itself, and every `stop 17` is
+followed by `restart connected` once the app is open.
+
+Record: the number of `stop 17` lines, the time of each, the `restart`
+lines after each, and whether the app was open when it came.
