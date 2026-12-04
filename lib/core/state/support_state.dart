@@ -175,6 +175,7 @@ class SupportState extends ChangeNotifier {
     Future<bool> Function()? sharing,
     Future<Map<String, dynamic>> Function()? phone,
     Future<bool> Function()? playBilling,
+    Future<bool?> Function()? playSigned,
     bool Function()? connected,
     String? Function()? problem,
     bool Function()? searching,
@@ -192,6 +193,7 @@ class SupportState extends ChangeNotifier {
        _sharingCheck = sharing,
        _phone = phone ?? phoneFacts,
        _playBilling = playBilling ?? (() async => false),
+       _playSigned = playSigned ?? (() async => null),
        _connected = connected ?? (() => false),
        _problem = problem ?? (() => null),
        _searching = searching ?? (() => false),
@@ -291,6 +293,11 @@ class SupportState extends ChangeNotifier {
   /// Whether this copy can buy through Google Play on this phone
   /// (BillingState.checkPlayBilling). False when not given.
   final Future<bool> Function() _playBilling;
+
+  /// Whether Google Play signed this copy (PlaySignature.playSigned): true
+  /// for Google Play's certificate, false for our own release key, null
+  /// when it cannot say or on another platform. Null when not given.
+  final Future<bool?> Function() _playSigned;
   final bool Function() _connected;
   final String? Function() _problem;
 
@@ -1317,8 +1324,9 @@ class SupportState extends ChangeNotifier {
 
   /// What the phone says about itself with a message. Only whether the
   /// tunnel is up, whether the app is still looking for a way to connect,
-  /// and whether this copy can buy through Google Play when the user has
-  /// turned diagnostics sharing off.
+  /// whether this copy can buy through Google Play, whether Google Play
+  /// signed it, and whether the app runs on a TV when the user has turned
+  /// diagnostics sharing off.
   ///
   /// `searching` is true while the app looks for a way in: a search, a
   /// wait before the next try, a dial, or a tunnel being checked. With it
@@ -1336,10 +1344,21 @@ class SupportState extends ChangeNotifier {
   /// every message. The backend files it with the phone's facts
   /// (phone.play_billing).
   ///
-  /// `tv` is true on a TV, sent with the phone facts. A TV registers as an
+  /// `play_signed` says whether Google Play signed this copy: true for the
+  /// copy from Google Play, false for an APK signed with our own release
+  /// key. Unlike `play_billing` it does not depend on Google Play
+  /// answering, so the chat can tell the two copies apart even when Play
+  /// does not answer. It is about this copy too, so it goes with every
+  /// message. It is left out when the app cannot say, such as in a debug
+  /// build, and on every platform but Android. The backend files it with
+  /// the phone's facts (phone.play_signed).
+  ///
+  /// `tv` is true on a TV and false anywhere else. A TV registers as an
   /// Android device, so without it the assistant could tell a TV with no
-  /// SIM to switch to mobile data. It is left out on a phone, and its
-  /// platform the backend reads from the device's own record.
+  /// SIM to switch to mobile data. It says what kind of device runs the
+  /// app, not anything about the phone's settings, so it goes with every
+  /// message. It is left out only when the check fails. The platform the
+  /// backend reads from the device's own record.
   Future<Map<String, dynamic>> _context() async {
     var connected = false;
     try {
@@ -1349,12 +1368,16 @@ class SupportState extends ChangeNotifier {
     try {
       searching = _searching();
     } catch (_) {}
-    // Asked while the phone facts are read, so the two waits overlap.
+    bool? tv;
+    try {
+      tv = _tv();
+    } catch (_) {}
+    // Asked while the phone facts are read, so the waits overlap.
     final playCheck = _playBillingNow();
+    final signedCheck = _playSignedNow();
     Map<String, dynamic>? facts;
     String? problem;
     var taps = const <Map<String, Object>>[];
-    var tv = false;
     try {
       if (await _sharing()) {
         facts = await (_phoneFacts ??= _phone()).timeout(
@@ -1363,23 +1386,22 @@ class SupportState extends ChangeNotifier {
         );
         problem = _problem();
         taps = _recentTaps();
-        try {
-          tv = _tv();
-        } catch (_) {}
       }
     } catch (e) {
       debugPrint('SupportState: message sent without the phone facts ($e)');
       facts = null;
     }
     final play = await playCheck;
+    final signed = await signedCheck;
     return {
       'connected': connected,
       'searching': searching,
       'play_billing': play,
+      'play_signed': ?signed,
+      'tv': ?tv,
       if (facts != null) ...{
         'problem': problem,
         if (taps.isNotEmpty) 'recent_taps': taps,
-        if (tv) 'tv': true,
         ...facts,
       },
     };
@@ -1400,6 +1422,21 @@ class SupportState extends ChangeNotifier {
     }
 
     return ask().timeout(phoneFactsWait, onTimeout: () => false);
+  }
+
+  /// [_playSigned], or null when it fails or does not answer within
+  /// [phoneFactsWait]. Never throws.
+  Future<bool?> _playSignedNow() {
+    Future<bool?> ask() async {
+      try {
+        return await _playSigned();
+      } catch (e) {
+        debugPrint('SupportState: could not tell who signed this copy ($e)');
+        return null;
+      }
+    }
+
+    return ask().timeout(phoneFactsWait, onTimeout: () => null);
   }
 
   Future<bool> _sharing() async {

@@ -39,6 +39,7 @@ import 'api/bootstrap.dart';
 import 'services/community_checks.dart';
 import 'services/delivery_log.dart';
 import 'services/door_refresh.dart';
+import 'services/play_signature.dart';
 import 'services/report_schedule.dart';
 import 'services/size_probe.dart';
 import 'services/vpn_event_reporter.dart';
@@ -266,8 +267,9 @@ class FortivaVpnApp extends StatelessWidget {
         // The support chat. A message carries whether the tunnel is up,
         // whether the app is still looking for a way in, while a failure
         // is on screen what kind of problem it was, how the latest taps
-        // ended, and whether this copy can buy through Google Play. The
-        // chat only reads these; it never starts or stops the tunnel.
+        // ended, whether this copy can buy through Google Play, and whether
+        // Google Play signed it. The chat only reads these; it never starts
+        // or stops the tunnel.
         ChangeNotifierProvider(
           create: (ctx) {
             final vpn = ctx.read<VpnService>();
@@ -276,6 +278,7 @@ class FortivaVpnApp extends StatelessWidget {
             return SupportState(
               language: () => MessageState.appLanguage(localeState.locale),
               playBilling: billing.checkPlayBilling,
+              playSigned: PlaySignature.shared.playSigned,
               connected: () => chatConnected(vpn),
               problem: () => vpn.errorMessage == null
                   ? null

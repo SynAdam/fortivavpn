@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
@@ -58,6 +59,25 @@ void main() {
         expect(PlaySignature.isGoogle([digest]), isTrue, reason: digest);
       }
     });
+
+    test('our release key is the upload key', () {
+      expect(PlaySignature.releaseCertSha256, _upload);
+      expect(PlaySignature.isRelease([_upload.toUpperCase()]), isTrue);
+      expect(PlaySignature.isRelease([_google]), isFalse);
+      expect(PlaySignature.isRelease([null, 42, '']), isFalse);
+    });
+
+    test(
+      'tool/release.sh names the same release key',
+      () {
+        final line = RegExp(
+          r'^EXPECTED_SHA256=([0-9a-f]{64})$',
+          multiLine: true,
+        ).firstMatch(_releaseScript!);
+        expect(line?.group(1), PlaySignature.releaseCertSha256);
+      },
+      skip: _releaseScript == null ? 'tool/release.sh is not here' : false,
+    );
 
     test('the upload key, nothing, and odd values are not Google\'s', () {
       expect(PlaySignature.isGoogle([_upload]), isFalse);
@@ -158,4 +178,69 @@ void main() {
       expect(calls, 0);
     });
   });
+
+  // What the support chat sends as play_signed.
+  group('who signed this copy', () {
+    for (final (name, answer, want) in <(String, Object?, bool?)>[
+      ('Google Play', [_google], true),
+      ('Google Play beside our release key', [_upload, _google], true),
+      ('our release key', [_upload], false),
+      ('a debug key', ['ab' * 32], null),
+      ('no answer', null, null),
+      ('an empty list', const <String>[], null),
+      ('an error', PlatformException(code: 'PM'), null),
+      ('no native side', MissingPluginException(), null),
+    ]) {
+      test('$name reads as $want', () async {
+        answerWith(answer);
+        expect(await android().playSigned(), want);
+      });
+    }
+
+    test('shares one question with read', () async {
+      answerWith([_upload]);
+      final signature = android();
+      expect(await signature.read(), isFalse);
+      expect(await signature.playSigned(), isFalse);
+      expect(await signature.playSigned(), isFalse);
+      expect(calls, 1);
+    });
+
+    test('a check that timed out cannot say, and is asked again', () {
+      fakeAsync((async) {
+        messenger.setMockMethodCallHandler(_channel, (call) {
+          calls++;
+          return Completer<Object?>().future;
+        });
+        final signature = android();
+        bool? first = true;
+        unawaited(signature.playSigned().then((v) => first = v));
+        async.elapse(PlaySignature.timeout);
+        expect(first, isNull);
+
+        answerWith([_upload]);
+        bool? second;
+        unawaited(signature.playSigned().then((v) => second = v));
+        async.flushMicrotasks();
+        expect(second, isFalse);
+        expect(calls, 2);
+      });
+    });
+
+    test('off Android nothing is asked, and it says nothing', () async {
+      answerWith([_upload]);
+      expect(
+        await PlaySignature(channel: _channel, android: false).playSigned(),
+        isNull,
+      );
+      expect(calls, 0);
+    });
+  });
 }
+
+/// tool/release.sh, or null where it is not, as in a copy without the
+/// release tools.
+final String? _releaseScript = () {
+  final file = File('tool/release.sh');
+  return file.existsSync() ? file.readAsStringSync() : null;
+}();

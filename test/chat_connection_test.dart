@@ -241,6 +241,7 @@ void main() {
       'connected': false,
       'searching': true,
       'play_billing': false,
+      'tv': false,
     });
 
     flow.cancel();
@@ -273,6 +274,7 @@ void main() {
       'connected': false,
       'searching': true,
       'play_billing': false,
+      'tv': false,
     });
   });
 
@@ -290,6 +292,7 @@ void main() {
       'connected': true,
       'searching': false,
       'play_billing': false,
+      'tv': false,
     });
   });
 }

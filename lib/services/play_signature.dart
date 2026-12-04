@@ -30,6 +30,12 @@ class PlaySignature {
       'E1:F5:F9:1D:AA:A7:F9:AE:07:FF:3B:02:06:0F:6E:33:'
       'BA:21:21:5C:16:F2:EA:70:9B:E0:B1:96:D7:C9:08:A5';
 
+  /// The SHA-256 of our own release key's certificate: the upload key,
+  /// which signs every APK we publish ourselves. tool/release.sh refuses an
+  /// APK signed with any other (EXPECTED_SHA256 there).
+  static const releaseCertSha256 =
+      'd4a0baf70a626654a63ff99ab7275d85b43d776a26854d2448ac2f6d10acb141';
+
   static const timeout = Duration(seconds: 2);
 
   /// The one the app asks, so Premium (BillingState) and the update prompt
@@ -41,6 +47,10 @@ class PlaySignature {
 
   /// The answer, once there is one.
   bool? _known;
+
+  /// The digests Android gave, once it answered. Null while it has not,
+  /// and when asking failed.
+  List<Object?>? _digests;
 
   /// The question while it is out, so callers at the same moment share it.
   Future<bool>? _asking;
@@ -71,7 +81,8 @@ class PlaySignature {
       final digests = await _channel
           .invokeListMethod<Object?>('signingCertificates')
           .timeout(timeout);
-      return _known = isGoogle(digests ?? const []);
+      final known = _digests = digests ?? const [];
+      return _known = isGoogle(known);
     } on TimeoutException {
       // No answer is not a "no". The next read asks again.
       return false;
@@ -82,11 +93,34 @@ class PlaySignature {
     }
   }
 
+  /// Whether Google Play signed this copy, as the support chat sends it
+  /// (`play_signed`): true when it is signed with [googleCertSha256], false
+  /// when it is signed with our own release key ([releaseCertSha256]), and
+  /// null when this is not Android, when Android did not answer, and when
+  /// the copy is signed with neither, such as a debug build. Never throws.
+  ///
+  /// It shares [read]'s question and answer, so Android is still asked
+  /// once.
+  Future<bool?> playSigned() async {
+    if (!_android) return null;
+    if (await read()) return true;
+    final digests = _digests;
+    return digests != null && isRelease(digests) ? false : null;
+  }
+
   /// Whether one of [digests], each the SHA-256 of a signing certificate in
   /// hex with or without colons, is Google Play's.
-  static bool isGoogle(Iterable<Object?> digests) {
-    final google = normalise(googleCertSha256);
-    return digests.any((d) => d is String && normalise(d) == google);
+  static bool isGoogle(Iterable<Object?> digests) =>
+      _signedWith(digests, googleCertSha256);
+
+  /// Whether one of [digests] is our own release key's ([isGoogle] for
+  /// [releaseCertSha256]).
+  static bool isRelease(Iterable<Object?> digests) =>
+      _signedWith(digests, releaseCertSha256);
+
+  static bool _signedWith(Iterable<Object?> digests, String cert) {
+    final want = normalise(cert);
+    return digests.any((d) => d is String && normalise(d) == want);
   }
 
   /// [digest] in upper case with no colons or spaces.

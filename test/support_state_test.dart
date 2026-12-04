@@ -180,6 +180,7 @@ void main() {
     bool connected = false,
     String? problem,
     Future<bool> Function()? playBilling,
+    Future<bool?> Function()? playSigned,
     bool Function()? searching,
     List<Map<String, Object>> Function()? recentTaps,
     bool Function()? tv,
@@ -195,6 +196,7 @@ void main() {
       'phone': {'vpn_permission': true},
     },
     playBilling: playBilling,
+    playSigned: playSigned,
     connected: () => connected,
     problem: () => problem,
     searching: searching,
@@ -371,13 +373,15 @@ void main() {
     });
 
     test('with sharing off a message says only whether it is connected, '
-        'whether it is still searching, and whether this copy can buy '
-        'through Google Play', () async {
+        'whether it is still searching, whether this copy can buy through '
+        'Google Play, whether Google Play signed it, and whether it runs on '
+        'a TV', () async {
       sharing = false;
       final s = make(
         connected: true,
         problem: 'network_trouble',
         playBilling: () async => true,
+        playSigned: () async => true,
         searching: () => true,
         recentTaps: () => [
           {'ago_s': 30, 'took_s': 12, 'outcome': 'stopped'},
@@ -389,6 +393,8 @@ void main() {
         'connected': true,
         'searching': true,
         'play_billing': true,
+        'play_signed': true,
+        'tv': false,
       });
       s.dispose();
     });
@@ -401,6 +407,7 @@ void main() {
         'connected': false,
         'searching': false,
         'play_billing': false,
+        'tv': false,
         'problem': 'phone_offline',
         'network': 'mobile',
         'carrier': 'MCI',
@@ -420,28 +427,28 @@ void main() {
       s.dispose();
     });
 
-    test('on a phone a message carries no tv', () async {
+    test('on a phone a message says it is not a TV', () async {
       final s = make();
       await s.checkStatus(force: true);
       await s.send('nothing opens');
-      expect(
-        (backend.sent.single['context'] as Map).containsKey('tv'),
-        isFalse,
-      );
+      expect(backend.sent.single['context']['tv'], isFalse);
       s.dispose();
     });
 
-    test('with sharing off a TV says nothing of being one', () async {
-      sharing = false;
-      final s = make(tv: () => true);
-      await s.checkStatus(force: true);
-      await s.send('nothing opens');
-      expect(
-        (backend.sent.single['context'] as Map).containsKey('tv'),
-        isFalse,
-      );
-      s.dispose();
-    });
+    // Whether the app runs on a TV goes with every message, whatever the
+    // diagnostics switch says: it is the kind of device, not its settings.
+    for (final isTv in [true, false]) {
+      test('with sharing off a message still says tv $isTv', () async {
+        sharing = false;
+        final s = make(tv: () => isTv);
+        await s.checkStatus(force: true);
+        await s.send('nothing opens');
+        final context = backend.sent.single['context'] as Map;
+        expect(context['tv'], isTv);
+        expect(context.containsKey('network'), isFalse);
+        s.dispose();
+      });
+    }
 
     test('a TV check that throws sends the message all the same', () async {
       final s = make(tv: () => throw StateError('no channel'));
@@ -544,9 +551,51 @@ void main() {
           'connected': false,
           'searching': false,
           'play_billing': false,
+          'tv': false,
         });
         s.dispose();
       });
+    });
+
+    // The bot tells the copy from Google Play from an APK by it, and a
+    // copy from Google Play whose Play does not answer still says so.
+    group('play_signed', () {
+      for (final signed in [true, false]) {
+        for (final on in [true, false]) {
+          test('is $signed when ${signed ? 'Google Play' : 'our release key'} '
+              'signed this copy, with sharing ${on ? 'on' : 'off'}', () async {
+            sharing = on;
+            final s = make(
+              playBilling: () async => false,
+              playSigned: () async => signed,
+            );
+            await s.checkStatus(force: true);
+            await s.send('how do I update?');
+            final context = backend.sent.single['context'] as Map;
+            expect(context['play_signed'], signed);
+            expect(context['play_billing'], isFalse);
+            s.dispose();
+          });
+        }
+      }
+
+      for (final (name, check) in <(String, Future<bool?> Function())>[
+        ('cannot say', () async => null),
+        ('fails', () async => throw Exception('no package manager')),
+        ('does not answer in time', () => Completer<bool?>().future),
+      ]) {
+        test('is left out when the check $name, and the message still '
+            'goes', () async {
+          final s = make(playSigned: check);
+          await s.checkStatus(force: true);
+          final result = await s.send('how do I update?');
+          expect(result.outcome, SupportSendOutcome.sent);
+          final context = backend.sent.single['context'] as Map;
+          expect(context.containsKey('play_signed'), isFalse);
+          expect(context['play_billing'], isFalse);
+          s.dispose();
+        });
+      }
     });
 
     test('a refusal comes back with its code and the limit', () async {
