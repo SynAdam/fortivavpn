@@ -202,6 +202,10 @@ class AccountService {
     'invite_tree_intro_seen',
     'renewal_lapse_seen',
     'upsell_after_first_connect',
+    // What the rating card knows about the account: whether it had
+    // Premium, what invites paid, when its allowance last ran out, and
+    // good news not yet asked about (ReviewPrompt.standingKey).
+    'review_prompt_standing',
   ];
 
   /// SharedPreferences keys that deliberately survive a deletion.
@@ -335,7 +339,8 @@ class AccountService {
     // When this install asked for a Google Play rating and how often, with
     // the days and the last failure that decide when. Nothing about the
     // account, and clearing it would let a new account ask again a user
-    // who has already been asked.
+    // who has already been asked. What it knows about the account is
+    // kept apart and cleared ('review_prompt_standing').
     'review_prompt_state',
     // Google Play purchases the backend has not confirmed yet. They are
     // paid for, and Play bills the Google account, not this device's row,

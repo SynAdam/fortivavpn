@@ -301,11 +301,20 @@ class FortivaVpnApp extends StatelessWidget {
         // Created at launch rather than when first read, because it has to
         // hear every connect and failure from the start to know the user's
         // good days. The invite card hears the same outcomes:
-        // VpnService.onOutcome has one slot.
+        // VpnService.onOutcome has one slot. It also hears the allowance
+        // running out, Premium starting and invite rewards (follow), and
+        // reads the backend's rules from the register answer.
         ChangeNotifierProvider(
           lazy: false,
           create: (ctx) {
-            final review = ReviewPrompt();
+            final device = ctx.read<DeviceState>();
+            final review = ReviewPrompt(
+              rules: () => device.device?.reviewPrompt,
+            );
+            review.follow(
+              dedicated: ctx.read<DedicatedState>(),
+              billing: ctx.read<BillingState>(),
+            );
             final invite = ctx.read<InvitePrompt>();
             ctx.read<VpnService>().onOutcome = (type) {
               review.record(type);

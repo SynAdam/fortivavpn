@@ -1,5 +1,6 @@
 import 'billing.dart';
 import 'invite_prompt_rules.dart';
+import 'review_prompt_rules.dart';
 
 /// Device model representing a registered device from the backend
 class Device {
@@ -15,6 +16,11 @@ class Device {
   /// When the invite card may show, or null when it is off for this
   /// device. Sent with every register; GET /devices/{id} sends null.
   final InvitePromptRules? invitePrompt;
+
+  /// What the backend says about the Google Play rating card, or null when
+  /// it sent nothing (the switch off, an older backend, or GET
+  /// /devices/{id}). Null leaves the app's own rules in place.
+  final ReviewPromptRules? reviewPrompt;
 
   /// Until when this install may still enter an invite code, or null when
   /// it may not (already claimed, the window over, invites off). The home
@@ -32,6 +38,7 @@ class Device {
     this.subscriptionExpiresAt,
     required this.createdAt,
     this.invitePrompt,
+    this.reviewPrompt,
     this.referralClaimOpenUntil,
   });
 
@@ -48,6 +55,7 @@ class Device {
           : null,
       createdAt: DateTime.parse(json['created_at'] as String),
       invitePrompt: InvitePromptRules.fromJson(json['invite_prompt']),
+      reviewPrompt: ReviewPromptRules.fromJson(json['review_prompt']),
       referralClaimOpenUntil: readTime(json['referral_claim_open_until']),
     );
   }
@@ -63,6 +71,7 @@ class Device {
       'subscription_expires_at': subscriptionExpiresAt?.toIso8601String(),
       'created_at': createdAt.toIso8601String(),
       'invite_prompt': invitePrompt?.toJson(),
+      'review_prompt': reviewPrompt?.toJson(),
       'referral_claim_open_until': referralClaimOpenUntil?.toIso8601String(),
     };
   }
@@ -84,6 +93,7 @@ class Device {
     DateTime? subscriptionExpiresAt,
     DateTime? createdAt,
     InvitePromptRules? invitePrompt,
+    ReviewPromptRules? reviewPrompt,
     DateTime? referralClaimOpenUntil,
   }) {
     return Device(
@@ -98,6 +108,7 @@ class Device {
           subscriptionExpiresAt ?? this.subscriptionExpiresAt,
       createdAt: createdAt ?? this.createdAt,
       invitePrompt: invitePrompt ?? this.invitePrompt,
+      reviewPrompt: reviewPrompt ?? this.reviewPrompt,
       referralClaimOpenUntil:
           referralClaimOpenUntil ?? this.referralClaimOpenUntil,
     );

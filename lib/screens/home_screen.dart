@@ -286,6 +286,35 @@ class _HomeScreenState extends State<HomeScreen> {
   /// the next one.
   DateTime? _reviewRefusedFor;
 
+  /// The good news (ReviewPrompt.goodNewsAt) the record last said no for,
+  /// so it is not asked about again.
+  DateTime? _reviewNewsRefusedFor;
+
+  /// The good session the user just ended with the power button, while the
+  /// rating card may still be asked for it (ReviewMoment.afterStop). Null
+  /// once it has been asked for, and once the screen did anything but come
+  /// to rest with the tunnel down.
+  ({DateTime upSince, DateTime endedAt})? _reviewStop;
+
+  /// The moment the running wait ([_reviewTimer]) is for.
+  ReviewMoment? _reviewWaitFor;
+
+  /// Whether the user's last stop ended something other than a working
+  /// tunnel: a search, a check, a stall or a failure. The screen at rest
+  /// after it is no moment for good news, until the next connect.
+  bool _reviewStoppedUnhappy = false;
+
+  /// The config the rating card's switch is read from, watched so a wait
+  /// the missing config held up starts again once it arrives.
+  AppConfigState? _reviewConfig;
+
+  /// How long the screen must rest after the user's stop before the rating
+  /// card is asked for: long enough to see the button go off, and short
+  /// enough to come before most people leave the app. The same as the
+  /// invite card's, which gives way to the rating card when it is due. UI
+  /// timing.
+  static const reviewAfterStop = _HomeInviteCard.afterStopSettle;
+
   /// What the calm Premium card watches. Null when there is no
   /// PremiumPrompt or BillingState above this screen.
   PremiumPrompt? _premiumPrompt;
@@ -451,6 +480,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _reviewTimer?.cancel();
     _reviewVpn?.removeListener(_checkReview);
     _reviewFlow?.removeListener(_checkReview);
+    _review?.removeListener(_checkReview);
+    _reviewConfig?.removeListener(_checkReview);
     _noticeTimer?.cancel();
     _noticeVpn?.removeListener(_checkNoticePrompt);
     _noticeFlow?.removeListener(_checkNoticePrompt);
@@ -727,6 +758,11 @@ class _HomeScreenState extends State<HomeScreen> {
       final flow = context.read<ConnectFlow>();
       vpn.addListener(_checkReview);
       flow.addListener(_checkReview);
+      // Good news (Premium, an invite reward) is a moment of its own.
+      review.addListener(_checkReview);
+      final config = context.read<AppConfigState?>();
+      config?.addListener(_checkReview);
+      _reviewConfig = config;
       _review = review;
       _reviewVpn = vpn;
       _reviewFlow = flow;
@@ -736,66 +772,220 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Start the wait for the rating card while the screen is calm, and
-  /// stop it as soon as it is not. The wait runs until the tunnel has been
-  /// up for [ReviewPrompt.minSession] and the screen calm for
-  /// [reviewSettle], whichever is later. Never throws.
-  void _checkReview() {
+  /// Whether the screen is at rest with the tunnel down, as the user's stop
+  /// leaves it: the app in front, nothing starting or in progress, and no
+  /// failure on screen. For the rating card and the invite card after a
+  /// stop.
+  bool _restingWith(VpnService? vpn, ConnectFlow? flow) {
+    if (vpn == null || flow == null || !mounted) return false;
+    return WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed &&
+        vpn.status == VpnStatus.disconnected &&
+        !vpn.isVerifying &&
+        !vpn.awaitingPermission &&
+        vpn.errorMessage == null &&
+        !flow.isBusy &&
+        !flow.showChecklist &&
+        !_starting;
+  }
+
+  /// [_restingWith], unless the user's last stop ended something other
+  /// than a working tunnel ([_reviewStoppedUnhappy]).
+  bool _restingAfterGoodStop(VpnService? vpn, ConnectFlow? flow) =>
+      !_reviewStoppedUnhappy && _restingWith(vpn, flow);
+
+  /// The power button is ending the session. Noted, before the stop and
+  /// while the session is still there, when it is a good one: the app in
+  /// front, the tunnel up and checked, nothing in progress, and no
+  /// warning. Whether it lasted long enough is the record's to say
+  /// (ReviewPrompt.due). Never throws.
+  void _noteReviewStop(VpnService vpn, ConnectFlow flow) {
+    _forgetReviewStop();
     try {
-      if (!mounted || _review == null || _review!.askedThisRun) return;
-      final upSince = _reviewVpn?.currentConnection?.startTime;
-      if (!_calmWith(_reviewVpn, _reviewFlow) || upSince == null) {
-        _reviewTimer?.cancel();
-        _reviewTimer = null;
+      final review = _review;
+      if (review == null || review.askedThisRun || !mounted) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
-      if (_reviewTimer != null || upSince == _reviewRefusedFor) return;
-      final untilLongEnough =
-          ReviewPrompt.minSession - DateTime.now().difference(upSince);
-      final wait = untilLongEnough > reviewSettle
-          ? untilLongEnough
-          : reviewSettle;
-      _reviewTimer = Timer(wait, () => unawaited(_askForReview()));
+      if (_starting || flow.isBusy || flow.showChecklist) return;
+      if (vpn.status != VpnStatus.connected || vpn.isVerifying) return;
+      if (vpn.verifiedAt == null || vpn.stalled) return;
+      if (vpn.errorMessage != null) return;
+      final upSince = vpn.currentConnection?.startTime;
+      if (upSince == null) return;
+      _reviewStop = (upSince: upSince, endedAt: DateTime.now());
+    } catch (e) {
+      debugPrint('HomeScreen: rating card stop not noted ($e)');
+    }
+  }
+
+  /// The moment after the last stop is over: the user is connecting again.
+  void _forgetReviewStop() {
+    _reviewStop = null;
+    if (_reviewWaitFor == ReviewMoment.afterStop) _stopReviewWait();
+  }
+
+  void _stopReviewWait() {
+    _reviewTimer?.cancel();
+    _reviewTimer = null;
+    _reviewWaitFor = null;
+  }
+
+  /// Start the wait for the rating card at [moment], unless one for it is
+  /// running already. A wait for another moment gives way to it.
+  void _waitForReview(ReviewMoment moment, Duration wait) {
+    if (_reviewTimer != null && _reviewWaitFor == moment) return;
+    _reviewTimer?.cancel();
+    _reviewWaitFor = moment;
+    _reviewTimer = Timer(wait, () => unawaited(_askForReview(moment)));
+  }
+
+  /// Start the wait for the rating card at the best moment the screen
+  /// offers now, and stop it as soon as there is none (ReviewMoment):
+  ///
+  /// * Right after the user ended a good session with the power button,
+  ///   once the screen has rested with the tunnel down for
+  ///   [reviewAfterStop].
+  /// * Soon after good news (Premium, an invite reward), once the screen
+  ///   has been calm for [reviewSettle], with the tunnel up or down.
+  /// * While the tunnel is up, once it has been up for
+  ///   [ReviewPrompt.minSession] and the screen calm for [reviewSettle],
+  ///   whichever is later.
+  ///
+  /// Never throws.
+  void _checkReview() {
+    try {
+      final review = _review;
+      if (!mounted || review == null || review.askedThisRun) return;
+      final vpn = _reviewVpn;
+      final flow = _reviewFlow;
+      if (_reviewStop != null) {
+        // Still coming down from the stop, with the app in front.
+        if (vpn?.status == VpnStatus.disconnecting &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          return;
+        }
+        if (_restingWith(vpn, flow)) {
+          _waitForReview(ReviewMoment.afterStop, reviewAfterStop);
+          return;
+        }
+        _reviewStop = null;
+      }
+      final up = _calmWith(vpn, flow);
+      final news = review.goodNewsAt;
+      if (news != null &&
+          news != _reviewNewsRefusedFor &&
+          (up || _restingAfterGoodStop(vpn, flow))) {
+        _waitForReview(ReviewMoment.goodNews, reviewSettle);
+        return;
+      }
+      final upSince = vpn?.currentConnection?.startTime;
+      if (up && upSince != null && upSince != _reviewRefusedFor) {
+        final untilLongEnough =
+            ReviewPrompt.minSession - DateTime.now().difference(upSince);
+        _waitForReview(
+          ReviewMoment.connected,
+          untilLongEnough > reviewSettle ? untilLongEnough : reviewSettle,
+        );
+        return;
+      }
+      _stopReviewWait();
     } catch (e) {
       debugPrint('HomeScreen: rating card check failed ($e)');
     }
   }
 
-  /// Ask for the rating card if everything still allows it. The card is
-  /// the least important thing that can pop up, so it gives way to all of
-  /// them, and it never follows another popup in the same run.
-  Future<void> _askForReview() async {
+  /// Ask for the rating card at [moment] if everything still allows it.
+  /// The card is the least important thing that can pop up, so it gives
+  /// way to all of them, and it never follows another popup in the same
+  /// run.
+  Future<void> _askForReview(ReviewMoment moment) async {
     _reviewTimer = null;
+    _reviewWaitFor = null;
     try {
       final review = _review;
       final vpn = _reviewVpn;
       if (!mounted || review == null || vpn == null) return;
-      if (!_reviewMayShow(vpn)) return;
-      final enabled = context.read<AppConfigState>().flags.reviewPrompt;
-      final upSince = vpn.currentConnection?.startTime;
-      final due = await review.due(enabled: enabled, upSince: upSince);
+      // Asked for once per stop.
+      final stop = _reviewStop;
+      if (moment == ReviewMoment.afterStop) {
+        _reviewStop = null;
+        if (stop == null) return;
+      }
+      if (!_reviewMayShow(vpn, moment)) {
+        // Another page on top, such as the Premium page the good news came
+        // from. Nothing else looks again once it is gone.
+        if (moment == ReviewMoment.goodNews &&
+            mounted &&
+            !(ModalRoute.of(context)?.isCurrent ?? true)) {
+          _waitForReview(moment, popupSettle);
+        }
+        return;
+      }
+      final config = context.read<AppConfigState>();
+      final enabled = config.flags.reviewPrompt;
+      // The switch reads off until the config arrives in this run. That is
+      // no answer for this moment: the wait starts again once it arrives
+      // (_watchForReview).
+      if (!enabled && config.loadedAt == null) return;
+      final upSince = moment == ReviewMoment.afterStop
+          ? stop!.upSince
+          : vpn.currentConnection?.startTime;
+      final news = review.goodNewsAt;
+      final due = await review.due(
+        enabled: enabled,
+        upSince: upSince,
+        moment: moment,
+        endedAt: moment == ReviewMoment.afterStop ? stop!.endedAt : null,
+      );
       if (!due) {
-        _reviewRefusedFor = upSince;
+        switch (moment) {
+          case ReviewMoment.connected:
+            _reviewRefusedFor = upSince;
+          case ReviewMoment.goodNews:
+            _reviewNewsRefusedFor = news;
+          case ReviewMoment.afterStop:
+            break;
+        }
+        // Another moment may be open now, such as the tunnel up long
+        // enough after good news the record said no for.
+        if (mounted) _checkReview();
         return;
       }
       // The answer took a moment. Anything that changed meanwhile wins.
-      if (!mounted || !_reviewMayShow(vpn)) return;
+      if (!mounted || !_reviewMayShow(vpn, moment)) return;
       // Never on the Tehran day the invite card showed.
       if (await _invite.prompt?.lastShownDay() ==
           ReviewPrompt.tehranDay(DateTime.now())) {
         return;
       }
-      if (!mounted || !_reviewMayShow(vpn)) return;
+      if (!mounted || !_reviewMayShow(vpn, moment)) return;
       await review.ask();
     } catch (e) {
       debugPrint('HomeScreen: rating card failed ($e)');
     }
   }
 
-  /// Whether the screen is in a state the rating card may appear in: calm,
-  /// on top, no warning on screen, no popup shown or waiting in this run,
-  /// no update pending, the allowance not spent, and not a team test phone.
-  bool _reviewMayShow(VpnService vpn) => _cardMayShow(vpn, _reviewFlow);
+  /// Whether the screen is in a state the rating card may appear in at
+  /// [moment]: calm with the tunnel up (ReviewMoment.connected), at rest
+  /// with the tunnel down after the user's stop (ReviewMoment.afterStop),
+  /// or either (ReviewMoment.goodNews); and on top, no warning on screen,
+  /// no popup shown or waiting in this run, no update pending, the
+  /// allowance not spent, and not a team test phone.
+  bool _reviewMayShow(
+    VpnService vpn, [
+    ReviewMoment moment = ReviewMoment.connected,
+  ]) {
+    final flow = _reviewFlow;
+    final screen = switch (moment) {
+      ReviewMoment.connected => _calmWith(vpn, flow),
+      ReviewMoment.afterStop => _restingWith(vpn, flow),
+      ReviewMoment.goodNews =>
+        _calmWith(vpn, flow) || _restingAfterGoodStop(vpn, flow),
+    };
+    return screen && _runAllowsCard(vpn);
+  }
 
   /// The rule [_reviewMayShow] states, for the rating card and the calm
   /// Premium card alike. Neither shows in a run the other showed in.
@@ -1206,13 +1396,23 @@ class _HomeScreenState extends State<HomeScreen> {
       // The second tap of a double tap: the connect the first tap started
       // goes on. See HomeScreen.doubleTapGuard.
       if (fromButton && (_stopGuard?.isActive ?? false)) return;
+      _reviewStoppedUnhappy =
+          _starting ||
+          flow.isBusy ||
+          vpn.status != VpnStatus.connected ||
+          vpn.isVerifying ||
+          vpn.verifiedAt == null ||
+          vpn.stalled ||
+          vpn.errorMessage != null;
       // A good session the user ends here may bring the invite card once
       // the tunnel is down. Only from the power button: the error bar's
       // offer is not a stop of a good session.
       if (fromButton) {
         _invite.sessionEnded(vpn, flow);
+        _noteReviewStop(vpn, flow);
       } else {
         _invite.connectTapped();
+        _forgetReviewStop();
       }
       _stopGuard?.cancel();
       _cameBackByItself = false;
@@ -1232,6 +1432,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (vpn.status == VpnStatus.disconnecting) return;
     _invite.connectTapped();
+    _forgetReviewStop();
+    _reviewStoppedUnhappy = false;
     _stoppedNote?.cancel();
     final dedicated = context.read<DedicatedState>();
     final servers = context.read<ServerState>();

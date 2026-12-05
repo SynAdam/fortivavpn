@@ -208,14 +208,20 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
   ),
   'lib/core/state/review_prompt.dart': (
     hits: [
-      'minDays = 3',
+      'minDays = 2',
+      'keptDays = 7',
       'Duration(hours: 24)',
-      'Duration(days: 90)',
+      'Duration(hours: 24)',
+      'Duration(days: 30)',
+      '_limitNoteEvery = Duration(hours: 1)',
+      'Duration(hours: 1)',
       'Duration(hours: 3, minutes: 30)',
     ],
     reason:
-        'When the app asks for a Play rating, and the Tehran clock '
-        'offset. App-side timing that users never see.',
+        'When the app asks for a Play rating, how long it keeps good days '
+        'and good news, and the Tehran clock offset. App-side timing that '
+        'users never see; the backend may send its own in the register '
+        'answer (review_prompt).',
   ),
   'lib/api/bootstrap.dart': (
     hits: [

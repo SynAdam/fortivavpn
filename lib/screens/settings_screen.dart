@@ -623,6 +623,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final messages = context.read<MessageState?>();
     final support = context.read<SupportState?>();
     final billing = context.read<BillingState?>();
+    final review = context.read<ReviewPrompt?>();
     final messenger = ScaffoldMessenger.of(context);
 
     String message;
@@ -643,6 +644,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       dedicatedCleared = true;
       referralState.reset();
       billing?.reset();
+      await review?.forgetAccount();
       await messages?.reset();
       await support?.reset();
       await sessionTracker.clear();

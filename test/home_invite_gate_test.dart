@@ -373,11 +373,11 @@ void main() {
     testWidgets('the rating card never in a run the invite card showed in', (
       tester,
     ) async {
-      // Two rating days: the rating card is not due on this connection.
+      // One rating day: the rating card is not due on this connection.
       SharedPreferences.setMockInitialValues({
         ...inviteRecord(),
         ReviewPrompt.stateKey: jsonEncode({
-          'days': ['2026-01-01', '2026-01-02'],
+          'days': ['2026-01-01'],
           'asks': 0,
         }),
       });
@@ -389,12 +389,12 @@ void main() {
       await tester.tap(find.byKey(const Key('invite-card-close')));
       await tester.pump();
 
-      // A third day, and a new connection: due now, but not in this run.
+      // A second day, and a new connection: due now, but not in this run.
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
         ReviewPrompt.stateKey,
         jsonEncode({
-          'days': ['2026-01-01', '2026-01-02', '2026-01-03'],
+          'days': ['2026-01-01', '2026-01-02'],
           'asks': 0,
         }),
       );

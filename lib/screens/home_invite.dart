@@ -215,19 +215,7 @@ class _HomeInviteCard {
   /// Whether the screen is at rest with the tunnel down, as the user's stop
   /// left it: the app in front, nothing starting or in progress, and no
   /// failure on screen.
-  bool _resting() {
-    final vpn = _vpn;
-    final flow = _flow;
-    if (vpn == null || flow == null || !host.mounted) return false;
-    return _inFront() &&
-        vpn.status == VpnStatus.disconnected &&
-        !vpn.isVerifying &&
-        !vpn.awaitingPermission &&
-        vpn.errorMessage == null &&
-        !flow.isBusy &&
-        !flow.showChecklist &&
-        !host._starting;
-  }
+  bool _resting() => host._restingWith(_vpn, _flow);
 
   /// Whether the home screen is on top, with no sheet over it.
   bool _onTop() =>
@@ -378,10 +366,13 @@ class _HomeInviteCard {
 
   /// Whether a card or question that goes before this one is due, so this
   /// one gives way: the rating card, the Premium card, or the question
-  /// about notifications where the screen asks it. The rating card waits
-  /// for a long enough connection of its own, so it is asked whether it
-  /// would be due on one. Never throws.
-  Future<bool> _othersFirst() async {
+  /// about notifications where the screen asks it. While the tunnel is up
+  /// the rating card waits for a long enough connection of its own, so it
+  /// is asked whether it would be due on one. After the user's [stop] it is
+  /// asked about that stop. Never throws.
+  Future<bool> _othersFirst({
+    ({DateTime upSince, DateTime endedAt})? stop,
+  }) async {
     try {
       final context = host.context;
       final review = host._review;
@@ -390,10 +381,17 @@ class _HomeInviteCard {
       final billing = context.read<BillingState?>();
       final premium = host._premiumPrompt;
       if (review != null &&
-          await review.due(
-            enabled: ratingOn,
-            upSince: DateTime.now().subtract(ReviewPrompt.minSession),
-          )) {
+          await (stop == null
+              ? review.due(
+                  enabled: ratingOn,
+                  upSince: DateTime.now().subtract(ReviewPrompt.minSession),
+                )
+              : review.due(
+                  enabled: ratingOn,
+                  moment: ReviewMoment.afterStop,
+                  upSince: stop.upSince,
+                  endedAt: stop.endedAt,
+                ))) {
         return true;
       }
       if (billing != null &&
@@ -463,7 +461,7 @@ class _HomeInviteCard {
       if (!_mayShow(InviteSurface.afterDisconnect)) return;
       final rules = host.context.read<DeviceState?>()?.device?.invitePrompt;
       final review = host._review;
-      if (await _othersFirst()) return;
+      if (await _othersFirst(stop: stop)) return;
       final ratingDay = await review?.lastAskDay();
       if (!await p.due(
         rules: rules,

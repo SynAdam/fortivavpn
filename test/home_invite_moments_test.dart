@@ -8,6 +8,7 @@ import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/billing_service.dart';
 import 'package:fortiva_vpn/api/referral_service.dart';
 import 'package:fortiva_vpn/core/form_factor.dart';
+import 'package:fortiva_vpn/core/state/app_config_state.dart';
 import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/invite_events.dart';
 import 'package:fortiva_vpn/core/state/invite_prompt.dart';
@@ -19,6 +20,7 @@ import 'package:fortiva_vpn/core/state/review_prompt.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/in_app_message.dart';
+import 'package:fortiva_vpn/data/models/review_prompt_rules.dart';
 import 'package:fortiva_vpn/data/models/version_info.dart';
 import 'package:fortiva_vpn/screens/home_screen.dart';
 import 'package:fortiva_vpn/screens/invite_tree_intro_screen.dart';
@@ -93,6 +95,7 @@ void main() {
     MessageState? messages,
     FakeDedicated? dedicated,
     DateTime? claimOpenUntil,
+    AppConfigState? config,
   }) async {
     final vpn = FakeVpn(
       status,
@@ -110,11 +113,13 @@ void main() {
       device: await registeredDevice(
         inviteDevice(rules: rules, claimOpenUntil: claimOpenUntil),
       ),
-      config: await inviteConfig(
-        reviewPrompt: reviewOn,
-        referralRules: treeRules,
-        limitSheet: limitSheet,
-      ),
+      config:
+          config ??
+          await inviteConfig(
+            reviewPrompt: reviewOn,
+            referralRules: treeRules,
+            limitSheet: limitSheet,
+          ),
       billing: billing ?? FixedBilling(),
       referrals: referrals ?? CountingReferral(answer: shareStatus),
       review: review,
@@ -202,6 +207,275 @@ void main() {
     openSettings: () async => true,
     isTv: () => false,
   );
+
+  group('the rating card at its other moments (clients #585)', () {
+    ReviewPrompt ratingCard(List<int> asked, {ReviewPromptRules? rules}) =>
+        ReviewPrompt(
+          installer: () async => ReviewPrompt.playInstaller,
+          request: () async {
+            asked.add(1);
+            return null;
+          },
+          report: FakeReviewAskReport(),
+          rules: () => rules,
+        );
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({
+        ...inviteRecord(),
+        ...reviewRecord(),
+      });
+    });
+
+    testWidgets('is asked for right after the user stops a long checked '
+        'session, before the invite card', (tester) async {
+      final asked = <int>[];
+      await pumpReady(tester, review: ratingCard(asked), reviewOn: true);
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      await waitSeconds(tester, 1);
+      expect(asked, isEmpty);
+      await waitSeconds(tester, 2);
+      expect(asked, [1]);
+      expect(card, findsNothing);
+      await waitSeconds(tester, 30);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('waits for the tunnel to come down', (tester) async {
+      final asked = <int>[];
+      await pumpReady(
+        tester,
+        review: ratingCard(asked),
+        reviewOn: true,
+        teardown: const Duration(seconds: 5),
+      );
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      await waitSeconds(tester, 4);
+      expect(asked, isEmpty);
+      await waitSeconds(tester, 3);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not after a short session, and the invite card does not '
+        'give way to it then', (tester) async {
+      final asked = <int>[];
+      await pumpReady(
+        tester,
+        // Long enough for the invite card, not for the rating card.
+        rules: {...afterStopRules, 'min_session_minutes': 3},
+        review: ratingCard(asked),
+        reviewOn: true,
+        upFor: const Duration(minutes: 4),
+      );
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      await waitSeconds(tester, 15);
+      expect(asked, isEmpty);
+      expect(card, findsOneWidget);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not after a stop that was not the user\'s', (tester) async {
+      final asked = <int>[];
+      final r = await pumpReady(
+        tester,
+        review: ratingCard(asked),
+        reviewOn: true,
+      );
+      await waitSeconds(tester, 1);
+      r.vpn.become(VpnStatus.disconnected);
+      await waitSeconds(tester, 15);
+      expect(asked, isEmpty);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not when the app is hidden right after the stop', (
+      tester,
+    ) async {
+      final asked = <int>[];
+      await pumpReady(tester, review: ratingCard(asked), reviewOn: true);
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      hide(tester);
+      await waitSeconds(tester, 3);
+      bringBack(tester);
+      await waitSeconds(tester, 15);
+      expect(asked, isEmpty);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not after a stop while the backend holds the ask, and the '
+        'invite card shows instead', (tester) async {
+      final asked = <int>[];
+      await pumpReady(
+        tester,
+        review: ratingCard(asked, rules: const ReviewPromptRules(hold: true)),
+        reviewOn: true,
+      );
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      await waitSeconds(tester, 3);
+      expect(asked, isEmpty);
+      expect(card, findsOneWidget);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('is asked for soon after Premium starts, with the tunnel '
+        'down', (tester) async {
+      final asked = <int>[];
+      final review = ratingCard(asked);
+      await pumpReady(
+        tester,
+        review: review,
+        reviewOn: true,
+        status: VpnStatus.disconnected,
+      );
+      review.noteStanding(premium: false);
+      await waitSeconds(tester, 15);
+      expect(asked, isEmpty);
+      review.noteStanding(premium: true);
+      await waitSeconds(tester, 9);
+      expect(asked, isEmpty);
+      await waitSeconds(tester, 2);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('is asked for soon after good news while the tunnel is up '
+        'only a minute', (tester) async {
+      final asked = <int>[];
+      final review = ratingCard(asked);
+      await pumpReady(
+        tester,
+        review: review,
+        reviewOn: true,
+        upFor: const Duration(minutes: 1),
+      );
+      review.noteStanding(inviteBytes: 1 << 30);
+      await waitSeconds(tester, 1);
+      review.noteStanding(inviteBytes: 2 << 30);
+      await waitSeconds(tester, 11);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not for good news at rest after the user stopped a tunnel '
+        'that was not working', (tester) async {
+      final asked = <int>[];
+      final review = ratingCard(asked);
+      await pumpReady(tester, review: review, reviewOn: true, verified: false);
+      review.noteStanding(premium: false);
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      await waitSeconds(tester, 3);
+      review.noteStanding(premium: true);
+      await waitSeconds(tester, 20);
+      expect(asked, isEmpty);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('for good news at rest after the user stopped a working '
+        'tunnel, however short', (tester) async {
+      final asked = <int>[];
+      final review = ratingCard(asked);
+      await pumpReady(
+        tester,
+        review: review,
+        reviewOn: true,
+        upFor: const Duration(minutes: 1),
+      );
+      review.noteStanding(premium: false);
+      await waitSeconds(tester, 1);
+      await tapPower(tester);
+      await waitSeconds(tester, 3);
+      expect(asked, isEmpty);
+      review.noteStanding(premium: true);
+      await waitSeconds(tester, 11);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('good news waits for a config that arrives late, instead of '
+        'reading its switch as off', (tester) async {
+      final asked = <int>[];
+      final review = ratingCard(asked);
+      final answer = Completer<AppConfig>();
+      final config = AppConfigState(fetch: () => answer.future);
+      unawaited(config.load());
+      await pumpReady(
+        tester,
+        review: review,
+        reviewOn: true,
+        status: VpnStatus.disconnected,
+        config: config,
+      );
+      review.noteStanding(premium: false);
+      await waitSeconds(tester, 1);
+      review.noteStanding(premium: true);
+      await waitSeconds(tester, 20);
+      expect(asked, isEmpty);
+      answer.complete((await inviteConfig(reviewPrompt: true)).config!);
+      await waitSeconds(tester, 11);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('good news that comes while another page is on top is asked '
+        'for once it is gone', (tester) async {
+      final asked = <int>[];
+      final review = ratingCard(asked);
+      await pumpReady(
+        tester,
+        review: review,
+        reviewOn: true,
+        status: VpnStatus.disconnected,
+      );
+      review.noteStanding(premium: false);
+      await waitSeconds(tester, 1);
+      final navigator = Navigator.of(tester.element(find.byType(HomeScreen)));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Premium')),
+          ),
+        ),
+      );
+      await waitSeconds(tester, 1);
+      review.noteStanding(premium: true);
+      await waitSeconds(tester, 30);
+      expect(asked, isEmpty);
+      navigator.pop();
+      await waitSeconds(tester, 6);
+      expect(asked, [1]);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not for good news while the backend holds the ask', (
+      tester,
+    ) async {
+      final asked = <int>[];
+      final review = ratingCard(
+        asked,
+        rules: const ReviewPromptRules(hold: true),
+      );
+      await pumpReady(
+        tester,
+        review: review,
+        reviewOn: true,
+        status: VpnStatus.disconnected,
+      );
+      review.noteStanding(premium: false);
+      await waitSeconds(tester, 1);
+      review.noteStanding(premium: true);
+      await waitSeconds(tester, 20);
+      expect(asked, isEmpty);
+      await inviteHomeDone(tester);
+    });
+  });
 
   group('right after a good session ends', () {
     testWidgets('shows after the user stops a long checked session with the '
