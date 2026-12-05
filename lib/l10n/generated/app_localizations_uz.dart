@@ -1626,7 +1626,7 @@ class SUz extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Bu chatdagi savollarga AI yordamchi javob beradi. U savolingizni, shu chatni hamda qurilmangiz va ulanishingiz haqidagi maʼlumotlarni oladi.';
+      'Javoblarni biz nomimizdan ishlaydigan sunʼiy intellekt xizmati yozadi. U savolingizni, shu chatni hamda qurilmangiz va ulanishingiz haqidagi maʼlumotlarni oladi.';
 
   @override
   String get supportAiNoticeTeam =>

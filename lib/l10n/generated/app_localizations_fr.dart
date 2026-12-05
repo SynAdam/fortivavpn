@@ -1655,7 +1655,7 @@ class SFr extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Un assistant IA répond aux questions de ce chat. Il reçoit votre question, ce chat et des informations sur votre appareil et votre connexion.';
+      'Les réponses sont rédigées par un service d\'IA qui travaille pour notre compte. Il reçoit votre question, ce chat et des informations sur votre appareil et votre connexion.';
 
   @override
   String get supportAiNoticeTeam =>

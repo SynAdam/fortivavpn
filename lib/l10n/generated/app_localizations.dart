@@ -2649,10 +2649,10 @@ abstract class S {
   /// **'AI answers here'**
   String get supportAiNoticeTitle;
 
-  /// Body of the notice: an AI assistant answers in this chat, and what it gets with a question (the question, this chat, and facts about the device and the connection). Keep it as short as the English. Never name the AI service or its maker, because the provider may change.
+  /// Body of the notice: an AI service that works on our behalf writes the answers, and what it gets with a question (the question, this chat, and facts about the device and the connection). The wording follows section 1.5 of the privacy policy at fortivavpn.com/privacy: where the website has the policy in this language, the first sentence is the policy's own sentence. Keep the rest as short as the English. Never name the AI service or its maker, because the provider may change.
   ///
   /// In en, this message translates to:
-  /// **'An AI assistant answers questions in this chat. It gets your question, this chat and facts about your device and connection.'**
+  /// **'Answers are written by an AI service that works on our behalf. It gets your question, this chat and facts about your device and connection.'**
   String get supportAiNoticeBody;
 
   /// Second paragraph of the notice: what the Not now button does. The quoted words are the button's label (supportAiNoticeNotNow) and must match it.

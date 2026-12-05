@@ -1641,7 +1641,7 @@ class SPt extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Um assistente de IA responde às perguntas deste chat. Ele recebe a sua pergunta, este chat e informações sobre o seu aparelho e a sua conexão.';
+      'As respostas são escritas por um serviço de IA que trabalha em nosso nome. Ele recebe a sua pergunta, este chat e informações sobre o seu aparelho e a sua conexão.';
 
   @override
   String get supportAiNoticeTeam =>

@@ -420,7 +420,7 @@
   "supportAutomaticNotice": "回答は自動で作成されるため、誤りを含む場合があります。",
   "supportStaffNotice": "現在、自動回答は停止しています。メッセージはチームに届きます。",
   "supportAiNoticeTitle": "ここではAIが回答します",
-  "supportAiNoticeBody": "このチャットの質問にはAIアシスタントが回答します。AIは、質問内容、このチャット、端末と接続に関する情報を受け取ります。",
+  "supportAiNoticeBody": "回答は、当社のために働く AI サービスが書きます。このサービスは、質問内容、このチャット、端末と接続に関する情報を受け取ります。",
   "supportAiNoticeTeam": "メッセージをチームにだけ送るには、「後で」をタップしてください。",
   "supportAiNoticeNotNow": "後で",
   "supportAiNoticeAgree": "同意する",

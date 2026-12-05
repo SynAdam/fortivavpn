@@ -1642,7 +1642,7 @@ class SDe extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Ein KI-Assistent beantwortet die Fragen in diesem Chat. Er erhält deine Frage, diesen Chat und Angaben zu deinem Gerät und deiner Verbindung.';
+      'Die Antworten schreibt ein KI-Dienst, der in unserem Auftrag arbeitet. Er erhält deine Frage, diesen Chat und Angaben zu deinem Gerät und deiner Verbindung.';
 
   @override
   String get supportAiNoticeTeam =>

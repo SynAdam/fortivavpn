@@ -420,7 +420,7 @@
   "supportAutomaticNotice": "Yanıtlar otomatik olarak yazılır ve yanlış olabilir.",
   "supportStaffNotice": "Otomatik yanıtlar şu anda kapalı. Mesajlarınız ekibimize gider.",
   "supportAiNoticeTitle": "Burada yapay zekâ yanıtlar",
-  "supportAiNoticeBody": "Bu sohbetteki soruları bir yapay zekâ asistanı yanıtlar. Asistan sorunuzu, bu sohbeti ve cihazınız ile bağlantınızla ilgili bilgileri alır.",
+  "supportAiNoticeBody": "Yanıtları bizim adımıza çalışan bir yapay zekâ hizmeti yazar. Sorunuzu, bu sohbeti ve cihazınız ile bağlantınızla ilgili bilgileri alır.",
   "supportAiNoticeTeam": "Mesajlarınızı yalnızca ekibimize göndermek için \"Şimdi değil\"e dokunun.",
   "supportAiNoticeNotNow": "Şimdi değil",
   "supportAiNoticeAgree": "Kabul ediyorum",

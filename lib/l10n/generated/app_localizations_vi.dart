@@ -1603,7 +1603,7 @@ class SVi extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Một trợ lý AI trả lời các câu hỏi trong cuộc trò chuyện này. Trợ lý nhận câu hỏi của bạn, cuộc trò chuyện này và thông tin về thiết bị và kết nối của bạn.';
+      'Câu trả lời được viết bởi một dịch vụ AI làm việc thay mặt chúng tôi. Dịch vụ này nhận câu hỏi của bạn, cuộc trò chuyện này và thông tin về thiết bị và kết nối của bạn.';
 
   @override
   String get supportAiNoticeTeam =>

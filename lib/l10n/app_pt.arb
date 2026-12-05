@@ -420,7 +420,7 @@
   "supportAutomaticNotice": "As respostas são escritas automaticamente e podem estar erradas.",
   "supportStaffNotice": "As respostas automáticas estão desligadas no momento. Suas mensagens vão para nossa equipe.",
   "supportAiNoticeTitle": "Aqui, uma IA responde",
-  "supportAiNoticeBody": "Um assistente de IA responde às perguntas deste chat. Ele recebe a sua pergunta, este chat e informações sobre o seu aparelho e a sua conexão.",
+  "supportAiNoticeBody": "As respostas são escritas por um serviço de IA que trabalha em nosso nome. Ele recebe a sua pergunta, este chat e informações sobre o seu aparelho e a sua conexão.",
   "supportAiNoticeTeam": "Toque em \"Agora não\" para enviar suas mensagens só para a nossa equipe.",
   "supportAiNoticeNotNow": "Agora não",
   "supportAiNoticeAgree": "Concordo",

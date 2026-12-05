@@ -1605,7 +1605,7 @@ class SId extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Asisten AI menjawab pertanyaan di chat ini. Asisten ini menerima pertanyaan Anda, chat ini, serta informasi tentang perangkat dan koneksi Anda.';
+      'Jawaban ditulis oleh layanan AI yang bekerja atas nama kami. Layanan ini menerima pertanyaan Anda, chat ini, serta informasi tentang perangkat dan koneksi Anda.';
 
   @override
   String get supportAiNoticeTeam =>

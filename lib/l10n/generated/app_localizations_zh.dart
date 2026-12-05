@@ -1517,7 +1517,7 @@ class SZh extends S {
 
   @override
   String get supportAiNoticeBody =>
-      '本聊天中的问题由 AI 助手回答。它会收到您的问题、本聊天的内容，以及有关您的设备和连接的信息。';
+      '回复由代表我们工作的 AI 服务撰写。它会收到您的问题、本聊天的内容，以及有关您的设备和连接的信息。';
 
   @override
   String get supportAiNoticeTeam => '点击「以后再说」，您的消息将只发送给我们的团队。';

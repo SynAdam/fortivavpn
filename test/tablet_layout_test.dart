@@ -176,8 +176,22 @@ void main() {
             expect(rect.width, AppDesign.dialogMaxWidth);
             expect(rect.width, lessThan(ReadableWidth.maxWidth));
             expect(rect.center.dx, screen.size.width / 2);
-            // Its buttons still answer.
             final l10n = lookupS(Locale(language));
+            // The privacy policy link sits inside it, at the start of the
+            // line under the body: on the right in Persian.
+            final body = tester.getRect(find.text(l10n.supportAiNoticeBody));
+            final policy = tester.getRect(
+              find.byKey(SupportAiNotice.policyKey),
+            );
+            expect(rect.contains(policy.topLeft), isTrue);
+            expect(rect.contains(policy.bottomRight), isTrue);
+            expect(policy.top, greaterThanOrEqualTo(body.bottom));
+            if (language == 'fa') {
+              expect(policy.right, closeTo(body.right, 1));
+            } else {
+              expect(policy.left, closeTo(body.left, 1));
+            }
+            // Its buttons still answer.
             await tester.tap(find.text(l10n.supportAiNoticeNotNow));
             await tester.pumpAndSettle();
             expect(find.byType(SupportAiNotice), findsNothing);

@@ -1606,7 +1606,7 @@ class STr extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Bu sohbetteki soruları bir yapay zekâ asistanı yanıtlar. Asistan sorunuzu, bu sohbeti ve cihazınız ile bağlantınızla ilgili bilgileri alır.';
+      'Yanıtları bizim adımıza çalışan bir yapay zekâ hizmeti yazar. Sorunuzu, bu sohbeti ve cihazınız ile bağlantınızla ilgili bilgileri alır.';
 
   @override
   String get supportAiNoticeTeam =>

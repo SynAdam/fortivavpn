@@ -388,7 +388,7 @@ class _SupportScreenState extends State<SupportScreen> {
   /// Show the notice about the assistant and keep the answer. Null when it
   /// was closed without one.
   Future<bool?> _answerNotice(SupportState state) async {
-    final agree = await SupportAiNotice.ask(context);
+    final agree = await SupportAiNotice.ask(context, open: widget.open);
     if (agree != null) await state.chooseAssistant(agree: agree);
     return agree;
   }
@@ -396,7 +396,8 @@ class _SupportScreenState extends State<SupportScreen> {
   /// The line at the top after Not now: the notice again, and the
   /// assistant from now on after Agree. Not now again changes nothing.
   Future<void> _offerAssistant(SupportState state) async {
-    if (await SupportAiNotice.ask(context) == true && mounted) {
+    if (await SupportAiNotice.ask(context, open: widget.open) == true &&
+        mounted) {
       _markSwitch(true);
       await state.chooseAssistant(agree: true);
     }

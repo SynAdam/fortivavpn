@@ -181,6 +181,21 @@ const _ai = {
   'zh': 'AI',
 };
 
+/// How the notice's body writes "AI" where it differs from [_ai]. The
+/// body's first sentence is the privacy policy's own (section 1.5), and in
+/// these languages the policy writes AI another way.
+const _policyAi = {
+  'ar': 'ذكاء اصطناعي',
+  'hi': 'AI',
+  'ru': 'искусственного интеллекта',
+  'uk': 'штучного інтелекту',
+  'ur': 'AI',
+  'uz': 'sunʼiy intellekt',
+};
+
+/// The languages the app writes from right to left.
+const _rightToLeft = {'fa', 'ar', 'ur'};
+
 /// Names the app never shows: the AI service and its maker, because the
 /// service may change. Also as the app's languages write them in their own
 /// letters.
@@ -558,6 +573,7 @@ void main() {
       WidgetTester tester,
       _Backend backend, {
       Locale locale = const Locale('en'),
+      Future<void> Function(Uri url)? open,
     }) async {
       final state = await _ready(backend);
       await tester.pumpWidget(
@@ -569,7 +585,7 @@ void main() {
             theme: appThemeFor(locale),
             localizationsDelegates: S.localizationsDelegates,
             supportedLocales: S.supportedLocales,
-            home: const SupportScreen(),
+            home: SupportScreen(open: open),
           ),
         ),
       );
@@ -686,6 +702,136 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    // The page Settings, About, Privacy Policy opens: Persian has its own,
+    // and every other language reads the English page.
+    for (final (language, page) in [
+      ('en', 'https://fortivavpn.com/privacy'),
+      ('fa', 'https://fortivavpn.com/fa/privacy'),
+      ('ar', 'https://fortivavpn.com/privacy'),
+    ]) {
+      testWidgets(
+        '[$language] the notice links the privacy policy, and stays open '
+        'until the answer',
+        (tester) async {
+          final opened = <Uri>[];
+          final backend = _Backend();
+          final state = await pumpChat(
+            tester,
+            backend,
+            locale: Locale(language),
+            open: (url) async => opened.add(url),
+          );
+          final l10n = l10nOf(tester);
+          await write(tester, 'It does not connect');
+          expect(find.text(l10n.supportAiNoticeBody), findsOneWidget);
+          final policy = find.byKey(SupportAiNotice.policyKey);
+          expect(
+            find.descendant(
+              of: policy,
+              matching: find.text(l10n.privacyPolicy),
+            ),
+            findsOneWidget,
+          );
+
+          await tester.tap(policy);
+          await tester.pumpAndSettle();
+          expect(opened, [Uri.parse(page)]);
+          // Nothing is answered or sent by reading the policy.
+          expect(find.byType(SupportAiNotice), findsOneWidget);
+          expect(backend.sent, isEmpty);
+          expect(state.aiChoice, isNull);
+
+          await tester.tap(find.byKey(SupportAiNotice.agreeKey));
+          await tester.pumpAndSettle();
+          expect(backend.recipients, ['assistant']);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        variant: TargetPlatformVariant.all(),
+      );
+    }
+
+    testWidgets('without a link opener the policy opens outside the app, '
+        'as from Settings', (tester) async {
+      final launched = <String>[];
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(launcher, (call) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url'] as String);
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+      final backend = _Backend();
+      await pumpChat(tester, backend);
+      await write(tester, 'It does not connect');
+      await tester.tap(find.byKey(SupportAiNotice.policyKey));
+      await tester.pumpAndSettle();
+      expect(launched, ['https://fortivavpn.com/privacy']);
+      expect(find.byType(SupportAiNotice), findsOneWidget);
+      expect(backend.sent, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    // A small phone, 320 points wide, and larger text: the notice scrolls,
+    // and the link and both answers can still be pressed.
+    for (final language in _languages) {
+      testWidgets('[$language] the notice with its link fits a small phone '
+          'at large text', (tester) async {
+        tester.view.physicalSize = const Size(320, 568) * 2;
+        tester.view.devicePixelRatio = 2;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final opened = <Uri>[];
+        final backend = _Backend();
+        await pumpChat(
+          tester,
+          backend,
+          locale: Locale(language),
+          open: (url) async => opened.add(url),
+        );
+        await write(tester, 'It does not connect');
+        expect(tester.takeException(), isNull);
+        final policy = find.byKey(SupportAiNotice.policyKey);
+        await tester.ensureVisible(policy);
+        await tester.pumpAndSettle();
+        final screen = Offset.zero & const Size(320, 568);
+        final dialog = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(screen.contains(dialog.topLeft), isTrue);
+        expect(
+          screen.contains(dialog.bottomRight - const Offset(1, 1)),
+          isTrue,
+        );
+        final rect = tester.getRect(policy);
+        expect(rect.left, greaterThanOrEqualTo(dialog.left));
+        expect(rect.right, lessThanOrEqualTo(dialog.right));
+        await tester.tap(policy);
+        await tester.pumpAndSettle();
+        expect(opened, hasLength(1));
+        for (final key in [
+          SupportAiNotice.notNowKey,
+          SupportAiNotice.agreeKey,
+        ]) {
+          final button = tester.getRect(find.byKey(key));
+          expect(screen.contains(button.center), isTrue, reason: '$key');
+        }
+        await tester.tap(find.byKey(SupportAiNotice.notNowKey));
+        await tester.pumpAndSettle();
+        expect(backend.recipients, [SupportState.toTeamOnly]);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
 
     /// The chat opened the way the app opens it, in a window [width]
     /// points wide.
@@ -1196,7 +1342,6 @@ void main() {
         }
         for (final text in [
           l10n.supportAiNoticeTitle,
-          l10n.supportAiNoticeBody,
           l10n.supportAiTeamOnlyLine,
           l10n.supportAiAgreedLine,
         ]) {
@@ -1206,13 +1351,35 @@ void main() {
             reason: text,
           );
         }
+        expect(
+          l10n.supportAiNoticeBody,
+          contains(_policyAi[language] ?? ai),
+          reason: language,
+        );
+        // The link to the privacy policy, under the body, at the start of
+        // the line: on the right in a right-to-left language.
+        final policy = find.byKey(SupportAiNotice.policyKey);
+        expect(
+          find.descendant(of: policy, matching: find.text(l10n.privacyPolicy)),
+          findsOneWidget,
+        );
+        final bodyRect = tester.getRect(find.text(l10n.supportAiNoticeBody));
+        final policyRect = tester.getRect(policy);
+        expect(policyRect.top, greaterThanOrEqualTo(bodyRect.bottom));
+        if (_rightToLeft.contains(language)) {
+          expect(policyRect.right, closeTo(bodyRect.right, 1), reason: 'rtl');
+        } else {
+          expect(policyRect.left, closeTo(bodyRect.left, 1));
+        }
         if (language == 'en') {
           expect(l10n.supportAiNoticeTitle, 'AI answers here');
           expect(
             l10n.supportAiNoticeBody,
-            'An AI assistant answers questions in this chat. It gets your '
-            'question, this chat and facts about your device and connection.',
+            'Answers are written by an AI service that works on our behalf. '
+            'It gets your question, this chat and facts about your device '
+            'and connection.',
           );
+          expect(l10n.privacyPolicy, 'Privacy Policy');
           expect(
             l10n.supportAiNoticeTeam,
             'Tap "Not now" to send your messages only to our team.',

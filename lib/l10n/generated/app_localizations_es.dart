@@ -1641,7 +1641,7 @@ class SEs extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'Un asistente de IA responde a las preguntas de este chat. Recibe tu pregunta, este chat e información sobre tu dispositivo y tu conexión.';
+      'Las respuestas las escribe un servicio de IA que trabaja en nuestro nombre. Recibe tu pregunta, este chat e información sobre tu dispositivo y tu conexión.';
 
   @override
   String get supportAiNoticeTeam =>

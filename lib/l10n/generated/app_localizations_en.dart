@@ -1628,7 +1628,7 @@ class SEn extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'An AI assistant answers questions in this chat. It gets your question, this chat and facts about your device and connection.';
+      'Answers are written by an AI service that works on our behalf. It gets your question, this chat and facts about your device and connection.';
 
   @override
   String get supportAiNoticeTeam =>

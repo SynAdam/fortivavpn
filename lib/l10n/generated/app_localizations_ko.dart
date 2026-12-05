@@ -1539,7 +1539,7 @@ class SKo extends S {
 
   @override
   String get supportAiNoticeBody =>
-      '이 채팅의 질문에는 AI 도우미가 답변합니다. AI 도우미는 질문 내용, 이 채팅, 그리고 기기와 연결에 관한 정보를 받습니다.';
+      '답변은 저희를 대신해 일하는 AI 서비스가 작성합니다. 이 서비스는 질문 내용, 이 채팅, 그리고 기기와 연결에 관한 정보를 받습니다.';
 
   @override
   String get supportAiNoticeTeam => '메시지를 저희 팀에만 보내려면 \"나중에\"를 탭하세요.';

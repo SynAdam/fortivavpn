@@ -1540,7 +1540,7 @@ class SJa extends S {
 
   @override
   String get supportAiNoticeBody =>
-      'このチャットの質問にはAIアシスタントが回答します。AIは、質問内容、このチャット、端末と接続に関する情報を受け取ります。';
+      '回答は、当社のために働く AI サービスが書きます。このサービスは、質問内容、このチャット、端末と接続に関する情報を受け取ります。';
 
   @override
   String get supportAiNoticeTeam => 'メッセージをチームにだけ送るには、「後で」をタップしてください。';

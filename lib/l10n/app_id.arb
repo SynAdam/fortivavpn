@@ -420,7 +420,7 @@
   "supportAutomaticNotice": "Jawaban ditulis secara otomatis dan bisa saja salah.",
   "supportStaffNotice": "Jawaban otomatis sedang dimatikan. Pesan Anda akan diteruskan ke tim kami.",
   "supportAiNoticeTitle": "Di sini AI yang menjawab",
-  "supportAiNoticeBody": "Asisten AI menjawab pertanyaan di chat ini. Asisten ini menerima pertanyaan Anda, chat ini, serta informasi tentang perangkat dan koneksi Anda.",
+  "supportAiNoticeBody": "Jawaban ditulis oleh layanan AI yang bekerja atas nama kami. Layanan ini menerima pertanyaan Anda, chat ini, serta informasi tentang perangkat dan koneksi Anda.",
   "supportAiNoticeTeam": "Ketuk \"Nanti saja\" untuk mengirim pesan Anda hanya ke tim kami.",
   "supportAiNoticeNotNow": "Nanti saja",
   "supportAiNoticeAgree": "Setuju",
