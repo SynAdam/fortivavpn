@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/design_system.dart';
 import 'package:fortiva_vpn/core/desktop_core.dart';
@@ -18,8 +19,9 @@ import 'helpers/invite_home.dart';
 /// The look of Settings (lib/screens/settings_screen.dart) that the
 /// redesign set: sentence case headings, rows with a visible ripple, the
 /// diagnostics disclosure read with its switch, and the version in the
-/// language's own digits. What the rows do is pinned elsewhere
-/// (premium_entry_points_test, channel_link_test).
+/// language's own digits, and the website pages the About rows open. What
+/// the other rows do is pinned elsewhere (premium_entry_points_test,
+/// channel_link_test).
 void main() {
   setUpAll(
     () => PackageInfo.setMockInitialValues(
@@ -212,6 +214,40 @@ void main() {
       AppDesign.error,
     );
   });
+
+  // The site names Arabic by region, ar-ae, and has German and Japanese
+  // too. site_links_test checks every language.
+  for (final (locale, prefix) in [
+    ('en', ''),
+    ('ar', '/ar-ae'),
+    ('de', '/de'),
+    ('ja', '/ja'),
+  ]) {
+    testWidgets('[$locale] Privacy Policy and Website open the site in the '
+        'app\'s language', (tester) async {
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final launched = <String>[];
+      messenger.setMockMethodCallHandler(launcher, (call) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url'] as String);
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+
+      final s = await pump(tester, locale: locale);
+      await tester.tap(find.text(s.privacyPolicy));
+      await tester.pump();
+      await tester.tap(find.text(s.website));
+      await tester.pump();
+      expect(launched, [
+        'https://fortivavpn.com$prefix/privacy',
+        'https://fortivavpn.com$prefix/',
+      ]);
+    });
+  }
 
   testWidgets('Endpoint Analysis says what its screen shows and claims no '
       'leak monitoring', (tester) async {

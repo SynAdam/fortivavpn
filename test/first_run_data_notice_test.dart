@@ -236,10 +236,11 @@ void main() {
       expect(prefs.getString(DataNotice.prefKey), 'seen');
     });
 
-    testWidgets('the privacy policy opens, in the reader\'s language where '
-        'the site has it', (tester) async {
+    testWidgets('the privacy policy opens in the reader\'s language', (
+      tester,
+    ) async {
       screen(tester, const Size(360, 800));
-      var run = await pumpFirstRun(tester, prefs: closedOnNotice);
+      final run = await pumpFirstRun(tester, prefs: closedOnNotice);
       await tester.tap(find.text(en.privacyPolicy));
       await tester.pump();
       expect(run.opened, [Uri.parse('https://fortivavpn.com/privacy')]);
@@ -247,14 +248,23 @@ void main() {
       expect(run.done, isEmpty);
       expect(find.byType(DataNoticeScreen), findsOneWidget);
 
-      run = await pumpFirstRun(
-        tester,
-        prefs: {...closedOnNotice, 'pref_locale': 'fa'},
-        locale: const Locale('fa'),
-      );
-      await tester.tap(find.text(lookupS(const Locale('fa')).privacyPolicy));
-      await tester.pump();
-      expect(run.opened, [Uri.parse('https://fortivavpn.com/fa/privacy')]);
+      // The site names Chinese by its script, zh-hans. site_links_test
+      // checks every language.
+      for (final (language, page) in [
+        ('fa', 'https://fortivavpn.com/fa/privacy'),
+        ('ru', 'https://fortivavpn.com/ru/privacy'),
+        ('zh', 'https://fortivavpn.com/zh-hans/privacy'),
+      ]) {
+        final locale = Locale(language);
+        final run = await pumpFirstRun(
+          tester,
+          prefs: {...closedOnNotice, 'pref_locale': language},
+          locale: locale,
+        );
+        await tester.tap(find.text(lookupS(locale).privacyPolicy));
+        await tester.pump();
+        expect(run.opened, [Uri.parse(page)], reason: language);
+      }
     });
   });
 

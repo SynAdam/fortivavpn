@@ -1,36 +1,46 @@
-/// The site's home page for each app language that has its own, by the prefix
-/// the site serves it under. A language not listed here (de, ja) has no page
-/// on the site and opens the English page at the root.
-const _homePrefixes = {
+/// The prefix the website serves each app language under. English is at the
+/// root, with no prefix, and so is a language not listed here.
+///
+/// The site names some languages by region: the app's ar is ar-ae, fr is
+/// fr-fr, pt is pt-br and zh is zh-hans. An address under any other prefix,
+/// such as /ar/privacy, is a 404.
+const _sitePrefixes = {
   'ar': 'ar-ae',
-  'fr': 'fr-fr',
-  'pt': 'pt-br',
-  'zh': 'zh-hans',
+  'de': 'de',
   'es': 'es',
   'fa': 'fa',
+  'fr': 'fr-fr',
   'hi': 'hi',
   'id': 'id',
+  'ja': 'ja',
   'ko': 'ko',
+  'pt': 'pt-br',
   'ru': 'ru',
   'tr': 'tr',
   'uk': 'uk',
   'ur': 'ur',
   'uz': 'uz',
   'vi': 'vi',
+  'zh': 'zh-hans',
 };
+
+/// The pages the app opens that the site has in every language of
+/// [_sitePrefixes]: the home page and the privacy policy. Both answered
+/// under every prefix on 2026-12-05. Before adding a page here, check that
+/// it does.
+const _pagesInEveryLanguage = {'/', '/privacy'};
 
 /// The website's address for one of its pages, in the app's language.
 ///
-/// The site serves English at its root, and the address alone decides the
-/// page's language, so the app has to name it. The home page exists in the
-/// languages in [_homePrefixes]. The other page the app opens, /privacy, exists
-/// only in English and Persian, and an address under another prefix is a 404,
-/// so a reader of any other language gets the English page. [path] starts with
-/// a slash: `/` for the home page.
+/// The address alone decides the page's language, so the app has to name it.
+/// A page in [_pagesInEveryLanguage] opens under the language's prefix. A
+/// language the site does not have, and any other page, open the English
+/// page at the root, because a page the site lacks in a language would be a
+/// 404 there. [path] starts with a slash: `/` for the home page.
 Uri sitePage(String path, String languageCode) {
-  final prefix = path == '/'
-      ? _homePrefixes[languageCode]
-      : (languageCode == 'fa' ? 'fa' : null);
+  final prefix = _pagesInEveryLanguage.contains(path)
+      ? _sitePrefixes[languageCode]
+      : null;
   return Uri.parse(
     'https://fortivavpn.com${prefix == null ? '' : '/$prefix'}$path',
   );

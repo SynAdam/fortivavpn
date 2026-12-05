@@ -3,62 +3,64 @@ import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/utils/site_links.dart';
 
 void main() {
-  group('the Website tile', () {
-    // The address of the site's home page in each language it has. A language
-    // the site does not have opens the English page.
-    const home = {
-      'en': 'https://fortivavpn.com/',
-      'de': 'https://fortivavpn.com/',
-      'ja': 'https://fortivavpn.com/',
-      'ko': 'https://fortivavpn.com/ko/',
-      'fr': 'https://fortivavpn.com/fr-fr/',
-      'ar': 'https://fortivavpn.com/ar-ae/',
-      'ru': 'https://fortivavpn.com/ru/',
-      'fa': 'https://fortivavpn.com/fa/',
-      'tr': 'https://fortivavpn.com/tr/',
-      'hi': 'https://fortivavpn.com/hi/',
-      'ur': 'https://fortivavpn.com/ur/',
-      'pt': 'https://fortivavpn.com/pt-br/',
-      'es': 'https://fortivavpn.com/es/',
-      'id': 'https://fortivavpn.com/id/',
-      'vi': 'https://fortivavpn.com/vi/',
-      'uk': 'https://fortivavpn.com/uk/',
-      'uz': 'https://fortivavpn.com/uz/',
-      'zh': 'https://fortivavpn.com/zh-hans/',
-    };
+  // Where the site serves each language of the app. English is at the root.
+  // The site names ar, fr, pt and zh by region. Every one of these answered
+  // for the home page and the privacy policy on 2026-12-05.
+  const prefixes = {
+    'en': '',
+    'ar': '/ar-ae',
+    'de': '/de',
+    'es': '/es',
+    'fa': '/fa',
+    'fr': '/fr-fr',
+    'hi': '/hi',
+    'id': '/id',
+    'ja': '/ja',
+    'ko': '/ko',
+    'pt': '/pt-br',
+    'ru': '/ru',
+    'tr': '/tr',
+    'uk': '/uk',
+    'ur': '/ur',
+    'uz': '/uz',
+    'vi': '/vi',
+    'zh': '/zh-hans',
+  };
 
-    test('names every language of the app', () {
-      expect(home.keys.toSet(), LocaleState.supportedLanguages.keys.toSet());
-    });
+  test('names every language of the app', () {
+    expect(prefixes.keys.toSet(), LocaleState.supportedLanguages.keys.toSet());
+  });
 
-    for (final MapEntry(key: code, value: url) in home.entries) {
-      test('$code opens $url', () {
-        expect(sitePage('/', code).toString(), url);
+  group('the home page and the privacy policy', () {
+    for (final MapEntry(key: code, value: prefix) in prefixes.entries) {
+      test('[$code] open in the language, at fortivavpn.com$prefix/', () {
+        expect(
+          sitePage('/', code).toString(),
+          'https://fortivavpn.com$prefix/',
+        );
+        expect(
+          sitePage('/privacy', code).toString(),
+          'https://fortivavpn.com$prefix/privacy',
+        );
       });
     }
 
     test('a language the app does not know opens the English page', () {
       expect(sitePage('/', 'sv').toString(), 'https://fortivavpn.com/');
+      expect(
+        sitePage('/privacy', 'sv').toString(),
+        'https://fortivavpn.com/privacy',
+      );
     });
   });
 
-  group('a page the site has only in English and Persian', () {
-    test('Persian opens the Persian page under /fa/', () {
+  test('a page not known to be in every language opens in English', () {
+    for (final code in prefixes.keys) {
       expect(
-        sitePage('/privacy', 'fa').toString(),
-        'https://fortivavpn.com/fa/privacy',
+        sitePage('/english-only', code).toString(),
+        'https://fortivavpn.com/english-only',
+        reason: code,
       );
-    });
-
-    test('every other language opens the English page', () {
-      for (final code in LocaleState.supportedLanguages.keys) {
-        if (code == 'fa') continue;
-        expect(
-          sitePage('/privacy', code).toString(),
-          'https://fortivavpn.com/privacy',
-          reason: code,
-        );
-      }
-    });
+    }
   });
 }

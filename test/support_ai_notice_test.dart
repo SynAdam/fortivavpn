@@ -703,12 +703,13 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    // The page Settings, About, Privacy Policy opens: Persian has its own,
-    // and every other language reads the English page.
+    // The page Settings, About, Privacy Policy opens, in the app's language.
+    // The site names Arabic by region, ar-ae. site_links_test checks every
+    // language.
     for (final (language, page) in [
       ('en', 'https://fortivavpn.com/privacy'),
       ('fa', 'https://fortivavpn.com/fa/privacy'),
-      ('ar', 'https://fortivavpn.com/privacy'),
+      ('ar', 'https://fortivavpn.com/ar-ae/privacy'),
     ]) {
       testWidgets(
         '[$language] the notice links the privacy policy, and stays open '
