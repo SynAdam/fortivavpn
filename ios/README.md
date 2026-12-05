@@ -274,9 +274,10 @@ into every app.
   the build to Apple.
 - **The app on iOS 17 to 26.4, and Split View.** The app, the extension,
   the pods and FortivaCore declare iOS 17.0. Since the move to the UIScene
-  life cycle the app has been launched only on the iOS 26.5 and 27.2
-  simulators, on an iPhone and an iPad. Launch it once on an iOS 17
-  simulator before the first App Store submission. Xcode 27.2's
+  life cycle the app has been launched on the iOS 26.5 and 27.2
+  simulators, on an iPhone and an iPad, and on an iOS 17.5 simulator on
+  2026-12-03 and 2026-12-04, with no crash. To get the iOS 17.5 runtime
+  again: Xcode 27.2's
   `xcodebuild -downloadPlatform iOS -buildVersion 17.5` answers that iOS
   17.5 is not available for download, and Apple's file for that runtime
   needs a developer sign-in. Add it in Xcode's Components settings while
