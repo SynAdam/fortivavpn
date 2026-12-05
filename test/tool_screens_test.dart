@@ -142,6 +142,24 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('an upload that failed says timeout, not 0.0', (tester) async {
+      final speed = _FakeSpeed()
+        ..result = SpeedTestResult(
+          downloadMbps: 42.5,
+          uploadMbps: -1,
+          pingMs: 87,
+          timestamp: DateTime(2026, 12, 5),
+        );
+      await _pump(tester, const SpeedTestScreen(), speed: speed);
+
+      expect(find.text('timeout'), findsOneWidget);
+      expect(find.text('-1.0'), findsNothing);
+      expect(find.text('0.0'), findsNothing);
+      expect(find.text('Mbps'), findsOneWidget, reason: 'only the dial');
+      expect(find.text('42.5'), findsOneWidget);
+      expect(find.text('Test finished'), findsOneWidget);
+    });
+
     testWidgets('a run that ended with no result says so', (tester) async {
       final speed = _FakeSpeed()..phaseText = 'Error';
       await _pump(tester, const SpeedTestScreen(), speed: speed);

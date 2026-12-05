@@ -30,6 +30,7 @@ class SpeedTestScreen extends StatelessWidget {
     final running = speedTest.isRunning;
     final downloadMbps = result?.downloadMbps ?? 0.0;
     final pingMs = result?.pingMs;
+    final uploadFailed = result != null && result.uploadMbps < 0;
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
@@ -93,13 +94,18 @@ class SpeedTestScreen extends StatelessWidget {
                       child: _ResultTile(
                         icon: Icons.upload_rounded,
                         label: l10n.upload,
+                        // A failed upload says "timeout", as the ping tile
+                        // does, and never reads as 0.0 Mbps.
                         value: result == null
                             ? null
+                            : uploadFailed
+                            ? l10n.timeout
                             : NumberLocalizer.localizeAmount(
                                 result.uploadMbps.toStringAsFixed(1),
                                 context,
                               ),
-                        unit: l10n.speedTestUnit,
+                        unit: uploadFailed ? '' : l10n.speedTestUnit,
+                        muted: uploadFailed,
                       ),
                     ),
                     const SizedBox(width: AppDesign.space12),

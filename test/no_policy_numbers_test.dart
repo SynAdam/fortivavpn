@@ -201,10 +201,8 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'service grants.',
   ),
   'lib/services/speed_test_service.dart': (
-    hits: ['1000000', '1000000', '1000000'],
-    reason:
-        'Bits per megabit, and the size of the upload sample. A '
-        'measurement, not a policy.',
+    hits: ['1000000'],
+    reason: 'The size of the upload sample. A measurement, not a policy.',
   ),
   'lib/core/state/review_prompt.dart': (
     hits: [
