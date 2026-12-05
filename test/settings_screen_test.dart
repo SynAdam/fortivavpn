@@ -213,6 +213,20 @@ void main() {
     );
   });
 
+  testWidgets('Endpoint Analysis says what its screen shows and claims no '
+      'leak monitoring', (tester) async {
+    // The screen shows an IP address and where it is. It runs no leak
+    // test and watches nothing on its own, and the row's old subtitle,
+    // "IP transparency & leak monitoring", is in a store image.
+    final s = await pump(tester);
+    expect(s.privacyDashboardSubtitle, 'Your IP address and its location');
+    expect(find.text(s.privacyDashboardSubtitle), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('leak|monitor', caseSensitive: false)),
+      findsNothing,
+    );
+  });
+
   testWidgets('the version is in the language\'s own digits', (tester) async {
     await pump(tester, locale: 'fa');
     expect(find.textContaining('۱.۱۱.۰'), findsOneWidget);

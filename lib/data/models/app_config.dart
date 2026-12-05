@@ -421,10 +421,10 @@ class AppConfig {
   /// the backend did not say.
   final List<String>? bootstrapMirrors;
 
-  /// How many days copies of a deleted account stay in backups and
-  /// anonymous server logs. The delete-account confirmation names it. Null
-  /// when the backend did not say, and then the confirmation names no
-  /// number, so the promise is set by the backend alone.
+  /// How many days copies of a deleted account stay in our server logs.
+  /// The delete-account confirmation names it. Null when the backend did
+  /// not say, and then the confirmation names no number, so the promise is
+  /// set by the backend alone.
   final int? deletedDataRetentionDays;
 
   /// What the size probe measures, or null when it is off. See

@@ -388,7 +388,7 @@ class SPt extends S {
   String get privacyDashboard => 'Painel de Privacidade';
 
   @override
-  String get privacyDashboardSubtitle => 'Info IP e proteção contra vazamentos';
+  String get privacyDashboardSubtitle => 'Seu endereço IP e o local dele';
 
   @override
   String get connectionAnalyticsSubtitle => 'Histórico de sessões e gráficos';
@@ -440,12 +440,12 @@ class SPt extends S {
       other: '$days dias',
       one: '$days dia',
     );
-    return 'O registro da sua conta é removido imediatamente. Cópias em backups e registros anônimos do servidor são apagados em até $_temp0.';
+    return 'O registro da sua conta é removido imediatamente. Cópias nos registros dos nossos servidores são apagadas em até $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'O registro da sua conta é removido imediatamente. Cópias em backups e registros anônimos do servidor são apagados depois, nos prazos da nossa política de privacidade.';
+      'O registro da sua conta é removido imediatamente. Cópias nos registros dos nossos servidores são apagadas depois, nos prazos da nossa política de privacidade.';
 
   @override
   String get deleteAccountCancel => 'Manter minha conta';

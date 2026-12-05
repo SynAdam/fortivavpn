@@ -385,7 +385,7 @@ class SHi extends S {
   String get privacyDashboard => 'गोपनीयता डैशबोर्ड';
 
   @override
-  String get privacyDashboardSubtitle => 'IP जानकारी और लीक सुरक्षा';
+  String get privacyDashboardSubtitle => 'आपका IP पता और उसकी जगह';
 
   @override
   String get connectionAnalyticsSubtitle => 'सत्र इतिहास और चार्ट';
@@ -437,12 +437,12 @@ class SHi extends S {
       other: '$days दिनों',
       one: '$days दिन',
     );
-    return 'आपका खाता रिकॉर्ड तुरंत हटा दिया जाता है। बैकअप में मौजूद प्रतियाँ और गुमनाम सर्वर लॉग $_temp0 के भीतर मिटा दिए जाते हैं।';
+    return 'आपका खाता रिकॉर्ड तुरंत हटा दिया जाता है। हमारे सर्वर लॉग में मौजूद प्रतियाँ $_temp0 के भीतर मिटा दी जाती हैं।';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'आपका खाता रिकॉर्ड तुरंत हटा दिया जाता है। बैकअप में मौजूद प्रतियाँ और गुमनाम सर्वर लॉग बाद में, हमारी निजता नीति में बताई गई अवधि के भीतर, मिटा दिए जाते हैं।';
+      'आपका खाता रिकॉर्ड तुरंत हटा दिया जाता है। हमारे सर्वर लॉग में मौजूद प्रतियाँ बाद में, हमारी निजता नीति में बताई गई अवधि के भीतर, मिटा दी जाती हैं।';
 
   @override
   String get deleteAccountCancel => 'मेरा खाता रहने दें';

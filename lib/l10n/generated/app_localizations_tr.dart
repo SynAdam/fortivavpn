@@ -386,7 +386,7 @@ class STr extends S {
   String get privacyDashboard => 'Gizlilik Panosu';
 
   @override
-  String get privacyDashboardSubtitle => 'IP bilgisi ve sızıntı koruması';
+  String get privacyDashboardSubtitle => 'IP adresiniz ve konumu';
 
   @override
   String get connectionAnalyticsSubtitle => 'Oturum geçmişi ve grafikler';
@@ -432,12 +432,12 @@ class STr extends S {
 
   @override
   String deleteAccountConfirmRetention(int days) {
-    return 'Hesap kaydınız hemen silinir. Yedeklerdeki kopyalar ve anonim sunucu kayıtları $days gün içinde temizlenir.';
+    return 'Hesap kaydınız hemen silinir. Sunucu kayıtlarımızdaki kopyalar $days gün içinde temizlenir.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Hesap kaydınız hemen silinir. Yedeklerdeki kopyalar ve anonim sunucu kayıtları daha sonra, gizlilik politikamızdaki sürelere göre temizlenir.';
+      'Hesap kaydınız hemen silinir. Sunucu kayıtlarımızdaki kopyalar daha sonra, gizlilik politikamızdaki sürelere göre temizlenir.';
 
   @override
   String get deleteAccountCancel => 'Hesabımı koru';

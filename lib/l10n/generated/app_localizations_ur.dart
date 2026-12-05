@@ -385,7 +385,7 @@ class SUr extends S {
   String get privacyDashboard => 'پرائیویسی ڈیش بورڈ';
 
   @override
-  String get privacyDashboardSubtitle => 'IP معلومات اور لیک تحفظ';
+  String get privacyDashboardSubtitle => 'آپ کا IP ایڈریس اور اس کا مقام';
 
   @override
   String get connectionAnalyticsSubtitle => 'سیشن تاریخ اور چارٹس';
@@ -432,12 +432,12 @@ class SUr extends S {
 
   @override
   String deleteAccountConfirmRetention(int days) {
-    return 'آپ کا اکاؤنٹ ریکارڈ فوراً ہٹا دیا جاتا ہے۔ بیک اپ میں موجود نقول اور گمنام سرور لاگز $days دن کے اندر مٹا دیے جاتے ہیں۔';
+    return 'آپ کا اکاؤنٹ ریکارڈ فوراً ہٹا دیا جاتا ہے۔ ہمارے سرور لاگز میں موجود نقول $days دن کے اندر مٹا دی جاتی ہیں۔';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'آپ کا اکاؤنٹ ریکارڈ فوراً ہٹا دیا جاتا ہے۔ بیک اپ میں موجود نقول اور گمنام سرور لاگز بعد میں، ہماری پرائیویسی پالیسی میں بتائی گئی مدت کے اندر، مٹا دیے جاتے ہیں۔';
+      'آپ کا اکاؤنٹ ریکارڈ فوراً ہٹا دیا جاتا ہے۔ ہمارے سرور لاگز میں موجود نقول بعد میں، ہماری پرائیویسی پالیسی میں بتائی گئی مدت کے اندر، مٹا دی جاتی ہیں۔';
 
   @override
   String get deleteAccountCancel => 'میرا اکاؤنٹ رہنے دیں';

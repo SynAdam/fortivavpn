@@ -388,7 +388,7 @@ class SUz extends S {
   String get privacyDashboard => 'Ulanish nuqtasi tahlili';
 
   @override
-  String get privacyDashboardSubtitle => 'IP shaffofligi va sizish nazorati';
+  String get privacyDashboardSubtitle => 'IP manzilingiz va uning joylashuvi';
 
   @override
   String get connectionAnalyticsSubtitle => 'Seanslar tarixi va hisobotlar';
@@ -440,12 +440,12 @@ class SUz extends S {
       other: '$days kun',
       one: '$days kun',
     );
-    return 'Hisob yozuvingiz darhol oʻchiriladi. Zaxira nusxalar va anonim server jurnallaridagi nusxalar $_temp0 ichida tozalanadi.';
+    return 'Hisob yozuvingiz darhol oʻchiriladi. Server jurnallarimizdagi nusxalar $_temp0 ichida tozalanadi.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Hisob yozuvingiz darhol oʻchiriladi. Zaxira nusxalar va anonim server jurnallaridagi nusxalar keyinroq, maxfiylik siyosatimizdagi jadval boʻyicha tozalanadi.';
+      'Hisob yozuvingiz darhol oʻchiriladi. Server jurnallarimizdagi nusxalar keyinroq, maxfiylik siyosatimizdagi jadval boʻyicha tozalanadi.';
 
   @override
   String get deleteAccountCancel => 'Hisobimni saqlab qolish';

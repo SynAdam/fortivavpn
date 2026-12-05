@@ -380,7 +380,7 @@ class SJa extends S {
   String get privacyDashboard => 'プライバシーダッシュボード';
 
   @override
-  String get privacyDashboardSubtitle => 'IP情報 & リーク保護';
+  String get privacyDashboardSubtitle => 'IPアドレスとその場所';
 
   @override
   String get connectionAnalyticsSubtitle => 'セッション履歴 & チャート';
@@ -425,12 +425,12 @@ class SJa extends S {
 
   @override
   String deleteAccountConfirmRetention(int days) {
-    return 'アカウントの記録はただちに削除されます。バックアップ内の複製と匿名のサーバーログは $days 日以内に消去されます。';
+    return 'アカウントの記録はただちに削除されます。当社サーバーのログにある複製は $days 日以内に消去されます。';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'アカウントの記録はただちに削除されます。バックアップ内の複製と匿名のサーバーログは、プライバシーポリシーに定める期間内に消去されます。';
+      'アカウントの記録はただちに削除されます。当社サーバーのログにある複製は、プライバシーポリシーに定める期間内に消去されます。';
 
   @override
   String get deleteAccountCancel => 'アカウントを残す';

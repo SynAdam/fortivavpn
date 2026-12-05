@@ -388,8 +388,7 @@ class SEs extends S {
   String get privacyDashboard => 'Análisis del punto de conexión';
 
   @override
-  String get privacyDashboardSubtitle =>
-      'Transparencia de IP y monitoreo de fugas';
+  String get privacyDashboardSubtitle => 'Tu dirección IP y su ubicación';
 
   @override
   String get connectionAnalyticsSubtitle => 'Historial de sesiones y reportes';
@@ -441,12 +440,12 @@ class SEs extends S {
       other: '$days días',
       one: '$days día',
     );
-    return 'El registro de tu cuenta se elimina de inmediato. Las copias en los respaldos y los registros anónimos del servidor se borran en un plazo de $_temp0.';
+    return 'El registro de tu cuenta se elimina de inmediato. Las copias en los registros de nuestros servidores se borran en un plazo de $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'El registro de tu cuenta se elimina de inmediato. Las copias en los respaldos y los registros anónimos del servidor se borran más adelante, según los plazos de nuestra política de privacidad.';
+      'El registro de tu cuenta se elimina de inmediato. Las copias en los registros de nuestros servidores se borran más adelante, según los plazos de nuestra política de privacidad.';
 
   @override
   String get deleteAccountCancel => 'Conservar mi cuenta';

@@ -384,7 +384,7 @@ class SAr extends S {
   String get privacyDashboard => 'لوحة الخصوصية';
 
   @override
-  String get privacyDashboardSubtitle => 'معلومات IP وحماية التسرب';
+  String get privacyDashboardSubtitle => 'عنوان IP الخاص بك وموقعه';
 
   @override
   String get connectionAnalyticsSubtitle => 'سجل الجلسات والرسوم البيانية';
@@ -438,12 +438,12 @@ class SAr extends S {
       two: 'يومين',
       one: 'يوم واحد',
     );
-    return 'يُحذف سجل حسابك فورًا. أما النسخ الموجودة في النسخ الاحتياطية وسجلات الخادم المجهولة فتُمحى خلال $_temp0.';
+    return 'يُحذف سجل حسابك فورًا. أما النسخ الموجودة في سجلات خوادمنا فتُمحى خلال $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'يُحذف سجل حسابك فورًا. أما النسخ الموجودة في النسخ الاحتياطية وسجلات الخادم المجهولة فتُمحى لاحقًا، ضمن المدة المذكورة في سياسة الخصوصية.';
+      'يُحذف سجل حسابك فورًا. أما النسخ الموجودة في سجلات خوادمنا فتُمحى لاحقًا، ضمن المدة المذكورة في سياسة الخصوصية.';
 
   @override
   String get deleteAccountCancel => 'الاحتفاظ بحسابي';

@@ -837,10 +837,10 @@ abstract class S {
   /// **'Endpoint Analysis'**
   String get privacyDashboard;
 
-  /// No description provided for @privacyDashboardSubtitle.
+  /// In Settings, under the Endpoint Analysis row. Say that the screen shows your IP address and its location, in the same words as the screen's IP address and Location labels. Never say leak, protection or monitoring. Do not say that websites see this address: while connected it can be the phone's own address.
   ///
   /// In en, this message translates to:
-  /// **'IP transparency & leak monitoring'**
+  /// **'Your IP address and its location'**
   String get privacyDashboardSubtitle;
 
   /// No description provided for @connectionAnalyticsSubtitle.
@@ -921,16 +921,16 @@ abstract class S {
   /// **'This removes your device registration, the credentials made for this device on our servers, and your support chat messages. Your connection history on this phone is erased too.\n\nThis cannot be undone. You can start again at any time by reopening the app.'**
   String get deleteAccountConfirmBody;
 
-  /// Shown when GET /api/v1/app/config sends deleted_data_retention_days.
+  /// In the Delete account dialog, shown when GET /api/v1/app/config sends deleted_data_retention_days. Says what the privacy policy says in sections 4 and 6.3. There are no database backups, and the server logs hold network addresses, so never mention backups and never call the logs anonymous.
   ///
   /// In en, this message translates to:
-  /// **'Your account record is removed immediately. Copies in backups and anonymous server logs are cleared within {days, plural, one{{days} day} other{{days} days}}.'**
+  /// **'Your account record is removed immediately. Copies in our server logs are cleared within {days, plural, one{{days} day} other{{days} days}}.'**
   String deleteAccountConfirmRetention(int days);
 
-  /// Shown when the backend sends no retention period. Names no number.
+  /// In the Delete account dialog, shown when the backend sends no retention period. Names no number. As deleteAccountConfirmRetention: never mention backups and never call the server logs anonymous.
   ///
   /// In en, this message translates to:
-  /// **'Your account record is removed immediately. Copies in backups and anonymous server logs are cleared later, on the schedule in our privacy policy.'**
+  /// **'Your account record is removed immediately. Copies in our server logs are cleared later, on the schedule in our privacy policy.'**
   String get deleteAccountConfirmRetentionNoDays;
 
   /// No description provided for @deleteAccountCancel.

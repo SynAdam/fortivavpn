@@ -54,9 +54,11 @@ import 'analytics_screen.dart';
 import 'speed_test_screen.dart';
 
 /// The line in the delete-account confirmation that says how long copies
-/// in backups and anonymous server logs are kept: the number of days the
-/// backend sends (deleted_data_retention_days in GET /api/v1/app/config),
-/// or text that names no number when it sends none.
+/// in our server logs are kept: the number of days the backend sends
+/// (deleted_data_retention_days in GET /api/v1/app/config), or text that
+/// names no number when it sends none. There are no database backups, and
+/// the logs hold network addresses, so the line names neither backups nor
+/// anonymous logs (privacy policy, sections 4 and 6.3).
 ///
 /// The backend's privacy policy states the same setting, so the two
 /// cannot disagree. The app used to say 30 days on its own.

@@ -388,7 +388,7 @@ class SVi extends S {
   String get privacyDashboard => 'Phân tích điểm cuối';
 
   @override
-  String get privacyDashboardSubtitle => 'Minh bạch IP và giám sát rò rỉ';
+  String get privacyDashboardSubtitle => 'Địa chỉ IP và vị trí của bạn';
 
   @override
   String get connectionAnalyticsSubtitle => 'Lịch sử phiên và báo cáo';
@@ -439,12 +439,12 @@ class SVi extends S {
       locale: localeName,
       other: '$days ngày',
     );
-    return 'Hồ sơ tài khoản của bạn được xóa ngay lập tức. Các bản sao trong bản sao lưu và nhật ký máy chủ ẩn danh được xóa trong vòng $_temp0.';
+    return 'Hồ sơ tài khoản của bạn được xóa ngay lập tức. Các bản sao trong nhật ký máy chủ của chúng tôi được xóa trong vòng $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Hồ sơ tài khoản của bạn được xóa ngay lập tức. Các bản sao trong bản sao lưu và nhật ký máy chủ ẩn danh được xóa sau đó, theo lịch trong chính sách quyền riêng tư của chúng tôi.';
+      'Hồ sơ tài khoản của bạn được xóa ngay lập tức. Các bản sao trong nhật ký máy chủ của chúng tôi được xóa sau đó, theo lịch trong chính sách quyền riêng tư của chúng tôi.';
 
   @override
   String get deleteAccountCancel => 'Giữ tài khoản của tôi';

@@ -386,7 +386,7 @@ class SRu extends S {
   String get privacyDashboard => 'Панель конфиденциальности';
 
   @override
-  String get privacyDashboardSubtitle => 'IP-информация и защита от утечек';
+  String get privacyDashboardSubtitle => 'Ваш IP-адрес и его местоположение';
 
   @override
   String get connectionAnalyticsSubtitle => 'История сеансов и графики';
@@ -440,12 +440,12 @@ class SRu extends S {
       few: '$days дней',
       one: '$days дня',
     );
-    return 'Запись вашего аккаунта удаляется сразу. Копии в резервных копиях и анонимные логи серверов стираются в течение $_temp0.';
+    return 'Запись вашего аккаунта удаляется сразу. Копии в логах наших серверов стираются в течение $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Запись вашего аккаунта удаляется сразу. Копии в резервных копиях и анонимные логи серверов стираются позже, в сроки, указанные в нашей политике конфиденциальности.';
+      'Запись вашего аккаунта удаляется сразу. Копии в логах наших серверов стираются позже, в сроки, указанные в нашей политике конфиденциальности.';
 
   @override
   String get deleteAccountCancel => 'Оставить аккаунт';

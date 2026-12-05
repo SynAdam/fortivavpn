@@ -379,7 +379,7 @@ class SZh extends S {
   String get privacyDashboard => '端点分析';
 
   @override
-  String get privacyDashboardSubtitle => 'IP 透明度与泄漏监测';
+  String get privacyDashboardSubtitle => '您的 IP 地址及其位置';
 
   @override
   String get connectionAnalyticsSubtitle => '会话历史与报告';
@@ -429,12 +429,12 @@ class SZh extends S {
       locale: localeName,
       other: '$days 天',
     );
-    return '您的账户记录会立即删除。备份中的副本和匿名服务器日志会在 $_temp0 内清除。';
+    return '您的账户记录会立即删除。我们服务器日志中的副本会在 $_temp0 内清除。';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      '您的账户记录会立即删除。备份中的副本和匿名服务器日志会稍后按照我们隐私政策中的时间安排清除。';
+      '您的账户记录会立即删除。我们服务器日志中的副本会稍后按照我们隐私政策中的时间安排清除。';
 
   @override
   String get deleteAccountCancel => '保留我的账户';

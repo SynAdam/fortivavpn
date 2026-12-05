@@ -388,8 +388,7 @@ class SId extends S {
   String get privacyDashboard => 'Analisis Endpoint';
 
   @override
-  String get privacyDashboardSubtitle =>
-      'Transparansi IP & pemantauan kebocoran';
+  String get privacyDashboardSubtitle => 'Alamat IP Anda dan lokasinya';
 
   @override
   String get connectionAnalyticsSubtitle => 'Riwayat sesi & laporan';
@@ -440,12 +439,12 @@ class SId extends S {
       locale: localeName,
       other: '$days hari',
     );
-    return 'Catatan akun Anda langsung dihapus. Salinan di cadangan dan log server anonim dibersihkan dalam $_temp0.';
+    return 'Catatan akun Anda langsung dihapus. Salinan di log server kami dibersihkan dalam $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Catatan akun Anda langsung dihapus. Salinan di cadangan dan log server anonim dibersihkan kemudian, sesuai jadwal dalam kebijakan privasi kami.';
+      'Catatan akun Anda langsung dihapus. Salinan di log server kami dibersihkan kemudian, sesuai jadwal dalam kebijakan privasi kami.';
 
   @override
   String get deleteAccountCancel => 'Pertahankan akun saya';

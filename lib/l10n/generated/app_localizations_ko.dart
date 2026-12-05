@@ -380,7 +380,7 @@ class SKo extends S {
   String get privacyDashboard => '개인정보 대시보드';
 
   @override
-  String get privacyDashboardSubtitle => 'IP 정보 & 유출 방지';
+  String get privacyDashboardSubtitle => '내 IP 주소와 위치';
 
   @override
   String get connectionAnalyticsSubtitle => '세션 기록 & 차트';
@@ -425,12 +425,12 @@ class SKo extends S {
 
   @override
   String deleteAccountConfirmRetention(int days) {
-    return '계정 기록은 즉시 삭제됩니다. 백업본과 익명 서버 로그는 $days일 이내에 지워집니다.';
+    return '계정 기록은 즉시 삭제됩니다. 저희 서버 로그에 남은 사본은 $days일 이내에 지워집니다.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      '계정 기록은 즉시 삭제됩니다. 백업본과 익명 서버 로그는 개인정보 처리방침에서 정한 기간 안에 지워집니다.';
+      '계정 기록은 즉시 삭제됩니다. 저희 서버 로그에 남은 사본은 개인정보 처리방침에서 정한 기간 안에 지워집니다.';
 
   @override
   String get deleteAccountCancel => '계정 유지';

@@ -428,9 +428,24 @@ void main() {
     testWidgets('names the days the backend sends', (tester) async {
       expect(
         await _textIn(tester, 'en', (c) => deleteAccountRetentionText(c, 14)),
-        'Your account record is removed immediately. Copies in backups and '
-        'anonymous server logs are cleared within 14 days.',
+        'Your account record is removed immediately. Copies in our server '
+        'logs are cleared within 14 days.',
       );
+    });
+
+    testWidgets('names no backups and no anonymous logs', (tester) async {
+      // The privacy policy, sections 4 and 6.3: there are no database
+      // backups, and the short-term server logs hold network addresses.
+      for (final days in [14, null]) {
+        final text = await _textIn(
+          tester,
+          'en',
+          (c) => deleteAccountRetentionText(c, days),
+        );
+        expect(text, contains('our server logs'), reason: '$days');
+        expect(text, isNot(contains('backup')), reason: '$days');
+        expect(text, isNot(contains('anonymous')), reason: '$days');
+      }
     });
 
     testWidgets('one day reads in the singular', (tester) async {

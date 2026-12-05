@@ -391,8 +391,7 @@ class SFr extends S {
   String get privacyDashboard => 'Tableau de bord de confidentialité';
 
   @override
-  String get privacyDashboardSubtitle =>
-      'Info IP et protection contre les fuites';
+  String get privacyDashboardSubtitle => 'Votre adresse IP et son emplacement';
 
   @override
   String get connectionAnalyticsSubtitle =>
@@ -445,12 +444,12 @@ class SFr extends S {
       other: '$days jours',
       one: '$days jour',
     );
-    return 'Votre fiche de compte est supprimée immédiatement. Les copies présentes dans les sauvegardes et les journaux serveur anonymes sont effacées sous $_temp0.';
+    return 'Votre fiche de compte est supprimée immédiatement. Les copies présentes dans les journaux de nos serveurs sont effacées sous $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Votre fiche de compte est supprimée immédiatement. Les copies présentes dans les sauvegardes et les journaux serveur anonymes sont effacées plus tard, dans les délais indiqués par notre politique de confidentialité.';
+      'Votre fiche de compte est supprimée immédiatement. Les copies présentes dans les journaux de nos serveurs sont effacées plus tard, dans les délais indiqués par notre politique de confidentialité.';
 
   @override
   String get deleteAccountCancel => 'Garder mon compte';

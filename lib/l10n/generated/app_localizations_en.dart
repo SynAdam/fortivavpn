@@ -386,7 +386,7 @@ class SEn extends S {
   String get privacyDashboard => 'Endpoint Analysis';
 
   @override
-  String get privacyDashboardSubtitle => 'IP transparency & leak monitoring';
+  String get privacyDashboardSubtitle => 'Your IP address and its location';
 
   @override
   String get connectionAnalyticsSubtitle => 'Session history & reports';
@@ -438,12 +438,12 @@ class SEn extends S {
       other: '$days days',
       one: '$days day',
     );
-    return 'Your account record is removed immediately. Copies in backups and anonymous server logs are cleared within $_temp0.';
+    return 'Your account record is removed immediately. Copies in our server logs are cleared within $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Your account record is removed immediately. Copies in backups and anonymous server logs are cleared later, on the schedule in our privacy policy.';
+      'Your account record is removed immediately. Copies in our server logs are cleared later, on the schedule in our privacy policy.';
 
   @override
   String get deleteAccountCancel => 'Keep my account';

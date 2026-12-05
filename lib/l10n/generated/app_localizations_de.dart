@@ -388,7 +388,7 @@ class SDe extends S {
   String get privacyDashboard => 'Datenschutz-Dashboard';
 
   @override
-  String get privacyDashboardSubtitle => 'IP-Info & Leak-Schutz';
+  String get privacyDashboardSubtitle => 'Deine IP-Adresse und ihr Standort';
 
   @override
   String get connectionAnalyticsSubtitle => 'Sitzungsverlauf & Diagramme';
@@ -440,12 +440,12 @@ class SDe extends S {
       other: '$days Tagen',
       one: '$days Tag',
     );
-    return 'Dein Kontodatensatz wird sofort entfernt. Kopien in Backups und anonyme Serverprotokolle werden innerhalb von $_temp0 gelöscht.';
+    return 'Dein Kontodatensatz wird sofort entfernt. Kopien in unseren Serverprotokollen werden innerhalb von $_temp0 gelöscht.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Dein Kontodatensatz wird sofort entfernt. Kopien in Backups und anonyme Serverprotokolle werden später gelöscht, innerhalb der Fristen in unserer Datenschutzerklärung.';
+      'Dein Kontodatensatz wird sofort entfernt. Kopien in unseren Serverprotokollen werden später gelöscht, innerhalb der Fristen in unserer Datenschutzerklärung.';
 
   @override
   String get deleteAccountCancel => 'Konto behalten';

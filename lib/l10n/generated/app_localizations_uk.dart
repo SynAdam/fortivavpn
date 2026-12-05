@@ -387,7 +387,7 @@ class SUk extends S {
   String get privacyDashboard => 'Аналіз кінцевої точки';
 
   @override
-  String get privacyDashboardSubtitle => 'Прозорість IP і контроль витоків';
+  String get privacyDashboardSubtitle => 'Ваша IP-адреса та її розташування';
 
   @override
   String get connectionAnalyticsSubtitle => 'Історія сеансів і звіти';
@@ -441,12 +441,12 @@ class SUk extends S {
       few: '$days днів',
       one: '$days дня',
     );
-    return 'Ваш обліковий запис видаляється одразу. Копії в резервних копіях і анонімних журналах серверів очищаються протягом $_temp0.';
+    return 'Ваш обліковий запис видаляється одразу. Копії в журналах наших серверів очищаються протягом $_temp0.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'Ваш обліковий запис видаляється одразу. Копії в резервних копіях і анонімних журналах серверів очищаються пізніше, у строки, вказані в нашій політиці конфіденційності.';
+      'Ваш обліковий запис видаляється одразу. Копії в журналах наших серверів очищаються пізніше, у строки, вказані в нашій політиці конфіденційності.';
 
   @override
   String get deleteAccountCancel => 'Залишити обліковий запис';

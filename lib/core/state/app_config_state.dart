@@ -184,10 +184,10 @@ class AppConfigState extends ChangeNotifier {
     return Uri.tryParse(url) ?? Uri.parse(PlatformVersion.supportChannelUrl);
   }
 
-  /// How many days copies of a deleted account stay in backups and
-  /// anonymous server logs, or null when the backend has not said in this
-  /// run of the app. Not kept between launches: without a fresh answer the
-  /// delete-account confirmation names no number.
+  /// How many days copies of a deleted account stay in our server logs, or
+  /// null when the backend has not said in this run of the app. Not kept
+  /// between launches: without a fresh answer the delete-account
+  /// confirmation names no number.
   int? get deletedDataRetentionDays => _config?.deletedDataRetentionDays;
 
   /// What the size probe measures, or null when it is off or no config has

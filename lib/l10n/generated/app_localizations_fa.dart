@@ -388,7 +388,7 @@ class SFa extends S {
   String get privacyDashboard => 'داشبورد حریم خصوصی';
 
   @override
-  String get privacyDashboardSubtitle => 'اطلاعات IP و محافظت از نشت';
+  String get privacyDashboardSubtitle => 'آدرس آی‌پی شما و موقعیت آن';
 
   @override
   String get connectionAnalyticsSubtitle => 'تاریخچه جلسات و نمودارها';
@@ -434,12 +434,12 @@ class SFa extends S {
 
   @override
   String deleteAccountConfirmRetention(int days) {
-    return 'پرونده حساب شما بی‌درنگ حذف می‌شود. نسخه‌های موجود در پشتیبان‌گیری و گزارش‌های ناشناس سرور ظرف $days روز پاک می‌شوند.';
+    return 'پرونده حساب شما بی‌درنگ حذف می‌شود. نسخه‌های موجود در گزارش‌های سرورهای ما ظرف $days روز پاک می‌شوند.';
   }
 
   @override
   String get deleteAccountConfirmRetentionNoDays =>
-      'پرونده حساب شما بی‌درنگ حذف می‌شود. نسخه‌های موجود در پشتیبان‌گیری و گزارش‌های ناشناس سرور بعداً، در مهلتی که سیاست حریم خصوصی ما تعیین کرده است، پاک می‌شوند.';
+      'پرونده حساب شما بی‌درنگ حذف می‌شود. نسخه‌های موجود در گزارش‌های سرورهای ما بعداً، در مهلتی که سیاست حریم خصوصی ما تعیین کرده است، پاک می‌شوند.';
 
   @override
   String get deleteAccountCancel => 'حساب من بماند';
