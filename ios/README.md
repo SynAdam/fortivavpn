@@ -244,6 +244,21 @@ One place in the app says what the App Store allows:
   diagnostics text in Settings, the permission sentence on the error bar,
   the Google Play note in the invite tree screens and the hint on a
   required update.
+- `StoreRules.exportsLinks` is false on iOS (decided 2026-12-05). Your
+  servers shows no Copy link, so the app never puts this device's
+  connection link on the clipboard. A build made with
+  `--dart-define=FORTIVA_TEST_COPY_LINK=true` has it, for the device tests
+  (`device-kit/kit.py link`). `ios/build.sh --archive` and `--ipa` take no
+  other arguments, so the App Store build never has it. An archive made in
+  Xcode is different: `flutter run` and `flutter build` write their defines
+  into `ios/Flutter/Generated.xcconfig`, and Xcode builds read that file.
+  Before an archive in Xcode, run `flutter build ios --config-only
+  --release` without the define in the same checkout.
+- `StoreRules.contactsOnTelegram` is false on iOS (decided 2026-12-05).
+  While the support chat is off, Contact Us in Settings and the chat's own
+  button write an email to admin@fortivavpn.com and show that address,
+  instead of opening the Telegram channel, whose posts link Google Play and
+  the APK.
 
 The strings for paying with crypto and Telegram Stars were removed from
 every language on 2026-12-01. No screen used them, but they were compiled

@@ -120,6 +120,12 @@ class SupportScreen extends StatefulWidget {
       context.read<AppConfigState?>()?.contactChannel ??
       Uri.parse(PlatformVersion.supportChannelUrl);
 
+  /// What the button under "Chat is not available" opens: [telegram], or on
+  /// iOS an email to StoreRules.supportEmail (StoreRules.contactsOnTelegram).
+  static Uri contact(BuildContext context) => StoreRules.contactsOnTelegram
+      ? telegram(context)
+      : StoreRules.supportMail;
+
   /// The line for one of the backend's codes, or null for a code this
   /// build does not know.
   static String? codeText(S l10n, String? code) => switch (code) {
@@ -468,17 +474,20 @@ class _SupportScreenState extends State<SupportScreen> {
     }
   }
 
-  Future<void> _openTelegram() async {
+  /// Opens SupportScreen.contact. When nothing takes it, such as an email
+  /// on an iPhone with no mail app, the tap does nothing, as for every link
+  /// here, and the button still shows the address.
+  Future<void> _openContact() async {
     try {
-      final channel = SupportScreen.telegram(context);
+      final url = SupportScreen.contact(context);
       final open = widget.open;
       if (open != null) {
-        await open(channel);
+        await open(url);
       } else {
-        await openOutside(channel);
+        await openOutside(url);
       }
     } catch (e) {
-      debugPrint('SupportScreen: could not open Telegram ($e)');
+      debugPrint('SupportScreen: could not open the way to reach us ($e)');
     }
   }
 
@@ -664,7 +673,7 @@ class _SupportScreenState extends State<SupportScreen> {
       body: SafeArea(
         top: false,
         child: state == null
-            ? _Unavailable(onTelegram: _openTelegram, centered: true)
+            ? _Unavailable(onContact: _openContact, centered: true)
             : _chat(context, l10n, state),
       ),
     );
@@ -698,11 +707,11 @@ class _SupportScreenState extends State<SupportScreen> {
         _topLine(l10n, state),
         Expanded(
           child: offAndEmpty
-              ? _Unavailable(onTelegram: _openTelegram, centered: true)
+              ? _Unavailable(onContact: _openContact, centered: true)
               : _conversation(context, l10n, state, appLanguage, canAsk),
         ),
         if (!state.enabled) ...[
-          if (!offAndEmpty) _Unavailable(onTelegram: _openTelegram),
+          if (!offAndEmpty) _Unavailable(onContact: _openContact),
         ] else ...[
           if (block != null)
             _LimitCard(
@@ -2327,13 +2336,14 @@ class _LimitCard extends StatelessWidget {
 }
 
 /// Shown when the chat is off. The Telegram channel is still a way to
-/// reach us. [centered] fills the page with the assistant's face over it,
-/// for a chat with nothing in it; otherwise it takes the input box's place
-/// under what was said before.
+/// reach us, and on iOS an email (SupportScreen.contact), whose button
+/// shows the address. [centered] fills the page with the assistant's face
+/// over it, for a chat with nothing in it; otherwise it takes the input
+/// box's place under what was said before.
 class _Unavailable extends StatelessWidget {
-  const _Unavailable({required this.onTelegram, this.centered = false});
+  const _Unavailable({required this.onContact, this.centered = false});
 
-  final VoidCallback onTelegram;
+  final VoidCallback onContact;
   final bool centered;
 
   @override
@@ -2345,16 +2355,20 @@ class _Unavailable extends StatelessWidget {
       textAlign: TextAlign.center,
       style: text.bodyLarge?.copyWith(color: AppDesign.textSecondary),
     );
-    final telegram = TextButton(
-      onPressed: onTelegram,
-      child: Text(l10n.supportOpenTelegram),
+    final contact = TextButton(
+      onPressed: onContact,
+      child: Text(
+        StoreRules.contactsOnTelegram
+            ? l10n.supportOpenTelegram
+            : StoreRules.supportEmail,
+      ),
     );
     if (!centered) {
       return Padding(
         padding: const EdgeInsets.all(AppDesign.space20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [message, const SizedBox(height: 8), telegram],
+          children: [message, const SizedBox(height: 8), contact],
         ),
       );
     }
@@ -2374,7 +2388,7 @@ class _Unavailable extends StatelessWidget {
                 const SizedBox(height: AppDesign.space20),
                 message,
                 const SizedBox(height: AppDesign.space12),
-                telegram,
+                contact,
               ],
             ),
           ),

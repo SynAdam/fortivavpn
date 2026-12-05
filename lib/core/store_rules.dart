@@ -14,7 +14,9 @@ import 'package:flutter/foundation.dart';
 /// allowance from the backend, and a device that has Premium keeps it.
 ///
 /// It also says which servers the app may use on this platform
-/// ([usesCommunityLinks]).
+/// ([usesCommunityLinks]), whether it may copy this device's connection
+/// link ([exportsLinks]), and where Contact Us goes while the support chat
+/// is off ([contactsOnTelegram]).
 ///
 /// `flutter test` runs as Android ([defaultTargetPlatform]). A test checks
 /// iOS by setting debugDefaultTargetPlatformOverride, as the tests of
@@ -54,4 +56,42 @@ abstract final class StoreRules {
   /// the backend for neither list (ConfigService) and sends no checks of
   /// community links (CommunityChecks).
   static bool get usesCommunityLinks => !_ios;
+
+  /// Whether Your servers offers Copy link, which puts this device's whole
+  /// connection link on the clipboard. False on iOS (decided 2026-12-05),
+  /// except in a test build ([exportsLinksOn]).
+  static bool get exportsLinks =>
+      exportsLinksOn(defaultTargetPlatform, testBuild: _testCopyLink);
+
+  /// [exportsLinks] for [platform]. [testBuild] is true in a build made
+  /// with `--dart-define=FORTIVA_TEST_COPY_LINK=true`, which the team's
+  /// device tests use to read a door's shape (ios/device-kit, `kit.py
+  /// link`). The define is read when the app is compiled, so a build made
+  /// without it can never show Copy link on iOS. The App Store build
+  /// (`ios/build.sh --archive` or `--ipa`) takes no other arguments, so it
+  /// never has the define.
+  @visibleForTesting
+  static bool exportsLinksOn(
+    TargetPlatform platform, {
+    required bool testBuild,
+  }) => platform != TargetPlatform.iOS || testBuild;
+
+  static const bool _testCopyLink = bool.fromEnvironment(
+    'FORTIVA_TEST_COPY_LINK',
+  );
+
+  /// Whether Contact Us in Settings and the support chat's own button open
+  /// the Telegram channel while the chat is off. False on iOS (decided
+  /// 2026-12-05): the channel's posts link Google Play and the APK, and an
+  /// iOS app may not send people there. On iOS both write an email to
+  /// [supportEmail] instead, and show the address as their text, so no new
+  /// text needs translating.
+  static bool get contactsOnTelegram => !_ios;
+
+  /// The address Contact Us writes to where [contactsOnTelegram] is false.
+  /// The source offer (sourceOfferBody) names the same address.
+  static const supportEmail = 'admin@fortivavpn.com';
+
+  /// An email to [supportEmail].
+  static final supportMail = Uri(scheme: 'mailto', path: supportEmail);
 }

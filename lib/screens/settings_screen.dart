@@ -22,6 +22,7 @@ import '../core/state/referral_state.dart';
 import '../core/state/review_prompt.dart';
 import '../core/state/server_state.dart';
 import '../core/state/support_state.dart';
+import '../core/store_rules.dart';
 import '../data/models/version_info.dart';
 import '../services/block_adult.dart';
 import '../services/notice_channel.dart';
@@ -699,21 +700,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// Contact Us opens the support chat once the backend says it is on for
-  /// this phone. Until then, and whenever it is off, it opens Telegram, not
-  /// email: the channel's direct messages reach the support bot and a
-  /// human, and it is where users already are.
+  /// Contact Us opens the support chat when the backend says the chat is on
+  /// for this phone, on every platform. While the chat is off, it writes an
+  /// email to StoreRules.supportEmail on iOS, and opens the Telegram channel
+  /// on every other platform (StoreRules.contactsOnTelegram).
   ///
-  /// The channel is the one the backend names (AppConfigState.contactChannel),
-  /// so it can be changed without a release. It does not follow the app's
-  /// language, because only this channel's direct messages reach the support
-  /// bot.
+  /// The Telegram channel is used because its direct messages reach the
+  /// support bot and a human, and it is where users already are. It is the
+  /// channel the backend names (AppConfigState.contactChannel), so it can be
+  /// changed without a release. It does not follow the app's language,
+  /// because only this channel's direct messages reach the support bot.
+  ///
+  /// On iOS the tile shows the address as its text. When no app takes the
+  /// email, the tap does nothing, as for every link here, and the address is
+  /// still on the screen.
   Widget _buildContactTile(BuildContext context, S l10n) {
     var chat = false;
     try {
       chat = context.watch<SupportState?>()?.enabled ?? false;
     } catch (e) {
       debugPrint('SettingsScreen: support chat not read ($e)');
+    }
+    if (!chat && !StoreRules.contactsOnTelegram) {
+      return _buildTile(
+        context,
+        icon: Icons.mail_outline_rounded,
+        title: l10n.contactUs,
+        subtitle: StoreRules.supportEmail,
+        outside: true,
+        onTap: () => openOutside(StoreRules.supportMail),
+      );
     }
     final channel = context.watch<AppConfigState>().contactChannel;
     final handle = PlatformVersion.channelHandle(channel);

@@ -11,7 +11,8 @@ leaves out; without them `start` writes a results file with no test rows.
     python3 ios/device-kit/kit.py collect      the extension's record, crash and memory
                                                reports, and a privacy scan of the logs
     python3 ios/device-kit/kit.py diag         the app's diagnostics, copied on the phone
-    python3 ios/device-kit/kit.py link         the shape of a link copied on the phone
+    python3 ios/device-kit/kit.py link         the shape of a link copied on the phone,
+                                               from Copy link in a test build
     python3 ios/device-kit/kit.py traffic HOST packets between the phone and HOST on this
                                                Mac's shared network
     python3 ios/device-kit/kit.py block        stop this Mac's shared network from
@@ -20,6 +21,10 @@ leaves out; without them `start` writes a results file with no test rows.
                                                passing anything beyond it
     python3 ios/device-kit/kit.py unblock      undo block or cut
     python3 ios/device-kit/kit.py scan FILE    a privacy scan of any text file
+
+Copy link, which `link` reads, is in Your servers on iOS only in a build
+made with --dart-define=FORTIVA_TEST_COPY_LINK=true. The App Store build
+never has it.
 
 What it never prints or writes: a link, an address, a host name, a UUID, a
 device id, the device's name, a user id or a key. Raw material that holds
@@ -2117,6 +2122,8 @@ def cmd_link(args, tools: Tools) -> int:
     links = [w for w in text.split() if "://" in w]
     if not links:
         print("No link found. On the phone, tap Copy link on a row of Your servers, then run this again.")
+        print("The App Store build has no Copy link on iOS. Only a test build has it:")
+        print("flutter run --release --dart-define=FORTIVA_TEST_COPY_LINK=true")
         return 2
     for link in links:
         shape = link_shape(link)

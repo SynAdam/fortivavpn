@@ -535,6 +535,9 @@ class _ServerTile extends StatelessWidget {
     final live = context.select<VpnService?, bool>(
       (vpn) => vpn?.isConnected ?? true,
     );
+    // Not on iOS, which never puts this device's link on the clipboard
+    // (StoreRules.exportsLinks).
+    final copies = StoreRules.exportsLinks;
     return ServerRow(
       flag: server.flagEmoji,
       title: serverTitle(context, server),
@@ -545,8 +548,9 @@ class _ServerTile extends StatelessWidget {
       badge: isSelected
           ? InUseBadge(label: l10n.myServersInUse, live: live)
           : null,
-      // The Copy link button carries its own space at the end.
-      endPadding: AppDesign.space4,
+      // The Copy link button carries its own space at the end. Without it
+      // the row keeps ServerRow's own end space.
+      endPadding: copies ? AppDesign.space4 : AppDesign.space12,
       trailing: [
         if (isPinging)
           const SizedBox.square(
@@ -558,15 +562,16 @@ class _ServerTile extends StatelessWidget {
           )
         else if (ms != null)
           LatencyChip(ms: ms, timeoutLabel: l10n.timeout),
-        IconButton(
-          onPressed: onCopy,
-          icon: const Icon(
-            Icons.copy_rounded,
-            color: AppDesign.textSecondary,
-            size: 18,
+        if (copies)
+          IconButton(
+            onPressed: onCopy,
+            icon: const Icon(
+              Icons.copy_rounded,
+              color: AppDesign.textSecondary,
+              size: 18,
+            ),
+            tooltip: l10n.copyLink,
           ),
-          tooltip: l10n.copyLink,
-        ),
       ],
     );
   }

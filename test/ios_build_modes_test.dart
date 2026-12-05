@@ -245,6 +245,9 @@ elif args[:2] == ["xcodebuild", "-exportArchive"]:
     ['--archive', '--build-number=90'],
     ['--ipa', '--build-name', '9.9.9'],
     ['--archive', '--dart-define=FORTIVA_TV=true'],
+    // Copy link on iOS is for test builds only (StoreRules.exportsLinks).
+    ['--ipa', '--dart-define=FORTIVA_TEST_COPY_LINK=true'],
+    ['--archive', '--dart-define', 'FORTIVA_TEST_COPY_LINK=true'],
     ['--ipa', '--export-options-plist=other.plist'],
     ['--ipa', '-allowProvisioningUpdates'],
     ['--allow-provisioning-updates'],
