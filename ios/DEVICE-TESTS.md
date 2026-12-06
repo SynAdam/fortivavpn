@@ -23,10 +23,16 @@ What the app does, so you know what to expect:
   dialog, account deletion, and another VPN in the slot. The app writes
   `on demand 0 after event N`.
 - When the person turns the VPN off in Settings, Connect On Demand must end
-  up off, so the VPN stays off.
+  up off, so the VPN stays off. iOS only pauses it for that stop, and on
+  iOS 27 the pause ends at once: the tunnel going down is a network change
+  for iOS, and the next request of any app starts the tunnel again. So the
+  extension turns it off before it ends a stop the person made, and writes
+  `on demand off after stop 1`. After the app's own stop it finds it off
+  already and writes `on demand already off at stop 1`.
 - iOS can stop the tunnel for an internal error of its own (`stop 17` in the
   tunnel's lines), and its Connect On Demand does not always start it again.
-  Then the app starts it once it runs: it writes `restart after stop 17`,
+  Then the app starts it once it runs, also when the tunnel was started
+  from Settings, Control Center or Shortcuts: it writes `restart after stop 17`,
   waits 3 seconds for iOS to start it first, turns Connect On Demand on, and
   starts the tunnel. It writes `restart connected`, `restart failed` or
   `restart skipped N`. After a failed restart Connect On Demand is off, and
@@ -65,25 +71,38 @@ and whether Connect On Demand is still on.
 1. Connect in the app and wait for Connected.
 2. Open Settings > VPN and turn the Status switch off.
 3. Open the (i) screen of Fortiva VPN and note whether Connect On Demand is
-   on or off. This is what iOS did with it.
+   on or off. The extension turns it off at this stop
+   (`on demand off after stop 1` in step 6).
 4. For 2 minutes, open pages in Safari now and then. The VPN icon does not
    come back, and Settings shows Not Connected.
 5. Open the app. It shows Disconnected and no error. On the (i) screen,
    Connect On Demand is off.
 6. On the Mac: `python3 ios/device-kit/kit.py collect --label L7 --last 5`.
-   The tunnel's lines show `stop 1` for step 2.
+   The tunnel's lines show `stop 1` and `on demand off after stop 1` for
+   step 2.
 7. Swipe the app away in the App Switcher, then run steps 1 to 6 again,
    with the app swiped away before step 2.
 8. Connect in the app, then tap Disconnect in the app. On the (i) screen,
    Connect On Demand is off, and the VPN stays off for 2 minutes of pages in
-   Safari.
+   Safari. On the Mac:
+   `python3 ios/device-kit/kit.py collect --label L7-app --last 5`. The
+   tunnel's lines show `stop 1` and `on demand already off at stop 1`. If
+   the app's lines show `on demand save failed`, the extension turned it
+   off itself, and the line is `on demand off after stop 1`.
+9. Swipe the app away. In Settings > VPN, turn the Status switch on and
+   wait for Connected. On the (i) screen, Connect On Demand is on. On the
+   Mac: `python3 ios/device-kit/kit.py collect --label L7-start --last 5`.
+   The tunnel's lines show `connected`, then
+   `on demand on after a start outside the app`.
+10. Turn the Status switch off again. The VPN stays off for 2 minutes of
+    pages in Safari, as in step 4.
 
-Pass: the VPN stays off in every run, and Connect On Demand is off once the
-app has been opened.
+Pass: the VPN stays off in every run, Connect On Demand is off at step 3,
+before the app is opened, and it is on at step 9.
 
-Record: what step 3 showed in each run, and the number in the `stop N` line
-of step 6. If the tunnel came back by itself, the test fails: record after how
-many seconds, and whether the app was open.
+Record: what step 3 showed in each run, the number in the `stop N` line of
+step 6, and what step 9 showed. If the tunnel came back by itself, the test
+fails: record after how many seconds, and whether the app was open.
 
 ## L10. A stop iOS makes for an internal error, and the app starts the tunnel again
 

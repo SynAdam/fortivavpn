@@ -16,6 +16,13 @@ enum TunnelIds {
         return main + ".tunnel-ext"
     }
 
+    /// Whether `manager` is our configuration: the one that starts this
+    /// extension.
+    static func isOurs(_ manager: NEVPNManager?) -> Bool {
+        (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
+            == extensionBundleId
+    }
+
     static var appGroup: String? {
         let value = Bundle.main.object(forInfoDictionaryKey: "FortivaAppGroup") as? String
         guard let group = value, !group.isEmpty, !group.contains("$(") else { return nil }

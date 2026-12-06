@@ -317,6 +317,23 @@ enum StopReason {
         default: return killed
         }
     }
+
+    /// Whether the extension turns Connect On Demand off as it stops
+    /// (OnDemandSwitch): only at a stop the person made (userInitiated).
+    /// Other stops leave it as it is: a lost network keeps it on, so the
+    /// tunnel comes back with the network, and the app decides the rest
+    /// when it runs (OnDemand.wanted).
+    ///
+    /// The app's own stops are userInitiated too, and the app turns
+    /// Connect On Demand off before each of them, so the extension finds it
+    /// off and saves nothing. It finds it on after a stop from outside the
+    /// app, or after an app stop whose save of it failed.
+    static func turnsOnDemandOff(stopCode: Int) -> Bool {
+        stopCode == 1
+    }
+
+    /// How long a stop waits for that save before it ends anyway.
+    static let onDemandSaveWait: TimeInterval = 3
 }
 
 /// state.json in the app group.

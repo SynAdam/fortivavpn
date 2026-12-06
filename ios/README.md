@@ -163,11 +163,16 @@ status stays `disconnected`, and the app shows its error bar.
   dialog, account deletion, another VPN in the slot, and the app's own
   stops while it connects. Dart sends the reason with
   `disconnect` (`TunnelStop`), and the app logs its number. The Settings
-  switch, another VPN configuration and a failed start the app did not make
-  turn it off too, while the app runs or at its next launch. A start from
-  the Settings switch does not turn it on. The rule is `OnDemand` in
-  `Runner/TunnelManager.swift`, and [DEVICE-TESTS.md](DEVICE-TESTS.md) has
-  its device tests.
+  switch, Control Center and Shortcuts turn it off at once: the extension
+  saves it off at their stop, before the stop ends, because on iOS 27
+  iOS's own pause of it ends in under a second (device test L7). A start
+  from those places turns it on once it is connected, as the app's connect
+  does, and the app takes that as its own wish when it next sees the
+  tunnel or iOS's switch (`OnDemand.launchWish`). Another VPN configuration and a failed start the app did not make
+  turn it off while the app runs or at its next launch. The rules are
+  `OnDemand` in `Runner/TunnelManager.swift` and `OnDemandSwitch` in
+  `Shared/OnDemandSwitch.swift`, and [DEVICE-TESTS.md](DEVICE-TESTS.md) has
+  their device tests.
 - **Account deletion.** Once the backend confirms it, the app stops the
   tunnel if it is up and saves the VPN configuration without the connect
   map (`forgetLink`). The configuration stays, so the next connect does not
@@ -336,13 +341,9 @@ into every app.
 - **A kill switch** (`includeAllNetworks`). While the tunnel is down, for
   example from the moment iOS ends the extension until Connect On Demand
   has started it again, the phone's traffic goes outside it.
-- **Connect On Demand on a phone.** It has not run on one yet (device
-  tests L6 and L7). Apple does not say what iOS does with it when the
-  person turns the VPN off in Settings; the app turns it off when it runs
-  or next launches, and L7 records what iOS did.
-- **Connect On Demand after a start from Settings.** Only a connect made
-  in the app turns it on, so a tunnel started with the Settings switch
-  stays down after iOS ends it, as before.
+- **Connect On Demand after iOS ends the extension, on a phone.** Device
+  test L6 has not run on one yet. L7, the Settings switch, ran on an
+  iPhone on 2026-12-06 (iOS 27.2.1).
 - **Taking the slot from another VPN on a tap.** `takeSlot` answers false
   and `otherVpnCount` nothing, as Dart expects, and the Dart side asks them
   on Android only.

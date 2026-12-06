@@ -1465,9 +1465,21 @@ def fetch_reports(tools: Tools, device: Device, tmp: Path, since: dt.datetime) -
 # when iOS ended the extension and Connect On Demand started it again. The
 # "self check" lines are the tunnel's own checks that fetched while the app
 # was away (design PR 19), with the counts for this tunnel, and a check that
-# the phone's sleep ended.
+# the phone's sleep ended. The "on demand" lines are what the extension did
+# with Connect On Demand (OnDemandSwitch): at a stop the person made, turned
+# it off (a stop from outside the app, such as the switch in Settings) or
+# found it off already (the app's own stop); after a start the app did not
+# make, turned it on (the Settings switch, Control Center, Shortcuts) or
+# found it on already (Connect On Demand's own start); or could not read or
+# save it, or dropped a save whose start or stop was over. kit_test checks
+# that these patterns match every os_log line of the extension except the
+# memory lines.
 LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed|sleep|wake"
                         r"|doors ready: \d+|stop \d+|kept the end of the last start"
+                        r"|on demand off after stop \d+|on demand already off at stop \d+"
+                        r"|on demand on after a start outside the app|on demand already on at start"
+                        r"|on demand (?:load|save) failed, code -?\d+|on demand save took too long"
+                        r"|on demand not changed: (?:no configuration|a newer start or stop)"
                         r"|self check passed, checks \d+|self check stalled, stalls \d+ of \d+"
                         r"|self check not run|self check ended at sleep)$")
 # The app's fixed lines (ios/Runner): what its check for another VPN read
@@ -1479,14 +1491,29 @@ LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|net
 # (OnDemand.Event.number in TunnelManager.swift). The "restart" lines are
 # the app's own start after iOS stopped the tunnel for an internal error
 # (stop 17): decided, connected, failed (with iOS's error code when the
-# start was refused), or skipped with the number of why (RestartSkip).
+# start was refused), or skipped with the number of why (RestartSkip). The
+# launch or a resume writes "on demand wish N from iOS" when it takes iOS's
+# switch over the wish it kept (OnDemand.launchWish), and "on demand wish 1
+# after a start outside the app" when it sees a start it did not make
+# connected (takeWish). A connect or account deletion
+# writes "reload after stop failed" when it could not load the configuration
+# again after its stop. The "status" and "start ... at the check" lines are
+# the statuses the app leaves out while a start waits or the tunnel is up
+# (clients PR #602). kit_test checks that these patterns match every os_log
+# line of ios/Runner.
 APP_LINES = re.compile(r"^(?:other vpn: (?:yes|no); scoped interfaces: tun \d+, ipsec \d+, ppp \d+, tap \d+, other \d+"
                        r"|other vpn: unknown"
                        r"|channel error [A-Z_]+(?: while saving)?: "
                        r"(?:NEVPNErrorDomain code=-?\d+|another domain, code -?\d+)"
                        r"|on demand [01] after event \d+|on demand save failed, code -?\d+"
+                       r"|on demand wish (?:[01] from iOS|1 after a start outside the app)"
+                       r"|reload after stop failed, code -?\d+"
                        r"|restart after stop \d+|restart connected|restart failed(?:, code -?\d+)?"
-                       r"|restart skipped \d+)$")
+                       r"|restart skipped \d+"
+                       r"|start (?:connected|down) at the check"
+                       r"|status -?\d+ (?:before the start left to the check"
+                       r"|of another connection left out (?:during a start|while ours is up)"
+                       r"|the app holds already left out|the start's connection does not say left to the check))$")
 # NetworkExtension's error, as the app's channel words it ("[NEVPNErrorDomain]
 # code=5"), as its channel error line does ("NEVPNErrorDomain code=5"), and
 # as an NSError prints it ("Domain=NEVPNErrorDomain Code=5").

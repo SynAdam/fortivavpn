@@ -713,8 +713,9 @@ enum OnDemand {
     /// Whether Connect On Demand is to be on after `event`, or nil to leave
     /// it as it is.
     ///
-    /// Only a start the app made turns it on, so it never starts a tunnel
-    /// the person did not start. The app's restart after a stop for an
+    /// The app turns it on only after a start it made, and the extension
+    /// after any other start (OnDemandSwitch), so it brings back only a
+    /// tunnel someone started. The app's restart after a stop for an
     /// internal error is such a start, of a tunnel the person still wants. Every stop the app makes turns it off
     /// before the stop, or iOS would start the tunnel again. A stop from
     /// outside the app turns it off when the person made it (the switch in
@@ -796,6 +797,23 @@ enum OnDemand {
         }
     }
 
+    /// The wish the launch starts from, and a resume that finds the tunnel
+    /// down. A tunnel that is up gives on: every start turns Connect On
+    /// Demand on, the app's own once it is connected and any other in the
+    /// extension (OnDemandSwitch), so the person wants that tunnel back.
+    /// iOS's switch can still say off for a moment then, before the
+    /// extension's save. With the tunnel down, iOS's switch is the newer
+    /// fact: the extension turns it off at a stop from Settings and on at a
+    /// start from outside the app, and the person can change it in Settings
+    /// > VPN > (i). None of these reach the wish the app keeps. Only when
+    /// the app's last save failed does its own decision win, because iOS
+    /// never got it.
+    static func launchWish(kept: Bool?, lastSaveFailed: Bool, onInIOS: Bool?, status: NEVPNStatus) -> Bool {
+        if status == .connected || status == .reasserting { return true }
+        if !lastSaveFailed, let onInIOS = onInIOS { return onInIOS }
+        return kept ?? onInIOS ?? false
+    }
+
     /// The most restarts after a stop for an internal error in an hour.
     static let restartsPerHour = 3
 
@@ -828,18 +846,13 @@ enum OnDemand {
     /// Whether the configuration differs from `on`: the switch, and with it
     /// on, the one rule.
     static func differs(_ manager: NEVPNManager, from on: Bool) -> Bool {
-        if manager.isOnDemandEnabled != on { return true }
-        guard on else { return false }
-        let rules = manager.onDemandRules ?? []
-        return rules.count != 1 || !(rules[0] is NEOnDemandRuleConnect) || rules[0].interfaceTypeMatch != .any
+        OnDemandSwitch.differs(manager, from: on)
     }
 
-    /// Sets the switch, and the one rule: connect on any network.
+    /// Sets the switch, and the one rule: connect on any network. The
+    /// extension sets them the same way (OnDemandSwitch).
     static func set(_ manager: NEVPNManager, on: Bool) {
-        let rule = NEOnDemandRuleConnect()
-        rule.interfaceTypeMatch = .any
-        manager.onDemandRules = [rule]
-        manager.isOnDemandEnabled = on
+        OnDemandSwitch.apply(manager, on: on)
     }
 }
 
@@ -1136,7 +1149,9 @@ final class NetworkExtensionSystem: TunnelSystem {
         guard let session = manager.connection as? NETunnelProviderSession else {
             throw NEVPNError(.configurationInvalid)
         }
-        try session.startTunnel(options: nil)
+        // The extension tells the app's starts from iOS's by this key, and
+        // turns Connect On Demand on only after iOS's (StartSource).
+        try session.startTunnel(options: StartSource.appOptions)
     }
 
     func stopTunnel(_ manager: NETunnelProviderManager) {
@@ -1196,8 +1211,9 @@ final class TunnelManager: TunnelControlling {
     private var launchRead = false
     private var afterLaunchRead: [() -> Void] = []
     /// Whether Connect On Demand is to be on, as the app last decided
-    /// (OnDemand.wanted). The configuration's own switch follows it. Kept
-    /// across launches in `onDemandKept`.
+    /// (OnDemand.wanted) or took from iOS (takeWish). The configuration's
+    /// own switch follows the app's decisions. Kept across launches in
+    /// `onDemandKept`.
     private var onDemandWanted = false
     private let onDemandKept: OnDemandKeeping
     /// A start the app made waits to reach connected: then Connect On
@@ -1283,9 +1299,9 @@ final class TunnelManager: TunnelControlling {
             // Read from iOS just now, before any save of the app's: the
             // fact for an end found at launch.
             self.onDemandAtEnd = ours?.isOnDemandEnabled
-            // The app's last decision, which a save that failed did not
-            // reach iOS with.
-            let wish = self.onDemandKept.wish ?? ours?.isOnDemandEnabled ?? false
+            let wish = OnDemand.launchWish(kept: self.onDemandKept.wish,
+                                           lastSaveFailed: self.onDemandKept.saveError != nil,
+                                           onInIOS: ours?.isOnDemandEnabled, status: status)
             // Decided before Dart can take the end found at launch, whose
             // facts say whether the app starts the tunnel again.
             if generation == self.generation {
@@ -1300,7 +1316,7 @@ final class TunnelManager: TunnelControlling {
             // Demand.
             guard generation == self.generation else { return }
             if let ours = ours {
-                self.onDemandWanted = wish
+                self.takeWish(wish, from: .iOS)
                 if let event = OnDemand.launchEvent(status: status, record: record, enabled: ours.isEnabled) {
                     self.decideOnDemand(event)
                 }
@@ -1326,11 +1342,20 @@ final class TunnelManager: TunnelControlling {
         switch status {
         case .connected:
             if flow.endedMeanwhile() { apply(status) }
+            // A start outside the app may have connected while the app was
+            // suspended, with no status change left to tell.
+            if !appBusy { takeWish(true, from: .startOutsideApp) }
         case .disconnected, .invalid:
             if flow.tracker.connected {
                 apply(status)
             } else {
-                restartIfInternalStop(status: status, record: system.readRecord())
+                // A start outside the app may have turned Connect On Demand
+                // on while the app was suspended, before iOS ended that
+                // tunnel unseen. The restart decides with iOS's switch.
+                readWishFromIOS(status: status) { [weak self] in
+                    guard let self = self else { return }
+                    self.restartIfInternalStop(status: status, record: self.system.readRecord())
+                }
             }
         default:
             break
@@ -1450,6 +1475,9 @@ final class TunnelManager: TunnelControlling {
         } else if outcome == .failed {
             os_log("restart failed", log: log, type: .default)
         }
+        // A start the app did not make is up. Read before appStartWaits
+        // ends, so the app's own start is never taken for one.
+        if status == .connected, event == nil, !appBusy { takeWish(true, from: .startOutsideApp) }
         appStartWaits = OnDemand.startStillWaits(appStartWaits, after: status, restarting: flow.tracker.restarting)
         if let event = event { decideOnDemand(event) }
         // Decided before the line goes out, so the drop's facts say so.
@@ -1702,7 +1730,7 @@ final class TunnelManager: TunnelControlling {
             if let error = error {
                 return completion(TunnelErrors.flutter(error, saving: false))
             }
-            self.waitForStop(existing) {
+            self.waitForStop(existing) { self.reloadAfterStop(existing) {
                 // Another app's VPN was enabled since ours: a start nobody
                 // tapped for does not take its place.
                 if let ours = existing, !ours.isEnabled, !payload.takeSlot {
@@ -1748,7 +1776,24 @@ final class TunnelManager: TunnelControlling {
                         }
                     }
                 }
+            } }
+        }
+    }
+
+    /// Loads `ours` again after waitForStop, before the app changes and
+    /// saves it. The extension can save the configuration during that stop
+    /// (Connect On Demand off at stop 1, when the app's own save of it
+    /// failed), and iOS can refuse a save of a copy loaded before that
+    /// (NEVPNError.configurationStale). A load that fails leaves the copy
+    /// as it was, and the save goes on as before.
+    private func reloadAfterStop(_ ours: NETunnelProviderManager?, then next: @escaping () -> Void) {
+        guard let ours = ours else { return next() }
+        system.reload(ours) { [weak self] error in
+            if let error = error, let self = self {
+                os_log("reload after stop failed, code %{public}ld", log: self.log, type: .default,
+                       (error as NSError).code)
             }
+            next()
         }
     }
 
@@ -1867,9 +1912,11 @@ final class TunnelManager: TunnelControlling {
                 // hears that the tunnel is down while the deletion runs.
                 if wasUp { self.apply(self.system.status(of: ours)) }
                 self.manager = ours
-                guard Self.removePayload(from: ours) else { return completion(nil) }
-                self.system.save(ours) { error in
-                    completion(error.map { TunnelErrors.flutter($0, saving: false) })
+                self.reloadAfterStop(ours) {
+                    guard Self.removePayload(from: ours) else { return completion(nil) }
+                    self.system.save(ours) { error in
+                        completion(error.map { TunnelErrors.flutter($0, saving: false) })
+                    }
                 }
             }
         }
@@ -2035,6 +2082,53 @@ final class TunnelManager: TunnelControlling {
 
     // MARK: - Connect On Demand
 
+    /// Where a wish the app takes without a save comes from.
+    enum WishSource {
+        /// iOS's switch, read at the launch or a resume (OnDemand.launchWish).
+        case iOS
+        /// A start the app did not make reached connected: the extension
+        /// turns Connect On Demand on for it (OnDemandSwitch), and the
+        /// app's save would race the extension's.
+        case startOutsideApp
+    }
+
+    /// Takes `wish` as the app's decision without saving it, because iOS
+    /// holds it or the extension saves it. When it changes the kept wish, a
+    /// save of the app's that failed no longer counts: that decision is
+    /// older. A kept wish of nil, before the app's first decision, stays.
+    private func takeWish(_ wish: Bool, from source: WishSource) {
+        onDemandWanted = wish
+        guard let kept = onDemandKept.wish, kept != wish else { return }
+        onDemandKept.wish = wish
+        onDemandKept.saveError = nil
+        switch source {
+        case .iOS:
+            os_log("on demand wish %{public}ld from iOS", log: log, type: .default, wish ? 1 : 0)
+        case .startOutsideApp:
+            os_log("on demand wish 1 after a start outside the app", log: log, type: .default)
+        }
+    }
+
+    /// Reads iOS's switch once the writes before it are done, takes it as
+    /// the wish by the launch's rule (OnDemand.launchWish), then runs
+    /// `next`. While a connect or disconnect of the app is under way, the
+    /// wish is that one's and stays.
+    private func readWishFromIOS(status: NEVPNStatus, then next: @escaping () -> Void) {
+        write { [weak self] done in
+            guard let self = self else { return done() }
+            self.loadOurs { ours, _ in
+                if let ours = ours, !self.appBusy {
+                    let wish = OnDemand.launchWish(kept: self.onDemandKept.wish,
+                                                   lastSaveFailed: self.onDemandKept.saveError != nil,
+                                                   onInIOS: ours.isOnDemandEnabled, status: status)
+                    self.takeWish(wish, from: .iOS)
+                }
+                done()
+                next()
+            }
+        }
+    }
+
     /// Takes the decision for `event` (OnDemand.wanted) and makes the
     /// configuration follow it, then runs `next`. An event that leaves it
     /// as it is runs `next` at once.
@@ -2068,7 +2162,12 @@ final class TunnelManager: TunnelControlling {
             guard let self = self else { return finish() }
             let want = self.onDemandWanted
             self.loadOurs { ours, _ in
-                guard let ours = ours, OnDemand.differs(ours, from: want) else { return finish() }
+                guard let ours = ours, OnDemand.differs(ours, from: want) else {
+                    // iOS holds the wish: a save of it that failed no
+                    // longer counts (OnDemand.launchWish).
+                    if ours != nil { self.onDemandKept.saveError = nil }
+                    return finish()
+                }
                 OnDemand.set(ours, on: want)
                 self.system.save(ours) { error in
                     if let error = error {
@@ -2119,8 +2218,7 @@ final class TunnelManager: TunnelControlling {
     }
 
     static func isOurs(_ manager: NEVPNManager?) -> Bool {
-        (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
-            == TunnelIds.extensionBundleId
+        TunnelIds.isOurs(manager)
     }
 
     /// The configuration for a connect: our extension, the payload, and a

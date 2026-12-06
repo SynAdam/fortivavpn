@@ -810,6 +810,56 @@ final class OnDemandTests: XCTestCase {
         XCTAssertFalse(OnDemand.startStillWaits(false, after: .disconnected, restarting: true))
     }
 
+    /// The extension turns it off only at a stop the person made
+    /// (userInitiated), such as the switch in Settings, which iOS 27 only
+    /// pauses it for. Every other stop of NEProviderStopReason leaves it
+    /// to the app's decision after that stop.
+    func testTheExtensionTurnsItOffOnlyAtAStopThePersonMade() {
+        for code in 0...StopReason.internalError {
+            XCTAssertEqual(StopReason.turnsOnDemandOff(stopCode: code), code == 1, "stop \(code)")
+        }
+    }
+
+    /// The extension turns it on after every start but the app's own: the
+    /// app turns it on after those itself.
+    func testTheExtensionLeavesOnlyTheAppsOwnStartsToTheApp() {
+        XCTAssertFalse(StartSource.turnsOnDemandOn(options: StartSource.appOptions))
+        XCTAssertTrue(StartSource.turnsOnDemandOn(options: nil), "the switch in Settings, Control Center, Shortcuts")
+        XCTAssertTrue(StartSource.turnsOnDemandOn(options: [:]))
+        XCTAssertTrue(StartSource.turnsOnDemandOn(options: ["is-on-demand": NSNumber(value: 1)]),
+                      "a start Connect On Demand made, which finds it on")
+        XCTAssertTrue(StartSource.turnsOnDemandOn(options: [StartSource.appKey: NSNumber(value: false)]))
+    }
+
+    /// A tunnel that is up gives on: every start turns it on. With the
+    /// tunnel down, the launch takes iOS's switch, unless the app's last
+    /// save of it failed.
+    func testTheLaunchWantsATunnelThatIsUpAndOtherwiseTakesIOSSwitch() {
+        for status: NEVPNStatus in [.connected, .reasserting] {
+            for kept: Bool? in [true, false, nil] {
+                for failed in [true, false] {
+                    for onInIOS: Bool? in [true, false, nil] {
+                        XCTAssertTrue(OnDemand.launchWish(kept: kept, lastSaveFailed: failed, onInIOS: onInIOS,
+                                                          status: status),
+                                      "status \(status.rawValue), kept \(String(describing: kept)), failed \(failed)")
+                    }
+                }
+            }
+        }
+        for status: NEVPNStatus in [.disconnected, .invalid, .connecting, .disconnecting] {
+            XCTAssertTrue(OnDemand.launchWish(kept: false, lastSaveFailed: false, onInIOS: true, status: status),
+                          "a start from Settings that the extension turned it on for, then ended: \(status.rawValue)")
+            XCTAssertFalse(OnDemand.launchWish(kept: true, lastSaveFailed: false, onInIOS: false, status: status),
+                           "turned off at a stop from Settings, or by hand in Settings > VPN > (i)")
+            XCTAssertTrue(OnDemand.launchWish(kept: true, lastSaveFailed: true, onInIOS: false, status: status),
+                          "iOS never got the app's last decision")
+            XCTAssertFalse(OnDemand.launchWish(kept: false, lastSaveFailed: true, onInIOS: true, status: status))
+        }
+        XCTAssertTrue(OnDemand.launchWish(kept: nil, lastSaveFailed: false, onInIOS: true, status: .disconnected))
+        XCTAssertTrue(OnDemand.launchWish(kept: true, lastSaveFailed: false, onInIOS: nil, status: .invalid))
+        XCTAssertFalse(OnDemand.launchWish(kept: nil, lastSaveFailed: false, onInIOS: nil, status: .invalid))
+    }
+
     func testEveryStopOnPurposeTurnsItOff() {
         for stop in AppStop.allCases {
             XCTAssertEqual(OnDemand.wanted(after: .appStop(stop)), false, stop.rawValue)
@@ -918,6 +968,183 @@ final class OnDemandTests: XCTestCase {
         OnDemand.set(manager, on: false)
         XCTAssertFalse(manager.isOnDemandEnabled)
         XCTAssertTrue(manager.isEnabled)
+    }
+}
+
+/// OnDemandSwitch, the extension's save of Connect On Demand at a stop
+/// the person made and at a start outside the app, with a load and a save
+/// of the test's own. Each run calls back once, after the save answered.
+final class OnDemandSwitchTests: XCTestCase {
+    /// Our configuration as a load gives it.
+    func ours(onDemand: Bool, rule: Bool = true) -> NETunnelProviderManager {
+        let manager = NETunnelProviderManager()
+        let config = NETunnelProviderProtocol()
+        config.providerBundleIdentifier = TunnelIds.extensionBundleId
+        manager.protocolConfiguration = config
+        if rule { OnDemandSwitch.apply(manager, on: onDemand) } else { manager.isOnDemandEnabled = onDemand }
+        return manager
+    }
+
+    /// Another app's VPN configuration.
+    func another(onDemand: Bool) -> NETunnelProviderManager {
+        let manager = NETunnelProviderManager()
+        let config = NETunnelProviderProtocol()
+        config.providerBundleIdentifier = "org.example.other.tunnel"
+        manager.protocolConfiguration = config
+        manager.isOnDemandEnabled = onDemand
+        return manager
+    }
+
+    /// Sets it to `on` with a load and a save that answer at once. Answers
+    /// each outcome given and the managers saved.
+    func run(_ on: Bool, _ managers: [NETunnelProviderManager]?, loadError: Error? = nil, saveError: Error? = nil,
+             current: Bool = true) -> (outcomes: [OnDemandSwitch.Outcome], saved: [NETunnelProviderManager]) {
+        var outcomes: [OnDemandSwitch.Outcome] = []
+        var saved: [NETunnelProviderManager] = []
+        OnDemandSwitch.set(on,
+                           load: { done in done(loadError == nil ? managers : nil, loadError) },
+                           save: { manager, done in
+                               saved.append(manager)
+                               done(saveError)
+                           },
+                           isCurrent: { current },
+                           done: { outcomes.append($0) })
+        return (outcomes, saved)
+    }
+
+    func testAStopFromSettingsTurnsItOffInOurConfigurationOnly() {
+        let other = another(onDemand: true)
+        let mine = ours(onDemand: true)
+        let result = run(false, [other, mine])
+        XCTAssertEqual(result.outcomes, [.changed])
+        XCTAssertEqual(result.saved.map(ObjectIdentifier.init), [ObjectIdentifier(mine)])
+        XCTAssertFalse(mine.isOnDemandEnabled)
+        XCTAssertTrue(other.isOnDemandEnabled, "another app's configuration is left alone")
+    }
+
+    func testTheAppsOwnStopFindsItOffAndSavesNothing() {
+        let result = run(false, [ours(onDemand: false)])
+        XCTAssertEqual(result.outcomes, [.alreadySet])
+        XCTAssertTrue(result.saved.isEmpty)
+    }
+
+    /// On, it gets the app's one rule too: connect on any network.
+    func testAStartOutsideTheAppTurnsItOnWithTheRule() {
+        let mine = ours(onDemand: false, rule: false)
+        let result = run(true, [mine])
+        XCTAssertEqual(result.outcomes, [.changed])
+        XCTAssertTrue(mine.isOnDemandEnabled)
+        XCTAssertFalse(OnDemand.differs(mine, from: true), "the same rule the app saves")
+        XCTAssertEqual(result.saved.count, 1)
+    }
+
+    func testAStartConnectOnDemandMadeFindsItOn() {
+        let result = run(true, [ours(onDemand: true)])
+        XCTAssertEqual(result.outcomes, [.alreadySet])
+        XCTAssertTrue(result.saved.isEmpty)
+    }
+
+    /// On, but with no rule: saved again with the rule.
+    func testOnWithoutTheRuleIsSavedAgain() {
+        let result = run(true, [ours(onDemand: true, rule: false)])
+        XCTAssertEqual(result.outcomes, [.changed])
+        XCTAssertEqual(result.saved.count, 1)
+    }
+
+    func testWithNoConfigurationOfOursNothingIsSaved() {
+        for managers: [NETunnelProviderManager]? in [nil, [], [another(onDemand: true)]] {
+            let result = run(false, managers)
+            XCTAssertEqual(result.outcomes, [.noConfiguration])
+            XCTAssertTrue(result.saved.isEmpty)
+        }
+    }
+
+    func testAFailedLoadOrSaveGivesIOSCode() {
+        let load = run(false, [ours(onDemand: true)], loadError: NEVPNError(.configurationReadWriteFailed))
+        XCTAssertEqual(load.outcomes, [.loadFailed(code: NEVPNError.Code.configurationReadWriteFailed.rawValue)])
+        XCTAssertTrue(load.saved.isEmpty)
+        let save = run(false, [ours(onDemand: true)], saveError: NEVPNError(.configurationStale))
+        XCTAssertEqual(save.outcomes, [.saveFailed(code: NEVPNError.Code.configurationStale.rawValue)])
+    }
+
+    /// The stop ended, or a newer start or stop came, before the load
+    /// answered: nothing is saved over the newer decision.
+    func testALoadThatAnswersAfterItsTurnSavesNothing() {
+        let mine = ours(onDemand: true)
+        let result = run(false, [mine], current: false)
+        XCTAssertEqual(result.outcomes, [.notCurrent])
+        XCTAssertTrue(result.saved.isEmpty)
+        XCTAssertTrue(mine.isOnDemandEnabled)
+    }
+
+    /// The stop waits on the outcome, so it comes only once iOS answered
+    /// the save.
+    func testTheOutcomeComesAfterTheSaveAnswers() {
+        var outcomes: [OnDemandSwitch.Outcome] = []
+        var saveAnswer: ((Error?) -> Void)?
+        var loadAnswer: (([NETunnelProviderManager]?, Error?) -> Void)?
+        var current = true
+        OnDemandSwitch.set(false,
+                           load: { loadAnswer = $0 },
+                           save: { _, done in saveAnswer = done },
+                           isCurrent: { current },
+                           done: { outcomes.append($0) })
+        XCTAssertTrue(outcomes.isEmpty)
+        loadAnswer?([ours(onDemand: true)], nil)
+        XCTAssertTrue(outcomes.isEmpty, "the save has not answered")
+        current = false
+        saveAnswer?(nil)
+        XCTAssertEqual(outcomes, [.changed], "a save under way when the turn ended still counts as made")
+    }
+
+    /// The extension's saves wait in OnDemandLine: a stop's load starts
+    /// only after a start's save has answered, so it reads what that save
+    /// left.
+    func testTheLineRunsTheNextSaveOnlyAfterTheLastAnswered() {
+        let line = OnDemandLine(limit: 5)
+        let lock = NSLock()
+        var order: [String] = []
+        func note(_ step: String) {
+            lock.lock()
+            order.append(step)
+            lock.unlock()
+        }
+        var finishFirst: (() -> Void)?
+        let firstRuns = expectation(description: "the start's save runs")
+        let secondRuns = expectation(description: "the stop's save runs")
+        line.run { finished in
+            note("start's save")
+            finishFirst = finished
+            firstRuns.fulfill()
+        }
+        line.run { finished in
+            note("stop's load")
+            finished()
+            secondRuns.fulfill()
+        }
+        wait(for: [firstRuns], timeout: 2)
+        Thread.sleep(forTimeInterval: 0.3)
+        lock.lock()
+        XCTAssertEqual(order, ["start's save"], "the stop waits while the start's save has not answered")
+        lock.unlock()
+        note("start's save answered")
+        finishFirst?()
+        wait(for: [secondRuns], timeout: 2)
+        lock.lock()
+        XCTAssertEqual(order, ["start's save", "start's save answered", "stop's load"])
+        lock.unlock()
+    }
+
+    /// A save whose load never answers holds the line only for its limit.
+    func testASaveThatNeverAnswersHoldsTheLineOnlyForItsLimit() {
+        let line = OnDemandLine(limit: 0.2)
+        line.run { _ in }
+        let next = expectation(description: "the next save runs")
+        line.run { finished in
+            finished()
+            next.fulfill()
+        }
+        wait(for: [next], timeout: 3)
     }
 }
 
@@ -1428,6 +1655,14 @@ final class FakeSystem: TunnelSystem {
     private(set) var stops = 0
     /// Connect On Demand as each save that worked left it.
     private(set) var savedOnDemand: [Bool] = []
+    /// While set, a save of a copy loaded before iOS's last change fails,
+    /// as iOS's configurationStale.
+    var refusesStale = false
+    /// Runs at each stop, as the extension's own save during a stop.
+    var duringStop: (() -> Void)?
+    /// The changes iOS has saved, and the count each copy was loaded at.
+    private var changes = 0
+    private var loadedAt: [ObjectIdentifier: Int] = [:]
     /// Loads as iOS makes them: each load gives a new manager object, and
     /// iOS then posts the status of its connection, which `posted` gets
     /// with that object. Off, every load gives `ours`, and nothing is
@@ -1479,6 +1714,13 @@ final class FakeSystem: TunnelSystem {
     private func loaded(_ manager: NETunnelProviderManager) {
         manager.isEnabled = enabled
         OnDemand.set(manager, on: onDemand)
+        loadedAt[ObjectIdentifier(manager)] = changes
+    }
+
+    /// A change another process saved: the extension's Connect On Demand.
+    func changeOutsideApp(onDemand: Bool) {
+        self.onDemand = onDemand
+        changes += 1
     }
 
     func loadOurs(_ done: @escaping (NETunnelProviderManager?, Error?) -> Void) {
@@ -1508,11 +1750,17 @@ final class FakeSystem: TunnelSystem {
     func stopTunnel(_ manager: NETunnelProviderManager) {
         stops += 1
         status = .disconnected
+        duringStop?()
     }
 
     func save(_ manager: NETunnelProviderManager, _ done: @escaping (Error?) -> Void) {
         answers.append { [unowned self] in
             if let error = self.saveError { return done(error) }
+            if self.refusesStale, let at = self.loadedAt[ObjectIdentifier(manager)], at < self.changes {
+                return done(NEVPNError(.configurationStale))
+            }
+            self.changes += 1
+            self.loadedAt[ObjectIdentifier(manager)] = self.changes
             self.enabled = manager.isEnabled
             self.onDemand = manager.isOnDemandEnabled
             self.savedOnDemand.append(manager.isOnDemandEnabled)
@@ -1877,6 +2125,102 @@ final class TunnelManagerRestartTests: XCTestCase {
         XCTAssertEqual(system.timerSeconds, [3])
         system.fire()
         XCTAssertEqual(system.starts, 1)
+    }
+
+    /// The person disconnected in the app, then started the VPN from
+    /// Control Center with the app not running, and the extension turned
+    /// Connect On Demand on. iOS stopped that tunnel with code 17 and did
+    /// not start it again. The launch takes iOS's switch, so the app starts
+    /// the tunnel.
+    func testALaunchAfterAStartOutsideTheAppRestartsItsTunnel() {
+        kept.wish = false
+        system.onDemand = true
+        system.status = .disconnected
+        system.record = stopped(17)
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.timerSeconds, [3])
+        system.fire()
+        XCTAssertEqual(system.starts, 1)
+    }
+
+    /// The same start while the app runs: the app sees it connect and takes
+    /// it as the person's wish. It saves nothing, because the extension
+    /// saves Connect On Demand for that start.
+    func testAStartOutsideTheAppWhileTheAppRunsTurnsTheWishOn() {
+        kept.wish = false
+        tunnel.launch()
+        system.settle()
+        system.changeOutsideApp(onDemand: true)
+        system.status = .connected
+        system.record = running(startId: start)
+        tunnel.apply(.connected)
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.savedOnDemand, [], "the extension saves it, not the app")
+        stop(17)
+        XCTAssertEqual(system.timerSeconds, [3])
+        system.fire()
+        XCTAssertEqual(system.starts, 1)
+    }
+
+    /// A start outside the app connected while the app was suspended, and
+    /// iOS stopped it with code 17 before the app came to the front. The
+    /// resume reads iOS's switch before it decides the restart.
+    func testAResumeAfterAStartOutsideTheAppRestartsItsTunnel() {
+        kept.wish = false
+        tunnel.launch()
+        system.settle()
+        system.changeOutsideApp(onDemand: true)
+        system.record = stopped(17)
+        tunnel.resumed()
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.timerSeconds, [3])
+        system.fire()
+        XCTAssertEqual(system.starts, 1)
+    }
+
+    /// The resume finds a start outside the app up, with no status change
+    /// left to tell of it.
+    func testAResumeFindsAStartOutsideTheAppUp() {
+        kept.wish = false
+        tunnel.launch()
+        system.settle()
+        system.changeOutsideApp(onDemand: true)
+        system.status = .connected
+        system.record = running(startId: start)
+        tunnel.resumed()
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.savedOnDemand, [])
+    }
+
+    /// A "connected" that comes while the app stops the tunnel is not a
+    /// start outside the app, and the wish stays off.
+    func testAConnectedDuringTheAppsStopLeavesTheWishOff() {
+        upAtLaunch()
+        tunnel.disconnect(reason: .user) {}
+        tunnel.apply(.connected)
+        system.settle()
+        XCTAssertEqual(kept.wish, false)
+        XCTAssertFalse(system.onDemand)
+    }
+
+    /// The app's save of off failed at its disconnect, and the extension
+    /// turned Connect On Demand off at that stop itself. The app's next
+    /// sync finds iOS holds its wish, so the failed save no longer counts.
+    func testASyncThatFindsTheWishInIOSDropsTheFailedSave() {
+        kept.wish = false
+        kept.saveError = NEVPNError.Code.configurationReadWriteFailed.rawValue
+        system.onDemand = false
+        system.record = stopped(1)
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(kept.wish, false)
+        XCTAssertNil(kept.saveError)
+        XCTAssertEqual(system.savedOnDemand, [])
     }
 }
 
@@ -2493,6 +2837,91 @@ final class TunnelManagerStartTests: XCTestCase {
         XCTAssertEqual(system.stops, 1)
         tunnel.apply(.connecting, from: other)
         XCTAssertEqual(lines.last, "connecting")
+    }
+
+    /// The app's save of Connect On Demand off before a connect fails, so
+    /// the extension saves it off during the stop (stop 1). The connect
+    /// then saves a copy loaded after that stop, which iOS takes.
+    func testAConnectSavesACopyLoadedAfterTheStop() throws {
+        try launchAndConnect()
+        system.status = .connected
+        system.onDemand = true
+        extensionSavesDuringTheStop()
+        var answer: FlutterError??
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { answer = $0 }
+        system.settle()
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertEqual(answer.map { $0?.code }, .some(nil), "connected with no error")
+        XCTAssertEqual(system.starts, 2)
+    }
+
+    /// The same for the account's deletion: the copy whose payload is taken
+    /// out is loaded after the stop, so iOS takes it.
+    func testDeletingTheAccountSavesACopyLoadedAfterTheStop() throws {
+        try launchAndConnect()
+        system.status = .connected
+        system.onDemand = true
+        extensionSavesDuringTheStop()
+        var answer: FlutterError??
+        tunnel.forgetPayload { answer = $0 }
+        system.settle()
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertEqual(answer.map { $0?.code }, .some(nil), "the payload is out of iOS's copy")
+        let stored = (system.ours?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
+        XCTAssertTrue(stored?.isEmpty ?? true)
+    }
+
+    /// The app's save before the stop fails, the extension's save during it
+    /// works, and iOS then refuses a save of any copy loaded before it.
+    func extensionSavesDuringTheStop() {
+        system.refusesStale = true
+        system.saveError = NEVPNError(.configurationReadWriteFailed)
+        system.duringStop = { [unowned system] in
+            system.saveError = nil
+            system.changeOutsideApp(onDemand: false)
+        }
+    }
+
+    /// The app launches while a tunnel started from Settings is up, after
+    /// its last decision was a disconnect: the extension turned Connect On
+    /// Demand on at that start, and the app takes that as its wish.
+    func testALaunchWithATunnelUpTakesTheSwitchFromIOS() {
+        kept.wish = false
+        system.onDemand = true
+        system.status = .connected
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.savedOnDemand, [], "nothing saved")
+    }
+
+    /// A launch with the tunnel down after a save that failed keeps the
+    /// app's wish: iOS never got it.
+    func testALaunchAfterAFailedSaveKeepsTheWish() {
+        kept.wish = true
+        kept.saveError = NEVPNError.Code.configurationReadWriteFailed.rawValue
+        system.onDemand = false
+        system.status = .disconnected
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(kept.saveError, NEVPNError.Code.configurationReadWriteFailed.rawValue)
+    }
+
+    /// The app's save failed at a disconnect, and then a start from Control
+    /// Center connected. That start is newer than the app's decision, so
+    /// the launch takes the tunnel's wish, and the failed save no longer
+    /// counts.
+    func testALaunchWithATunnelUpDropsAnOlderFailedSave() {
+        kept.wish = false
+        kept.saveError = NEVPNError.Code.configurationReadWriteFailed.rawValue
+        system.onDemand = true
+        system.status = .connected
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertNil(kept.saveError)
+        XCTAssertEqual(system.savedOnDemand, [])
     }
 
     /// The links the app matches a status's source by: a manager's

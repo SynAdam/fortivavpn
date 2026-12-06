@@ -50,6 +50,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// NetworkExtension asked for a stop since the current start began.
     /// Guarded by `recordLock`, because the stop sets it at once, off `work`.
     private var stopRequested = false
+    /// Moved on by each start and stop, and by a stop whose wait for its
+    /// Connect On Demand save ran out. A save begun for an earlier one is
+    /// dropped (OnDemandSwitch's isCurrent). Guarded by `recordLock`.
+    private var onDemandTurn = 0
+    /// The turn the start under way took in startTunnel, when it was made
+    /// outside the app, so Connect On Demand goes on once it is connected
+    /// (StartSource). Nil for the app's own starts. On `work` only.
+    private var outsideStartTurn: Int?
+    /// The Connect On Demand saves, one at a time, so a stop's load reads
+    /// what a start's save left.
+    private let onDemandLine = OnDemandLine()
     private let recordLock = NSLock()
     /// The NAT64 prefixes across readings, the prefixes last sent to the
     /// core, and a number moved on by each reading, so a second reading of
@@ -80,13 +91,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // while the start waits on `work` still counts.
         recordLock.lock()
         stopRequested = false
+        onDemandTurn += 1
+        let turn = onDemandTurn
         recordLock.unlock()
+        // The turn is taken here, so a stop at any point after this one
+        // drops the start's save.
+        let outsideTurn = StartSource.turnsOnDemandOn(options: options) ? turn : nil
         selfCheckTimer.onFire = { [weak self] in self?.selfCheck() }
         selfCheckTimer.onCancel = { [weak self] in self?.endSelfCheck() }
-        work.async { self.start(completionHandler) }
+        work.async { self.start(outsideTurn: outsideTurn, completionHandler) }
     }
 
-    private func start(_ done: @escaping (Error?) -> Void) {
+    private func start(outsideTurn: Int?, _ done: @escaping (Error?) -> Void) {
+        outsideStartTurn = outsideTurn
         TunnelRecordStore.removeOldFiles()
         // The last tunnel ended with no stop, and this start, for example
         // one iOS made on demand, takes its place in state.json: its record
@@ -203,6 +220,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         startFootprint()
         selfCheckTimer.start()
         done(nil)
+        // After done, so iOS has the tunnel up before the configuration
+        // changes. The turn is the one this start took in startTunnel, so
+        // the save is dropped after any stop since, even one that came
+        // after the checks above.
+        if let turn = outsideStartTurn {
+            setOnDemand(true, turn: turn, stopCode: nil)
+        }
     }
 
     /// Ends a start that a stop replaced. The stop, queued on `work` behind
@@ -252,6 +276,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // so the stop below does not wait behind the whole start.
         recordLock.lock()
         stopRequested = true
+        onDemandTurn += 1
+        let turn = onDemandTurn
         recordLock.unlock()
         // The stop goes into state.json at once, not only when `work` gets
         // to it: `work` can be busy in a core call, and iOS can end the
@@ -259,6 +285,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // would read at the app's next launch as a tunnel that ended with no
         // stop, and the app would file it as a drop.
         writeStop(reason.rawValue, onlyWhileActive: true)
+        // Started now, so the save runs while the core stops. The stop ends
+        // only after it, so iOS has Connect On Demand off before the tunnel
+        // is down (StopReason.turnsOnDemandOff, OnDemandSwitch).
+        let onDemandSaved = DispatchGroup()
+        if StopReason.turnsOnDemandOff(stopCode: reason.rawValue) {
+            onDemandSaved.enter()
+            setOnDemand(false, turn: turn, stopCode: reason.rawValue) { onDemandSaved.leave() }
+        }
         messages.async { _ = self.core.call("stop", nil) }
         work.async {
             self.writeStop(reason.rawValue, onlyWhileActive: false)
@@ -266,8 +300,85 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             os_log("stop %ld", log: self.log, type: .default, reason.rawValue)
             self.stopWatching()
             _ = self.core.call("stop", nil)
+            if onDemandSaved.wait(timeout: .now() + StopReason.onDemandSaveWait) == .timedOut {
+                // The decision is the app's again: a load that answers
+                // after this saves nothing.
+                self.endOnDemandTurn(turn)
+                os_log("on demand save took too long", log: self.log, type: .error)
+            }
             completionHandler()
         }
+    }
+
+    /// Sets Connect On Demand to `on` for the start or stop of `turn`
+    /// (OnDemandSwitch), writes one fixed line for what happened, then
+    /// calls `done`. `stopCode` is the stop's, nil for a start. The lines
+    /// are written with `log` alone, so each outcome leaves one even when
+    /// the provider is gone. It waits in `onDemandLine` until the saves
+    /// before it have answered. So a stop's load reads what a start's save
+    /// left, even a save that passed its turn check just before the stop.
+    private func setOnDemand(_ on: Bool, turn: Int, stopCode: Int?, then done: @escaping () -> Void = {}) {
+        let log = self.log
+        onDemandLine.run { [weak self] finished in
+            OnDemandSwitch.set(
+                on,
+                load: { NETunnelProviderManager.loadAllFromPreferences(completionHandler: $0) },
+                save: { manager, saved in manager.saveToPreferences(completionHandler: saved) },
+                isCurrent: { [weak self] in self?.isOnDemandTurn(turn) ?? false },
+                done: { [weak self] outcome in
+                    Self.writeLine(outcome, on: on, stopCode: stopCode, log: log)
+                    if outcome == .changed {
+                        self?.note(stopCode.map { "on demand off after stop \($0)" }
+                                       ?? "on demand on after a start outside the app")
+                    }
+                    finished()
+                    done()
+                })
+        }
+    }
+
+    /// The fixed line for what OnDemandSwitch did. ios/device-kit reads
+    /// these lines (LIFE_LINES), and kit_test checks that it knows each.
+    private static func writeLine(_ outcome: OnDemandSwitch.Outcome, on: Bool, stopCode: Int?, log: OSLog) {
+        switch outcome {
+        case .changed:
+            if let code = stopCode {
+                os_log("on demand off after stop %ld", log: log, type: .default, code)
+            } else {
+                os_log("on demand on after a start outside the app", log: log, type: .default)
+            }
+        case .alreadySet:
+            if let code = stopCode {
+                os_log("on demand already off at stop %ld", log: log, type: .default, code)
+            } else {
+                os_log("on demand already on at start", log: log, type: .default)
+            }
+        case .noConfiguration:
+            os_log("on demand not changed: no configuration", log: log, type: .default)
+        case .notCurrent:
+            os_log("on demand not changed: a newer start or stop", log: log, type: .default)
+        case .loadFailed(let code):
+            os_log("on demand load failed, code %ld", log: log, type: .error, code)
+        case .saveFailed(let code):
+            os_log("on demand save failed, code %ld", log: log, type: .error, code)
+        }
+    }
+
+    private func currentOnDemandTurn() -> Int {
+        recordLock.lock()
+        defer { recordLock.unlock() }
+        return onDemandTurn
+    }
+
+    private func isOnDemandTurn(_ turn: Int) -> Bool {
+        currentOnDemandTurn() == turn
+    }
+
+    /// Ends `turn` if no newer start or stop has.
+    private func endOnDemandTurn(_ turn: Int) {
+        recordLock.lock()
+        defer { recordLock.unlock() }
+        if onDemandTurn == turn { onDemandTurn += 1 }
     }
 
     /// Writes iOS's stop into the record: its number, when it came and,

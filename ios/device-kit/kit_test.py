@@ -757,6 +757,7 @@ def log_lines() -> list[str]:
               "Code=5 \"permission denied\""),
         event(45, "Runner", "Flutter", "flutter: connect failed: [NEVPNErrorDomain] code=5"),
         event(90, "tunnel-ext", "tunnel-ext", "stop 1", subsystem=ours),
+        event(90.04, "tunnel-ext", "tunnel-ext", "on demand off after stop 1", subsystem=ours),
         event(91, "SpringBoard", "SpringBoard", "not ours at 192.0.2.77"),
     ]
 
@@ -813,12 +814,55 @@ class LogTests(unittest.TestCase):
         life = kit.life_lines(self.events)
         self.assertEqual([line.split(" ", 1)[1] for line in life],
                          ["start", "doors ready: 5", "connected", "sleep", "wake", "network changed",
-                          "stop 1 (the person stopped it)"])
+                          "stop 1 (the person stopped it)", "on demand off after stop 1"])
 
     def test_a_start_that_kept_the_last_end_is_in_the_life(self):
         # Connect On Demand started the tunnel again after iOS ended it.
         self.assertTrue(kit.LIFE_LINES.match("kept the end of the last start"))
         self.assertFalse(kit.LIFE_LINES.match("kept the end of the last start at 192.0.2.1"))
+
+    def test_what_the_extension_did_with_connect_on_demand_is_in_the_life(self):
+        for line in ("on demand off after stop 1", "on demand already off at stop 1",
+                     "on demand on after a start outside the app", "on demand already on at start",
+                     "on demand load failed, code 5", "on demand save failed, code -1",
+                     "on demand save took too long", "on demand not changed: no configuration",
+                     "on demand not changed: a newer start or stop"):
+            self.assertTrue(kit.LIFE_LINES.match(line), line)
+        self.assertFalse(kit.LIFE_LINES.match("on demand off after stop 1 for 192.0.2.1"))
+        self.assertFalse(kit.LIFE_LINES.match("on demand on after a start outside the app at 192.0.2.1"))
+
+    def test_the_kit_knows_every_line_the_swift_code_writes(self):
+        # Each os_log format with its numbers filled in, an error code as 1
+        # and as -1: the extension's must match LIFE_LINES, but for its
+        # memory lines, and the app's must match APP_LINES. A line reworded
+        # in Swift and not here would drop out of `collect` with no test
+        # failing.
+        ios = Path(__file__).resolve().parent.parent
+        memory = ("go heap ", "footprint every ")
+
+        def formats(*paths: Path) -> list[str]:
+            found = []
+            for path in paths:
+                found += re.findall(r'os_log\(\s*"((?:[^"\\]|\\.)*)"', path.read_text())
+            return found
+
+        number = r"%(?:\{public\})?l?[du]"
+
+        def filled(fmt: str, code: str) -> list[str]:
+            return [re.sub(number, "1", re.sub(r"(code[ =])" + number, r"\g<1>" + code, fmt)) for code in ("1", code)]
+
+        extension = formats(ios / "tunnel-ext" / "PacketTunnelProvider.swift")
+        app = formats(*sorted((ios / "Runner").glob("*.swift")))
+        self.assertGreater(len(extension), 20)
+        self.assertGreater(len(app), 20)
+        for fmt in extension:
+            if fmt.startswith(memory):
+                continue
+            for line in filled(fmt, "-1"):
+                self.assertTrue(kit.LIFE_LINES.match(line), f"extension: {line}")
+        for fmt in app:
+            for line in filled(fmt, "-1"):
+                self.assertTrue(kit.APP_LINES.match(line), f"app: {line}")
 
     def test_the_tunnels_own_check_is_in_the_life(self):
         for line in ["self check passed, checks 2", "self check stalled, stalls 1 of 3", "self check not run",
@@ -861,6 +905,9 @@ class LogTests(unittest.TestCase):
             event(51, "Runner", "restart failed, code 2"),
             event(52, "Runner", "restart skipped 3"),
             event(53, "Runner", "restart after stop"),
+            event(54, "Runner", "on demand wish 1 from iOS"),
+            event(55, "Runner", "reload after stop failed, code 4"),
+            event(56, "Runner", "on demand wish 1 after a start outside the app"),
         ]))
         self.assertEqual(kit.app_lines(events), [
             "11:00:00 other vpn: no; scoped interfaces: tun 0, ipsec 0, ppp 0, tap 0, other 2",
@@ -877,6 +924,9 @@ class LogTests(unittest.TestCase):
             "11:00:50 restart failed",
             "11:00:51 restart failed, code 2",
             "11:00:52 restart skipped 3",
+            "11:00:54 on demand wish 1 from iOS",
+            "11:00:55 reload after stop failed, code 4",
+            "11:00:56 on demand wish 1 after a start outside the app",
         ])
         self.assertEqual(kit.vpn_errors(events), {5: 1})
         scan = kit.scan_events(events)
@@ -892,7 +942,7 @@ class LogTests(unittest.TestCase):
         self.assertNotIn(("tunnel-ext", "ours"), scan["counts"])
         said = "\n".join(kit.scan_lines(scan))
         self.assertIn("Privacy: FAIL, 1 private values in lines our code wrote", said)
-        self.assertIn("tunnel-ext: 11 log lines, 1 values redacted by iOS", said)
+        self.assertIn("tunnel-ext: 12 log lines, 1 values redacted by iOS", said)
         self.assertNotIn("SpringBoard", said)
 
     def test_an_address_after_a_dot_in_our_lines_fails_the_scan(self):
