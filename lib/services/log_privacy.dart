@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../core/android_package.dart';
 
 /// Takes every line that names a site or an address out of the technical
@@ -129,6 +131,109 @@ class LogPrivacy {
     kept.add(summary(removed));
     return kept.join('\n');
   }
+
+  /// A scheme of at most 32 characters, so a long run with no "://" fails
+  /// fast.
+  static final _link = RegExp(
+    r'\b[a-z][a-z0-9+.-]{0,31}://\S+',
+    caseSensitive: false,
+  );
+
+  /// A run of 512 or more characters with no space: a key, a body or a
+  /// blob, never something to read in a log line. Replaced first, so the
+  /// patterns below never run on it: on a 20,000-character run of letters,
+  /// dots and hyphens they take more than a second.
+  static final _longRun = RegExp(r'\S{512,}');
+  static final _uuid = RegExp(
+    r'\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b',
+    caseSensitive: false,
+  );
+  static final _hex = RegExp(r'\b[0-9a-f]{32,}\b', caseSensitive: false);
+  static final _base64 = RegExp(r'[A-Za-z0-9+/_-]{40,}={0,2}');
+  static final _upper = RegExp('[A-Z]');
+  static final _lower = RegExp('[a-z]');
+  static final _digit = RegExp('[0-9]');
+
+  /// File names our own lines name, which look like host names.
+  static const _fileEndings = {
+    'dart',
+    'json',
+    'kt',
+    'swift',
+    'txt',
+    'log',
+    'png',
+    'plist',
+    'yaml',
+    'xml',
+    'part',
+    'dat',
+    'db',
+    'mmdb',
+  };
+
+  /// [line] with every link, address, host name, id and key in it replaced
+  /// by a word that says what was there: `<link>`, `<address>`, `<host>`,
+  /// `<id>` or `<key>`, and every run of 512 or more characters with no
+  /// space by `<long>`. Loopback addresses, the app's own package name and
+  /// file names stay.
+  static String maskLine(String line) {
+    var out = line.replaceAll(_longRun, '<long>');
+    out = out.replaceAll(_link, '<link>');
+    out = out.replaceAll(_uuid, '<id>');
+    out = out.replaceAll(_hex, '<key>');
+    out = out.replaceAllMapped(_base64, (m) {
+      final run = m[0]!;
+      final mixed =
+          _upper.hasMatch(run) && _lower.hasMatch(run) && _digit.hasMatch(run);
+      return mixed ? '<key>' : run;
+    });
+    // IPv4 first: in "::ffff:203.0.113.5" the IPv6 pattern would take
+    // "::ffff:203" and leave three numbers of the address.
+    out = out.replaceAllMapped(
+      _ipv4,
+      (m) => m[0]!.startsWith('127.') ? m[0]! : '<address>',
+    );
+    out = out.replaceAll(_ipv6Full, '<address>');
+    out = out.replaceAllMapped(
+      _ipv6Short,
+      (m) => m[0] == '::1' || m[0] == '::' ? m[0]! : '<address>',
+    );
+    return out.replaceAllMapped(_hostName, (m) {
+      final host = m[0]!;
+      if (host.toLowerCase() == _ownName) return host;
+      final ending = host.substring(host.lastIndexOf('.') + 1).toLowerCase();
+      return _fileEndings.contains(ending) ? host : '<host>';
+    });
+  }
+
+  /// Makes [debugPrint] pass each of the app's lines through [maskLine] in a
+  /// release build.
+  ///
+  /// Each isolate has its own [debugPrint], so this runs first thing in
+  /// every entry point that prints: main(), and on Android keeperMain and
+  /// noticePullMain, which run in engines of their own with no screen. A
+  /// test checks that every `@pragma('vm:entry-point')` function in lib/
+  /// calls it. A second call in the same isolate changes nothing.
+  ///
+  /// The phone keeps those lines in its own log (logcat on Android, the
+  /// unified log on iOS and macOS), where a bug report, a sysdiagnose or a
+  /// computer with a cable can read them. On the iPhone test of 2.5.0 on
+  /// 2026-12-06, 17 of them named an API relay by its address or held the
+  /// device's id in an API path. Debug and profile builds print the lines
+  /// as they are.
+  static void maskAppLines({bool release = kReleaseMode}) {
+    if (!release) return;
+    if (_masking != null && identical(debugPrint, _masking)) return;
+    final out = debugPrint;
+    void masking(String? message, {int? wrapWidth}) =>
+        out(message == null ? null : maskLine(message), wrapWidth: wrapWidth);
+    _masking = masking;
+    debugPrint = masking;
+  }
+
+  /// The [debugPrint] [maskAppLines] set in this isolate.
+  static DebugPrintCallback? _masking;
 
   /// The line that replaces what was left out. It differs from the native
   /// side's summary, so a stored report shows which filter took a line out.

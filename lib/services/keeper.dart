@@ -17,6 +17,7 @@ import '../data/models/checklist_settings.dart';
 import '../data/models/stall_watch_settings.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'connect_diagnostics.dart';
+import 'log_privacy.dart';
 import 'saved_tunnel.dart';
 import 'stall_watch.dart';
 import 'vpn_event_reporter.dart';
@@ -26,6 +27,8 @@ import 'vpn_event_reporter.dart';
 /// [Keeper] and tells the service it is done, whatever happens.
 @pragma('vm:entry-point')
 Future<void> keeperMain() async {
+  // Before any line, as in main(): this engine has its own debugPrint.
+  LogPrivacy.maskAppLines();
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   try {

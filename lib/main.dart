@@ -39,6 +39,7 @@ import 'api/bootstrap.dart';
 import 'services/community_checks.dart';
 import 'services/delivery_log.dart';
 import 'services/door_refresh.dart';
+import 'services/log_privacy.dart';
 import 'services/play_signature.dart';
 import 'services/report_schedule.dart';
 import 'services/size_probe.dart';
@@ -58,6 +59,9 @@ import 'widgets/update_dialog.dart';
 import 'l10n/generated/app_localizations.dart';
 
 void main() async {
+  // Before any line: a release build writes no link, address or id to the
+  // phone's log.
+  LogPrivacy.maskAppLines();
   WidgetsFlutterBinding.ensureInitialized();
   // iOS's status bar tap must not close a sheet or a dialog.
   StatusBarTap.install();

@@ -16,6 +16,7 @@ import '../core/state/locale_state.dart';
 import '../core/state/message_state.dart';
 import '../data/models/in_app_message.dart';
 import '../l10n/generated/app_localizations.dart';
+import 'log_privacy.dart';
 import 'notice_channel.dart';
 import 'saved_tunnel.dart';
 import 'vpn_event_reporter.dart';
@@ -25,6 +26,8 @@ import 'vpn_event_reporter.dart';
 /// is done, whatever happens.
 @pragma('vm:entry-point')
 Future<void> noticePullMain() async {
+  // Before any line, as in main(): this engine has its own debugPrint.
+  LogPrivacy.maskAppLines();
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   try {
