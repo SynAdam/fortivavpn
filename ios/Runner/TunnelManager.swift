@@ -1419,6 +1419,11 @@ final class TunnelManager: TunnelControlling {
                 checkStartLater()
                 return
             }
+            if !startWatch.waiting, echoes(status, from: source) {
+                os_log("status %{public}ld the app holds already left out", log: log, type: .debug,
+                       status.rawValue)
+                return
+            }
             if !startWatch.waiting, downElsewhere(status, from: source) {
                 os_log("status %{public}ld of another connection left out while ours is up", log: log,
                        type: .default, status.rawValue)
@@ -1459,6 +1464,30 @@ final class TunnelManager: TunnelControlling {
             }
             send(line)
         }
+    }
+
+    /// Whether `status` only repeats the status the app holds, from the
+    /// connection of a manager object other than the one it holds. Every
+    /// load of our configuration (loadAllFromPreferences) gives new manager
+    /// objects, and iOS posts the status of each one's connection once it
+    /// has read it. That is no change. Taken as one, a "disconnected" with a
+    /// stop or a failed start in state.json decided Connect On Demand
+    /// again, and the decision loads the configuration again (syncOnDemand),
+    /// whose new connection posts "disconnected" again. On 2026-12-06 that
+    /// loop ran about 7,500 times a second from launch, and iOS ended the app
+    /// at its Mach port limit 107 seconds later (build 85; build 84 on 12-04
+    /// after 17 seconds).
+    ///
+    /// Both down statuses count as the same. While the app holds no manager
+    /// object (the launch's load failed, or a first save's reload failed),
+    /// every source is one it does not hold. A down that the app's own stop
+    /// or restart waits for (userStop, restarting) is that stop, from
+    /// whichever connection, so it is never left out.
+    private func echoes(_ status: NEVPNStatus, from source: ObjectIdentifier?) -> Bool {
+        guard let source = source, source != manager.map(ObjectIdentifier.init) else { return false }
+        let down: [NEVPNStatus] = [.disconnected, .invalid]
+        if down.contains(status), flow.tracker.userStop || flow.tracker.restarting { return false }
+        return status == self.status || (down.contains(status) && down.contains(self.status))
     }
 
     /// Whether `status` is a "disconnected" from the connection of a manager

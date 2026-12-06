@@ -1428,6 +1428,20 @@ final class FakeSystem: TunnelSystem {
     private(set) var stops = 0
     /// Connect On Demand as each save that worked left it.
     private(set) var savedOnDemand: [Bool] = []
+    /// Loads as iOS makes them: each load gives a new manager object, and
+    /// iOS then posts the status of its connection, which `posted` gets
+    /// with that object. Off, every load gives `ours`, and nothing is
+    /// posted.
+    var freshLoads = false
+    var posted: ((NETunnelProviderManager) -> Void)?
+    /// The loads asked for. Past `loadLimit` a load gets no answer, so a
+    /// loop of loads ends the test instead of running on.
+    private(set) var loads = 0
+    let loadLimit = 50
+    var loadLimitReached: Bool { loads > loadLimit }
+    /// The manager objects the fresh loads gave, kept so none is freed and
+    /// its ObjectIdentifier given to another.
+    private var given: [NETunnelProviderManager] = []
     private var answers: [() -> Void] = []
     private var timers: [(seconds: TimeInterval, block: () -> Void)] = []
 
@@ -1468,9 +1482,19 @@ final class FakeSystem: TunnelSystem {
     }
 
     func loadOurs(_ done: @escaping (NETunnelProviderManager?, Error?) -> Void) {
+        loads += 1
+        guard !loadLimitReached else { return }
         answers.append { [unowned self] in
-            if let ours = self.ours { self.loaded(ours) }
-            done(self.ours, nil)
+            guard self.freshLoads, let ours = self.ours else {
+                if let ours = self.ours { self.loaded(ours) }
+                return done(self.ours, nil)
+            }
+            let fresh = NETunnelProviderManager()
+            fresh.protocolConfiguration = ours.protocolConfiguration
+            self.loaded(fresh)
+            self.given.append(fresh)
+            done(fresh, nil)
+            self.answers.append { [unowned self] in self.posted?(fresh) }
         }
     }
 
@@ -2490,6 +2514,210 @@ final class TunnelManagerStartTests: XCTestCase {
         XCTAssertEqual(facts["record_state"] as? String, "running")
         XCTAssertNotNil(TunnelIds.version.range(of: "^[0-9]{1,4}(\\.[0-9]{1,4}){0,2}\\+[0-9]{1,9}$",
                                                 options: .regularExpression), "the core's build as Dart reads it")
+    }
+}
+
+/// TunnelManager on a fake that loads as iOS does: each load gives a new
+/// manager object, and iOS then posts the status of its connection. On
+/// 2026-12-06 build 85 launched after a stop, took each such status as a
+/// change, decided Connect On Demand again, loaded again, and ran about
+/// 7,500 loads a second until iOS ended it at its Mach port limit.
+final class TunnelManagerEchoTests: XCTestCase {
+    let system = FakeSystem()
+    let kept = MemoryOnDemand()
+    var lines: [String] = []
+    lazy var tunnel: TunnelManager = {
+        let tunnel = TunnelManager(system: system,
+                                   flow: StatusFlow(reported: MemoryReportedStart(), kept: MemoryKeptEnds()),
+                                   onDemandKept: kept)
+        tunnel.onLine = { [weak self] line in self?.lines.append(line) }
+        return tunnel
+    }()
+    let start = TunnelRecord.nowMs() - 400_000
+
+    override func setUp() {
+        super.setUp()
+        system.freshLoads = true
+        system.posted = { [unowned self] manager in
+            self.tunnel.apply(self.system.status, from: ObjectIdentifier(manager))
+        }
+    }
+
+    func stopped(_ code: Int) -> TunnelRecord {
+        var record = TunnelRecord(startId: start, state: TunnelRecord.State.stopped)
+        record.updatedMs = start + 329_000
+        record.stopCode = code
+        record.stopReason = StopReason.word(rawValue: code)
+        record.stoppedMs = start + 329_000
+        return record
+    }
+
+    /// As on the iPhone on 12-06: the last tunnel was stopped (code 1, as
+    /// the app's own stop and the switch in Settings both leave it), and
+    /// the app launches with it down.
+    func testALaunchAfterAStopLoadsAFewTimesOnly() {
+        // As when the last connect turned Connect On Demand on.
+        kept.wish = true
+        system.onDemand = true
+        system.status = .disconnected
+        system.record = stopped(1)
+        tunnel.launch()
+        system.settle()
+        XCTAssertFalse(system.loadLimitReached)
+        // The launch, the sync of the launch's decision, and the sync after
+        // the first post of the manager object the launch holds. The other
+        // posts repeat what the app holds.
+        XCTAssertEqual(system.loads, 3)
+        XCTAssertEqual(system.savedOnDemand, [false])
+        XCTAssertFalse(system.onDemand)
+        XCTAssertEqual(lines, ["disconnected"])
+    }
+
+    /// The launch's load finds nothing, so the app holds no manager object,
+    /// and a later read finds the configuration. Its post repeats a down.
+    func testAReadAfterALaunchThatFoundNothingLoadsOnce() {
+        let config = system.ours
+        system.ours = nil
+        system.status = .disconnected
+        system.record = stopped(1)
+        tunnel.launch()
+        system.settle()
+        system.ours = config
+        let atLaunch = system.loads
+        var word: String?
+        tunnel.statusWord { word = $0 }
+        system.settle()
+        XCTAssertEqual(word, "disconnected")
+        XCTAssertFalse(system.loadLimitReached)
+        XCTAssertEqual(system.loads - atLaunch, 1)
+    }
+
+    /// "invalid" while the app holds "disconnected": both are down, so it is
+    /// no change and decides nothing again.
+    func testAnInvalidWhileTheAppHoldsDisconnectedIsLeftOut() {
+        system.status = .disconnected
+        system.record = stopped(1)
+        tunnel.launch()
+        system.settle()
+        let before = system.loads
+        system.status = .invalid
+        tunnel.statusWord { _ in }
+        system.settle()
+        XCTAssertFalse(system.loadLimitReached)
+        XCTAssertEqual(system.loads - before, 1)
+    }
+
+    /// With no record, or one of a failed start, each such status read as a
+    /// change was a start from outside the app that failed: the same loop,
+    /// set off by any read of the status, such as Dart's getStatus.
+    func testAStatusReadWithTheTunnelDownLoadsOnce() {
+        system.status = .disconnected
+        system.record = nil
+        tunnel.launch()
+        system.settle()
+        XCTAssertFalse(system.loadLimitReached)
+        let atLaunch = system.loads
+        var word: String?
+        tunnel.statusWord { word = $0 }
+        tunnel.vpnPermission { _ in }
+        system.settle()
+        XCTAssertEqual(word, "disconnected")
+        XCTAssertFalse(system.loadLimitReached)
+        XCTAssertEqual(system.loads - atLaunch, 2)
+    }
+
+    /// A status the app does not hold yet still counts from a manager object
+    /// it does not hold: the tunnel was up, and the person stops it in
+    /// Settings.
+    func testAStopFromAnotherManagerObjectStillCounts() {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(lines.last, "connected")
+        XCTAssertTrue(tunnel.isUp)
+
+        system.status = .disconnected
+        system.record = stopped(1)
+        tunnel.apply(.disconnected, from: ObjectIdentifier(NETunnelProviderManager()))
+        system.settle()
+        XCTAssertFalse(tunnel.isUp)
+        XCTAssertEqual(lines.filter { $0.hasPrefix("disconnected") }.count, 1)
+        XCTAssertFalse(system.onDemand)
+        XCTAssertFalse(system.loadLimitReached)
+    }
+
+    /// Dart's stop with the tunnel down already, as after a failed connect:
+    /// the statuses of the loads it makes end, and the app holds down.
+    func testAStopWithTheTunnelDownLoadsAFewTimesOnly() {
+        system.status = .disconnected
+        system.record = stopped(1)
+        tunnel.launch()
+        system.settle()
+        XCTAssertFalse(system.loadLimitReached)
+        XCTAssertEqual(system.loads, 3)
+        let atLaunch = system.loads
+        var stopped = false
+        tunnel.disconnect(reason: .user) { stopped = true }
+        system.settle()
+        XCTAssertTrue(stopped)
+        XCTAssertFalse(system.loadLimitReached)
+        XCTAssertLessThanOrEqual(system.loads - atLaunch, 2)
+        XCTAssertEqual(lines.last, "disconnected")
+        XCTAssertFalse(tunnel.isUp)
+        // The stop's "disconnected" from a load's new manager object was
+        // taken as the stop, so a start from Settings that fails afterwards
+        // is a failure, not that stop.
+        tunnel.apply(.connecting)
+        tunnel.apply(.disconnected)
+        system.settle()
+        XCTAssertEqual(lines.last, "failed:session:ended")
+    }
+
+    /// The app's stop with the tunnel up: the first post of the sync's load
+    /// repeats "connected" before the stop. It is left out, so the stop's
+    /// "disconnected" is still the app's own stop and not a drop.
+    func testARepeatedConnectedDuringTheAppsStopIsLeftOut() {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        tunnel.launch()
+        system.settle()
+        XCTAssertEqual(lines.last, "connected")
+        tunnel.disconnect(reason: .user) {}
+        system.settle()
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertEqual(lines.last, "disconnected")
+        XCTAssertFalse(tunnel.isUp)
+        XCTAssertFalse(system.onDemand)
+        XCTAssertFalse(system.loadLimitReached)
+    }
+
+    /// A connect while the tunnel is up: the stop of the tunnel it replaces
+    /// comes from a load's new manager object after the app already holds
+    /// "disconnected". It is taken as that stop, so a start that then fails
+    /// is still a failure.
+    func testTheStopBeforeANewStartIsTakenFromAnotherManagerObject() throws {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        tunnel.launch()
+        system.settle()
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { XCTAssertNil($0) }
+        system.settle()
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertEqual(system.starts, 1)
+        system.status = .connecting
+        tunnel.apply(.connecting)
+        system.status = .disconnected
+        tunnel.apply(.disconnected)
+        system.settle()
+        XCTAssertEqual(lines.last, "failed:session:ended")
+        XCTAssertFalse(system.loadLimitReached)
     }
 }
 
