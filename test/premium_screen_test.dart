@@ -757,6 +757,99 @@ void main() {
       );
     });
 
+    group('a key on several devices', () {
+      const oneDeviceHint =
+          'Keep this key safe. Enter it on another phone to move Premium '
+          'there.';
+      const threeDevicesHint =
+          'Keep this key safe. It works on 3 devices at once: enter it on '
+          'each of them.';
+      const movesLine =
+          'A key can move to another phone up to 3 times in 30 days.';
+
+      Widget card(int? devices, {String locale = 'en'}) => _app(
+        _FixedBilling(_info()),
+        Scaffold(
+          body: PremiumKeyCard(
+            code: 'K7QD-3MWX-9TZB-H2CF',
+            devices: devices,
+            moveLimit: 3,
+            moveWindowDays: 30,
+          ),
+        ),
+        locale: locale,
+      );
+
+      testWidgets('says how many and to enter it on each of them', (
+        tester,
+      ) async {
+        // Entering it on another device adds that device and keeps
+        // Premium here, so the hint about moving Premium would be wrong.
+        await tester.pumpWidget(card(3));
+
+        expect(find.text(threeDevicesHint), findsOneWidget);
+        expect(find.text(oneDeviceHint), findsNothing);
+        expect(find.text(movesLine), findsOneWidget);
+      });
+
+      for (final devices in <int?>[null, 1]) {
+        testWidgets('a key on one device, or no count (devices: $devices), '
+            'keeps the hint about moving it', (tester) async {
+          await tester.pumpWidget(card(devices));
+
+          expect(find.text(oneDeviceHint), findsOneWidget);
+          expect(find.textContaining('at once'), findsNothing);
+          expect(find.text(movesLine), findsOneWidget);
+        });
+      }
+
+      testWidgets('the count is the plural the language needs', (tester) async {
+        await tester.pumpWidget(card(5, locale: 'ru'));
+        expect(find.textContaining('на 5 устройствах:'), findsOneWidget);
+
+        await tester.pumpWidget(card(21, locale: 'ru'));
+        expect(find.textContaining('на 21 устройстве:'), findsOneWidget);
+
+        await tester.pumpWidget(card(2, locale: 'de'));
+        expect(
+          find.textContaining('auf 2 Geräten gleichzeitig'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('the count is in the language\'s own digits', (tester) async {
+        await tester.pumpWidget(card(3, locale: 'fa'));
+
+        expect(find.textContaining('روی ۳ دستگاه'), findsOneWidget);
+        // The key itself keeps Latin digits: it is typed on another device.
+        expect(find.text('K7QD-3MWX-9TZB-H2CF'), findsOneWidget);
+      });
+
+      testWidgets('the Premium screen passes the count from the backend', (
+        tester,
+      ) async {
+        final billing = _FixedBilling(
+          _info(
+            premium: const Premium(
+              active: true,
+              source: 'crypto',
+              code: 'K7QD-3MWX-9TZB-H2CF',
+              devices: 3,
+            ),
+          ),
+        );
+        await tester.pumpWidget(_app(billing, const PremiumScreen()));
+        await tester.pump();
+
+        expect(find.text('K7QD-3MWX-9TZB-H2CF'), findsOneWidget);
+        expect(
+          find.textContaining('It works on 3 devices at once'),
+          findsOneWidget,
+        );
+        expect(find.text(oneDeviceHint), findsNothing);
+      });
+    });
+
     testWidgets('a load that fails says so and offers to try again', (
       tester,
     ) async {

@@ -1873,6 +1873,17 @@ class SEn extends S {
       'Keep this key safe. Enter it on another phone to move Premium there.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices',
+      one: '$count device',
+    );
+    return 'Keep this key safe. It works on $_temp0 at once: enter it on each of them.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

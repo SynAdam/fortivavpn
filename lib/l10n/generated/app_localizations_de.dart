@@ -1893,6 +1893,17 @@ class SDe extends S {
       'Bewahre diesen Schlüssel gut auf. Gib ihn auf einem anderen Handy ein, um Premium dorthin umzuziehen.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Geräten',
+      one: '$count Gerät',
+    );
+    return 'Bewahre diesen Schlüssel gut auf. Er funktioniert auf $_temp0 gleichzeitig: Gib ihn auf jedem davon ein.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

@@ -491,6 +491,7 @@
   "premiumSourceManual": "Подарунок від команди Fortiva",
   "premiumYourKey": "Ваш ключ",
   "premiumKeyHint": "Збережіть цей ключ. Введіть його на іншому телефоні, щоб перенести туди Преміум.",
+  "premiumKeyHintDevices": "Збережіть цей ключ. Він працює одночасно на {count, plural, one{{count} пристрої} few{{count} пристроях} many{{count} пристроях} other{{count} пристрою}}: введіть його на кожному з них.",
   "premiumKeyMoves": "Ключ можна перенести на інший телефон {count, plural, one{до {count} разу} few{до {count} разів} many{до {count} разів} other{до {count} разу}} протягом {days, plural, one{{days} дня} few{{days} днів} many{{days} днів} other{{days} дня}}.",
   "premiumKeyMovesNoNumber": "Ключ можна перенести на інший телефон лише обмежену кількість разів.",
   "premiumCopy": "Копіювати",

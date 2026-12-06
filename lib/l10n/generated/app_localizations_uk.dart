@@ -1924,6 +1924,19 @@ class SUk extends S {
       'Збережіть цей ключ. Введіть його на іншому телефоні, щоб перенести туди Преміум.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count пристрою',
+      many: '$count пристроях',
+      few: '$count пристроях',
+      one: '$count пристрої',
+    );
+    return 'Збережіть цей ключ. Він працює одночасно на $_temp0: введіть його на кожному з них.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

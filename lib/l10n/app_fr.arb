@@ -491,6 +491,7 @@
   "premiumSourceManual": "Un cadeau de l'équipe Fortiva",
   "premiumYourKey": "Votre clé",
   "premiumKeyHint": "Gardez cette clé en lieu sûr. Saisissez-la sur un autre téléphone pour y transférer Premium.",
+  "premiumKeyHintDevices": "Gardez cette clé en lieu sûr. Elle fonctionne sur {count, plural, one{{count} appareil} other{{count} appareils}} à la fois : saisissez-la sur chacun d'eux.",
   "premiumKeyMoves": "Une clé peut passer sur un autre téléphone jusqu'à {count} fois en {days, plural, one{{days} jour} other{{days} jours}}.",
   "premiumKeyMovesNoNumber": "Une clé ne peut passer sur un autre téléphone qu'un nombre limité de fois.",
   "premiumCopy": "Copier",

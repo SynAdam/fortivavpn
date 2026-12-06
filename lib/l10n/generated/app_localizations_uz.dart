@@ -1876,6 +1876,11 @@ class SUz extends S {
       'Bu kalitni ehtiyot qilib saqlang. Premiumni boshqa telefonga koʻchirish uchun uni oʻsha telefonda kiriting.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'Bu kalitni ehtiyot qilib saqlang. U bir vaqtda $count ta qurilmada ishlaydi: uni har birida kiriting.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

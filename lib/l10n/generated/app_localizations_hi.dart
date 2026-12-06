@@ -1874,6 +1874,17 @@ class SHi extends S {
       'इस कुंजी को संभालकर रखें। प्रीमियम को किसी दूसरे फ़ोन पर ले जाने के लिए इसे वहाँ डालें।';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count डिवाइसों',
+      one: '$count डिवाइस',
+    );
+    return 'इस कुंजी को संभालकर रखें। यह एक साथ $_temp0 पर काम करती है: इसे हर डिवाइस पर डालें।';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

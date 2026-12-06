@@ -491,6 +491,7 @@
   "premiumSourceManual": "Um presente da equipe Fortiva",
   "premiumYourKey": "Sua chave",
   "premiumKeyHint": "Guarde esta chave. Digite-a em outro celular para levar o Premium para lá.",
+  "premiumKeyHintDevices": "Guarde esta chave. Ela funciona em {count, plural, one{{count} dispositivo} other{{count} dispositivos}} ao mesmo tempo: digite-a em cada um deles.",
   "premiumKeyMoves": "Uma chave pode passar para outro celular até {count} vezes em {days, plural, one{{days} dia} other{{days} dias}}.",
   "premiumKeyMovesNoNumber": "Uma chave só pode passar para outro celular um número limitado de vezes.",
   "premiumCopy": "Copiar",

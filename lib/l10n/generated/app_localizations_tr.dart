@@ -1853,6 +1853,11 @@ class STr extends S {
       'Bu anahtarı saklayın. Premium\'u başka bir telefona taşımak için anahtarı orada girin.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'Bu anahtarı saklayın. Aynı anda $count cihazda çalışır: anahtarı her birinde girin.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     return 'Bir anahtar $days gün içinde en fazla $count kez başka bir telefona taşınabilir.';
   }

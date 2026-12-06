@@ -1744,6 +1744,11 @@ class SZh extends S {
   String get premiumKeyHint => '请妥善保管此密钥。在其他手机上输入它，即可将高级版转移过去。';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return '请妥善保管此密钥。它可同时在 $count 台设备上使用，请在每台设备上分别输入。';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

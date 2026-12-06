@@ -1770,6 +1770,11 @@ class SKo extends S {
       '이 키를 잘 보관하세요. 다른 휴대폰에서 입력하면 프리미엄을 그쪽으로 옮길 수 있습니다.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return '이 키를 잘 보관하세요. 동시에 기기 $count대에서 사용할 수 있으니 각 기기에서 입력하세요.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     return '키는 $days일 동안 최대 $count번 다른 휴대폰으로 옮길 수 있습니다.';
   }

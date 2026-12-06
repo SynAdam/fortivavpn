@@ -1893,6 +1893,17 @@ class SEs extends S {
       'Guarda bien esta clave. Ingrésala en otro teléfono para pasar Premium allí.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dispositivos',
+      one: '$count dispositivo',
+    );
+    return 'Guarda bien esta clave. Funciona en $_temp0 a la vez: ingrésala en cada uno de ellos.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

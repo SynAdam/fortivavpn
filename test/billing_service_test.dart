@@ -97,6 +97,8 @@ void main() {
       expect(info.premium.source, 'voucher');
       expect(info.premium.autoRenewing, isNull);
       expect(info.premium.code, 'K7QD-3MWX-9TZB-H2CF');
+      // A backend older than keys on several devices sends no count.
+      expect(info.premium.devices, isNull);
       final plan = info.plans.single;
       expect(plan.code, 'unlimited_30d');
       expect(plan.days, 30);
@@ -127,6 +129,25 @@ void main() {
         final info = BillingInfo.fromJson(odd);
         expect(info.enabled, isFalse, reason: '$odd');
         expect(info.premium.active, isFalse);
+      }
+    });
+
+    test('how many devices the key works on is read, and an odd count '
+        'reads as missing', () {
+      Premium read(Object? devices) => BillingInfo.fromJson({
+        'enabled': true,
+        'premium': {
+          'active': true,
+          'source': 'crypto',
+          'code': 'K7QD-3MWX-9TZB-H2CF',
+          'devices': devices,
+        },
+      }).premium;
+
+      expect(read(3).devices, 3);
+      expect(read(1).devices, 1);
+      for (final odd in <Object?>[null, '3', 0, -2, 2.5, true]) {
+        expect(read(odd).devices, isNull, reason: '$odd');
       }
     });
 

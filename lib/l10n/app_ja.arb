@@ -491,6 +491,7 @@
   "premiumSourceManual": "Fortiva チームからのプレゼント",
   "premiumYourKey": "あなたのキー",
   "premiumKeyHint": "このキーは大切に保管してください。別のスマホで入力すると、プレミアムをそちらに移せます。",
+  "premiumKeyHintDevices": "このキーは大切に保管してください。同時に {count} 台の端末で使えます。それぞれの端末で入力してください。",
   "premiumKeyMoves": "キーは {days} 日間に {count} 回まで別のスマホへ移せます。",
   "premiumKeyMovesNoNumber": "キーを別のスマホへ移せる回数には上限があります。",
   "premiumCopy": "コピー",

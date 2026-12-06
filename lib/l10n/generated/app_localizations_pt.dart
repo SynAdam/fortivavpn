@@ -1890,6 +1890,17 @@ class SPt extends S {
       'Guarde esta chave. Digite-a em outro celular para levar o Premium para lá.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dispositivos',
+      one: '$count dispositivo',
+    );
+    return 'Guarde esta chave. Ela funciona em $_temp0 ao mesmo tempo: digite-a em cada um deles.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

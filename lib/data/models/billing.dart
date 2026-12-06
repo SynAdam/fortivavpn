@@ -27,6 +27,7 @@ class Premium {
     this.source,
     this.autoRenewing,
     this.code,
+    this.devices,
   });
 
   static const none = Premium(active: false);
@@ -49,6 +50,13 @@ class Premium {
   /// K7QD-3MWX-9TZB-H2CF. Null for a Google Play purchase, which has none.
   final String? code;
 
+  /// How many devices the key that covers now works on at once, such as 3.
+  /// Every device it is entered on shares one window, so they all end on
+  /// the same day. Null when no key covers now, and from a backend older
+  /// than keys on several devices: the key card then reads as it did for a
+  /// key on one device.
+  final int? devices;
+
   factory Premium.fromJson(Object? json) {
     if (json is! Map) return none;
     final renewing = json['auto_renewing'];
@@ -59,6 +67,7 @@ class Premium {
       source: readText(json['source']),
       autoRenewing: renewing is bool ? renewing : null,
       code: readText(json['code']),
+      devices: readPositiveInt(json['devices']),
     );
   }
 }

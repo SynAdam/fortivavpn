@@ -1868,6 +1868,11 @@ class SUr extends S {
       'اس کلید کو سنبھال کر رکھیں۔ کسی دوسرے فون پر درج کریں تو پریمیم وہاں منتقل ہو جائے گا۔';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'اس کلید کو سنبھال کر رکھیں۔ یہ ایک ساتھ $count ڈیوائسز پر کام کرتی ہے، اس لیے اسے ہر ڈیوائس پر درج کریں۔';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     return 'کلید $days دن میں زیادہ سے زیادہ $count بار دوسرے فون پر منتقل ہو سکتی ہے۔';
   }

@@ -491,6 +491,7 @@
   "premiumSourceManual": "来自 Fortiva 团队的礼物",
   "premiumYourKey": "您的密钥",
   "premiumKeyHint": "请妥善保管此密钥。在其他手机上输入它，即可将高级版转移过去。",
+  "premiumKeyHintDevices": "请妥善保管此密钥。它可同时在 {count} 台设备上使用，请在每台设备上分别输入。",
   "premiumKeyMoves": "密钥在 {days, plural, other{{days} 天}} 内{count, plural, =1{只能转移到其他手机 1 次} other{最多可转移到其他手机 {count} 次}}。",
   "premiumKeyMovesNoNumber": "密钥转移到其他手机的次数有限。",
   "premiumCopy": "复制",

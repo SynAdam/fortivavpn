@@ -491,6 +491,7 @@
   "premiumSourceManual": "Quà tặng từ đội ngũ Fortiva",
   "premiumYourKey": "Khóa của bạn",
   "premiumKeyHint": "Hãy giữ khóa này cẩn thận. Nhập khóa trên điện thoại khác để chuyển Premium sang đó.",
+  "premiumKeyHintDevices": "Hãy giữ khóa này cẩn thận. Khóa dùng được trên {count} thiết bị cùng lúc: hãy nhập khóa trên từng thiết bị.",
   "premiumKeyMoves": "Khóa có thể chuyển sang điện thoại khác {count, plural, =1{một lần} other{tối đa {count} lần}} trong {days, plural, other{{days} ngày}}.",
   "premiumKeyMovesNoNumber": "Khóa chỉ có thể chuyển sang điện thoại khác một số lần nhất định.",
   "premiumCopy": "Sao chép",

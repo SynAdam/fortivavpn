@@ -491,6 +491,7 @@
   "premiumSourceManual": "Подарок от команды Fortiva",
   "premiumYourKey": "Ваш ключ",
   "premiumKeyHint": "Сохраните этот ключ. Введите его на другом телефоне, чтобы перенести туда Премиум.",
+  "premiumKeyHintDevices": "Сохраните этот ключ. Он работает одновременно на {count, plural, one{{count} устройстве} few{{count} устройствах} many{{count} устройствах} other{{count} устройства}}: введите его на каждом из них.",
   "premiumKeyMoves": "Ключ можно перенести на другой телефон не больше {count, plural, one{{count} раза} few{{count} раз} many{{count} раз} other{{count} раза}} за {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}.",
   "premiumKeyMovesNoNumber": "Ключ можно переносить на другой телефон лишь ограниченное число раз.",
   "premiumCopy": "Копировать",

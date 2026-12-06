@@ -1925,6 +1925,19 @@ class SRu extends S {
       'Сохраните этот ключ. Введите его на другом телефоне, чтобы перенести туда Премиум.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count устройства',
+      many: '$count устройствах',
+      few: '$count устройствах',
+      one: '$count устройстве',
+    );
+    return 'Сохраните этот ключ. Он работает одновременно на $_temp0: введите его на каждом из них.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

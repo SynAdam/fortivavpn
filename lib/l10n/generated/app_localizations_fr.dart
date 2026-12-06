@@ -1910,6 +1910,17 @@ class SFr extends S {
       'Gardez cette clé en lieu sûr. Saisissez-la sur un autre téléphone pour y transférer Premium.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count appareils',
+      one: '$count appareil',
+    );
+    return 'Gardez cette clé en lieu sûr. Elle fonctionne sur $_temp0 à la fois : saisissez-la sur chacun d\'eux.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

@@ -1836,6 +1836,11 @@ class SFa extends S {
       'این کلید را جای امنی نگه دارید. با وارد کردنش در گوشی دیگری، پریمیوم به آن گوشی منتقل می‌شود.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'این کلید را جای امنی نگه دارید. هم‌زمان روی $count دستگاه کار می‌کند. آن را روی هر کدام از آن‌ها وارد کنید.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     return 'هر کلید را می‌شود در هر $days روز، تا $count بار به گوشی دیگری منتقل کرد.';
   }

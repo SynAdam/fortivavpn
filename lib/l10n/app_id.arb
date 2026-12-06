@@ -491,6 +491,7 @@
   "premiumSourceManual": "Hadiah dari tim Fortiva",
   "premiumYourKey": "Kunci Anda",
   "premiumKeyHint": "Simpan kunci ini baik-baik. Masukkan di ponsel lain untuk memindahkan Premium ke sana.",
+  "premiumKeyHintDevices": "Simpan kunci ini baik-baik. Kunci ini berlaku di {count} perangkat sekaligus: masukkan di setiap perangkat.",
   "premiumKeyMoves": "Kunci bisa dipindahkan ke ponsel lain {count, plural, =1{sekali} other{hingga {count} kali}} dalam {days, plural, other{{days} hari}}.",
   "premiumKeyMovesNoNumber": "Kunci hanya bisa dipindahkan ke ponsel lain dalam jumlah terbatas.",
   "premiumCopy": "Salin",

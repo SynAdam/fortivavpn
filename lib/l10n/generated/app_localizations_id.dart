@@ -1854,6 +1854,11 @@ class SId extends S {
       'Simpan kunci ini baik-baik. Masukkan di ponsel lain untuk memindahkan Premium ke sana.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'Simpan kunci ini baik-baik. Kunci ini berlaku di $count perangkat sekaligus: masukkan di setiap perangkat.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

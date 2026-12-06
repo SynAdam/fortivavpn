@@ -1896,6 +1896,21 @@ class SAr extends S {
       'احتفظ بهذا المفتاح في مكان آمن. أدخله على هاتف آخر لنقل بريميوم إليه.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count جهاز',
+      many: '$count جهازًا',
+      few: '$count أجهزة',
+      two: 'جهازين',
+      one: 'جهاز واحد',
+      zero: '$count جهاز',
+    );
+    return 'احتفظ بهذا المفتاح في مكان آمن. يعمل على $_temp0 في الوقت نفسه: أدخله على كل واحد منها.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,

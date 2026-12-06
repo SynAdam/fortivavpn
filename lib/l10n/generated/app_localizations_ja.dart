@@ -1770,6 +1770,11 @@ class SJa extends S {
   String get premiumKeyHint => 'このキーは大切に保管してください。別のスマホで入力すると、プレミアムをそちらに移せます。';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'このキーは大切に保管してください。同時に $count 台の端末で使えます。それぞれの端末で入力してください。';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     return 'キーは $days 日間に $count 回まで別のスマホへ移せます。';
   }

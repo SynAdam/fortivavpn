@@ -1852,6 +1852,11 @@ class SVi extends S {
       'Hãy giữ khóa này cẩn thận. Nhập khóa trên điện thoại khác để chuyển Premium sang đó.';
 
   @override
+  String premiumKeyHintDevices(int count) {
+    return 'Hãy giữ khóa này cẩn thận. Khóa dùng được trên $count thiết bị cùng lúc: hãy nhập khóa trên từng thiết bị.';
+  }
+
+  @override
   String premiumKeyMoves(int count, int days) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

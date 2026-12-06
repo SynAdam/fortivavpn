@@ -491,6 +491,7 @@
   "premiumSourceManual": "Fortiva jamoasidan sovgʻa",
   "premiumYourKey": "Kalitingiz",
   "premiumKeyHint": "Bu kalitni ehtiyot qilib saqlang. Premiumni boshqa telefonga koʻchirish uchun uni oʻsha telefonda kiriting.",
+  "premiumKeyHintDevices": "Bu kalitni ehtiyot qilib saqlang. U bir vaqtda {count} ta qurilmada ishlaydi: uni har birida kiriting.",
   "premiumKeyMoves": "Kalit {days, plural, one{{days} kun} other{{days} kun}} ichida boshqa telefonga {count, plural, =1{bir marta} other{koʻpi bilan {count} marta}} koʻchirilishi mumkin.",
   "premiumKeyMovesNoNumber": "Kalit boshqa telefonga faqat cheklangan miqdorda koʻchirilishi mumkin.",
   "premiumCopy": "Nusxalash",

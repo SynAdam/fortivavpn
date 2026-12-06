@@ -491,6 +491,7 @@
   "premiumSourceManual": "هدية من فريق Fortiva",
   "premiumYourKey": "مفتاحك",
   "premiumKeyHint": "احتفظ بهذا المفتاح في مكان آمن. أدخله على هاتف آخر لنقل بريميوم إليه.",
+  "premiumKeyHintDevices": "احتفظ بهذا المفتاح في مكان آمن. يعمل على {count, plural, zero{{count} جهاز} one{جهاز واحد} two{جهازين} few{{count} أجهزة} many{{count} جهازًا} other{{count} جهاز}} في الوقت نفسه: أدخله على كل واحد منها.",
   "premiumKeyMoves": "حد نقل المفتاح إلى هاتف آخر: {count} مرات في كل {days, plural, one{يوم} two{يومين} few{{days} أيام} many{{days} يومًا} other{{days} يوم}}.",
   "premiumKeyMovesNoNumber": "لا يمكن نقل المفتاح إلى هاتف آخر إلا لعدد محدود من المرات.",
   "premiumCopy": "نسخ",

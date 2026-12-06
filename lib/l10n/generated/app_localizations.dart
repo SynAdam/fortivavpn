@@ -3075,6 +3075,12 @@ abstract class S {
   /// **'Keep this key safe. Enter it on another phone to move Premium there.'**
   String get premiumKeyHint;
 
+  /// Shown under the access key instead of premiumKeyHint when the key works on more than one device at once ({count} is 2 or more, from premium.devices). Entering it on another device adds that device and keeps Premium on this one. Say device, not phone: a TV or a computer counts too.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this key safe. It works on {count, plural, one{{count} device} other{{count} devices}} at once: enter it on each of them.'**
+  String premiumKeyHintDevices(int count);
+
   /// Shown under the access key when the backend sends move_limit and move_window_days.
   ///
   /// In en, this message translates to:

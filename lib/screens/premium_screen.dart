@@ -175,6 +175,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
               const SizedBox(height: 12),
               PremiumKeyCard(
                 code: code,
+                devices: premium.devices,
                 moveLimit: billing.moveLimit,
                 moveWindowDays: billing.moveWindowDays,
               ),
@@ -669,16 +670,23 @@ class _StatusCard extends StatelessWidget {
 ///
 /// The key is shown exactly as the backend sends it, left to right in
 /// every language and with Latin digits, because it is typed into another
-/// phone.
+/// device.
 class PremiumKeyCard extends StatelessWidget {
   const PremiumKeyCard({
     super.key,
     required this.code,
+    this.devices,
     this.moveLimit,
     this.moveWindowDays,
   });
 
   final String code;
+
+  /// How many devices the key works on at once, as the backend sends it.
+  /// Above 1 the hint says to enter it on each of them; null or 1 keeps
+  /// the hint for a key on one device, which moves Premium when entered
+  /// elsewhere.
+  final int? devices;
   final int? moveLimit;
   final int? moveWindowDays;
 
@@ -687,6 +695,7 @@ class PremiumKeyCard extends StatelessWidget {
     final l10n = S.of(context)!;
     final moves = moveLimit;
     final days = moveWindowDays;
+    final seats = devices;
     return Container(
       padding: const EdgeInsets.all(AppDesign.space16),
       decoration: BoxDecoration(
@@ -705,7 +714,12 @@ class PremiumKeyCard extends StatelessWidget {
           PremiumCopyRow(value: code, large: true),
           const SizedBox(height: AppDesign.space12),
           Text(
-            l10n.premiumKeyHint,
+            seats != null && seats > 1
+                ? NumberLocalizer.localize(
+                    l10n.premiumKeyHintDevices(seats),
+                    context,
+                  )
+                : l10n.premiumKeyHint,
             style: AppDesign.textTheme.bodySmall?.copyWith(
               color: AppDesign.textSecondary,
             ),

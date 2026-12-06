@@ -491,6 +491,7 @@
   "premiumSourceManual": "Fortiva टीम की ओर से उपहार",
   "premiumYourKey": "आपकी कुंजी",
   "premiumKeyHint": "इस कुंजी को संभालकर रखें। प्रीमियम को किसी दूसरे फ़ोन पर ले जाने के लिए इसे वहाँ डालें।",
+  "premiumKeyHintDevices": "इस कुंजी को संभालकर रखें। यह एक साथ {count, plural, one{{count} डिवाइस} other{{count} डिवाइसों}} पर काम करती है: इसे हर डिवाइस पर डालें।",
   "premiumKeyMoves": "कुंजी {days, plural, one{{days} दिन} other{{days} दिनों}} में ज़्यादा से ज़्यादा {count} बार दूसरे फ़ोन पर जा सकती है।",
   "premiumKeyMovesNoNumber": "कुंजी सीमित बार ही दूसरे फ़ोन पर जा सकती है।",
   "premiumCopy": "कॉपी करें",

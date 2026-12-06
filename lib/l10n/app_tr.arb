@@ -491,6 +491,7 @@
   "premiumSourceManual": "Fortiva ekibinden bir hediye",
   "premiumYourKey": "Anahtarınız",
   "premiumKeyHint": "Bu anahtarı saklayın. Premium'u başka bir telefona taşımak için anahtarı orada girin.",
+  "premiumKeyHintDevices": "Bu anahtarı saklayın. Aynı anda {count} cihazda çalışır: anahtarı her birinde girin.",
   "premiumKeyMoves": "Bir anahtar {days} gün içinde en fazla {count} kez başka bir telefona taşınabilir.",
   "premiumKeyMovesNoNumber": "Bir anahtar başka bir telefona yalnızca sınırlı sayıda taşınabilir.",
   "premiumCopy": "Kopyala",
