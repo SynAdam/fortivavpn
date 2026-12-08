@@ -260,6 +260,15 @@ List<String> _recordLaunches() {
   return launched;
 }
 
+/// A window tall enough for every part of the screen under two plans. The
+/// screen is a lazy list, and since "Enter a code" moved above the plans
+/// the test window's 800x600 no longer builds the last of them.
+void _tall(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 1200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -333,6 +342,7 @@ void main() {
   group('a Play subscription', () {
     testWidgets('says how often it bills, that it renews, and how to '
         'cancel', (tester) async {
+      _tall(tester);
       final launched = _recordLaunches();
       final billing = _FixedBilling(
         _playInfo(),
@@ -410,6 +420,7 @@ void main() {
 
     testWidgets('the plan this phone is on reads Current plan, and the other '
         'plan of it is not sold', (tester) async {
+      _tall(tester);
       final launched = _recordLaunches();
       final billing = _FixedBilling(
         _playInfo(
@@ -481,6 +492,7 @@ void main() {
 
     testWidgets('an account that owns the product is not sold it again, '
         'whatever this phone\'s Premium came from', (tester) async {
+      _tall(tester);
       final billing = _FixedBilling(
         _playInfo(),
         products: _subscriptions,
@@ -555,10 +567,10 @@ void main() {
       expect(find.text('Manage or cancel subscription'), findsNothing);
       _expectNoOtherWayToPay();
 
-      // The line sits above the code box.
+      // The code box comes first, and the line follows it.
       expect(
-        tester.getTopLeft(find.text(_needsPlayVersion)).dy,
-        lessThan(tester.getTopLeft(find.text('Enter a code')).dy),
+        tester.getTopLeft(find.text('Enter a code')).dy,
+        lessThan(tester.getTopLeft(find.text(_needsPlayVersion)).dy),
       );
     });
 

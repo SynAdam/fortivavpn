@@ -2068,6 +2068,9 @@ class SDe extends S {
   String get premiumEnterCode => 'Code eingeben';
 
   @override
+  String get premiumKeyChip => 'Premium-Schlüssel';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Um über Google Play zu kaufen, brauchst du die Google-Play-Version von Fortiva.';
 
@@ -2207,6 +2210,9 @@ class SDe extends S {
 
   @override
   String get premiumLimitShareAgain => 'Mit einem weiteren Freund teilen';
+
+  @override
+  String get premiumLimitHaveKey => 'Ich habe einen Premium-Schlüssel';
 
   @override
   String get premiumNoDailyLimit => 'Premium hat kein Tageslimit.';

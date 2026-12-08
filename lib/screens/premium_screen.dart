@@ -38,9 +38,9 @@ export '../data/models/billing.dart' show PremiumSource;
 /// from a locked location in Helsinki. Under the plans it says the free plan keeps working
 /// without Premium, as Google Play asks.
 ///
-/// Every copy of the app shows this same screen: Google Play's plans,
-/// Restore purchases, the link to manage or cancel the subscription, and,
-/// when the backend allows it, "Enter a code". Each Play plan says how
+/// Every copy of the app shows this same screen: "Enter a code" first, when
+/// the backend allows it, then Google Play's plans, Restore purchases and
+/// the link to manage or cancel the subscription. Each Play plan says how
 /// often Play bills for it and that it renews until the user cancels, and
 /// the screen links to Google Play's page for managing or canceling the
 /// subscription, as Google Play's subscriptions policy asks. Restore
@@ -67,6 +67,9 @@ class PremiumScreen extends StatefulWidget {
   /// the backend sends it, or null. The headline shows it in the app's
   /// language.
   final String? place;
+
+  /// "Enter a code", the first button under the headline.
+  static const codeButtonKey = Key('premium-enter-code');
 
   /// Open the screen from [source]. Does nothing where this platform may
   /// not sell Premium (StoreRules.sellsPremium). Every way in is hidden
@@ -217,6 +220,21 @@ class _PremiumScreenState extends State<PremiumScreen> {
       ];
     }
     return [
+      // The key box first, right under the headline, before anything to
+      // buy. Until 2026-12-08 it sat under the plans, Restore and Manage,
+      // and most people who had a key never scrolled down to it.
+      if (billing.rails.codes) ...[
+        OutlinedButton.icon(
+          key: PremiumScreen.codeButtonKey,
+          onPressed: () => showRedeemCodeDialog(context),
+          icon: const Icon(Icons.vpn_key_outlined, size: 18),
+          label: Text(l10n.premiumEnterCode),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
       if (billing.playSupported)
         ..._playRails(context, l10n, billing)
       else if (billing.rails.googlePlay) ...[
@@ -236,17 +254,6 @@ class _PremiumScreenState extends State<PremiumScreen> {
             ),
           ),
         ),
-      if (billing.rails.codes) ...[
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: () => showRedeemCodeDialog(context),
-          icon: const Icon(Icons.vpn_key_outlined, size: 18),
-          label: Text(l10n.premiumEnterCode),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-          ),
-        ),
-      ],
     ];
   }
 

@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
 import 'package:fortiva_vpn/core/form_factor.dart';
+import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/core/state/server_state.dart';
+import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/connection_info.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
@@ -18,11 +20,14 @@ import 'package:fortiva_vpn/services/vpn_service.dart';
 import 'package:fortiva_vpn/widgets/focus_ring.dart';
 import 'package:fortiva_vpn/widgets/outside_link.dart';
 import 'package:fortiva_vpn/widgets/power_button.dart';
+import 'package:fortiva_vpn/widgets/premium_offers.dart';
 import 'package:fortiva_vpn/widgets/readable_width.dart';
 import 'package:fortiva_vpn/widgets/remote_refresh_button.dart';
 import 'package:fortiva_vpn/widgets/tappable.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/invite_home.dart' show FixedBilling, madeBilling;
 
 /// The app on a TV: everything reachable and pressable with a remote,
 /// a layout that fits a TV's 540 pixels of height, and links opened on the
@@ -650,11 +655,13 @@ void main() {
   });
 
   group('Home on a TV', () {
-    Future<void> pumpHome(WidgetTester tester) async {
+    Future<void> pumpHome(WidgetTester tester, {BillingState? billing}) async {
       final vpn = _FailedVpn();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
+            if (billing != null)
+              ChangeNotifierProvider<BillingState>.value(value: billing),
             ChangeNotifierProvider<DedicatedState>.value(
               value: _FakeDedicated(),
             ),
@@ -763,6 +770,73 @@ void main() {
         focused.left,
         greaterThanOrEqualTo(tester.getRect(find.byType(PowerButton)).right),
       );
+    });
+
+    // Every TV that takes keys has the box one press away from the first
+    // screen (2026-12-08). The Android TV copy from Google Play is offered
+    // nothing on a TV, so it gets the pill too.
+    testWidgets('has the Premium key pill, which the remote reaches with '
+        'Up and presses, and the remote still starts on the power button', (
+      tester,
+    ) async {
+      FormFactor.isTvForTest = true;
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      _tvScreen(tester);
+      addTearDown(() {
+        for (final billing in madeBilling) {
+          billing.dispose();
+        }
+        madeBilling.clear();
+      });
+      await pumpHome(
+        tester,
+        billing: FixedBilling(
+          const BillingInfo(
+            enabled: true,
+            plans: [
+              Plan(
+                code: 'unlimited_30d',
+                google: PlayProductRef(productId: 'premium', basePlanId: 'p30'),
+              ),
+            ],
+            rails: Rails(googlePlay: true, codes: true),
+            upsell: Upsell(surfaces: {UpsellSurface.topChip}),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      final pill = find.byKey(PremiumTopChip.keyPillKey);
+      expect(pill, findsOneWidget);
+      final power = Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byType(PowerButton),
+            matching: find.byType(GestureDetector),
+          ),
+        ),
+      );
+      expect(power.hasPrimaryFocus, isTrue);
+
+      bool onPill() {
+        final focused = FocusManager.instance.primaryFocus;
+        return focused != null &&
+            tester.getRect(pill).contains(focused.rect.center);
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      // Up lands in the top bar. The pill is at its start.
+      for (var i = 0; i < 4 && !onPill(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pump();
+      }
+      expect(onPill(), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('A Premium key or a gift code'), findsOneWidget);
     });
 
     testWidgets('a phone keeps the one column', (tester) async {

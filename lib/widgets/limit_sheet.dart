@@ -24,6 +24,7 @@ import 'invite_send.dart';
 import 'invite_slots.dart';
 import 'quota_card.dart';
 import 'readable_width.dart';
+import 'redeem_code_dialog.dart';
 import 'ui/sheet_handle.dart';
 
 /// What a tap on Connect shows once the daily data is used up, and what
@@ -44,6 +45,13 @@ import 'ui/sheet_handle.dart';
 /// is open fills in the amount, or, when it says invites add no more,
 /// turns the card into that one line.
 ///
+/// Then, wherever a key can be entered (BillingState.takesCodes), "I have
+/// a Premium key", which opens the code box. It is not an offer: it names
+/// no price and no way to pay, so it needs no upsell block, and a copy
+/// that cannot buy anything here shows it too. Since 2026-12-08: the box
+/// was in Settings alone, and the moment the data runs out is when someone
+/// with a key looks for it.
+///
 /// The home screen opens it for every phone, unless the app config turns
 /// it off (FeatureFlags.limitSheet, which only `limit_sheet: false` does).
 /// It never opens on a TV. The backend's upsell block naming `limit_sheet`
@@ -51,6 +59,7 @@ import 'ui/sheet_handle.dart';
 Future<void> showLimitSheet(BuildContext context) async {
   final billing = context.read<BillingState?>();
   final offers = billing?.upsellOn(UpsellSurface.limitSheet) ?? false;
+  final codes = billing?.takesCodes ?? false;
   final referrals = context.read<ReferralState?>();
   final events = context.read<InviteEvents?>();
   final inviteLed =
@@ -73,6 +82,7 @@ Future<void> showLimitSheet(BuildContext context) async {
     isScrollControlled: true,
     builder: (_) => _LimitSheet(
       offerPremium: offers,
+      offerCode: codes,
       inviteLed: inviteLed,
       outcome: outcome,
       events: events,
@@ -106,6 +116,11 @@ Future<void> showLimitSheet(BuildContext context) async {
         billing?.logUpsell(UpsellSurface.limitSheet, UpsellAction.dismissed);
       }
       await InviteTreeIntroScreen.open(context);
+    case _Pick.code:
+      if (offers) {
+        billing?.logUpsell(UpsellSurface.limitSheet, UpsellAction.dismissed);
+      }
+      await showRedeemCodeDialog(context);
     case null:
       if (offers) {
         billing?.logUpsell(UpsellSurface.limitSheet, UpsellAction.dismissed);
@@ -113,7 +128,7 @@ Future<void> showLimitSheet(BuildContext context) async {
   }
 }
 
-enum _Pick { invites, intro, premium }
+enum _Pick { invites, intro, premium, code }
 
 /// What happened on the sheet that its opener needs after it closes.
 class _Outcome {
@@ -124,12 +139,16 @@ class _Outcome {
 class _LimitSheet extends StatefulWidget {
   const _LimitSheet({
     required this.offerPremium,
+    required this.offerCode,
     required this.inviteLed,
     required this.outcome,
     required this.events,
   });
 
   final bool offerPremium;
+
+  /// "I have a Premium key" shows. Decided as it opened.
+  final bool offerCode;
 
   /// The sheet leads with the invite card. Decided as it opened.
   final bool inviteLed;
@@ -252,6 +271,10 @@ class _LimitSheetState extends State<_LimitSheet> {
                 _PremiumFilled(
                   onTap: () => Navigator.pop(context, _Pick.premium),
                 ),
+              const SizedBox(height: AppDesign.space8),
+            ],
+            if (widget.offerCode) ...[
+              _HaveKey(onTap: () => Navigator.pop(context, _Pick.code)),
               const SizedBox(height: AppDesign.space8),
             ],
             TextButton(
@@ -660,6 +683,35 @@ class _OneFriendArt extends StatelessWidget {
 
 /// Premium beside the invite card: outlined, so Share stays the sheet's
 /// one filled button.
+/// "I have a Premium key", the way to the code box: outlined in the
+/// sheet's quiet edge, with the key the Premium screen's button shows, and
+/// a step below the offers so it never reads as one.
+class _HaveKey extends StatelessWidget {
+  const _HaveKey({required this.onTap});
+
+  final VoidCallback onTap;
+
+  static const buttonKey = Key('limit-sheet-have-key');
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = S.of(context)!;
+    return OutlinedButton.icon(
+      key: buttonKey,
+      onPressed: onTap,
+      icon: const Icon(Icons.vpn_key_outlined, size: 20),
+      label: Text(l10n.premiumLimitHaveKey),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        foregroundColor: AppDesign.textPrimary,
+        iconColor: AppDesign.brandBright,
+        side: const BorderSide(color: AppDesign.outline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    );
+  }
+}
+
 class _PremiumOutlined extends StatelessWidget {
   const _PremiumOutlined({required this.onTap});
 

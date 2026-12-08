@@ -2059,6 +2059,9 @@ class SPt extends S {
   String get premiumEnterCode => 'Inserir um código';
 
   @override
+  String get premiumKeyChip => 'Chave Premium';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Para comprar pelo Google Play, você precisa da versão do Fortiva do Google Play.';
 
@@ -2196,6 +2199,9 @@ class SPt extends S {
 
   @override
   String get premiumLimitShareAgain => 'Compartilhar com outro amigo';
+
+  @override
+  String get premiumLimitHaveKey => 'Tenho uma chave Premium';
 
   @override
   String get premiumNoDailyLimit => 'O Premium não tem limite diário.';

@@ -2017,6 +2017,9 @@ class SUr extends S {
   String get premiumEnterCode => 'کوڈ درج کریں';
 
   @override
+  String get premiumKeyChip => 'پریمیم کلید';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Google Play کے ذریعے خریدنے کے لیے آپ کو Fortiva کا Google Play ورژن چاہیے۔';
 
@@ -2154,6 +2157,9 @@ class SUr extends S {
 
   @override
   String get premiumLimitShareAgain => 'کسی اور دوست کو بھیجیں';
+
+  @override
+  String get premiumLimitHaveKey => 'میرے پاس پریمیم کلید ہے';
 
   @override
   String get premiumNoDailyLimit => 'پریمیم میں روزانہ کی کوئی حد نہیں۔';

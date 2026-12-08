@@ -2128,6 +2128,9 @@ class SRu extends S {
   String get premiumEnterCode => 'Ввести код';
 
   @override
+  String get premiumKeyChip => 'Ключ Премиум';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Чтобы купить через Google Play, нужна версия Fortiva из Google Play.';
 
@@ -2268,6 +2271,9 @@ class SRu extends S {
 
   @override
   String get premiumLimitShareAgain => 'Поделиться ещё с одним другом';
+
+  @override
+  String get premiumLimitHaveKey => 'У меня есть ключ Премиум';
 
   @override
   String get premiumNoDailyLimit => 'В Премиуме нет дневного лимита.';

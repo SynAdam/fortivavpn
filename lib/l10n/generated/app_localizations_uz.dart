@@ -2049,6 +2049,9 @@ class SUz extends S {
   String get premiumEnterCode => 'Kod kiritish';
 
   @override
+  String get premiumKeyChip => 'Premium kaliti';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Google Play orqali sotib olish uchun Fortiva ilovasining Google Play versiyasi kerak.';
 
@@ -2188,6 +2191,9 @@ class SUz extends S {
 
   @override
   String get premiumLimitShareAgain => 'Boshqa doʻstga ulashish';
+
+  @override
+  String get premiumLimitHaveKey => 'Menda Premium kaliti bor';
 
   @override
   String get premiumNoDailyLimit => 'Premiumda kunlik limit yoʻq.';

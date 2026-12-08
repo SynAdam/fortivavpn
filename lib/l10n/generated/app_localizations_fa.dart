@@ -1984,6 +1984,9 @@ class SFa extends S {
   String get premiumEnterCode => 'وارد کردن کد';
 
   @override
+  String get premiumKeyChip => 'کلید پریمیوم';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'برای خرید از طریق گوگل پلی به نسخه گوگل پلی فورتیوا نیاز دارید.';
 
@@ -2121,6 +2124,9 @@ class SFa extends S {
 
   @override
   String get premiumLimitShareAgain => 'ارسال برای دوستی دیگر';
+
+  @override
+  String get premiumLimitHaveKey => 'کلید پریمیوم دارم';
 
   @override
   String get premiumNoDailyLimit => 'پریمیوم سقف روزانه ندارد.';

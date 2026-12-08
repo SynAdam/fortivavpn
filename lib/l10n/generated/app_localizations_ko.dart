@@ -1910,6 +1910,9 @@ class SKo extends S {
   String get premiumEnterCode => '코드 입력';
 
   @override
+  String get premiumKeyChip => '프리미엄 키';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Google Play로 구매하려면 Google Play 버전의 Fortiva가 필요합니다.';
 
@@ -2036,6 +2039,9 @@ class SKo extends S {
 
   @override
   String get premiumLimitShareAgain => '다른 친구에게도 공유';
+
+  @override
+  String get premiumLimitHaveKey => '프리미엄 키가 있습니다';
 
   @override
   String get premiumNoDailyLimit => '프리미엄은 일일 한도가 없습니다.';

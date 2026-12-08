@@ -2082,6 +2082,9 @@ class SFr extends S {
   String get premiumEnterCode => 'Saisir un code';
 
   @override
+  String get premiumKeyChip => 'Clé Premium';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Pour acheter via Google Play, il vous faut la version Google Play de Fortiva.';
 
@@ -2221,6 +2224,9 @@ class SFr extends S {
 
   @override
   String get premiumLimitShareAgain => 'Partager avec un autre ami';
+
+  @override
+  String get premiumLimitHaveKey => 'J\'ai une clé Premium';
 
   @override
   String get premiumNoDailyLimit => 'Premium n\'a pas de limite quotidienne.';

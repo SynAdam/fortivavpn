@@ -2017,6 +2017,9 @@ class SVi extends S {
   String get premiumEnterCode => 'Nhập mã';
 
   @override
+  String get premiumKeyChip => 'Khóa Premium';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Để mua qua Google Play, bạn cần bản Fortiva từ Google Play.';
 
@@ -2152,6 +2155,9 @@ class SVi extends S {
 
   @override
   String get premiumLimitShareAgain => 'Chia sẻ với một người bạn khác';
+
+  @override
+  String get premiumLimitHaveKey => 'Tôi có khóa Premium';
 
   @override
   String get premiumNoDailyLimit => 'Premium không có giới hạn hằng ngày.';

@@ -2041,6 +2041,9 @@ class SHi extends S {
   String get premiumEnterCode => 'कोड डालें';
 
   @override
+  String get premiumKeyChip => 'प्रीमियम कुंजी';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Google Play से खरीदने के लिए आपको Fortiva का Google Play संस्करण चाहिए।';
 
@@ -2179,6 +2182,9 @@ class SHi extends S {
 
   @override
   String get premiumLimitShareAgain => 'किसी और दोस्त को भेजें';
+
+  @override
+  String get premiumLimitHaveKey => 'मेरे पास प्रीमियम कुंजी है';
 
   @override
   String get premiumNoDailyLimit => 'प्रीमियम में कोई दैनिक सीमा नहीं है।';

@@ -341,6 +341,17 @@ class BillingState extends ChangeNotifier {
     return PremiumTile.hidden;
   }
 
+  /// Whether a key or a gift code can be entered on this device now: sales
+  /// are on, the backend takes codes, this platform may take a code for
+  /// Premium (StoreRules.sellsPremium), and the device does not have
+  /// Premium. The limit sheet's key row asks this.
+  ///
+  /// It is not an offer. The box names no price and no way to pay, so it
+  /// needs no `upsell` block, and a copy that cannot buy anything here gets
+  /// it too: a key bought anywhere is entered in it.
+  bool get takesCodes =>
+      StoreRules.sellsPremium && enabled && rails.codes && !premium.active;
+
   List<Plan> get plans => _info.plans;
   int? get moveLimit => _info.moveLimit;
   int? get moveWindowDays => _info.moveWindowDays;

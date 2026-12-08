@@ -14,6 +14,7 @@ import '../l10n/generated/app_localizations.dart';
 import '../screens/premium_screen.dart';
 import '../utils/places.dart';
 import 'server_card.dart' show FlagDisc, ServerRow;
+import 'redeem_code_dialog.dart';
 import 'server_title.dart' show appLanguage;
 import 'ui/pressable.dart';
 import 'ui/sheet_handle.dart';
@@ -52,28 +53,62 @@ class _UpsellShownState extends State<UpsellShown> {
 }
 
 /// The small pill in the home top bar: a "Premium" offer outlined in the
-/// crest's color, or a protected "Premium" that says it is on. Nothing on a
-/// TV, and no offer while [calm] is false (a connect under way, an error on
-/// screen).
+/// crest's color, or a protected "Premium" that says it is on. Neither on
+/// a TV, and no offer while [calm] is false (a connect under way, an error
+/// on screen).
 ///
 /// The Premium-on pill is status, not an offer, so it follows Premium
 /// itself (Premium.active) and nothing else: the backend sends no upsell
 /// block to a Premium device, so the block cannot be what turns it on. It
-/// names no price and opens the Premium screen. Neither pill shows where
-/// this platform may not sell Premium (StoreRules.sellsPremium), because
-/// the Premium screen does not open there.
+/// names no price and opens the Premium screen.
+///
+/// A device that can enter a key (BillingState.takesCodes) and is not
+/// offered Premium in this place gets a "Premium key" pill instead, which
+/// opens the code box itself: every copy that cannot buy through Google
+/// Play, and every TV. It names no price and no way to pay. Play's copy
+/// with offers on gets the "Premium" pill on a phone, and the Premium
+/// screen puts the key box first.
+///
+/// No pill shows where this platform may not sell Premium
+/// (StoreRules.sellsPremium), because the Premium screen does not open
+/// there and no code is taken.
 class PremiumTopChip extends StatelessWidget {
   const PremiumTopChip({super.key, required this.calm});
 
   final bool calm;
 
+  /// The "Premium key" pill.
+  static const keyPillKey = Key('top-chip-key');
+
   @override
   Widget build(BuildContext context) {
     final billing = context.watch<BillingState?>();
-    if (billing == null || FormFactor.isTv || !StoreRules.sellsPremium) {
+    if (billing == null || !StoreRules.sellsPremium) {
       return const SizedBox.shrink();
     }
     final l10n = S.of(context)!;
+    // The key box one tap from the first screen, wherever a key can be
+    // entered and the "Premium" offer pill does not have this place: the
+    // channel APK, Windows, macOS, and every TV, which is never offered
+    // anything here. Before 2026-12-08 it was only in Settings > Account,
+    // and most people with a key did not find it. Not an offer, so it
+    // shows while a connect is under way too, and it is never counted as
+    // one. On a TV it is the one control here that is not status, by the
+    // owner's choice (2026-12-08): the remote starts on the power button
+    // and reaches it with Up.
+    final offerHere =
+        billing.offersAllowed && billing.upsellListed(UpsellSurface.topChip);
+    if (billing.takesCodes && !offerHere) {
+      return _Pill(
+        key: PremiumTopChip.keyPillKey,
+        label: l10n.premiumKeyChip,
+        icon: Icons.vpn_key_outlined,
+        accent: AppDesign.brandBright,
+        outlined: true,
+        onTap: () => unawaited(showRedeemCodeDialog(context)),
+      );
+    }
+    if (FormFactor.isTv) return const SizedBox.shrink();
     if (billing.premium.active) {
       return _Pill(
         label: l10n.premiumTitle,
@@ -107,6 +142,7 @@ class PremiumTopChip extends StatelessWidget {
 /// bar's own buttons, so the bar keeps its height.
 class _Pill extends StatelessWidget {
   const _Pill({
+    super.key,
     required this.label,
     required this.icon,
     required this.accent,

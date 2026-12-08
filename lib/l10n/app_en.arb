@@ -1763,6 +1763,10 @@
     "description": "Under the Google Play plans when this phone already has a Google Play subscription, so another plan of it is not sold here."
   },
   "premiumEnterCode": "Enter a code",
+  "premiumKeyChip": "Premium key",
+  "@premiumKeyChip": {
+    "description": "The pill at the start of the home screen's top bar, on a device without Premium that can enter a key but is offered nothing to buy (for example the APK from the Telegram channel, Windows or macOS). A tap opens the box for a Premium key or a gift code. Keep it to two or three short words: it shares the bar with the language, bell and Settings buttons. Name no price and no way to pay."
+  },
   "premiumNeedsPlayVersion": "To buy through Google Play, you need the Google Play version of Fortiva.",
   "@premiumNeedsPlayVersion": {
     "description": "On the Premium screen of a copy of the app that was not installed from Google Play, where Google Play cannot sell. Names no other way to pay: no Telegram, Stars, crypto or website."
@@ -1872,6 +1876,10 @@
   "premiumLimitShareAgain": "Share with another friend",
   "@premiumLimitShareAgain": {
     "description": "Limit sheet: the Share button's label after a share, because a pair needs two friends. Short."
+  },
+  "premiumLimitHaveKey": "I have a Premium key",
+  "@premiumLimitHaveKey": {
+    "description": "A button on the sheet that opens when the day's data is used up. It opens the box for a Premium key, for someone who already has one. Said by the user, in the first person. Name no price and no way to pay: it is not an offer to buy."
   },
   "premiumNoDailyLimit": "Premium has no daily limit.",
   "@premiumNoDailyLimit": {

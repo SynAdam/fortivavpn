@@ -2007,6 +2007,9 @@ class STr extends S {
   String get premiumEnterCode => 'Kod girin';
 
   @override
+  String get premiumKeyChip => 'Premium anahtarı';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Google Play üzerinden satın almak için Fortiva\'nın Google Play sürümü gerekir.';
 
@@ -2145,6 +2148,9 @@ class STr extends S {
 
   @override
   String get premiumLimitShareAgain => 'Başka bir arkadaşla paylaş';
+
+  @override
+  String get premiumLimitHaveKey => 'Premium anahtarım var';
 
   @override
   String get premiumNoDailyLimit => 'Premium\'da günlük sınır yok.';

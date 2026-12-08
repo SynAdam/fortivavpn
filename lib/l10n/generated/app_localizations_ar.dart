@@ -2079,6 +2079,9 @@ class SAr extends S {
   String get premiumEnterCode => 'إدخال رمز';
 
   @override
+  String get premiumKeyChip => 'مفتاح بريميوم';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'للشراء عبر Google Play، تحتاج إلى نسخة Google Play من Fortiva.';
 
@@ -2215,6 +2218,9 @@ class SAr extends S {
 
   @override
   String get premiumLimitShareAgain => 'شارك مع صديق آخر';
+
+  @override
+  String get premiumLimitHaveKey => 'لدي مفتاح بريميوم';
 
   @override
   String get premiumNoDailyLimit => 'لا يوجد حد يومي في بريميوم.';

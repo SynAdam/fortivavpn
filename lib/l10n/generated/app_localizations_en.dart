@@ -2044,6 +2044,9 @@ class SEn extends S {
   String get premiumEnterCode => 'Enter a code';
 
   @override
+  String get premiumKeyChip => 'Premium key';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'To buy through Google Play, you need the Google Play version of Fortiva.';
 
@@ -2180,6 +2183,9 @@ class SEn extends S {
 
   @override
   String get premiumLimitShareAgain => 'Share with another friend';
+
+  @override
+  String get premiumLimitHaveKey => 'I have a Premium key';
 
   @override
   String get premiumNoDailyLimit => 'Premium has no daily limit.';

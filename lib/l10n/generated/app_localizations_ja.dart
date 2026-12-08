@@ -1909,6 +1909,9 @@ class SJa extends S {
   String get premiumEnterCode => 'コードを入力';
 
   @override
+  String get premiumKeyChip => 'プレミアムキー';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Google Play で購入するには、Google Play 版の Fortiva が必要です。';
 
@@ -2035,6 +2038,9 @@ class SJa extends S {
 
   @override
   String get premiumLimitShareAgain => '別の友だちにも共有';
+
+  @override
+  String get premiumLimitHaveKey => 'プレミアムのキーを持っています';
 
   @override
   String get premiumNoDailyLimit => 'プレミアムには日ごとの上限がありません。';

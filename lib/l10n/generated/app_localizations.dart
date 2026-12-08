@@ -3267,6 +3267,12 @@ abstract class S {
   /// **'Enter a code'**
   String get premiumEnterCode;
 
+  /// The pill at the start of the home screen's top bar, on a device without Premium that can enter a key but is offered nothing to buy (for example the APK from the Telegram channel, Windows or macOS). A tap opens the box for a Premium key or a gift code. Keep it to two or three short words: it shares the bar with the language, bell and Settings buttons. Name no price and no way to pay.
+  ///
+  /// In en, this message translates to:
+  /// **'Premium key'**
+  String get premiumKeyChip;
+
   /// On the Premium screen of a copy of the app that was not installed from Google Play, where Google Play cannot sell. Names no other way to pay: no Telegram, Stars, crypto or website.
   ///
   /// In en, this message translates to:
@@ -3494,6 +3500,12 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Share with another friend'**
   String get premiumLimitShareAgain;
+
+  /// A button on the sheet that opens when the day's data is used up. It opens the box for a Premium key, for someone who already has one. Said by the user, in the first person. Name no price and no way to pay: it is not an offer to buy.
+  ///
+  /// In en, this message translates to:
+  /// **'I have a Premium key'**
+  String get premiumLimitHaveKey;
 
   /// Under Get unlimited on that sheet: what Premium gives. Never says faster.
   ///

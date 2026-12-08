@@ -2127,6 +2127,9 @@ class SUk extends S {
   String get premiumEnterCode => 'Ввести код';
 
   @override
+  String get premiumKeyChip => 'Ключ Преміум';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Щоб купити через Google Play, потрібна версія Fortiva з Google Play.';
 
@@ -2266,6 +2269,9 @@ class SUk extends S {
 
   @override
   String get premiumLimitShareAgain => 'Поділитися з іншим другом';
+
+  @override
+  String get premiumLimitHaveKey => 'У мене є ключ Преміум';
 
   @override
   String get premiumNoDailyLimit => 'Преміум не має денного ліміту.';

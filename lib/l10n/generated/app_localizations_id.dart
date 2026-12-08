@@ -2024,6 +2024,9 @@ class SId extends S {
   String get premiumEnterCode => 'Masukkan kode';
 
   @override
+  String get premiumKeyChip => 'Kunci Premium';
+
+  @override
   String get premiumNeedsPlayVersion =>
       'Untuk membeli lewat Google Play, Anda memerlukan Fortiva versi Google Play.';
 
@@ -2158,6 +2161,9 @@ class SId extends S {
 
   @override
   String get premiumLimitShareAgain => 'Bagikan ke teman lain';
+
+  @override
+  String get premiumLimitHaveKey => 'Saya punya kunci Premium';
 
   @override
   String get premiumNoDailyLimit => 'Premium tidak punya batas harian.';

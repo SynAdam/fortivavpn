@@ -1896,6 +1896,9 @@ class SZh extends S {
   String get premiumEnterCode => '输入代码';
 
   @override
+  String get premiumKeyChip => '高级版密钥';
+
+  @override
   String get premiumNeedsPlayVersion =>
       '要通过 Google Play 购买，您需要 Google Play 版本的 Fortiva。';
 
@@ -2022,6 +2025,9 @@ class SZh extends S {
 
   @override
   String get premiumLimitShareAgain => '分享给其他好友';
+
+  @override
+  String get premiumLimitHaveKey => '我有高级版密钥';
 
   @override
   String get premiumNoDailyLimit => '高级版没有每日上限。';
