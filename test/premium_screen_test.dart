@@ -729,7 +729,7 @@ void main() {
       expect(find.text('حجم نامحدود تا ۱۷ آبان ۱۴۰۵'), findsOneWidget);
     });
 
-    for (final source in ['crypto', 'stars']) {
+    for (final source in ['crypto', 'stars', 'card']) {
       for (final signed in [true, false]) {
         testWidgets('every copy calls $source Premium a key (signed by '
             'Google: $signed)', (tester) async {

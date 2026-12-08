@@ -588,9 +588,10 @@ class _StatusCard extends StatelessWidget {
 
   /// How it was paid. Premium paid outside Google Play reaches the app
   /// only as a key someone typed in, and no copy names a way to pay outside
-  /// Play, so all of it says a key.
+  /// Play, so all of it says a key. card is a key paid for in toman in the
+  /// payment bot (the backend's billing_card.py).
   String? _source(S l10n) => switch (premium.source) {
-    'voucher' || 'crypto' || 'stars' => l10n.premiumSourceKey,
+    'voucher' || 'crypto' || 'stars' || 'card' => l10n.premiumSourceKey,
     'google_play' => l10n.premiumSourceGooglePlay,
     'manual' => l10n.premiumSourceManual,
     'referral' => l10n.premiumSourceInvite,
