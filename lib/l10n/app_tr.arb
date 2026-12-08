@@ -382,6 +382,7 @@
   "updateRequiredTitle": "Güncelleme gerekli",
   "updateBody": "Fortiva {version} yayınlandı. En yeni düzeltmeler için güncelleyin.",
   "updateRequiredBody": "Bu sürüm artık desteklenmiyor. Fortiva'yı kullanmaya devam etmek için güncelleyin.",
+  "updateTvDownloader": "Bu televizyonda Downloader uygulamasını açın ve en yeni sürümü yüklemek için {address} yazın.",
   "updateNow": "Güncelle",
   "updateLater": "Daha sonra",
   "updateFromPlay": "Google Play",

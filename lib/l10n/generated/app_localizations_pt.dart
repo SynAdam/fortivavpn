@@ -1506,6 +1506,11 @@ class SPt extends S {
       'Esta versão não é mais suportada. Atualize para continuar usando o Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Nesta TV, abra o app Downloader e digite $address para instalar a versão mais recente.';
+  }
+
+  @override
   String get updateNow => 'Atualizar';
 
   @override

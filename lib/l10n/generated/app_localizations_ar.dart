@@ -1520,6 +1520,11 @@ class SAr extends S {
       'هذا الإصدار لم يعد مدعوماً. حدّث لمواصلة استخدام فورتيفا.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'على هذا التلفاز، افتح تطبيق Downloader واكتب $address لتثبيت أحدث إصدار.';
+  }
+
+  @override
   String get updateNow => 'تحديث';
 
   @override

@@ -382,6 +382,7 @@
   "updateRequiredTitle": "Pembaruan diperlukan",
   "updateBody": "Fortiva {version} sudah tersedia. Perbarui untuk mendapat perbaikan terbaru.",
   "updateRequiredBody": "Versi ini tidak didukung lagi. Perbarui untuk terus memakai Fortiva.",
+  "updateTvDownloader": "Di TV ini, buka aplikasi Downloader dan ketik {address} untuk memasang versi terbaru.",
   "updateNow": "Perbarui",
   "updateLater": "Nanti",
   "updateFromPlay": "Google Play",

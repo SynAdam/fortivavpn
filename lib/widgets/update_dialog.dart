@@ -20,6 +20,7 @@ import '../data/models/version_info.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/play_signature.dart';
 import '../services/vpn_service.dart';
+import '../utils/site_links.dart';
 import 'message_dialog.dart';
 import 'outside_link.dart';
 import 'quota_card.dart';
@@ -47,6 +48,12 @@ import 'quota_card.dart';
 /// promo bonus or its place in the day's allowance, and the dashboard counts
 /// it twice. Every copy used to put Google Play first, and in the 30 days to
 /// 2026-10-09 about 12 phones moved this way.
+///
+/// A TV that installed the APK can use neither: Google Play does not offer
+/// the app for TVs, and a TV has no Telegram, so opening the channel shows a
+/// QR code for a phone, which cannot install anything on the TV. On a TV
+/// whose copy Google did not sign, both dialogs also say to open the
+/// Downloader app and type [tvApkAddress] (issue #424).
 ///
 /// Every copy runs the same code, so which copy this is comes from the app's
 /// own signing certificate, read at run time ([PlaySignature]). A check that
@@ -613,6 +620,18 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
     final body = forced
         ? s.updateRequiredBody
         : s.updateBody(platform.latestVersion);
+    // A TV that installed the APK updates through Downloader (see
+    // [UpdateDialog]). A copy Google signed updates from Google Play.
+    final tvDownloader =
+        widget.android && FormFactor.isTv && !widget.googleSigned
+        ? Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              s.updateTvDownloader(tvApkAddress),
+              key: const Key('update_tv_downloader'),
+            ),
+          )
+        : null;
     final connect = _ConnectFirst(waiting: _waiting, onConnect: _connect);
     // The way that updates this copy in place comes first and filled; the
     // other copy second (see [UpdateDialog]).
@@ -685,6 +704,7 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(body),
+                  ?tvDownloader,
                   const SizedBox(height: 12),
                   _ConnectLine(
                     connected: connected,
@@ -694,7 +714,13 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
                   ),
                 ],
               )
-            : Text(body),
+            : tvDownloader == null
+            ? Text(body)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(body), tvDownloader],
+              ),
         actions: widget.android
             ? [
                 // One full-width button per row. Three buttons with

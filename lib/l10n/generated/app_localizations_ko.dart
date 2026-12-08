@@ -1409,6 +1409,11 @@ class SKo extends S {
       '이 버전은 더 이상 지원되지 않습니다. Fortiva를 계속 사용하려면 업데이트하세요.';
 
   @override
+  String updateTvDownloader(String address) {
+    return '이 TV에서 Downloader 앱을 열고 $address을(를) 입력하면 최신 버전을 설치할 수 있습니다.';
+  }
+
+  @override
   String get updateNow => '업데이트';
 
   @override

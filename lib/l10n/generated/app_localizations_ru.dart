@@ -1544,6 +1544,11 @@ class SRu extends S {
       'Эта версия больше не поддерживается. Обновите, чтобы продолжить пользоваться Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'На этом телевизоре откройте приложение Downloader и введите $address, чтобы установить новую версию.';
+  }
+
+  @override
   String get updateNow => 'Обновить';
 
   @override

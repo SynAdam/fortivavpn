@@ -1542,6 +1542,11 @@ class SUk extends S {
       'Ця версія більше не підтримується. Оновіться, щоб і далі користуватися Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'На цьому телевізорі відкрийте застосунок Downloader і введіть $address, щоб установити нову версію.';
+  }
+
+  @override
   String get updateNow => 'Оновити';
 
   @override

@@ -1409,6 +1409,11 @@ class SJa extends S {
       'このバージョンはサポートされなくなりました。Fortiva を使い続けるには更新してください。';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'このテレビで Downloader アプリを開き、$address と入力すると最新バージョンをインストールできます。';
+  }
+
+  @override
   String get updateNow => '更新';
 
   @override

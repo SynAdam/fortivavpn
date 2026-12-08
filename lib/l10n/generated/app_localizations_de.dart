@@ -1507,6 +1507,11 @@ class SDe extends S {
       'Diese Version wird nicht mehr unterstützt. Aktualisiere, um Fortiva weiter zu nutzen.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Öffne auf diesem Fernseher die App Downloader und gib $address ein, um die neueste Version zu installieren.';
+  }
+
+  @override
   String get updateNow => 'Aktualisieren';
 
   @override

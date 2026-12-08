@@ -1491,6 +1491,11 @@ class SUz extends S {
       'Bu versiya endi qoʻllab-quvvatlanmaydi. Fortiva ilovasidan foydalanishni davom ettirish uchun yangilang.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Bu televizorda Downloader ilovasini oching va eng yangi versiyani oʻrnatish uchun $address manzilini kiriting.';
+  }
+
+  @override
   String get updateNow => 'Yangilash';
 
   @override

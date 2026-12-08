@@ -382,6 +382,7 @@
   "updateRequiredTitle": "Yangilanish talab qilinadi",
   "updateBody": "Fortiva {version} chiqdi. Eng soʻnggi tuzatishlar uchun yangilang.",
   "updateRequiredBody": "Bu versiya endi qoʻllab-quvvatlanmaydi. Fortiva ilovasidan foydalanishni davom ettirish uchun yangilang.",
+  "updateTvDownloader": "Bu televizorda Downloader ilovasini oching va eng yangi versiyani oʻrnatish uchun {address} manzilini kiriting.",
   "updateNow": "Yangilash",
   "updateLater": "Keyinroq",
   "updateFromPlay": "Google Play",

@@ -382,6 +382,7 @@
   "updateRequiredTitle": "التحديث مطلوب",
   "updateBody": "صدر الإصدار {version} من فورتيفا. حدّث للحصول على آخر الإصلاحات.",
   "updateRequiredBody": "هذا الإصدار لم يعد مدعوماً. حدّث لمواصلة استخدام فورتيفا.",
+  "updateTvDownloader": "على هذا التلفاز، افتح تطبيق Downloader واكتب {address} لتثبيت أحدث إصدار.",
   "updateNow": "تحديث",
   "updateLater": "لاحقاً",
   "updateFromPlay": "Google Play",

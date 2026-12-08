@@ -1471,6 +1471,11 @@ class SId extends S {
       'Versi ini tidak didukung lagi. Perbarui untuk terus memakai Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Di TV ini, buka aplikasi Downloader dan ketik $address untuk memasang versi terbaru.';
+  }
+
+  @override
   String get updateNow => 'Perbarui';
 
   @override

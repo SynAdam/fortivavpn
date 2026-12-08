@@ -1506,6 +1506,11 @@ class SEs extends S {
       'Esta versión ya no es compatible. Actualiza para seguir usando Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'En este televisor, abre la app Downloader y escribe $address para instalar la versión más reciente.';
+  }
+
+  @override
   String get updateNow => 'Actualizar';
 
   @override

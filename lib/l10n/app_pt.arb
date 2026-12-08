@@ -382,6 +382,7 @@
   "updateRequiredTitle": "Atualização necessária",
   "updateBody": "O Fortiva {version} foi lançado. Atualize para as correções mais recentes.",
   "updateRequiredBody": "Esta versão não é mais suportada. Atualize para continuar usando o Fortiva.",
+  "updateTvDownloader": "Nesta TV, abra o app Downloader e digite {address} para instalar a versão mais recente.",
   "updateNow": "Atualizar",
   "updateLater": "Depois",
   "updateFromPlay": "Google Play",

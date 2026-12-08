@@ -382,6 +382,7 @@
   "updateRequiredTitle": "Cần cập nhật",
   "updateBody": "Fortiva {version} đã ra mắt. Hãy cập nhật để có các bản sửa lỗi mới nhất.",
   "updateRequiredBody": "Phiên bản này không còn được hỗ trợ. Hãy cập nhật để tiếp tục dùng Fortiva.",
+  "updateTvDownloader": "Trên TV này, hãy mở ứng dụng Downloader và nhập {address} để cài phiên bản mới nhất.",
   "updateNow": "Cập nhật",
   "updateLater": "Để sau",
   "updateFromPlay": "Google Play",

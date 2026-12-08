@@ -382,6 +382,7 @@
   "updateRequiredTitle": "需要更新",
   "updateBody": "Fortiva {version} 已发布。请更新以获取最新修复。",
   "updateRequiredBody": "此版本已不再受支持。请更新以继续使用 Fortiva。",
+  "updateTvDownloader": "在这台电视上打开 Downloader 应用，输入 {address} 即可安装最新版本。",
   "updateNow": "更新",
   "updateLater": "稍后",
   "updateFromPlay": "Google Play",

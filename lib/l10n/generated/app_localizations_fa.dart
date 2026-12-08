@@ -1456,6 +1456,11 @@ class SFa extends S {
       'این نسخه دیگه پشتیبانی نمی‌شه. برای ادامه استفاده، به‌روزرسانی کن.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'روی این تلویزیون، برنامه Downloader رو باز کن و $address رو تایپ کن تا جدیدترین نسخه نصب بشه.';
+  }
+
+  @override
   String get updateNow => 'به‌روزرسانی';
 
   @override

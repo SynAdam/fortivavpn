@@ -45,3 +45,13 @@ Uri sitePage(String path, String languageCode) {
     'https://fortivavpn.com${prefix == null ? '' : '/$prefix'}$path',
   );
 }
+
+/// What a TV types into the Downloader app to install the newest APK.
+///
+/// The website redirects it to the newest public APK, which the bot puts
+/// there only once Google Play gives that version to everyone, so it never
+/// offers a build ahead of Play. A TV that installed the APK cannot update
+/// from Google Play, where the app is not offered for TVs, and has no
+/// Telegram, so this is its way to update (issue #424). Written without
+/// https:// because a person types it with a remote.
+const tvApkAddress = 'fortivavpn.com/apk';

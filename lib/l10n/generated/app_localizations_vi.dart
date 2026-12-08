@@ -1468,6 +1468,11 @@ class SVi extends S {
       'Phiên bản này không còn được hỗ trợ. Hãy cập nhật để tiếp tục dùng Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Trên TV này, hãy mở ứng dụng Downloader và nhập $address để cài phiên bản mới nhất.';
+  }
+
+  @override
   String get updateNow => 'Cập nhật';
 
   @override

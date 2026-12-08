@@ -2421,6 +2421,12 @@ abstract class S {
   /// **'This version is no longer supported. Update to keep using Fortiva.'**
   String get updateRequiredBody;
 
+  /// Under the update text on a TV whose copy Google did not sign. Downloader is the name of an app: keep it in Latin letters. {address} is the website address the TV types, fortivavpn.com/apk.
+  ///
+  /// In en, this message translates to:
+  /// **'On this TV, open the Downloader app and type {address} to install the newest version.'**
+  String updateTvDownloader(String address);
+
   /// No description provided for @updateNow.
   ///
   /// In en, this message translates to:

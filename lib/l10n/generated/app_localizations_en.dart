@@ -1494,6 +1494,11 @@ class SEn extends S {
       'This version is no longer supported. Update to keep using Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'On this TV, open the Downloader app and type $address to install the newest version.';
+  }
+
+  @override
   String get updateNow => 'Update';
 
   @override

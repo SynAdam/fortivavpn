@@ -1393,6 +1393,11 @@ class SZh extends S {
   String get updateRequiredBody => '此版本已不再受支持。请更新以继续使用 Fortiva。';
 
   @override
+  String updateTvDownloader(String address) {
+    return '在这台电视上打开 Downloader 应用，输入 $address 即可安装最新版本。';
+  }
+
+  @override
   String get updateNow => '更新';
 
   @override

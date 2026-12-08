@@ -1520,6 +1520,11 @@ class SFr extends S {
       'Cette version n\'est plus prise en charge. Mettez à jour pour continuer à utiliser Fortiva.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Sur ce téléviseur, ouvrez l\'application Downloader et saisissez $address pour installer la dernière version.';
+  }
+
+  @override
   String get updateNow => 'Mettre à jour';
 
   @override

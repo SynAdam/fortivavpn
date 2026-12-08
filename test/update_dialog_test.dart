@@ -470,18 +470,16 @@ void main() {
 
     // The App Store keeps Google Play's name out of the iOS app (guideline
     // 2.3.10), and there the Update button opens the App Store.
-    testWidgets(
-      'a required update on iOS names no Google Play or Telegram',
-      (tester) async {
-        await pump(tester, rulesWith(forcedVersion()), android: false);
+    testWidgets('a required update on iOS names no Google Play or Telegram', (
+      tester,
+    ) async {
+      await pump(tester, rulesWith(forcedVersion()), android: false);
 
-        expect(find.text('Update'), findsOneWidget);
-        expect(find.text('Connect'), findsOneWidget);
-        expect(find.textContaining('Google Play'), findsNothing);
-        expect(find.textContaining('Telegram'), findsNothing);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-    );
+      expect(find.text('Update'), findsOneWidget);
+      expect(find.text('Connect'), findsOneWidget);
+      expect(find.textContaining('Google Play'), findsNothing);
+      expect(find.textContaining('Telegram'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('Windows opens the download the backend sent', (tester) async {
       const download = 'https://fortivavpn.com/download/windows';
@@ -638,6 +636,72 @@ void main() {
         );
       }
     });
+  });
+
+  group('a TV that installed the APK', () {
+    // Google Play does not offer the app for TVs and a TV has no Telegram,
+    // so the dialog tells it to type the website's APK address into
+    // Downloader (issue #424).
+    setUp(() => FormFactor.isTvForTest = true);
+    tearDown(() => FormFactor.isTvForTest = false);
+
+    final line = find.byKey(const Key('update_tv_downloader'));
+    const english =
+        'On this TV, open the Downloader app and type fortivavpn.com/apk '
+        'to install the newest version.';
+
+    testWidgets('is told how to update in the dialog with no way out', (
+      tester,
+    ) async {
+      await pump(tester, rulesWith(forcedVersion()), googleSigned: false);
+      expect(line, findsOneWidget);
+      expect(find.text(english), findsOneWidget);
+      // The channel stays: a phone that scans its code can still help.
+      expect(find.text('Telegram channel'), findsOneWidget);
+    });
+
+    testWidgets('is told how in the offer too', (tester) async {
+      await pump(
+        tester,
+        rulesWith(version(latest: '9.9.9')),
+        googleSigned: false,
+      );
+      expect(find.text(english), findsOneWidget);
+      expect(find.text('Later'), findsOneWidget);
+    });
+
+    testWidgets('a copy that cannot read its signature is told too', (
+      tester,
+    ) async {
+      await pump(tester, rulesWith(forcedVersion()), googleSigned: null);
+      expect(line, findsOneWidget);
+    });
+
+    testWidgets('in Persian the address stays as it is typed', (tester) async {
+      await pump(
+        tester,
+        rulesWith(forcedVersion()),
+        googleSigned: false,
+        locale: const Locale('fa'),
+      );
+      final text = tester.widget<Text>(line).data!;
+      expect(text, contains('fortivavpn.com/apk'));
+      expect(text, contains('Downloader'));
+    });
+
+    testWidgets('a copy Google signed updates from Google Play instead', (
+      tester,
+    ) async {
+      await pump(tester, rulesWith(forcedVersion()));
+      expect(line, findsNothing);
+    });
+  });
+
+  testWidgets('a phone that installed the APK is not told about Downloader', (
+    tester,
+  ) async {
+    await pump(tester, rulesWith(forcedVersion()), googleSigned: false);
+    expect(find.byKey(const Key('update_tv_downloader')), findsNothing);
   });
 
   group('a required update', () {

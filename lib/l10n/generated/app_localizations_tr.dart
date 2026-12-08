@@ -1472,6 +1472,11 @@ class STr extends S {
       'Bu sürüm artık desteklenmiyor. Fortiva\'yı kullanmaya devam etmek için güncelleyin.';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'Bu televizyonda Downloader uygulamasını açın ve en yeni sürümü yüklemek için $address yazın.';
+  }
+
+  @override
   String get updateNow => 'Güncelle';
 
   @override

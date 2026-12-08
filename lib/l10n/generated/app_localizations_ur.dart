@@ -1486,6 +1486,11 @@ class SUr extends S {
       'یہ ورژن اب سپورٹ نہیں کیا جاتا۔ Fortiva استعمال جاری رکھنے کے لیے اپ ڈیٹ کریں۔';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'اس ٹی وی پر Downloader ایپ کھولیں اور نیا ورژن انسٹال کرنے کے لیے $address ٹائپ کریں۔';
+  }
+
+  @override
   String get updateNow => 'اپ ڈیٹ کریں';
 
   @override

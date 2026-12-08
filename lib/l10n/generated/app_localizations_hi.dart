@@ -1492,6 +1492,11 @@ class SHi extends S {
       'यह वर्शन अब समर्थित नहीं है। Fortiva इस्तेमाल करते रहने के लिए अपडेट करें।';
 
   @override
+  String updateTvDownloader(String address) {
+    return 'इस टीवी पर Downloader ऐप खोलें और नया वर्शन इंस्टॉल करने के लिए $address टाइप करें।';
+  }
+
+  @override
   String get updateNow => 'अपडेट करें';
 
   @override
