@@ -2096,6 +2096,10 @@ class SUz extends S {
       'Bu kalit soʻnggi paytda telefonlar orasida juda koʻp koʻchirilgan. Keyinroq qayta urinib koʻring.';
 
   @override
+  String get redeemDevicesFull =>
+      'Bu kalit ishlaydigan barcha qurilmalarda allaqachon bor. Ulardan biri yoʻqolgan yoki almashtirilgan boʻlsa, «Qoʻllab-quvvatlash» boʻlimiga yozing, uning oʻrnini boʻshatamiz.';
+
+  @override
   String get redeemExhausted => 'Bu kod allaqachon toʻliq ishlatilgan.';
 
   @override

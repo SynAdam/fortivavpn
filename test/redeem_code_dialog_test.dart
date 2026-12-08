@@ -59,6 +59,10 @@ const _reasons = {
   'revoked': 'This code is no longer valid.',
   'moved_too_often':
       'This key has moved between phones too often lately. Try again later.',
+  // A key on several devices is already on as many as it works on.
+  'devices_full':
+      'This key is already on all the devices it works on. If one of them is '
+      'lost or replaced, write to «Support» and we will free its place.',
   'exhausted': 'This code has been used up.',
   'already_redeemed': 'This phone has already used this code.',
   'unmetered':
@@ -70,7 +74,7 @@ const _reasons = {
 
 /// The status each reason arrives with.
 int _statusOf(String reason) => switch (reason) {
-  'moved_too_often' || 'already_redeemed' => 409,
+  'moved_too_often' || 'devices_full' || 'already_redeemed' => 409,
   'unavailable' => 503,
   _ => 422,
 };

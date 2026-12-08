@@ -2091,6 +2091,10 @@ class SEn extends S {
       'This key has moved between phones too often lately. Try again later.';
 
   @override
+  String get redeemDevicesFull =>
+      'This key is already on all the devices it works on. If one of them is lost or replaced, write to «Support» and we will free its place.';
+
+  @override
   String get redeemExhausted => 'This code has been used up.';
 
   @override

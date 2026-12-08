@@ -537,6 +537,7 @@
   "redeemExpired": "Este código expirou.",
   "redeemRevoked": "Este código não é mais válido.",
   "redeemMovedTooOften": "Esta chave mudou de celular vezes demais nos últimos tempos. Tente de novo mais tarde.",
+  "redeemDevicesFull": "Esta chave já está em todos os dispositivos em que funciona. Se você perdeu ou trocou um deles, escreva para nós em «Suporte» e liberaremos o lugar dele.",
   "redeemExhausted": "Este código já foi todo usado.",
   "redeemAlreadyUsed": "Este celular já usou este código.",
   "redeemUnmetered": "Este celular já tem dados ilimitados e não precisa deste código.",

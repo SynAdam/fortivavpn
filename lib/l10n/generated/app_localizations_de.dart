@@ -2115,6 +2115,10 @@ class SDe extends S {
       'Dieser Schlüssel ist zuletzt zu oft zwischen Handys umgezogen. Versuche es später noch einmal.';
 
   @override
+  String get redeemDevicesFull =>
+      'Dieser Schlüssel ist schon auf allen Geräten, für die er gilt. Ist eines davon verloren oder ersetzt, schreib uns unter «Support», und wir geben seinen Platz frei.';
+
+  @override
   String get redeemExhausted => 'Dieser Code ist aufgebraucht.';
 
   @override

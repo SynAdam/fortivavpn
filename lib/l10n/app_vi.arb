@@ -537,6 +537,7 @@
   "redeemExpired": "Mã này đã hết hạn.",
   "redeemRevoked": "Mã này không còn hiệu lực.",
   "redeemMovedTooOften": "Khóa này gần đây đã chuyển giữa các điện thoại quá nhiều lần. Hãy thử lại sau.",
+  "redeemDevicesFull": "Khóa này đã được dùng trên tất cả các thiết bị mà nó cho phép. Nếu bạn mất hoặc thay một trong số đó, hãy nhắn cho chúng tôi trong «Hỗ trợ» để chúng tôi giải phóng chỗ của nó.",
   "redeemExhausted": "Mã này đã được dùng hết.",
   "redeemAlreadyUsed": "Điện thoại này đã dùng mã này rồi.",
   "redeemUnmetered": "Điện thoại này đã có dữ liệu không giới hạn nên không cần mã này.",

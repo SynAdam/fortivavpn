@@ -2106,6 +2106,10 @@ class SPt extends S {
       'Esta chave mudou de celular vezes demais nos últimos tempos. Tente de novo mais tarde.';
 
   @override
+  String get redeemDevicesFull =>
+      'Esta chave já está em todos os dispositivos em que funciona. Se você perdeu ou trocou um deles, escreva para nós em «Suporte» e liberaremos o lugar dele.';
+
+  @override
   String get redeemExhausted => 'Este código já foi todo usado.';
 
   @override

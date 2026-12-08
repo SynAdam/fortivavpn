@@ -53,6 +53,7 @@ String redeemFailureText(S l10n, BillingException e) {
     'expired' => l10n.redeemExpired,
     'revoked' => l10n.redeemRevoked,
     'moved_too_often' => l10n.redeemMovedTooOften,
+    'devices_full' => l10n.redeemDevicesFull,
     'exhausted' => l10n.redeemExhausted,
     'already_redeemed' => l10n.redeemAlreadyUsed,
     'unmetered' => l10n.redeemUnmetered,

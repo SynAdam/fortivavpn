@@ -2071,6 +2071,10 @@ class SId extends S {
       'Kunci ini terlalu sering berpindah ponsel belakangan ini. Coba lagi nanti.';
 
   @override
+  String get redeemDevicesFull =>
+      'Kunci ini sudah ada di semua perangkat yang diizinkan. Jika salah satunya hilang atau diganti, tulis ke kami di «Dukungan» dan kami akan mengosongkan tempatnya.';
+
+  @override
   String get redeemExhausted => 'Kode ini sudah habis dipakai.';
 
   @override

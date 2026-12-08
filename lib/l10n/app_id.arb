@@ -537,6 +537,7 @@
   "redeemExpired": "Kode ini sudah kedaluwarsa.",
   "redeemRevoked": "Kode ini tidak berlaku lagi.",
   "redeemMovedTooOften": "Kunci ini terlalu sering berpindah ponsel belakangan ini. Coba lagi nanti.",
+  "redeemDevicesFull": "Kunci ini sudah ada di semua perangkat yang diizinkan. Jika salah satunya hilang atau diganti, tulis ke kami di «Dukungan» dan kami akan mengosongkan tempatnya.",
   "redeemExhausted": "Kode ini sudah habis dipakai.",
   "redeemAlreadyUsed": "Ponsel ini sudah memakai kode ini.",
   "redeemUnmetered": "Ponsel ini sudah punya data tanpa batas, jadi tidak memerlukan kode ini.",

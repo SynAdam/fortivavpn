@@ -2117,6 +2117,10 @@ class SEs extends S {
       'Esta clave ha cambiado de teléfono demasiadas veces últimamente. Intenta de nuevo más tarde.';
 
   @override
+  String get redeemDevicesFull =>
+      'Esta clave ya está en todos los dispositivos en los que funciona. Si perdiste o cambiaste uno de ellos, escríbenos en «Soporte» y liberaremos su lugar.';
+
+  @override
   String get redeemExhausted => 'Este código ya se agotó.';
 
   @override

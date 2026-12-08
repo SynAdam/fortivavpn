@@ -537,6 +537,7 @@
   "redeemExpired": "Este código expiró.",
   "redeemRevoked": "Este código ya no es válido.",
   "redeemMovedTooOften": "Esta clave ha cambiado de teléfono demasiadas veces últimamente. Intenta de nuevo más tarde.",
+  "redeemDevicesFull": "Esta clave ya está en todos los dispositivos en los que funciona. Si perdiste o cambiaste uno de ellos, escríbenos en «Soporte» y liberaremos su lugar.",
   "redeemExhausted": "Este código ya se agotó.",
   "redeemAlreadyUsed": "Este teléfono ya usó este código.",
   "redeemUnmetered": "Este teléfono ya tiene datos ilimitados, así que no necesita este código.",

@@ -2129,6 +2129,10 @@ class SFr extends S {
       'Cette clé a changé de téléphone trop souvent ces derniers temps. Réessayez plus tard.';
 
   @override
+  String get redeemDevicesFull =>
+      'Cette clé est déjà sur tous les appareils où elle fonctionne. Si l\'un d\'eux est perdu ou remplacé, écrivez-nous dans « Assistance » et nous libérerons sa place.';
+
+  @override
   String get redeemExhausted => 'Ce code a été épuisé.';
 
   @override

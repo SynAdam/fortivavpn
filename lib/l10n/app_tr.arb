@@ -537,6 +537,7 @@
   "redeemExpired": "Bu kodun süresi dolmuş.",
   "redeemRevoked": "Bu kod artık geçerli değil.",
   "redeemMovedTooOften": "Bu anahtar son zamanlarda telefonlar arasında çok sık taşındı. Daha sonra tekrar deneyin.",
+  "redeemDevicesFull": "Bu anahtar, çalıştığı tüm cihazlarda zaten kullanılıyor. Bunlardan biri kaybolduysa ya da değiştirdiyseniz «Destek» bölümünden bize yazın, yerini boşaltalım.",
   "redeemExhausted": "Bu kodun kullanım hakkı bitti.",
   "redeemAlreadyUsed": "Bu telefon bu kodu zaten kullandı.",
   "redeemUnmetered": "Bu telefonda zaten sınırsız veri var, bu koda gerek yok.",

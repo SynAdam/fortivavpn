@@ -2054,6 +2054,10 @@ class STr extends S {
       'Bu anahtar son zamanlarda telefonlar arasında çok sık taşındı. Daha sonra tekrar deneyin.';
 
   @override
+  String get redeemDevicesFull =>
+      'Bu anahtar, çalıştığı tüm cihazlarda zaten kullanılıyor. Bunlardan biri kaybolduysa ya da değiştirdiyseniz «Destek» bölümünden bize yazın, yerini boşaltalım.';
+
+  @override
   String get redeemExhausted => 'Bu kodun kullanım hakkı bitti.';
 
   @override

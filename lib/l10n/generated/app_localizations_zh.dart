@@ -1939,6 +1939,10 @@ class SZh extends S {
   String get redeemMovedTooOften => '此密钥最近在手机之间转移得太频繁。请稍后再试。';
 
   @override
+  String get redeemDevicesFull =>
+      '此密钥已在它可用的所有设备上使用。如果其中某个设备丢失或已更换，请在「客服」中联系我们，我们会为您腾出它的位置。';
+
+  @override
   String get redeemExhausted => '此代码已用完。';
 
   @override

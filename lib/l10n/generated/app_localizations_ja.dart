@@ -1952,6 +1952,10 @@ class SJa extends S {
   String get redeemMovedTooOften => 'このキーは最近スマホ間の移動が多すぎます。後でもう一度お試しください。';
 
   @override
+  String get redeemDevicesFull =>
+      'このキーは、使える台数の端末すべてですでに使われています。いずれかの端末をなくしたり買い替えたりした場合は、「サポート」からご連絡ください。その端末の枠を空けます。';
+
+  @override
   String get redeemExhausted => 'このコードは使用上限に達しました。';
 
   @override

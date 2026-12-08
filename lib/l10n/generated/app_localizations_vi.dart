@@ -2064,6 +2064,10 @@ class SVi extends S {
       'Khóa này gần đây đã chuyển giữa các điện thoại quá nhiều lần. Hãy thử lại sau.';
 
   @override
+  String get redeemDevicesFull =>
+      'Khóa này đã được dùng trên tất cả các thiết bị mà nó cho phép. Nếu bạn mất hoặc thay một trong số đó, hãy nhắn cho chúng tôi trong «Hỗ trợ» để chúng tôi giải phóng chỗ của nó.';
+
+  @override
   String get redeemExhausted => 'Mã này đã được dùng hết.';
 
   @override

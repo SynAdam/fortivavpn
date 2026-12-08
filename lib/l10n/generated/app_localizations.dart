@@ -3351,6 +3351,12 @@ abstract class S {
   /// **'This key has moved between phones too often lately. Try again later.'**
   String get redeemMovedTooOften;
 
+  /// Shown when a Premium key is entered on one device more than it works on (reason devices_full). A key for several devices stays on the devices it was first entered on and never moves by itself; only the team frees the place of a lost or replaced device. «Support» is the name of the in-app chat screen (supportTitle): use that word exactly. Say device, not phone: a TV or a computer counts too.
+  ///
+  /// In en, this message translates to:
+  /// **'This key is already on all the devices it works on. If one of them is lost or replaced, write to «Support» and we will free its place.'**
+  String get redeemDevicesFull;
+
   /// No description provided for @redeemExhausted.
   ///
   /// In en, this message translates to:

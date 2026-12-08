@@ -537,6 +537,7 @@
   "redeemExpired": "Bu kodning muddati tugagan.",
   "redeemRevoked": "Bu kod endi amal qilmaydi.",
   "redeemMovedTooOften": "Bu kalit soʻnggi paytda telefonlar orasida juda koʻp koʻchirilgan. Keyinroq qayta urinib koʻring.",
+  "redeemDevicesFull": "Bu kalit ishlaydigan barcha qurilmalarda allaqachon bor. Ulardan biri yoʻqolgan yoki almashtirilgan boʻlsa, «Qoʻllab-quvvatlash» boʻlimiga yozing, uning oʻrnini boʻshatamiz.",
   "redeemExhausted": "Bu kod allaqachon toʻliq ishlatilgan.",
   "redeemAlreadyUsed": "Bu telefon bu kodni allaqachon ishlatgan.",
   "redeemUnmetered": "Bu telefonda allaqachon cheksiz trafik bor, shuning uchun unga bu kod kerak emas.",

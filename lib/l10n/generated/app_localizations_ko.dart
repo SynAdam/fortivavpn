@@ -1953,6 +1953,10 @@ class SKo extends S {
   String get redeemMovedTooOften => '이 키는 최근 휴대폰 간 이동이 너무 많았습니다. 나중에 다시 시도하세요.';
 
   @override
+  String get redeemDevicesFull =>
+      '이 키는 이미 사용할 수 있는 모든 기기에서 쓰이고 있습니다. 그중 어느 기기를 잃어버렸거나 바꿨다면 «고객 지원»에 알려 주세요. 그 기기의 자리를 비워 드립니다.';
+
+  @override
   String get redeemExhausted => '이 코드는 모두 사용되었습니다.';
 
   @override
