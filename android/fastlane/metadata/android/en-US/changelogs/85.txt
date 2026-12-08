@@ -1,0 +1,9 @@
+- New setting: block adult content while connected.
+- A new install shows what the app collects.
+- The support chat asks before an AI answers, and you can write to our team only.
+- Chat links open, and messages can be copied.
+- Server cities in your language, like countries.
+- Faster start, fewer freezes, most of all on TVs.
+- Connect works even before a server is shown.
+- Easier to enter a Premium key, also when your data runs out.
+- Windows and Mac reconnect better after a network change.
