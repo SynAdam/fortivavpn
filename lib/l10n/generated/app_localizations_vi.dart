@@ -1479,6 +1479,13 @@ class SVi extends S {
   String get updateLater => 'Để sau';
 
   @override
+  String get updateDownloading => 'Đang tải bản cập nhật...';
+
+  @override
+  String get updateInstalling =>
+      'Đang cài đặt bản cập nhật. Fortiva sẽ mở lại trong giây lát.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

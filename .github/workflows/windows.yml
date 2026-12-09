@@ -10,12 +10,21 @@
 # The source is the repository the mirror reads, at the tag, because the
 # copy here leaves out the addresses the app is built with
 # (lib/api/built_in.dart). The tunnel service cross-compiles on Linux; only
-# the app and the installer need Windows. The installer goes up with
-# tool/public_sync.py --windows, as the source repository's main has it,
-# which checks the file and the release, uploads it with its .sha256, and
-# reads both back. With publish off it builds and checks everything,
-# uploads nothing, and keeps the installer as the run's artifact for three
-# days, to try on a PC first. Like the release's APKs, it holds the
+# the app and the installer need Windows.
+#
+# The installed app updates itself from the installer and its signed update
+# manifest, the .sig next to it here (README, "Automatic updates on Windows
+# and macOS"). The sign job makes the .sig, as the only job that holds the
+# signing key: it runs in the environment "release", so a reviewer approves
+# each run before it starts, and it runs the source repository's main's
+# signer on the built installer, no code of the tag.
+#
+# The installer goes up with tool/public_sync.py --windows, as the source
+# repository's main has it, which checks the files and the release, uploads
+# the installer, its .sig and its .sha256, and reads them back. With
+# publish off it builds, signs and checks everything, uploads nothing, and
+# keeps the installer and its .sig as the run's artifacts for three days,
+# to try on a PC first. Like the release's APKs, the installer holds the
 # addresses the app is built with.
 name: Windows
 
@@ -178,9 +187,64 @@ jobs:
           # An installer is already compressed.
           compression-level: 0
 
+  sign:
+    name: update signature
+    needs: app
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    # The only environment that holds the key the installed apps trust.
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+      SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
+    steps:
+      # The signer as main has it, whatever the tag has: a tag from before
+      # automatic updates has none.
+      - name: check out the source repository's main
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: refs/heads/main
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          lfs: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: windows/core/go.mod
+          cache: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: installer
+
+      # The signer checks what it signed with the key the tunnel service
+      # pins (windows/core/internal/update/keys.go), so a wrong key fails
+      # here, not on people's PCs.
+      - name: sign the installer
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          [ -n "$UPDATE_SIGNING_KEY" ] || { echo "::error::The secret UPDATE_SIGNING_KEY of the environment release is not set."; exit 1; }
+          version="${TAG#v}"
+          exe="$GITHUB_WORKSPACE/installer/FortivaVPN-$version-windows-setup.exe"
+          cd windows/core
+          go run ./cmd/fortiva-update-sign sign -platform windows -version "$version" "$exe"
+          unset UPDATE_SIGNING_KEY
+          go run ./cmd/fortiva-update-sign verify "$exe.sig" "$exe"
+          cat "$exe.sig" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-signature
+          path: installer/*.sig
+          retention-days: ${{ inputs.publish && 1 || 3 }}
+          if-no-files-found: error
+
   attach:
     name: check, and with publish on attach to the release
-    needs: app
+    needs: sign
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     # The only job that can write to the repository, and it runs no build
@@ -209,6 +273,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: windows-installer
+          path: installer
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer-signature
           path: installer
 
       - name: check, and with publish on attach, the installer

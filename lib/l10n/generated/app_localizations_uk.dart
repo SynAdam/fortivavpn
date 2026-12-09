@@ -1553,6 +1553,13 @@ class SUk extends S {
   String get updateLater => 'Пізніше';
 
   @override
+  String get updateDownloading => 'Завантаження оновлення...';
+
+  @override
+  String get updateInstalling =>
+      'Встановлюється оновлення. Fortiva незабаром відкриється знову.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

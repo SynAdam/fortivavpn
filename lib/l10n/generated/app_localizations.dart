@@ -2439,6 +2439,18 @@ abstract class S {
   /// **'Later'**
   String get updateLater;
 
+  /// No description provided for @updateDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading the update...'**
+  String get updateDownloading;
+
+  /// No description provided for @updateInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing the update. Fortiva opens again in a moment.'**
+  String get updateInstalling;
+
   /// No description provided for @updateFromPlay.
   ///
   /// In en, this message translates to:

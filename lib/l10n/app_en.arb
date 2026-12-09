@@ -1249,6 +1249,8 @@
   },
   "updateNow": "Update",
   "updateLater": "Later",
+  "updateDownloading": "Downloading the update...",
+  "updateInstalling": "Installing the update. Fortiva opens again in a moment.",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Telegram channel",
   "updateConnect": "Connect",

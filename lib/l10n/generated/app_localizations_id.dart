@@ -1482,6 +1482,13 @@ class SId extends S {
   String get updateLater => 'Nanti';
 
   @override
+  String get updateDownloading => 'Mengunduh pembaruan...';
+
+  @override
+  String get updateInstalling =>
+      'Memasang pembaruan. Fortiva akan terbuka lagi sebentar lagi.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

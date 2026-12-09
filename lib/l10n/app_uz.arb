@@ -385,6 +385,8 @@
   "updateTvDownloader": "Bu televizorda Downloader ilovasini oching va eng yangi versiyani oʻrnatish uchun {address} manzilini kiriting.",
   "updateNow": "Yangilash",
   "updateLater": "Keyinroq",
+  "updateDownloading": "Yangilanish yuklab olinmoqda...",
+  "updateInstalling": "Yangilanish o‘rnatilmoqda. Fortiva birozdan keyin qayta ochiladi.",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Telegram kanali",
   "updateConnect": "Ulanish",

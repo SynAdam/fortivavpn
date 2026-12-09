@@ -1404,6 +1404,12 @@ class SZh extends S {
   String get updateLater => '稍后';
 
   @override
+  String get updateDownloading => '正在下载更新...';
+
+  @override
+  String get updateInstalling => '正在安装更新。Fortiva 稍后会重新打开。';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

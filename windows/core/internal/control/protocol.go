@@ -70,4 +70,5 @@ const (
 	CodeTimeout        = "TIMEOUT"         // the call ran out of time
 	CodeInternal       = "INTERNAL"        // a bug; the message says where
 	CodeNotImplemented = "NOT_IMPLEMENTED" // known call, not built yet
+	CodeUpdateRefused  = "UPDATE_REFUSED"  // an update that failed its checks, or could not be started
 )

@@ -193,6 +193,13 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'How long a rating card ask waits on the phone for a route to the '
         'backend. Report delivery tuning, never shown.',
   ),
+  'lib/services/desktop_update.dart': (
+    hits: ['150 << 20'],
+    reason:
+        'The largest desktop update file the app downloads, the same as '
+        'the signed manifest\'s limit in the Go core (update.MaxSize): a '
+        'guard against a runaway download. Not a size the service gives.',
+  ),
   'lib/services/tunnel_pipe.dart': (
     hits: ['4 << 20'],
     reason:

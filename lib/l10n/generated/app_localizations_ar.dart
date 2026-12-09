@@ -1531,6 +1531,13 @@ class SAr extends S {
   String get updateLater => 'لاحقاً';
 
   @override
+  String get updateDownloading => 'جارٍ تنزيل التحديث...';
+
+  @override
+  String get updateInstalling =>
+      'جارٍ تثبيت التحديث. سيُفتح Fortiva مجددًا بعد لحظات.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

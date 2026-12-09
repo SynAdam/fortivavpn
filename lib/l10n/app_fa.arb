@@ -402,6 +402,8 @@
   "updateTvDownloader": "روی این تلویزیون، برنامه Downloader رو باز کن و {address} رو تایپ کن تا جدیدترین نسخه نصب بشه.",
   "updateNow": "به‌روزرسانی",
   "updateLater": "بعداً",
+  "updateDownloading": "در حال دانلود به‌روزرسانی...",
+  "updateInstalling": "به‌روزرسانی در حال نصب است. Fortiva چند لحظه دیگر دوباره باز می‌شود.",
   "updateFromPlay": "گوگل پلی",
   "updateFromTelegram": "کانال تلگرام",
   "updateConnect": "اتصال",

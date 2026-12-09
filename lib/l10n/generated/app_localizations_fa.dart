@@ -1467,6 +1467,13 @@ class SFa extends S {
   String get updateLater => 'بعداً';
 
   @override
+  String get updateDownloading => 'در حال دانلود به‌روزرسانی...';
+
+  @override
+  String get updateInstalling =>
+      'به‌روزرسانی در حال نصب است. Fortiva چند لحظه دیگر دوباره باز می‌شود.';
+
+  @override
   String get updateFromPlay => 'گوگل پلی';
 
   @override

@@ -34,6 +34,9 @@ type Options struct {
 	Version string
 	// Place answers "place". Nil leaves the call out.
 	Place func() map[string]any
+	// Update answers "update": install a signed update of the app (Windows,
+	// cmd/fortiva-core/update_windows.go). Nil leaves the call out.
+	Update func(params json.RawMessage) (any, error)
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
 	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
@@ -162,6 +165,11 @@ func desktopCall(ctx context.Context, o Options, method string, params json.RawM
 	case "place":
 		if o.Place != nil {
 			return o.Place(), nil
+		}
+
+	case "update":
+		if o.Update != nil {
+			return o.Update(params)
 		}
 	}
 	return nil, control.Errorf(control.CodeUnknownMethod, "%s", method)

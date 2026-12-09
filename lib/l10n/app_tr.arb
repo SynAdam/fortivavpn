@@ -385,6 +385,8 @@
   "updateTvDownloader": "Bu televizyonda Downloader uygulamasını açın ve en yeni sürümü yüklemek için {address} yazın.",
   "updateNow": "Güncelle",
   "updateLater": "Daha sonra",
+  "updateDownloading": "Güncelleme indiriliyor...",
+  "updateInstalling": "Güncelleme yükleniyor. Fortiva birazdan yeniden açılacak.",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Telegram kanalı",
   "updateConnect": "Bağlan",

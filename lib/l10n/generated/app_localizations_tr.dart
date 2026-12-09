@@ -1483,6 +1483,13 @@ class STr extends S {
   String get updateLater => 'Daha sonra';
 
   @override
+  String get updateDownloading => 'Güncelleme indiriliyor...';
+
+  @override
+  String get updateInstalling =>
+      'Güncelleme yükleniyor. Fortiva birazdan yeniden açılacak.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

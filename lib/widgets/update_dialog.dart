@@ -18,6 +18,7 @@ import '../core/update_check.dart';
 import '../data/models/app_config.dart';
 import '../data/models/version_info.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../services/desktop_update.dart';
 import '../services/play_signature.dart';
 import '../services/vpn_service.dart';
 import '../utils/site_links.dart';
@@ -149,6 +150,7 @@ class UpdateDialog {
     bool? macos,
     bool? googleSigned,
     Future<void> Function(Uri url)? open,
+    DesktopUpdate? desktop,
   }) async {
     if (rules == null || _checking) return;
     _checking = true;
@@ -183,6 +185,31 @@ class UpdateDialog {
 
       final shown = _shown != null && _shown!.route.isActive ? _shown : null;
       if (shown == null) _shown = null;
+
+      // Windows and macOS update themselves (DesktopUpdate). An offer is
+      // downloaded now and installed once the tunnel is down, with no
+      // dialog; the dialog with its link shows only when that fails.
+      // Passed in by tests, which run on neither.
+      final updater = isWindows || isMacOS
+          ? desktop ?? DesktopUpdate.forThisPlatform
+          : null;
+      if (!context.mounted) return;
+      if (updater != null && need == UpdateNeed.optional) {
+        if (shown != null && shown.forced) _takeDown(shown);
+        if (!updater.busyWith(platform.latestVersion)) {
+          unawaited(
+            _selfUpdate(
+              context,
+              updater,
+              platform,
+              current,
+              open ?? _openOutside,
+            ),
+          );
+        }
+        return;
+      }
+
       switch (need) {
         case UpdateNeed.none:
           if (shown != null && shown.forced) _takeDown(shown);
@@ -209,11 +236,98 @@ class UpdateDialog {
         googleSigned: signed,
         // Passed in by tests, where there is no platform to open a link.
         open: open ?? _openOutside,
+        desktop: updater,
+        current: current,
       );
     } catch (e) {
       debugPrint('UpdateDialog: could not check for an update: $e');
     } finally {
       _checking = false;
+    }
+  }
+
+  /// Download the offered update and install it once the tunnel is down
+  /// (DesktopUpdate). When either fails, the offer is shown as a dialog
+  /// with its link, the way it was before.
+  static Future<void> _selfUpdate(
+    BuildContext context,
+    DesktopUpdate updater,
+    PlatformVersion platform,
+    String? current,
+    Future<void> Function(Uri url) open,
+  ) async {
+    final ready = await updater.prepare(
+      platform.latestVersion,
+      current: current,
+    );
+    if (!context.mounted) return;
+    if (ready) {
+      final vpn = _vpnOrNull(context);
+      final installed = await updater.installWhenIdle(
+        vpn ?? ValueNotifier<int>(0),
+        () => vpn?.status ?? VpnStatus.disconnected,
+        installing: () => _showInstalling(context),
+      );
+      if (installed) return;
+      _hideInstalling();
+      if (!context.mounted) return;
+    }
+    if (isShowing || opens.optionalHeld) return;
+    _show(
+      context,
+      platform,
+      UpdateNeed.optional,
+      android: false,
+      googleSigned: false,
+      open: open,
+    );
+  }
+
+  static VpnService? _vpnOrNull(BuildContext context) {
+    try {
+      return context.read<VpnService>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  static Route<void>? _installing;
+
+  /// A line that the update is installing, over everything, until the app
+  /// closes for it.
+  static void _showInstalling(BuildContext context) {
+    if (!context.mounted || _installing != null) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          key: const Key('update_installing'),
+          content: Row(
+            children: [
+              const SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              ),
+              const SizedBox(width: 16),
+              Expanded(child: Text(S.of(context)!.updateInstalling)),
+            ],
+          ),
+        ),
+      ),
+    );
+    _installing = route;
+    unawaited(navigator.push(route));
+  }
+
+  static void _hideInstalling() {
+    final route = _installing;
+    _installing = null;
+    if (route != null && route.isActive) {
+      route.navigator?.removeRoute(route);
     }
   }
 
@@ -249,6 +363,8 @@ class UpdateDialog {
     required bool android,
     required bool googleSigned,
     required Future<void> Function(Uri url) open,
+    DesktopUpdate? desktop,
+    String? current,
   }) {
     final forced = need == UpdateNeed.required;
     // A message popup gives way: telling a user their build is out of date
@@ -268,6 +384,10 @@ class UpdateDialog {
           android: android,
           googleSigned: googleSigned,
           open: open,
+          // Only the forced dialog installs here; an offer that shows did
+          // so because the automatic update failed.
+          desktop: forced ? desktop : null,
+          current: current,
         ),
       ),
     );
@@ -293,6 +413,7 @@ class UpdateDialog {
     _shown = null;
     _shownThisRun = false;
     _checking = false;
+    _installing = null;
     opens = UpdateOpens();
   }
 
@@ -323,11 +444,20 @@ class _UpdateDialogBody extends StatefulWidget {
     required this.android,
     required this.googleSigned,
     required this.open,
+    this.desktop,
+    this.current,
   });
 
   final PlatformVersion platform;
   final bool forced;
   final bool android;
+
+  /// Windows and macOS: what downloads and installs the update in the app,
+  /// so Update does that instead of opening the website. Null elsewhere.
+  final DesktopUpdate? desktop;
+
+  /// The running version, for [desktop].
+  final String? current;
 
   /// Whether Google signed this copy, so Google Play updates it and comes
   /// first. Any other copy, such as the channel APK, lists the channel first.
@@ -380,6 +510,27 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
   /// the tunnel stops being connected.
   bool _notCarrying = false;
 
+  /// Whether Update is downloading or installing in the app (desktop).
+  bool _selfUpdating = false;
+
+  /// A required update on Windows and macOS: download it and install it
+  /// here, at once, tunnel up or not. The dialog starts this as it opens;
+  /// Update starts it again. When Update's try fails, the website opens, as
+  /// before; when the first try fails, the dialog only offers its buttons.
+  Future<void> _updateHere({bool asked = true}) async {
+    final updater = widget.desktop!;
+    setState(() => _selfUpdating = true);
+    final ok =
+        await updater.prepare(
+          widget.platform.latestVersion,
+          current: widget.current,
+        ) &&
+        await updater.install();
+    if (!mounted) return;
+    setState(() => _selfUpdating = false);
+    if (!ok && asked) widget.open(Uri.parse(widget.platform.updateUrl));
+  }
+
   /// Whether the allowance has been read since the tunnel was found dead.
   /// A read that failed leaves this unset, so the next dead check asks
   /// again.
@@ -390,6 +541,11 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
   void initState() {
     super.initState();
     if (!widget.forced) return;
+    if (widget.desktop != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_selfUpdating) unawaited(_updateHere(asked: false));
+      });
+    }
     final vpn = context.read<VpnService>();
     _vpn = vpn;
     vpn.addListener(_onTunnel);
@@ -712,6 +868,10 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
                     busy: _waiting,
                     onReconnect: _reconnect,
                   ),
+                  if (_selfUpdating && widget.desktop != null) ...[
+                    const SizedBox(height: 12),
+                    _SelfUpdateProgress(updater: widget.desktop!),
+                  ],
                 ],
               )
             : tvDownloader == null
@@ -765,11 +925,47 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
                   ),
                 if (connected) disconnect,
                 FilledButton(
-                  onPressed: () => openFrom(platform.updateUrl),
+                  key: const Key('update_now'),
+                  onPressed: _selfUpdating
+                      ? null
+                      : widget.desktop != null
+                      ? () => unawaited(_updateHere())
+                      : () => openFrom(platform.updateUrl),
                   child: Text(s.updateNow),
                 ),
               ],
       ),
+    );
+  }
+}
+
+/// What Update is doing on Windows and macOS: downloading, with how much
+/// is here, then installing.
+class _SelfUpdateProgress extends StatelessWidget {
+  const _SelfUpdateProgress({required this.updater});
+
+  final DesktopUpdate updater;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context)!;
+    return ListenableBuilder(
+      listenable: updater,
+      builder: (context, _) {
+        final installing = updater.step == DesktopUpdateStep.installing;
+        return Column(
+          key: const Key('update_self_progress'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(installing ? s.updateInstalling : s.updateDownloading),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: installing ? null : updater.progress,
+            ),
+          ],
+        );
+      },
     );
   }
 }

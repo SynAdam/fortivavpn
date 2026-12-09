@@ -385,6 +385,8 @@
   "updateTvDownloader": "اس ٹی وی پر Downloader ایپ کھولیں اور نیا ورژن انسٹال کرنے کے لیے {address} ٹائپ کریں۔",
   "updateNow": "اپ ڈیٹ کریں",
   "updateLater": "بعد میں",
+  "updateDownloading": "اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے...",
+  "updateInstalling": "اپ ڈیٹ انسٹال ہو رہی ہے۔ Fortiva چند لمحوں میں دوبارہ کھل جائے گا۔",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Telegram چینل",
   "updateConnect": "کنیکٹ کریں",

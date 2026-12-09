@@ -201,6 +201,7 @@ Where a call has a twin on the app's mobile channel
 | `place` | | `{time_zone?}`, an IANA name |
 | `diagnostics` | | `{core, xray, state, failure?, failure_error?, network?, core_log}` |
 | `logs` | `{lines}` | the last lines of the log |
+| `update` | `{manifest, path, pid}` | Windows only: `{version}` once the service has taken a signed installer of a newer version and will run it silently after process `pid` (the app) exits; refused with `UPDATE_REFUSED` otherwise (root README, "Automatic updates on Windows and macOS") |
 
 States are the strings the app's status stream already uses: `connecting`,
 `connected`, `failed`, `disconnecting`, `disconnected`. A failure carries a

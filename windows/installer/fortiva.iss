@@ -17,6 +17,13 @@
 ;   - after copying, `install`, which registers the service, or brings an
 ;     existing registration up to date, and starts it.
 ;   - on uninstall, `uninstall`, which stops the service and deletes it.
+;
+; The app updates itself (README, "Automatic updates on Windows and
+; macOS"): the service copies a signed installer of a newer version into
+; {app}\update and runs it with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART,
+; as SYSTEM, once the app has closed. So in a silent run nothing may wait
+; for a person: [Run] skips the app (the new service opens it again in the
+; person's session) and a message box takes its default.
 
 #if VER < EncodeVer(6, 3, 0)
   #error Inno Setup 6.3 or later is needed (ExecAndLogOutput, x64compatible)
@@ -106,6 +113,11 @@ Filename: "{app}\Fortiva.exe"; Description: "{cm:LaunchProgram,Fortiva VPN}"; Fl
 ; The window first, so nothing holds the files, then the service.
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Fortiva.exe"; Flags: runhidden; RunOnceId: "CloseApp"
 Filename: "{app}\fortiva-core.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveService"
+
+[UninstallDelete]
+; What the service left from automatic updates: the last installer, its
+; log and the note that says whom to open the app for.
+Type: filesandordirs; Name: "{app}\update"
 
 [Code]
 var

@@ -1420,6 +1420,12 @@ class SKo extends S {
   String get updateLater => '나중에';
 
   @override
+  String get updateDownloading => '업데이트를 다운로드하는 중...';
+
+  @override
+  String get updateInstalling => '업데이트를 설치하는 중입니다. Fortiva가 곧 다시 열립니다.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

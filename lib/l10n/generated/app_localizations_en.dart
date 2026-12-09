@@ -1505,6 +1505,13 @@ class SEn extends S {
   String get updateLater => 'Later';
 
   @override
+  String get updateDownloading => 'Downloading the update...';
+
+  @override
+  String get updateInstalling =>
+      'Installing the update. Fortiva opens again in a moment.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

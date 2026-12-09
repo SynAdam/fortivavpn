@@ -1555,6 +1555,13 @@ class SRu extends S {
   String get updateLater => 'Позже';
 
   @override
+  String get updateDownloading => 'Загрузка обновления...';
+
+  @override
+  String get updateInstalling =>
+      'Устанавливается обновление. Fortiva скоро откроется снова.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

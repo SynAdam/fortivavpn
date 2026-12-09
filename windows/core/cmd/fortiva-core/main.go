@@ -43,6 +43,10 @@ import (
 // version is set by build.sh from the app's version in pubspec.yaml.
 var version = "dev"
 
+// asService is whether this process is the service the system runs, not a
+// run by hand.
+var asService bool
+
 func main() {
 	cmd := "help"
 	if len(os.Args) > 1 {
@@ -51,6 +55,7 @@ func main() {
 	var err error
 	switch cmd {
 	case "service":
+		asService = true
 		err = service.Run(func(ctx context.Context) error {
 			return serve(ctx, engine.NewLogSink(nil, false), "")
 		})
@@ -147,6 +152,12 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string) error {
 	}
 	logs.Printf("[core] %s (Xray %s) listening on %s", version, core.Version(), control.Address)
 
+	// On Windows, the service an update's installer started opens the app
+	// again, in the session it was closed in.
+	if asService {
+		relaunchAfterUpdate(logs.Printf)
+	}
+
 	// On macOS an update replaces the app under the running daemon; it ends
 	// itself once no tunnel is up, and launchd starts the new core.
 	ctx, stop := context.WithCancel(ctx)
@@ -154,7 +165,7 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string) error {
 	go watchReplaced(ctx, stop, eng, logs.Printf)
 
 	srv := &control.Server{
-		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place}),
+		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate}),
 		Logf:    logs.Printf,
 	}
 	err = srv.Serve(ctx, l)

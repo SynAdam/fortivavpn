@@ -385,6 +385,8 @@
   "updateTvDownloader": "Trên TV này, hãy mở ứng dụng Downloader và nhập {address} để cài phiên bản mới nhất.",
   "updateNow": "Cập nhật",
   "updateLater": "Để sau",
+  "updateDownloading": "Đang tải bản cập nhật...",
+  "updateInstalling": "Đang cài đặt bản cập nhật. Fortiva sẽ mở lại trong giây lát.",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Kênh Telegram",
   "updateConnect": "Kết nối",

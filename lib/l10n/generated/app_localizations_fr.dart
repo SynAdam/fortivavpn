@@ -1531,6 +1531,13 @@ class SFr extends S {
   String get updateLater => 'Plus tard';
 
   @override
+  String get updateDownloading => 'Téléchargement de la mise à jour...';
+
+  @override
+  String get updateInstalling =>
+      'Installation de la mise à jour. Fortiva va se rouvrir dans un instant.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

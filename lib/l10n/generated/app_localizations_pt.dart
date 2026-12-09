@@ -1517,6 +1517,13 @@ class SPt extends S {
   String get updateLater => 'Depois';
 
   @override
+  String get updateDownloading => 'Baixando a atualização...';
+
+  @override
+  String get updateInstalling =>
+      'Instalando a atualização. O Fortiva abrirá novamente em instantes.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

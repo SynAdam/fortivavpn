@@ -1502,6 +1502,13 @@ class SUz extends S {
   String get updateLater => 'Keyinroq';
 
   @override
+  String get updateDownloading => 'Yangilanish yuklab olinmoqda...';
+
+  @override
+  String get updateInstalling =>
+      'Yangilanish o‘rnatilmoqda. Fortiva birozdan keyin qayta ochiladi.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

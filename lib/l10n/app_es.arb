@@ -385,6 +385,8 @@
   "updateTvDownloader": "En este televisor, abre la app Downloader y escribe {address} para instalar la versión más reciente.",
   "updateNow": "Actualizar",
   "updateLater": "Después",
+  "updateDownloading": "Descargando la actualización...",
+  "updateInstalling": "Instalando la actualización. Fortiva se abrirá de nuevo en un momento.",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Canal de Telegram",
   "updateConnect": "Conectar",

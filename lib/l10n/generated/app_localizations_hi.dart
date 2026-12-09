@@ -1503,6 +1503,13 @@ class SHi extends S {
   String get updateLater => 'बाद में';
 
   @override
+  String get updateDownloading => 'अपडेट डाउनलोड हो रहा है...';
+
+  @override
+  String get updateInstalling =>
+      'अपडेट इंस्टॉल हो रहा है। Fortiva कुछ ही पलों में फिर से खुलेगा।';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

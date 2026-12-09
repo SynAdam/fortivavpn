@@ -1420,6 +1420,12 @@ class SJa extends S {
   String get updateLater => '後で';
 
   @override
+  String get updateDownloading => 'アップデートをダウンロードしています...';
+
+  @override
+  String get updateInstalling => 'アップデートをインストールしています。Fortiva はまもなく再び開きます。';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

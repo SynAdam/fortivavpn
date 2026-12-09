@@ -1518,6 +1518,13 @@ class SDe extends S {
   String get updateLater => 'Später';
 
   @override
+  String get updateDownloading => 'Update wird heruntergeladen...';
+
+  @override
+  String get updateInstalling =>
+      'Das Update wird installiert. Fortiva öffnet sich gleich wieder.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

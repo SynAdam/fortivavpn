@@ -43,6 +43,13 @@ serve a notarized disk image.
   the daemon ends and launchd starts the new core
   ([`cmd/fortiva-core/replaced_darwin.go`](../windows/core/cmd/fortiva-core/replaced_darwin.go)).
   A tunnel that is up is not taken down for an update.
+- **The app updates itself.** It downloads the disk image of a newer
+  version, checks the app on it (our Apple team, Developer ID, this bundle
+  id, Gatekeeper, the version), swaps it in next to itself and opens it
+  ([`lib/services/desktop_update.dart`](../lib/services/desktop_update.dart);
+  root README, "Automatic updates on Windows and macOS"). That needs the
+  app's folder to be writable by the person; otherwise the update dialog
+  links the website, as before.
 - **Signing.** [`embed_tunnel.sh`](embed_tunnel.sh), a build phase of the
   Runner target, puts the core, its data and the property list in the app
   and signs the core with the app's identity. launchd refuses a daemon whose
@@ -167,10 +174,13 @@ python3 tool/public_sync.py vX.Y.Z --macos <folder> --push   # attaches it
 It attaches the image and its .sha256 to the release, as the Windows
 workflow does with the installer. The bot then puts it on the website,
 where fortivavpn.com/macos serves the newest one, and the backend's
-`macos` block in `/app/config` offers it to the app's update prompt.
+`macos` block in `/app/config` offers it to the app, which downloads and
+installs it itself.
 
 ## Not done yet
 
+- **Trying the automatic update on a Mac**: the swap of an app in
+  Applications by a release that has it, from one that has it too.
 - **Trying the switch that blocks adult content on a Mac.** The Go tests
   refuse a listed site through a real door, without the utun interface (see
   "Blocking adult content" in the root README).

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "platform": "windows",
+  "version": "2.6.0",
+  "file": "FortivaVPN-2.6.0-windows-setup.exe",
+  "size": 12,
+  "sha256": "9bddb44627973bc5a5e0b20bf4a44cf2449f8b6ca1e8dfee0525b528ad80e020",
+  "key": 9,
+  "ed25519": "pReqDUm9riy2SWPSTNgK0NzYTYZpLEyy6nNh3SXQkLzYGcyz1bpi5F3pAaxvYV5c6rFGf7IJW42MxG0rDWzBBQ=="
+}

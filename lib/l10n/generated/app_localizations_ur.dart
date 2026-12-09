@@ -1497,6 +1497,13 @@ class SUr extends S {
   String get updateLater => 'بعد میں';
 
   @override
+  String get updateDownloading => 'اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے...';
+
+  @override
+  String get updateInstalling =>
+      'اپ ڈیٹ انسٹال ہو رہی ہے۔ Fortiva چند لمحوں میں دوبارہ کھل جائے گا۔';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override

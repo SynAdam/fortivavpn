@@ -385,6 +385,8 @@
   "updateTvDownloader": "이 TV에서 Downloader 앱을 열고 {address}을(를) 입력하면 최신 버전을 설치할 수 있습니다.",
   "updateNow": "업데이트",
   "updateLater": "나중에",
+  "updateDownloading": "업데이트를 다운로드하는 중...",
+  "updateInstalling": "업데이트를 설치하는 중입니다. Fortiva가 곧 다시 열립니다.",
   "updateFromPlay": "Google Play",
   "updateFromTelegram": "Telegram 채널",
   "updateConnect": "연결",

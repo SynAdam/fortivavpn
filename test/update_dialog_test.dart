@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'package:fortiva_vpn/data/models/connection_info.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/data/models/version_info.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/services/desktop_update.dart';
 import 'package:fortiva_vpn/services/ipv6_reach.dart';
 import 'package:fortiva_vpn/services/path_finder.dart';
 import 'package:fortiva_vpn/services/path_memory.dart';
@@ -164,6 +166,36 @@ class _FakeServers extends ServerState {
 
 /// Records what the dialog asks of the tunnel instead of dialling, and
 /// lets a test move it between states.
+/// The desktop updater's outside world: no network, no installer.
+class _FakeDesktopIo extends DesktopUpdateIo {
+  _FakeDesktopIo({this.downloads = true, this.installs = true})
+    : super(DesktopUpdate.macos);
+
+  final bool downloads;
+  final bool installs;
+  final installed = <String>[];
+
+  @override
+  Future<File> download(
+    List<Uri> sources,
+    String name,
+    void Function(int got, int? total) progress,
+  ) async {
+    if (!downloads) throw StateError('offline');
+    progress(5, 10);
+    return File(name);
+  }
+
+  @override
+  Future<void> replaceMacApp(File dmg, String version) async {
+    if (!installs) throw StateError('refused');
+    installed.add(version);
+  }
+
+  @override
+  Future<void> quit() async {}
+}
+
 class _FakeVpn extends VpnService {
   VpnStatus _fake;
   final connects = <Server>[];
@@ -333,6 +365,8 @@ void main() {
     VpnStatus status = VpnStatus.disconnected,
     bool blocked = false,
     bool serversLoaded = true,
+    DesktopUpdate? desktop,
+    bool settle = true,
   }) async {
     vpn = _FakeVpn(status: status);
     dedicated = _FakeDedicated()..blocked = blocked;
@@ -346,6 +380,7 @@ void main() {
       windows: windows,
       googleSigned: googleSigned,
       open: (url) async => opened.add(url),
+      desktop: desktop,
     );
     checkAgain = check;
     await tester.pumpWidget(
@@ -381,7 +416,14 @@ void main() {
     // The service's start-up status poll runs on a timer.
     await tester.pump(const Duration(seconds: 3));
     await tester.tap(find.text('go'));
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      // The installing notice spins until the app quits, so it never settles.
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
   }
 
   group('where to update from', () {
@@ -505,6 +547,126 @@ void main() {
       await tester.tap(find.text('Update'));
       await tester.pumpAndSettle();
       expect(opened, [Uri.parse(download)]);
+    });
+
+    group('Windows and macOS update themselves', () {
+      ForceUpdate desktopRules({bool required = false}) => ForceUpdate(
+        ios: version(latest: '9.9.9'),
+        android: version(latest: '9.9.9'),
+        windows: PlatformVersion(
+          latestVersion: '9.9.9',
+          minimumVersion: required ? '9.9.9' : '1.0.0',
+          updateRequired: false,
+          updateUrl: 'https://fortivavpn.com/windows',
+          releaseNotes: null,
+        ),
+      );
+
+      testWidgets('an offer shows no dialog and installs with the tunnel '
+          'down', (tester) async {
+        final io = _FakeDesktopIo();
+        await pump(
+          tester,
+          desktopRules(),
+          windows: true,
+          desktop: DesktopUpdate(platform: DesktopUpdate.macos, io: io),
+          settle: false,
+        );
+
+        expect(find.text('Update available'), findsNothing);
+        expect(io.installed, ['9.9.9']);
+        expect(find.byKey(const Key('update_installing')), findsOneWidget);
+        expect(opened, isEmpty);
+      });
+
+      testWidgets('a tunnel that is up is not taken down: the install waits '
+          'for the disconnect', (tester) async {
+        final io = _FakeDesktopIo();
+        await pump(
+          tester,
+          desktopRules(),
+          windows: true,
+          status: VpnStatus.connected,
+          desktop: DesktopUpdate(platform: DesktopUpdate.macos, io: io),
+        );
+
+        expect(io.installed, isEmpty);
+        expect(find.byType(AlertDialog), findsNothing);
+        vpn.become(VpnStatus.disconnected);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(io.installed, ['9.9.9']);
+        expect(find.byKey(const Key('update_installing')), findsOneWidget);
+      });
+
+      testWidgets('when the download fails, the offer shows as before', (
+        tester,
+      ) async {
+        final io = _FakeDesktopIo(downloads: false);
+        await pump(
+          tester,
+          desktopRules(),
+          windows: true,
+          desktop: DesktopUpdate(platform: DesktopUpdate.macos, io: io),
+        );
+
+        expect(find.text('Update available'), findsOneWidget);
+        await tester.tap(find.text('Update'));
+        await tester.pumpAndSettle();
+        expect(opened, [Uri.parse('https://fortivavpn.com/windows')]);
+      });
+
+      testWidgets('when the install fails, the offer shows as before', (
+        tester,
+      ) async {
+        final io = _FakeDesktopIo(installs: false);
+        await pump(
+          tester,
+          desktopRules(),
+          windows: true,
+          desktop: DesktopUpdate(platform: DesktopUpdate.macos, io: io),
+        );
+
+        expect(find.byKey(const Key('update_installing')), findsNothing);
+        expect(find.text('Update available'), findsOneWidget);
+      });
+
+      testWidgets('a required update installs at once, in the app, with '
+          'the tunnel up', (tester) async {
+        final io = _FakeDesktopIo();
+        await pump(
+          tester,
+          desktopRules(required: true),
+          windows: true,
+          status: VpnStatus.connected,
+          desktop: DesktopUpdate(platform: DesktopUpdate.macos, io: io),
+        );
+
+        expect(find.text('Update required'), findsOneWidget);
+        expect(io.installed, ['9.9.9']);
+        expect(opened, isEmpty);
+      });
+
+      testWidgets('a required update that cannot install here opens the '
+          'website', (tester) async {
+        final io = _FakeDesktopIo(installs: false);
+        await pump(
+          tester,
+          desktopRules(required: true),
+          windows: true,
+          desktop: DesktopUpdate(platform: DesktopUpdate.macos, io: io),
+        );
+
+        // The try as the dialog opens fails quietly; Update tries again
+        // and then opens the website.
+        expect(find.text('Update required'), findsOneWidget);
+        expect(opened, isEmpty);
+        await tester.tap(find.byKey(const Key('update_now')));
+        await tester.pumpAndSettle();
+        expect(io.installed, isEmpty);
+        expect(opened, [Uri.parse('https://fortivavpn.com/windows')]);
+        expect(find.text('Update required'), findsOneWidget);
+      });
     });
 
     testWidgets(

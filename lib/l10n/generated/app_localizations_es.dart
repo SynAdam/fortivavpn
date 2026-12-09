@@ -1517,6 +1517,13 @@ class SEs extends S {
   String get updateLater => 'Después';
 
   @override
+  String get updateDownloading => 'Descargando la actualización...';
+
+  @override
+  String get updateInstalling =>
+      'Instalando la actualización. Fortiva se abrirá de nuevo en un momento.';
+
+  @override
   String get updateFromPlay => 'Google Play';
 
   @override
