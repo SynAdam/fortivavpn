@@ -470,16 +470,18 @@ void main() {
 
     // The App Store keeps Google Play's name out of the iOS app (guideline
     // 2.3.10), and there the Update button opens the App Store.
-    testWidgets('a required update on iOS names no Google Play or Telegram', (
-      tester,
-    ) async {
-      await pump(tester, rulesWith(forcedVersion()), android: false);
+    testWidgets(
+      'a required update on iOS names no Google Play or Telegram',
+      (tester) async {
+        await pump(tester, rulesWith(forcedVersion()), android: false);
 
-      expect(find.text('Update'), findsOneWidget);
-      expect(find.text('Connect'), findsOneWidget);
-      expect(find.textContaining('Google Play'), findsNothing);
-      expect(find.textContaining('Telegram'), findsNothing);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+        expect(find.text('Update'), findsOneWidget);
+        expect(find.text('Connect'), findsOneWidget);
+        expect(find.textContaining('Google Play'), findsNothing);
+        expect(find.textContaining('Telegram'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
 
     testWidgets('Windows opens the download the backend sent', (tester) async {
       const download = 'https://fortivavpn.com/download/windows';
