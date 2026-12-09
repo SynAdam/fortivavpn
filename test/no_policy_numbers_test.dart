@@ -225,6 +225,8 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
     hits: [
       'nonceBytes = 12',
       'tagBytes = 16',
+      'nonceBytes = 12',
+      'tagBytes = 16',
       'grace = Duration(seconds: 2)',
       'maxBytes = 256 * 1024',
       '256 * 1024',
@@ -232,11 +234,26 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
       'Duration(hours: 12)',
     ],
     reason:
-        'The AES-GCM nonce and tag sizes of the fallback file\'s format, how '
+        'The AES-GCM nonce and tag sizes of the fallback file\'s format '
+        '(versions 1 and 2), how '
         'long the other hosts get once one answered, the most read as a '
         'file, how old a kept file may be to hand to another phone, and how '
         'old it may get before the app asks the backend for a newer one. '
         'Format, connection tuning and local cache ages, never shown.',
+  ),
+  'lib/utils/ml_dsa65.dart': (
+    hits: [
+      'publicKeyBytes = 1952',
+      'signatureBytes = 3309',
+      '8380417',
+      '_cTildeBytes = 48',
+      '_zBytes = 32 * 20',
+      '8347681',
+    ],
+    reason:
+        'ML-DSA-65 as FIPS 204 defines it: the sizes of its public key, '
+        'signature, commitment hash and z, its modulus q and the inverse '
+        'of 256 used by the NTT. A signature format, never shown.',
   ),
   'lib/api/notices_file.dart': (
     hits: ['maxBytes = 512 * 1024', '512 * 1024'],

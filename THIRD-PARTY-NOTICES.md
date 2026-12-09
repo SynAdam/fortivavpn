@@ -559,6 +559,50 @@ authorization of the copyright holder.
 SPDX-License-Identifier: Unicode-3.0
 ```
 
+## ML-DSA-65 test cases (`test/fixtures/ml_dsa65/acvp_sigver.json`): NIST
+
+The ML-DSA-65 verifier, `lib/utils/ml_dsa65.dart`, is the Fortiva authors'
+own code, written from FIPS 204 and FIPS 202. Its tests use 12 of the
+signature verification cases of NIST's Automated Cryptographic Validation
+Protocol server, from
+https://github.com/usnistgov/ACVP-Server (commit
+c719d09ba78c58c8a2083f0967c23fafb2e088bc,
+`gen-val/json-files/ML-DSA-sigVer-FIPS204/internalProjection.json`). The
+Fortiva authors chose the cases and wrote their values in base64 where NIST
+has hex, on 2026-12-07. The source is the National Institute of Standards
+and Technology. NIST's notice:
+
+```
+NIST-developed software is provided by NIST as a public service. You may
+use, copy, and distribute copies of the software in any medium, provided
+that you keep intact this entire notice. You may improve, modify, and
+create derivative works of the software or any portion of the software, and
+you may copy and distribute such modifications or works. Modified works
+should carry a notice stating that you changed the software and should note
+the date and nature of any such change. Please explicitly acknowledge the
+National Institute of Standards and Technology as the source of the
+software.
+
+NIST-developed software is expressly provided "AS IS." NIST MAKES NO
+WARRANTY OF ANY KIND, EXPRESS, IMPLIED, IN FACT, OR ARISING BY OPERATION OF
+LAW, INCLUDING, WITHOUT LIMITATION, THE IMPLIED WARRANTY OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND
+DATA ACCURACY. NIST NEITHER REPRESENTS NOR WARRANTS THAT THE OPERATION OF
+THE SOFTWARE WILL BE UNINTERRUPTED OR ERROR-FREE, OR THAT ANY DEFECTS WILL
+BE CORRECTED. NIST DOES NOT WARRANT OR MAKE ANY REPRESENTATIONS REGARDING
+THE USE OF THE SOFTWARE OR THE RESULTS THEREOF, INCLUDING BUT NOT LIMITED
+TO THE CORRECTNESS, ACCURACY, RELIABILITY, OR USEFULNESS OF THE SOFTWARE.
+
+You are solely responsible for determining the appropriateness of using and
+distributing the software and you assume all risks associated with its use,
+including but not limited to the risks and costs of program errors,
+compliance with applicable laws, damage to or loss of data, programs or
+equipment, and the unavailability or interruption of operation. This
+software is not intended to be used in any situation where a failure could
+cause risk of injury or damage to property. The software developed by NIST
+employees is not subject to copyright protection within the United States.
+```
+
 ## This project's own licence
 
 The **Android and Windows builds** are distributed under **GPL-3.0**. The

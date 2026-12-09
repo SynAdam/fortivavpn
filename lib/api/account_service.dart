@@ -255,6 +255,10 @@ class AccountService {
     // link from the file until it reads it again.
     'bootstrap_file',
     'bootstrap_mirrors',
+    // Whether this phone has taken version 2 of that file, after which it
+    // takes no version 1 file again. Clearing it would let a version 1
+    // file, with one signature only, in again.
+    'bootstrap_file_v2_only',
     // Codes of that file read from a friend's phone, kept for half an hour
     // so Android stopping the app while the camera is open loses none. The
     // same for every device and nothing about the account.

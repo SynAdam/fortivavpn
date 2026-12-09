@@ -152,8 +152,8 @@ The package around it:
 
 What the router does not do that the app does: community and shared links,
 the backup network, the door tests that run in the background, and the
-fallback file. Its doors come from the backend or from its last saved
-answer.
+fallback file (see "Not done yet"). Its doors come from the backend or
+from its last saved answer.
 
 ## Building
 
@@ -247,6 +247,14 @@ them.
 - A first-run notice on the LuCI page, as the apps have, that says in
   plain words what the router sends, links the privacy policy and has one
   Continue button.
+- The fallback file: the signed list of relays, links and hosts the app
+  reads from public hosts when the backend is out of reach
+  (`lib/api/bootstrap.dart`). The router needs both versions, as the app
+  reads them: version 2 (`index2.txt`, Ed25519 and ML-DSA-65, both needed)
+  first and version 1 only where no version 2 is published, and never
+  version 1 again after its first version 2 file. Go's standard library
+  has both signatures (`crypto/ed25519`, and `crypto/mldsa` from Go 1.27;
+  the cores build with 1.26 today).
 
 ## What the router cannot do that phones do
 

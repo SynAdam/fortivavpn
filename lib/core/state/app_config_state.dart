@@ -38,12 +38,14 @@ class AppConfigState extends ChangeNotifier {
   AppConfigState({
     Future<AppConfig> Function()? fetch,
     Future<String?> Function()? fallbackFile,
+    Future<String?> Function()? fallbackFileV2,
     Bootstrap? bootstrap,
     this.retryGaps = const [Duration(seconds: 5), Duration(seconds: 20)],
     DateTime Function()? now,
     PsiphonEntries? psiphonEntries,
   }) : _fetch = fetch ?? AppConfigService().getAppConfig,
        _fallbackFile = fallbackFile ?? AppConfigService().getFallbackFile,
+       _fallbackFileV2 = fallbackFileV2 ?? AppConfigService().getFallbackFileV2,
        _bootstrap = bootstrap ?? Bootstrap.instance,
        _now = now ?? DateTime.now,
        _psiphonEntries = psiphonEntries ?? PsiphonEntries.instance;
@@ -106,6 +108,7 @@ class AppConfigState extends ChangeNotifier {
 
   final Future<AppConfig> Function() _fetch;
   final Future<String?> Function() _fallbackFile;
+  final Future<String?> Function() _fallbackFileV2;
   final Bootstrap _bootstrap;
   final DateTime Function() _now;
 
@@ -283,7 +286,9 @@ class AppConfigState extends ChangeNotifier {
       if (mirrors != null) await _bootstrap.adoptMirrors(mirrors);
       // The backend answers, so this is the time to get a fresh fallback
       // file, before a cut that would leave only the hosts to read it from.
-      unawaited(_bootstrap.refreshFromBackend(_fallbackFile));
+      unawaited(
+        _bootstrap.refreshFromBackend(_fallbackFile, fetchV2: _fallbackFileV2),
+      );
     } catch (e) {
       // Remote config is an enhancement, not a dependency. A device that
       // cannot reach it still connects.

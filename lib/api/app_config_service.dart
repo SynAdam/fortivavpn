@@ -30,6 +30,17 @@ class AppConfigService {
     return file is String ? file : null;
   }
 
+  /// Version 2 of the fallback file, with an ML-DSA-65 signature as well
+  /// as the Ed25519 one. Throws [ApiException] with status 404 while the
+  /// backend has no version 2 key.
+  ///
+  /// GET /api/v1/app/fallback-file?v=2
+  Future<String?> getFallbackFileV2() async {
+    final response = await _client.get('/api/v1/app/fallback-file?v=2');
+    final file = response is Map ? response['file'] : null;
+    return file is String ? file : null;
+  }
+
   /// The backup network's server list, as the bytes the backend serves.
   /// Throws [ApiException] with status 404 when it serves none.
   ///

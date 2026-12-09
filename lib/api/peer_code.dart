@@ -2,10 +2,11 @@
 /// phone that has it to show and a phone that cannot get it to photograph.
 /// See PeerShareScreen and PeerReceiveScreen.
 ///
-/// The file is about 4 KB. One QR code holds under 3 KB, and a code that
-/// full is too dense for a phone's camera to read off another phone's
-/// screen. So the file is cut into a few codes of at most [maxPiece]
-/// characters, each `FV1:<n>/<total>:<id>:<piece>`. The id is the end of
+/// The file is about 4 KB, and version 2, with its ML-DSA-65 signature,
+/// about 9 KB. One QR code holds under 3 KB, and a code that full is too
+/// dense for a phone's camera to read off another phone's screen. So the
+/// file is cut into a few codes of at most [maxPiece] characters, each
+/// `FV1:<n>/<total>:<id>:<piece>`. The id is the end of
 /// the file's signature, so pieces of two different files are never put
 /// together. Nothing here is trusted: what comes out is opened and checked
 /// like a file read from a host (Bootstrap.takeFromPeer).
@@ -16,8 +17,9 @@ abstract final class PeerCode {
   /// or so, which a phone camera reads off a screen at arm's length.
   static const maxPiece = 1300;
 
-  /// The most codes one file is read from. The real file needs three or
-  /// four; a code that claims more is not ours.
+  /// The most codes one file is read from. The real file needs four, and
+  /// version 2 seven (8,712 characters on 2026-12-07); a code that claims
+  /// more than this is not ours.
   static const maxPieces = 16;
 
   /// The most candidate lines tried from one text. Each one costs a
@@ -38,6 +40,9 @@ abstract final class PeerCode {
 
   /// The signature is 64 bytes: 86 characters without padding.
   static final _signature = RegExp(r'^[A-Za-z0-9_-]{86}(?:==)?$');
+
+  /// Version 2's ML-DSA-65 signature is 3,309 bytes: 4,412 characters.
+  static final _mlDsaSignature = RegExp(r'^[A-Za-z0-9_-]{4412}$');
 
   /// [line] as the codes to show, in order.
   static List<String> split(String line) {
@@ -96,10 +101,12 @@ abstract final class PeerCode {
         end--;
       }
       final run = found.substring(0, end);
-      final dot = run.indexOf('.');
-      if (dot < 0 || dot != run.lastIndexOf('.')) continue;
-      if (_body.hasMatch(run.substring(0, dot)) &&
-          _signature.hasMatch(run.substring(dot + 1))) {
+      // `<body>.<signature>`, or `<body>.<ed25519>.<mldsa65>` (version 2).
+      final parts = run.split('.');
+      if (parts.length < 2 || parts.length > 3) continue;
+      if (_body.hasMatch(parts[0]) &&
+          _signature.hasMatch(parts[1]) &&
+          (parts.length == 2 || _mlDsaSignature.hasMatch(parts[2]))) {
         yield run;
       }
     }

@@ -348,8 +348,11 @@ never asks for it and sends no rating asks):
   at its top that changes that answer later, and its contact button.
 - The team's messages (the app's bell).
 - A way in while the backend is out of reach on a new install. The app has
-  relays and fallback hosts built in (`lib/api/built_in.dart`); the
-  extension needs the backend direct until its first answer.
+  relays and fallback hosts built in (`lib/api/built_in.dart`) and reads
+  the signed fallback file from them (`lib/api/bootstrap.dart`): version 2
+  (`index2.txt`, Ed25519 and ML-DSA-65, both needed) first, version 1 only
+  where no version 2 is published. The extension needs the backend direct
+  until its first answer.
 - Reporting how connects go. The backend reads `/devices/{id}/events` as a
   phone's, so browsers need reporting of their own first (see "What the
   extension sends").
