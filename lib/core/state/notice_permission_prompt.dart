@@ -141,7 +141,7 @@ class NoticePermissionPrompt {
         // Android answers without one, and the system page is the way.
         final prefs = await _prefs();
         final neverAsked = (prefs.getInt(asksKey) ?? 0) == 0;
-        if (neverAsked || await _rationale()) return ask();
+        if (neverAsked || await _rationale()) return await ask();
       }
       _askedThisRun = true;
       await _openSettings();

@@ -82,11 +82,9 @@ void main() {
       // Persian, Arabic and Urdu commas, question marks, semicolons and
       // full stops.
       for (final end in ['\u060C', '\u061F', '\u061B', '\u06D4']) {
-        expect(
-          written('صفحه https://fortivavpn.com/privacy$end را ببینید'),
-          ['https://fortivavpn.com/privacy'],
-          reason: end,
-        );
+        expect(written('صفحه https://fortivavpn.com/privacy$end را ببینید'), [
+          'https://fortivavpn.com/privacy',
+        ], reason: end);
       }
       // A Persian word written right after it, with no space.
       expect(written('https://fortivavpn.com/privacyرا ببینید'), [
@@ -418,34 +416,29 @@ void main() {
       return p.localToGlobal(box.toRect().center);
     }
 
-    testWidgets(
-      'a tap on a link opens it, with a finger or a mouse',
-      (tester) async {
-        final opened = await pump(
-          tester,
-          'Read https://fortivavpn.com/privacy, or fortivavpn.com/help.',
-        );
-        await tester.tapAt(centerOf(tester));
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
+    testWidgets('a tap on a link opens it, with a finger or a mouse', (
+      tester,
+    ) async {
+      final opened = await pump(
+        tester,
+        'Read https://fortivavpn.com/privacy, or fortivavpn.com/help.',
+      );
+      await tester.tapAt(centerOf(tester));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
 
-        await tester.tapAt(
-          centerOf(tester, n: 1),
-          kind: PointerDeviceKind.mouse,
-        );
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, [
-          Uri.parse('https://fortivavpn.com/privacy'),
-          Uri.parse('https://fortivavpn.com/help'),
-        ]);
+      await tester.tapAt(centerOf(tester, n: 1), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, [
+        Uri.parse('https://fortivavpn.com/privacy'),
+        Uri.parse('https://fortivavpn.com/help'),
+      ]);
 
-        // A tap on the words around them opens nothing.
-        await tester.tapAt(centerOf(tester, word: 'Read'));
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, hasLength(2));
-      },
-      variant: _everyPlatform,
-    );
+      // A tap on the words around them opens nothing.
+      await tester.tapAt(centerOf(tester, word: 'Read'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, hasLength(2));
+    }, variant: _everyPlatform);
 
     testWidgets('a link is underlined and shows a hand to a mouse', (
       tester,
@@ -473,28 +466,23 @@ void main() {
       return spans;
     }
 
-    testWidgets(
-      'an address on another site, or over http, opens as written',
-      (tester) async {
-        final opened = await pump(
-          tester,
-          'Try https://example.com/page or http://example.org/a today',
-        );
-        expect(links(tester), hasLength(2));
-        await tester.tapAt(centerOf(tester));
-        await tester.pump(const Duration(milliseconds: 500));
-        await tester.tapAt(
-          centerOf(tester, n: 1),
-          kind: PointerDeviceKind.mouse,
-        );
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, [
-          Uri.parse('https://example.com/page'),
-          Uri.parse('http://example.org/a'),
-        ]);
-      },
-      variant: _everyPlatform,
-    );
+    testWidgets('an address on another site, or over http, opens as written', (
+      tester,
+    ) async {
+      final opened = await pump(
+        tester,
+        'Try https://example.com/page or http://example.org/a today',
+      );
+      expect(links(tester), hasLength(2));
+      await tester.tapAt(centerOf(tester));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tapAt(centerOf(tester, n: 1), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, [
+        Uri.parse('https://example.com/page'),
+        Uri.parse('http://example.org/a'),
+      ]);
+    }, variant: _everyPlatform);
 
     testWidgets('an address whose text hides its host is not a link', (
       tester,

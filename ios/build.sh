@@ -190,6 +190,10 @@ fi
 
 command -v flutter >/dev/null || die "flutter not found"
 command -v go >/dev/null || die "go not found: FortivaCore is built from source"
+# A release ships the Flutter CI pins (tool/flutter_pin.sh says why).
+if [[ $release == 1 ]]; then
+  bash tool/flutter_pin.sh --check || die "install that flutter first"
+fi
 
 if [[ $release == 1 ]]; then
   export PUB_CACHE="/Users/Shared/fortiva-ios-pub-cache"

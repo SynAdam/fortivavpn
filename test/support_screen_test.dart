@@ -1981,47 +1981,46 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets(
-      'Premium is not offered to a phone that has it',
-      (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: S.localizationsDelegates,
-            supportedLocales: S.supportedLocales,
-            home: Builder(
-              builder: (context) {
-                final l10n = S.of(context)!;
-                expect(SupportScreen.suggestions(l10n, premium: true), [
-                  l10n.supportSuggestConnect,
-                  l10n.supportSuggestData,
-                ]);
-                expect(SupportScreen.suggestions(l10n), [
-                  l10n.supportSuggestConnect,
-                  l10n.supportSuggestData,
-                  l10n.supportSuggestPremium,
-                ]);
-                // Connected, Premium or not, the same three.
-                for (final premium in [false, true]) {
-                  expect(
-                    SupportScreen.suggestions(
-                      l10n,
-                      connected: true,
-                      premium: premium,
-                    ),
-                    [
-                      l10n.supportSuggestSlow,
-                      l10n.supportSuggestBusy,
-                      l10n.supportSuggestData,
-                    ],
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
+    testWidgets('Premium is not offered to a phone that has it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: S.localizationsDelegates,
+          supportedLocales: S.supportedLocales,
+          home: Builder(
+            builder: (context) {
+              final l10n = S.of(context)!;
+              expect(SupportScreen.suggestions(l10n, premium: true), [
+                l10n.supportSuggestConnect,
+                l10n.supportSuggestData,
+              ]);
+              expect(SupportScreen.suggestions(l10n), [
+                l10n.supportSuggestConnect,
+                l10n.supportSuggestData,
+                l10n.supportSuggestPremium,
+              ]);
+              // Connected, Premium or not, the same three.
+              for (final premium in [false, true]) {
+                expect(
+                  SupportScreen.suggestions(
+                    l10n,
+                    connected: true,
+                    premium: premium,
+                  ),
+                  [
+                    l10n.supportSuggestSlow,
+                    l10n.supportSuggestBusy,
+                    l10n.supportSuggestData,
+                  ],
+                );
+              }
+              return const SizedBox.shrink();
+            },
           ),
-        );
-      },
-    );
+        ),
+      );
+    });
 
     testWidgets('a suggested question leaves what the user typed in the box', (
       tester,
@@ -2259,37 +2258,35 @@ void main() {
         .evaluate()
         .isNotEmpty;
 
-    testWidgets(
-      'a link in an answer opens, the words around it do not',
-      (tester) async {
-        final opened = <Uri>[];
-        await pumpChat(
-          tester,
-          _Backend(messages: [wire(1, text: answer)]),
-          open: (url) async => opened.add(url),
-        );
-        await tester.pump();
-        expect(selectable(tester, 'You can read it here'), isTrue);
-        await tester.tapAt(centerIn(tester, 'You can read it here'));
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
+    testWidgets('a link in an answer opens, the words around it do not', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      await pumpChat(
+        tester,
+        _Backend(messages: [wire(1, text: answer)]),
+        open: (url) async => opened.add(url),
+      );
+      await tester.pump();
+      expect(selectable(tester, 'You can read it here'), isTrue);
+      await tester.tapAt(centerIn(tester, 'You can read it here'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, [Uri.parse('https://fortivavpn.com/privacy')]);
 
-        await tester.tapAt(
-          centerIn(tester, 'You can read it here'),
-          kind: PointerDeviceKind.mouse,
-        );
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, hasLength(2));
+      await tester.tapAt(
+        centerIn(tester, 'You can read it here'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, hasLength(2));
 
-        await tester.tapAt(
-          centerIn(tester, 'You can read it here', word: 'Or ask me'),
-        );
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, hasLength(2));
-        await tester.pumpWidget(const SizedBox.shrink());
-      },
-      variant: everyPlatform,
-    );
+      await tester.tapAt(
+        centerIn(tester, 'You can read it here', word: 'Or ask me'),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: everyPlatform);
 
     testWidgets('Copy puts the whole answer on the clipboard and says so', (
       tester,
@@ -2319,7 +2316,12 @@ void main() {
         _Backend(messages: [wire(1, text: answer)]),
         locale: const Locale('fa'),
       );
-      await tester.tap(find.byTooltip('کپی'));
+      // The button is labelled by Flutter's own Persian strings, which
+      // changed from «کپی» to «کپی کردن» in Flutter 3.47.
+      final label = MaterialLocalizations.of(
+        tester.element(find.byType(Scaffold).first),
+      ).copyButtonLabel;
+      await tester.tap(find.byTooltip(label));
       await tester.pump();
       expect(find.text('کپی شد'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -2415,121 +2417,115 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
-    testWidgets(
-      'the user\'s own message can be selected, and its links open',
-      (tester) async {
-        final opened = <Uri>[];
-        await pumpChat(
+    testWidgets('the user\'s own message can be selected, and its links open', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      await pumpChat(
+        tester,
+        _Backend(
+          messages: [
+            wire(1, role: 'user', text: 'Is fortivavpn.com/privacy yours?'),
+            wire(2, text: 'Yes, it is.'),
+          ],
+        ),
+        open: (url) async => opened.add(url),
+      );
+      await tester.pump();
+      expect(selectable(tester, 'yours?'), isTrue);
+      // Laid out as one run, as in an answer.
+      expect(
+        paragraphWith(
           tester,
-          _Backend(
-            messages: [
-              wire(1, role: 'user', text: 'Is fortivavpn.com/privacy yours?'),
-              wire(2, text: 'Yes, it is.'),
-            ],
-          ),
-          open: (url) async => opened.add(url),
-        );
-        await tester.pump();
-        expect(selectable(tester, 'yours?'), isTrue);
-        // Laid out as one run, as in an answer.
-        expect(
-          paragraphWith(
-            tester,
-            'yours?',
-          ).text.toPlainText(includeSemanticsLabels: false),
-          contains('\u2066'),
-        );
-        await tapAndClick(tester, 'yours?');
-        expect(opened, [
-          Uri.parse('https://fortivavpn.com/privacy'),
-          Uri.parse('https://fortivavpn.com/privacy'),
-        ]);
-        // The words around it open nothing.
-        await tester.tapAt(centerIn(tester, 'yours?', word: 'yours'));
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened, hasLength(2));
-        await tester.pumpWidget(const SizedBox.shrink());
-      },
-      variant: everyPlatform,
-    );
+          'yours?',
+        ).text.toPlainText(includeSemanticsLabels: false),
+        contains('\u2066'),
+      );
+      await tapAndClick(tester, 'yours?');
+      expect(opened, [
+        Uri.parse('https://fortivavpn.com/privacy'),
+        Uri.parse('https://fortivavpn.com/privacy'),
+      ]);
+      // The words around it open nothing.
+      await tester.tapAt(centerIn(tester, 'yours?', word: 'yours'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: everyPlatform);
 
-    testWidgets(
-      'a message that has not been sent yet opens its links',
-      (tester) async {
-        final opened = <Uri>[];
-        final backend = _Backend()
-          ..sendError = ApiException(
-            statusCode: 0,
-            message: 'No internet connection',
-          );
-        await pumpChat(tester, backend, open: (url) async => opened.add(url));
-        await tester.enterText(
-          find.byType(TextField),
-          'Is http://example.org/page safe?',
+    testWidgets('a message that has not been sent yet opens its links', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      final backend = _Backend()
+        ..sendError = ApiException(
+          statusCode: 0,
+          message: 'No internet connection',
         );
-        await tester.pump();
-        await tester.tap(sendButton());
-        await tester.pump();
-        await tester.pump();
-        expect(find.text('Not sent. Tap to try again.'), findsOneWidget);
-        await tapAndClick(tester, 'safe?');
-        expect(opened, [
-          Uri.parse('http://example.org/page'),
-          Uri.parse('http://example.org/page'),
-        ]);
-        await tester.pumpWidget(const SizedBox.shrink());
-      },
-      variant: everyPlatform,
-    );
+      await pumpChat(tester, backend, open: (url) async => opened.add(url));
+      await tester.enterText(
+        find.byType(TextField),
+        'Is http://example.org/page safe?',
+      );
+      await tester.pump();
+      await tester.tap(sendButton());
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Not sent. Tap to try again.'), findsOneWidget);
+      await tapAndClick(tester, 'safe?');
+      expect(opened, [
+        Uri.parse('http://example.org/page'),
+        Uri.parse('http://example.org/page'),
+      ]);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: everyPlatform);
 
-    testWidgets(
-      'a reply from our team can be selected, and its links open',
-      (tester) async {
-        final opened = <Uri>[];
-        await pumpChat(
-          tester,
-          _Backend(
-            ticket: 'open',
-            messages: [
-              wire(1, role: 'user', text: 'Hello team'),
-              wire(
-                2,
-                role: 'staff',
-                text:
-                    'Hi, see https://example.com/guide, then write back. '
-                    'The download page is fortivavpn.com/apk.',
-              ),
-            ],
-          ),
-          open: (url) async => opened.add(url),
-        );
-        await tester.pump();
-        expect(selectable(tester, 'then write back'), isTrue);
-        await tapAndClick(tester, 'then write back');
-        expect(opened, [
-          Uri.parse('https://example.com/guide'),
-          Uri.parse('https://example.com/guide'),
-        ]);
-        // The second address, the APK download page, opens too.
-        final p = paragraphWith(tester, 'then write back');
-        final plain = p.text.toPlainText(includeSemanticsLabels: false);
-        final second = plain.indexOf('\u2066', plain.indexOf('\u2066') + 1);
-        final box = p
-            .getBoxesForSelection(
-              TextSelection(
-                baseOffset: second,
-                extentOffset: plain.indexOf('\u2069', second) + 1,
-              ),
-            )
-            .first;
-        await tester.tapAt(p.localToGlobal(box.toRect().center));
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(opened.last, Uri.parse('https://fortivavpn.com/apk'));
-        expect(opened, hasLength(3));
-        await tester.pumpWidget(const SizedBox.shrink());
-      },
-      variant: everyPlatform,
-    );
+    testWidgets('a reply from our team can be selected, and its links open', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      await pumpChat(
+        tester,
+        _Backend(
+          ticket: 'open',
+          messages: [
+            wire(1, role: 'user', text: 'Hello team'),
+            wire(
+              2,
+              role: 'staff',
+              text:
+                  'Hi, see https://example.com/guide, then write back. '
+                  'The download page is fortivavpn.com/apk.',
+            ),
+          ],
+        ),
+        open: (url) async => opened.add(url),
+      );
+      await tester.pump();
+      expect(selectable(tester, 'then write back'), isTrue);
+      await tapAndClick(tester, 'then write back');
+      expect(opened, [
+        Uri.parse('https://example.com/guide'),
+        Uri.parse('https://example.com/guide'),
+      ]);
+      // The second address, the APK download page, opens too.
+      final p = paragraphWith(tester, 'then write back');
+      final plain = p.text.toPlainText(includeSemanticsLabels: false);
+      final second = plain.indexOf('\u2066', plain.indexOf('\u2066') + 1);
+      final box = p
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: second,
+              extentOffset: plain.indexOf('\u2069', second) + 1,
+            ),
+          )
+          .first;
+      await tester.tapAt(p.localToGlobal(box.toRect().center));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opened.last, Uri.parse('https://fortivavpn.com/apk'));
+      expect(opened, hasLength(3));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: everyPlatform);
 
     testWidgets('a link whose text hides its host opens in no message', (
       tester,

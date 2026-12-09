@@ -83,7 +83,7 @@ class _ElapsedTimeState extends State<ElapsedTime> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shown = TickerMode.of(context);
+    _shown = TickerMode.valuesOf(context).enabled;
   }
 
   @override

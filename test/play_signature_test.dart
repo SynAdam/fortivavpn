@@ -67,17 +67,13 @@ void main() {
       expect(PlaySignature.isRelease([null, 42, '']), isFalse);
     });
 
-    test(
-      'tool/release.sh names the same release key',
-      () {
-        final line = RegExp(
-          r'^EXPECTED_SHA256=([0-9a-f]{64})$',
-          multiLine: true,
-        ).firstMatch(_releaseScript!);
-        expect(line?.group(1), PlaySignature.releaseCertSha256);
-      },
-      skip: _releaseScript == null ? 'tool/release.sh is not here' : false,
-    );
+    test('tool/release.sh names the same release key', () {
+      final line = RegExp(
+        r'^EXPECTED_SHA256=([0-9a-f]{64})$',
+        multiLine: true,
+      ).firstMatch(_releaseScript!);
+      expect(line?.group(1), PlaySignature.releaseCertSha256);
+    }, skip: _releaseScript == null ? 'tool/release.sh is not here' : false);
 
     test('the upload key, nothing, and odd values are not Google\'s', () {
       expect(PlaySignature.isGoogle([_upload]), isFalse);

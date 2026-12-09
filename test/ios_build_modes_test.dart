@@ -13,6 +13,21 @@ void main() {
   late Directory dir;
   late File calls;
 
+  /// The Flutter version every build workflow pins.
+  final pinnedFlutter = RegExp(
+    r'flutter-version: *([0-9.]+)',
+  ).firstMatch(File('.github/workflows/ci.yml').readAsStringSync())!.group(1)!;
+
+  /// The stand-in flutter's answer to the release's version check
+  /// (tool/flutter_pin.sh): the pinned version unless FAKE_FLUTTER_VERSION
+  /// names another. The check is not a step of the build, so it is not
+  /// written down with the calls.
+  final flutterVersionAnswer =
+      'if [[ "\$1" == --version ]]; then\n'
+      '  echo "{\\"frameworkVersion\\": \\"\${FAKE_FLUTTER_VERSION:-$pinnedFlutter}\\"}"\n'
+      '  exit 0\n'
+      'fi\n';
+
   /// ios/ExportOptions.plist as JSON.
   final options =
       jsonDecode(
@@ -108,6 +123,8 @@ ${development ? '<key>get-task-allow</key><true/>' : ''}
       'ios/Runner.xcodeproj/project.pbxproj',
       'ios/Runner/Runner.entitlements',
       'ios/tunnel-ext/tunnel_ext.entitlements',
+      'tool/flutter_pin.sh',
+      '.github/workflows/ci.yml',
     ]) {
       File('${dir.path}/$path').createSync(recursive: true);
       File(path).copySync('${dir.path}/$path');
@@ -120,6 +137,7 @@ ${development ? '<key>get-task-allow</key><true/>' : ''}
       write(
         'bin/$tool',
         '#!/usr/bin/env bash\n'
+            '${tool == 'flutter' ? flutterVersionAnswer : ''}'
             'echo "$tool \$* PUB_CACHE=\${PUB_CACHE:-}" >> "\$CALLS"\n',
         executable: true,
       );
@@ -386,6 +404,33 @@ elif args[:2] == ["xcodebuild", "-exportArchive"]:
       expect(line, isNot(matches(RegExp(r'altool|[Tt]ransporter|appstore'))));
       expect(line, isNot(contains('upload')));
     }
+  });
+
+  for (final args in [
+    ['--archive'],
+    ['--ipa'],
+  ]) {
+    test('${args.join(' ')} with another flutter stops before anything', () {
+      // dart:io's TLS comes with Flutter, so a release built with an older
+      // one would lose the post-quantum key exchange (tool/flutter_pin.sh).
+      final result = build(
+        args,
+        env: {...distribution, 'FAKE_FLUTTER_VERSION': '3.38.7'},
+      );
+      expect(result.exitCode, 1);
+      expect(
+        result.stderr,
+        contains(
+          'flutter on PATH is 3.38.7; the app builds with $pinnedFlutter',
+        ),
+      );
+      expect(called().where((l) => !l.startsWith('security')), isEmpty);
+    });
+  }
+
+  test('a debug build may use another flutter', () {
+    final result = build(['--debug'], env: {'FAKE_FLUTTER_VERSION': '3.38.7'});
+    expect(result.stderr, isNot(contains('the app builds with')));
   });
 
   test('--ipa without a distribution identity stops before anything', () {

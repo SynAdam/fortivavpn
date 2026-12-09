@@ -37,81 +37,75 @@ void main() {
       .focusNode
       .hasFocus;
 
-  testWidgets(
-    'on iOS the fields have a return key: Next, then Done',
-    (tester) async {
-      await pump(tester);
+  testWidgets('on iOS the fields have a return key: Next, then Done', (
+    tester,
+  ) async {
+    await pump(tester);
 
-      const numbersAndPunctuation = TextInputType.numberWithOptions(
-        signed: true,
-        decimal: true,
-      );
-      expect(field(tester, 0).keyboardType, numbersAndPunctuation);
-      expect(field(tester, 1).keyboardType, numbersAndPunctuation);
-      expect(field(tester, 0).textInputAction, TextInputAction.next);
-      expect(field(tester, 1).textInputAction, TextInputAction.done);
-      final editable = tester.widget<EditableText>(
-        find.byType(EditableText).first,
-      );
-      expect(editable.autocorrect, isFalse);
-      expect(editable.enableSuggestions, isFalse);
+    const numbersAndPunctuation = TextInputType.numberWithOptions(
+      signed: true,
+      decimal: true,
+    );
+    expect(field(tester, 0).keyboardType, numbersAndPunctuation);
+    expect(field(tester, 1).keyboardType, numbersAndPunctuation);
+    expect(field(tester, 0).textInputAction, TextInputAction.next);
+    expect(field(tester, 1).textInputAction, TextInputAction.done);
+    final editable = tester.widget<EditableText>(
+      find.byType(EditableText).first,
+    );
+    expect(editable.autocorrect, isFalse);
+    expect(editable.enableSuggestions, isFalse);
 
-      await tester.tap(find.byType(TextField).at(0));
-      await tester.pump();
-      expect(focused(tester, 0), isTrue);
+    await tester.tap(find.byType(TextField).at(0));
+    await tester.pump();
+    expect(focused(tester, 0), isTrue);
 
-      await tester.testTextInput.receiveAction(TextInputAction.next);
-      await tester.pump();
-      expect(focused(tester, 1), isTrue);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(focused(tester, 1), isTrue);
 
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      expect(focused(tester, 0), isFalse);
-      expect(focused(tester, 1), isFalse);
-      expect(tester.testTextInput.isVisible, isFalse);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(focused(tester, 0), isFalse);
+    expect(focused(tester, 1), isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets(
-    'on iOS a tap outside the fields closes the keyboard',
-    (tester) async {
-      await pump(tester);
+  testWidgets('on iOS a tap outside the fields closes the keyboard', (
+    tester,
+  ) async {
+    await pump(tester);
 
-      await tester.tap(find.byType(TextField).at(1));
-      await tester.pump();
-      expect(focused(tester, 1), isTrue);
+    await tester.tap(find.byType(TextField).at(1));
+    await tester.pump();
+    expect(focused(tester, 1), isTrue);
 
-      await tester.tap(find.text('What is DNS?'));
-      await tester.pump();
-      expect(focused(tester, 1), isFalse);
-      expect(tester.testTextInput.isVisible, isFalse);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+    await tester.tap(find.text('What is DNS?'));
+    await tester.pump();
+    expect(focused(tester, 1), isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets(
-    'Android keeps its number pad and its own way to close it',
-    (tester) async {
-      await pump(tester);
+  testWidgets('Android keeps its number pad and its own way to close it', (
+    tester,
+  ) async {
+    await pump(tester);
 
-      const numberPad = TextInputType.numberWithOptions(decimal: true);
-      expect(field(tester, 0).keyboardType, numberPad);
-      expect(field(tester, 1).keyboardType, numberPad);
-      expect(field(tester, 0).textInputAction, isNull);
-      expect(field(tester, 1).textInputAction, isNull);
-      final editable = tester.widget<EditableText>(
-        find.byType(EditableText).first,
-      );
-      expect(editable.autocorrect, isTrue);
-      expect(editable.enableSuggestions, isTrue);
+    const numberPad = TextInputType.numberWithOptions(decimal: true);
+    expect(field(tester, 0).keyboardType, numberPad);
+    expect(field(tester, 1).keyboardType, numberPad);
+    expect(field(tester, 0).textInputAction, isNull);
+    expect(field(tester, 1).textInputAction, isNull);
+    final editable = tester.widget<EditableText>(
+      find.byType(EditableText).first,
+    );
+    expect(editable.autocorrect, isTrue);
+    expect(editable.enableSuggestions, isTrue);
 
-      await tester.tap(find.byType(TextField).at(0));
-      await tester.pump();
-      await tester.tap(find.text('What is DNS?'));
-      await tester.pump();
-      expect(focused(tester, 0), isTrue);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    await tester.tap(find.byType(TextField).at(0));
+    await tester.pump();
+    await tester.tap(find.text('What is DNS?'));
+    await tester.pump();
+    expect(focused(tester, 0), isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

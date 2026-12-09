@@ -173,11 +173,7 @@ void main() {
       expect(find.text(en.inviteTreeQaCountDay), findsNothing);
       expect(
         tester.getSemantics(find.byKey(const Key('invite-tree-qa-count'))),
-        containsSemantics(
-          isButton: true,
-          hasExpandedState: true,
-          isExpanded: false,
-        ),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
       );
       await open(tester, 'count');
       await open(tester, 'down');
@@ -185,11 +181,7 @@ void main() {
       expect(find.text(en.inviteTreeQaDownLater), findsOneWidget);
       expect(
         tester.getSemantics(find.byKey(const Key('invite-tree-qa-count'))),
-        containsSemantics(
-          isButton: true,
-          hasExpandedState: true,
-          isExpanded: true,
-        ),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
       );
       await open(tester, 'count');
       expect(find.text(en.inviteTreeQaCountDay), findsNothing);
@@ -452,7 +444,7 @@ void main() {
     await pumpQuestions(tester, status());
     expect(
       tester.getSemantics(find.text('Questions and answers')),
-      containsSemantics(isHeader: true, label: 'Questions and answers'),
+      isSemantics(isHeader: true, label: 'Questions and answers'),
     );
     handle.dispose();
   });

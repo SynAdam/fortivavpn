@@ -499,21 +499,17 @@ void main() {
       },
     );
 
-    test(
-      'an answer that takes too long counts as no answer',
-      () async {
-        device = const PsiphonDevice(allowed: true, quota: empty);
-        var asked = 0;
-        final vpn = _FakeVpn({backupKey});
-        await flow(vpn).connect(
-          paths,
-          allowanceSpent: () =>
-              ++asked == 1 ? Future.value(false) : Completer<bool>().future,
-        );
-        expect(vpn.backupDials, 0);
-      },
-      timeout: const Timeout(Duration(seconds: 20)),
-    );
+    test('an answer that takes too long counts as no answer', () async {
+      device = const PsiphonDevice(allowed: true, quota: empty);
+      var asked = 0;
+      final vpn = _FakeVpn({backupKey});
+      await flow(vpn).connect(
+        paths,
+        allowanceSpent: () =>
+            ++asked == 1 ? Future.value(false) : Completer<bool>().future,
+      );
+      expect(vpn.backupDials, 0);
+    }, timeout: const Timeout(Duration(seconds: 20)));
 
     test('not after the VPN permission was refused on this tap', () async {
       openHere = {hel1.pathKey};

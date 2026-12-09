@@ -262,11 +262,7 @@ void main() {
       );
       expect(
         tester.getSemantics(find.byType(Pressable)),
-        containsSemantics(
-          label: 'Change server',
-          isButton: true,
-          hasTapAction: true,
-        ),
+        isSemantics(label: 'Change server', isButton: true, hasTapAction: true),
       );
       handle.dispose();
     });
@@ -393,7 +389,7 @@ void main() {
       await tester.pumpWidget(_app(const SectionLabel('Network')));
       expect(
         tester.getSemantics(find.text('Network')),
-        containsSemantics(label: 'Network', isHeader: true),
+        isSemantics(label: 'Network', isHeader: true),
       );
       final text = tester.widget<Text>(find.text('Network'));
       expect(text.style!.color, AppDesign.textTertiary);

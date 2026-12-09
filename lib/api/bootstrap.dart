@@ -674,8 +674,9 @@ class Bootstrap extends ChangeNotifier {
           debugPrint('Bootstrap: no version 2 file from the backend ($e)');
         }
       }
-      if (opened == null && !_v2Only)
+      if (opened == null && !_v2Only) {
         opened = await _openFetched(await fetch());
+      }
       if (opened == null || !await _adopt(opened)) return false;
       if (_nothingFound) {
         _nothingFound = false;

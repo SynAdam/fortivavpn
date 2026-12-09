@@ -11,7 +11,6 @@ import 'package:provider/provider.dart';
 import 'core/design_system.dart';
 import 'core/desktop_core.dart';
 import 'core/form_factor.dart';
-import 'core/status_bar_tap.dart';
 import 'services/desktop_tunnel.dart';
 import 'core/state/apn_guide.dart';
 import 'core/state/billing_state.dart';
@@ -63,8 +62,6 @@ void main() async {
   // phone's log.
   LogPrivacy.maskAppLines();
   WidgetsFlutterBinding.ensureInitialized();
-  // iOS's status bar tap must not close a sheet or a dialog.
-  StatusBarTap.install();
 
   await FormFactor.read();
   if (FormFactor.isTv) {
@@ -346,7 +343,6 @@ class FortivaVpnApp extends StatelessWidget {
             title: 'Fortiva',
             debugShowCheckedModeBanner: false,
             navigatorKey: appNavigatorKey,
-            navigatorObservers: [StatusBarTap.observer],
             // The bar style is set once before runApp, but nothing re-applied
             // it on screens without an AppBar: after a cold start the home
             // screen kept a black navigation bar until a screen with an AppBar

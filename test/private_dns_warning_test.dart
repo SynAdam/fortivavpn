@@ -231,23 +231,19 @@ void main() {
           });
     });
 
-    test(
-      'reads the host the platform reports',
-      () async {
-        final vpn = VpnService(
-          events: VpnEventReporter(send: (_, _, _) async {}),
-        );
-        answer = 'free.shecan.ir';
-        await vpn.checkPrivateDns();
-        expect(vpn.privateDnsHost, 'free.shecan.ir');
+    test('reads the host the platform reports', () async {
+      final vpn = VpnService(
+        events: VpnEventReporter(send: (_, _, _) async {}),
+      );
+      answer = 'free.shecan.ir';
+      await vpn.checkPrivateDns();
+      expect(vpn.privateDnsHost, 'free.shecan.ir');
 
-        answer = null;
-        await vpn.checkPrivateDns();
-        expect(vpn.privateDnsHost, isNull);
-        expect(calls.where((c) => c == 'privateDns'), hasLength(2));
-      },
-      skip: !const bool.fromEnvironment('dart.library.io'),
-    );
+      answer = null;
+      await vpn.checkPrivateDns();
+      expect(vpn.privateDnsHost, isNull);
+      expect(calls.where((c) => c == 'privateDns'), hasLength(2));
+    }, skip: !const bool.fromEnvironment('dart.library.io'));
 
     test('a platform that will not say leaves the warning off', () async {
       final vpn = VpnService(

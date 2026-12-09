@@ -546,7 +546,7 @@ void main() {
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('Tap to connect')),
-        containsSemantics(
+        isSemantics(
           label: 'Tap to connect',
           isButton: true,
           hasEnabledState: true,
@@ -566,11 +566,7 @@ void main() {
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('Disconnecting')),
-        containsSemantics(
-          isButton: true,
-          hasEnabledState: true,
-          isEnabled: false,
-        ),
+        isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
       );
       semantics.dispose();
     });

@@ -198,11 +198,9 @@ void main() {
       }
 
       final collected = _collected(app);
-      expect(
-        rows.keys.toSet(),
-        {for (final type in collected.keys) _labels[type]!},
-        reason: 'one row for each type $app declares, and no other',
-      );
+      expect(rows.keys.toSet(), {
+        for (final type in collected.keys) _labels[type]!,
+      }, reason: 'one row for each type $app declares, and no other');
       for (final MapEntry(key: type, value: entry) in collected.entries) {
         final (purposes, tracking) = rows[_labels[type]]!;
         expect(purposes, {

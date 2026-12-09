@@ -38,6 +38,10 @@ esac
 
 [[ "$(uname -s)" == "Darwin" ]] || die "the macOS app builds only on a Mac"
 command -v flutter >/dev/null || die "flutter not found"
+# A release ships the Flutter CI pins (tool/flutter_pin.sh says why).
+if [[ "$mode" != "dev" ]]; then
+  bash tool/flutter_pin.sh --check || die "install that flutter first, or use --dev"
+fi
 
 if [[ "$mode" == "dev" ]]; then
   identity="Apple Development"

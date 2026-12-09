@@ -190,7 +190,7 @@ class _PowerButtonState extends State<PowerButton>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickersOn = TickerMode.of(context);
+    _tickersOn = TickerMode.valuesOf(context).enabled;
     _reduced = AppMotion.reduced(context);
     if (_reduced) {
       // Whatever is moving when the user asks for less motion ends now.

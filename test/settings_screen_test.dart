@@ -88,7 +88,7 @@ void main() {
       final handle = tester.ensureSemantics();
       expect(
         tester.getSemantics(find.text(s.connection)),
-        containsSemantics(label: s.connection, isHeader: true),
+        isSemantics(label: s.connection, isHeader: true),
       );
       handle.dispose();
     });
@@ -385,15 +385,13 @@ void main() {
       expectOnly(s, s.shareDiagnosticsBody);
     });
 
-    testWidgets(
-      'iOS keeps the iOS text, which names no carrier',
-      (tester) async {
-        final s = await pump(tester);
-        expectOnly(s, s.shareDiagnosticsBodyIos);
-        expect(find.textContaining('carrier'), findsNothing);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-    );
+    testWidgets('iOS keeps the iOS text, which names no carrier', (
+      tester,
+    ) async {
+      final s = await pump(tester);
+      expectOnly(s, s.shareDiagnosticsBodyIos);
+      expect(find.textContaining('carrier'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     // DesktopCore.active is what Windows and macOS share. A test can only
     // set it through macOSForTest, because Platform.isWindows reads the
