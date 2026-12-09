@@ -112,14 +112,10 @@ core_version=$("$app/Contents/MacOS/fortiva-core" version | awk -F'"' '$2=="core
 [[ "$core_version" == "$version" ]] || die "the app's core is $core_version, the app $version"
 
 # --- disk image -------------------------------------------------------------
+# The window shows how to install: drag the app to Applications beside it.
 out="build/macos/FortivaVPN-$name-macos.dmg"
 log "making $out"
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
-cp -R "$app" "$stage/"
-ln -s /Applications "$stage/Applications"
-rm -f "$out"
-hdiutil create -quiet -volname "Fortiva VPN" -srcfolder "$stage" -fs HFS+ -format UDZO "$out"
+macos/disk_image.sh "$app" "$out"
 codesign --force $timestamp --sign "$sign_hash" "$out"
 
 # --- notarize ---------------------------------------------------------------

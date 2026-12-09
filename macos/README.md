@@ -162,6 +162,23 @@ packages are already fetched, add `MACOS_FLUTTER_ARGS=--no-pub`.
 A notarized image opens on any Mac without a warning. The person still
 allows the daemon once in System Settings.
 
+The image's window shows how to install: the app on the left, the
+Applications folder on the right, and a background with an arrow and
+"Drag Fortiva VPN to Applications" (English only, as the release page is).
+[`disk_image.sh`](disk_image.sh) makes it and asks Finder to lay out the
+window, so the first build on a Mac asks to let the terminal control
+Finder (System Settings, Privacy & Security, Automation), and a disk named
+"Fortiva VPN" must not be open while it runs. The background is
+`dmg/background.png` and its `@2x` copy, drawn by
+[`dmg_background.py`](dmg_background.py) (needs Pillow) in the app's
+colours; change it and `disk_image.sh` together, since the icons' places
+are in both. To look at the window without a release build:
+
+```bash
+DMG_VOLUME="Fortiva Try" macos/disk_image.sh "/Applications/Fortiva VPN.app" /tmp/try.dmg
+open /tmp/try.dmg
+```
+
 No workflow can sign it, so the Mac that built it puts it on the release:
 once the release of the tag is published on the public repository, put the
 disk image (with or without its .sha256) alone in a folder and run
