@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/core/play_track.dart';
 import 'package:fortiva_vpn/core/state/app_config_state.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/data/models/checklist_settings.dart';
@@ -15,9 +17,18 @@ const cdn =
     '?encryption=none&security=tls&sni=files.example.site&type=ws'
     '&host=files.example.site&path=%2F4138&fp=chrome#Fortiva%20DE';
 
+Map<String, dynamic> rulesBlock(String minimum) => {
+  'latest_version': '1.0.0',
+  'minimum_version': minimum,
+  'update_url': 'https://example.com/update',
+};
+
 AppConfig configWith(
   String tlsFragment, {
   String minimum = '1.0.0',
+  // The minimum of each Google Play track's block, such as
+  // {'android_tv': '1.6.4'}. A block not named is not sent.
+  Map<String, String> trackMinimums = const {},
   Map<String, dynamic>? checklist,
   Map<String, dynamic>? connectTrace,
   bool? standbyDoors,
@@ -28,12 +39,9 @@ AppConfig configWith(
   'eula_url': 'https://example.com/eula',
   'support_email': 'support@example.com',
   'force_update': {
-    for (final os in ['ios', 'android'])
-      os: {
-        'latest_version': '1.0.0',
-        'minimum_version': minimum,
-        'update_url': 'https://example.com/update',
-      },
+    for (final os in ['ios', 'android']) os: rulesBlock(minimum),
+    for (final MapEntry(:key, :value) in trackMinimums.entries)
+      key: rulesBlock(value),
   },
   'feature_flags': {
     'tls_fragment': tlsFragment,
@@ -422,6 +430,74 @@ void main() {
       final state = AppConfigState(fetch: unreachable, retryGaps: const []);
       await state.load();
       expect(state.versionRules, isNull);
+    });
+
+    group('of each Google Play track', () {
+      test('are kept for a launch whose fetch fails', () async {
+        await AppConfigState(
+          fetch: () async => configWith(
+            '',
+            minimum: '1.6.0',
+            trackMinimums: {'android_phone': '1.6.10', 'android_tv': '1.6.4'},
+          ),
+        ).load();
+
+        final next = AppConfigState(fetch: unreachable, retryGaps: const []);
+        await next.load();
+        final rules = next.versionRules!;
+        expect(
+          rules.androidFor(PlayTrack.phone, onTv: false).minimumVersion,
+          '1.6.10',
+        );
+        expect(
+          rules.androidFor(PlayTrack.tv, onTv: false).minimumVersion,
+          '1.6.4',
+        );
+        expect(rules.android.minimumVersion, '1.6.0');
+      });
+
+      test('rules saved by an older build, which kept no track blocks, are '
+          'read as android by both builds', () async {
+        final old = configWith('', minimum: '1.6.0').forceUpdate.toJson();
+        expect(old.keys, isNot(contains('android_tv')));
+        SharedPreferences.setMockInitialValues({
+          AppConfigState.versionRulesKey: jsonEncode(old),
+        });
+
+        final state = AppConfigState(fetch: unreachable, retryGaps: const []);
+        await state.load();
+        final rules = state.versionRules!;
+        expect(
+          rules.androidFor(PlayTrack.phone, onTv: false).minimumVersion,
+          '1.6.0',
+        );
+        expect(
+          rules.androidFor(PlayTrack.tv, onTv: false).minimumVersion,
+          '1.6.0',
+        );
+      });
+
+      test('a block the backend stops sending is not kept', () async {
+        await AppConfigState(
+          fetch: () async => configWith(
+            '',
+            minimum: '1.6.0',
+            trackMinimums: {'android_tv': '1.6.4'},
+          ),
+        ).load();
+        await AppConfigState(
+          fetch: () async => configWith('', minimum: '1.6.0'),
+        ).load();
+
+        final next = AppConfigState(fetch: unreachable, retryGaps: const []);
+        await next.load();
+        expect(
+          next.versionRules!
+              .androidFor(PlayTrack.tv, onTv: false)
+              .minimumVersion,
+          '1.6.0',
+        );
+      });
     });
   });
 

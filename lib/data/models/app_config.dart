@@ -1,5 +1,7 @@
 import '../../api/api_routes.dart';
 import '../../api/bootstrap.dart';
+import '../../core/form_factor.dart';
+import '../../core/play_track.dart';
 import '../../utils/carrier_name.dart';
 import 'checklist_settings.dart';
 import 'connection_data.dart';
@@ -352,7 +354,21 @@ class ApnGuideSettings {
 /// Force update configuration
 class ForceUpdate {
   final PlatformVersion ios;
+
+  /// `android`, the rules an Android build follows when the backend sends
+  /// no block for its own Google Play track, and the rules of a phone
+  /// build on a TV ([androidFor]). Every build made before TVs had a track
+  /// of their own reads only this block, and cannot say whether it runs on
+  /// a TV, so the backend sends here the older of the two tracks' versions.
   final PlatformVersion android;
+
+  /// `android_phone`: the rules of Google Play's phone track, or null when
+  /// the backend sent none or sent one that cannot be read.
+  final PlatformVersion? androidPhone;
+
+  /// `android_tv`: the rules of Google Play's TV track, or null when the
+  /// backend sent none or sent one that cannot be read.
+  final PlatformVersion? androidTv;
 
   /// Absent from a backend that does not know Windows yet, and then a
   /// Windows build is offered no update.
@@ -364,9 +380,39 @@ class ForceUpdate {
   const ForceUpdate({
     required this.ios,
     required this.android,
+    this.androidPhone,
+    this.androidTv,
     this.windows,
     this.macos,
   });
+
+  /// The Android rules for a build made for [track] (PlayTrack) that runs
+  /// on a TV when [onTv] is true (FormFactor.isTv).
+  ///
+  /// The TV build reads the TV track's block. A phone build reads the
+  /// phone track's block on a phone, and [android] on a TV. Each reads
+  /// [android] when its block is missing. Any track value other than `tv`
+  /// counts as the phone track.
+  ///
+  /// A phone build on a TV cannot tell which track Google Play updates it
+  /// from. A TV that got it from Google Play before TVs had a track of
+  /// their own gets its updates from the TV track after the switch, and
+  /// that track can be some days behind the phone track. A box that counts
+  /// as a TV here but lacks leanback still gets its updates from the phone
+  /// track. [android] holds the older of the two tracks' versions, so it
+  /// never asks such a copy for a version its track does not have. A TV
+  /// that installed the APK follows it too, so it can be asked to update
+  /// some days after phones are.
+  PlatformVersion androidFor(String track, {required bool onTv}) {
+    if (track == PlayTrack.tv) return androidTv ?? android;
+    if (onTv) return android;
+    return androidPhone ?? android;
+  }
+
+  /// The Android rules this build follows: [androidFor] the track it was
+  /// made for (PlayTrack.current), on the device it runs on.
+  PlatformVersion get androidForThisBuild =>
+      androidFor(PlayTrack.current, onTv: FormFactor.isTv);
 
   factory ForceUpdate.fromJson(Map<String, dynamic> json) {
     final windows = json['windows'];
@@ -376,6 +422,8 @@ class ForceUpdate {
       android: PlatformVersion.fromJson(
         json['android'] as Map<String, dynamic>,
       ),
+      androidPhone: _trackRules(json['android_phone']),
+      androidTv: _trackRules(json['android_tv']),
       windows: windows is Map<String, dynamic>
           ? PlatformVersion.fromJson(windows)
           : null,
@@ -385,10 +433,25 @@ class ForceUpdate {
     );
   }
 
+  /// One track's block, or null when it is missing or cannot be read.
+  /// Never throws, because a throw here loses the whole config. The build
+  /// then follows [android], whose minimum is never newer than either
+  /// track's, so a bad block cannot lock anyone out.
+  static PlatformVersion? _trackRules(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    try {
+      return PlatformVersion.fromJson(value);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'ios': ios.toJson(),
       'android': android.toJson(),
+      if (androidPhone case final phone?) 'android_phone': phone.toJson(),
+      if (androidTv case final tv?) 'android_tv': tv.toJson(),
       if (windows case final windows?) 'windows': windows.toJson(),
       if (macos case final macos?) 'macos': macos.toJson(),
     };

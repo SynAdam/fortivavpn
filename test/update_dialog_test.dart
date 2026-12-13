@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
 import 'package:fortiva_vpn/core/design_system.dart';
 import 'package:fortiva_vpn/core/form_factor.dart';
+import 'package:fortiva_vpn/core/play_track.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/server_state.dart';
@@ -361,6 +362,10 @@ void main() {
     // Whether Google signed this copy. Null asks PlaySignature.shared, as
     // the app does, and that says no on the test host, which is no phone.
     bool? googleSigned = true,
+    // The Google Play track the build was made for. The phone track unless
+    // a test says otherwise, so a run built with FORTIVA_PLAY_TRACK=tv
+    // tests the same. Null reads the compiled-in one.
+    String? playTrack = PlayTrack.phone,
     Locale? locale,
     VpnStatus status = VpnStatus.disconnected,
     bool blocked = false,
@@ -379,6 +384,7 @@ void main() {
       android: android,
       windows: windows,
       googleSigned: googleSigned,
+      playTrack: playTrack,
       open: (url) async => opened.add(url),
       desktop: desktop,
     );
@@ -801,9 +807,9 @@ void main() {
   });
 
   group('a TV that installed the APK', () {
-    // Google Play does not offer the app for TVs and a TV has no Telegram,
-    // so the dialog tells it to type the website's APK address into
-    // Downloader (issue #424).
+    // Google Play cannot update a copy signed with our key, many boxes have
+    // no Google Play, and a TV has no Telegram, so the dialog tells it to
+    // type the website's APK address into Downloader (issue #424).
     setUp(() => FormFactor.isTvForTest = true);
     tearDown(() => FormFactor.isTvForTest = false);
 
@@ -864,6 +870,216 @@ void main() {
   ) async {
     await pump(tester, rulesWith(forcedVersion()), googleSigned: false);
     expect(find.byKey(const Key('update_tv_downloader')), findsNothing);
+  });
+
+  group('the Google Play track the build was made for', () {
+    // The TV track's minimum 9.9.9 is past the running 1.4.1. The phone
+    // track and android, the block older builds read, ask for nothing.
+    final tvBehind = ForceUpdate(
+      ios: version(),
+      android: version(latest: '1.4.1'),
+      androidPhone: version(latest: '1.4.1'),
+      androidTv: forcedVersion(),
+    );
+
+    testWidgets('the TV build follows the TV track', (tester) async {
+      await pump(tester, tvBehind, playTrack: PlayTrack.tv);
+      expect(find.text('Update required'), findsOneWidget);
+      expect(find.text('Later'), findsNothing);
+    });
+
+    testWidgets('the phone build follows the phone track', (tester) async {
+      await pump(tester, tvBehind, playTrack: PlayTrack.phone);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('a TV build is not held by the phone track', (tester) async {
+      final phoneAhead = ForceUpdate(
+        ios: version(),
+        android: version(latest: '1.4.1'),
+        androidPhone: forcedVersion(),
+        androidTv: version(latest: '1.4.1'),
+      );
+      await pump(tester, phoneAhead, playTrack: PlayTrack.tv);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('both follow android when the backend sends no track block', (
+      tester,
+    ) async {
+      for (final track in [PlayTrack.phone, PlayTrack.tv]) {
+        await pump(tester, rulesWith(forcedVersion()), playTrack: track);
+        expect(find.text('Update required'), findsOneWidget, reason: track);
+      }
+    });
+
+    group('a phone build on a TV', () {
+      // A TV that got the phone build from Google Play before the switch
+      // is updated from the TV track after it. Here phones have moved on
+      // (the phone track's minimum 9.9.9), the TV release has not come
+      // (the TV track asks for nothing), and android holds the older of
+      // the two.
+      setUp(() => FormFactor.isTvForTest = true);
+      tearDown(() => FormFactor.isTvForTest = false);
+
+      final phonesAhead = ForceUpdate(
+        ios: version(),
+        android: version(latest: '1.4.1'),
+        androidPhone: forcedVersion(),
+        androidTv: version(latest: '1.4.1'),
+      );
+
+      testWidgets('that Google signed is not held by the phone track', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          phonesAhead,
+          playTrack: PlayTrack.phone,
+          googleSigned: true,
+        );
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+
+      testWidgets('from the APK is not held by the phone track', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          phonesAhead,
+          playTrack: PlayTrack.phone,
+          googleSigned: false,
+        );
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+
+      testWidgets('follows android once both tracks ask for it', (
+        tester,
+      ) async {
+        final bothAsk = ForceUpdate(
+          ios: version(),
+          android: forcedVersion(),
+          androidPhone: forcedVersion(),
+          androidTv: forcedVersion(),
+        );
+        await pump(tester, bothAsk, playTrack: PlayTrack.phone);
+        expect(find.text('Update required'), findsOneWidget);
+        expect(find.text('Later'), findsNothing);
+      });
+
+      testWidgets('the TV build still follows the TV track', (tester) async {
+        await pump(tester, tvBehind, playTrack: PlayTrack.tv);
+        expect(find.text('Update required'), findsOneWidget);
+      });
+    });
+
+    // Not in a run built with the define, whose track may be tv.
+    const defined = bool.hasEnvironment('FORTIVA_PLAY_TRACK');
+    testWidgets('a build without the define is a phone build', skip: defined, (
+      tester,
+    ) async {
+      await pump(tester, tvBehind, playTrack: null);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+  });
+
+  group('the TV build', () {
+    // Only Google Play's TV track gives out the TV build, and Google signs
+    // it. On a TV the Telegram button only shows a QR code for a phone, and
+    // the channel APK cannot install over a copy Google signed, so the TV
+    // build offers Google Play alone.
+    setUp(() => FormFactor.isTvForTest = true);
+    tearDown(() => FormFactor.isTvForTest = false);
+
+    final downloader = find.byKey(const Key('update_tv_downloader'));
+
+    testWidgets('offers only Google Play', (tester) async {
+      await pump(
+        tester,
+        rulesWith(version(latest: '9.9.9')),
+        playTrack: PlayTrack.tv,
+      );
+
+      expect(find.text('Google Play'), findsOneWidget);
+      expect(find.text('Telegram channel'), findsNothing);
+      expect(find.text('Later'), findsOneWidget);
+      expect(downloader, findsNothing);
+
+      await tester.tap(find.text('Google Play'));
+      await tester.pumpAndSettle();
+      expect(opened, [Uri.parse(playUrl)]);
+    });
+
+    testWidgets('offers only Google Play in the dialog with no way out', (
+      tester,
+    ) async {
+      await pump(tester, rulesWith(forcedVersion()), playTrack: PlayTrack.tv);
+
+      expect(find.text('Update required'), findsOneWidget);
+      expect(find.text('Connect'), findsOneWidget);
+      expect(find.text('Google Play'), findsOneWidget);
+      expect(find.text('Telegram channel'), findsNothing);
+      expect(find.text('Later'), findsNothing);
+      expect(downloader, findsNothing);
+    });
+
+    // A check that fails reads as "not Google's", which in a phone build
+    // lists the channel first and, on a TV, adds the Downloader line.
+    testWidgets('offers only Google Play when its signature check fails', (
+      tester,
+    ) async {
+      for (final signed in [false, null]) {
+        await pump(
+          tester,
+          rulesWith(forcedVersion()),
+          playTrack: PlayTrack.tv,
+          googleSigned: signed,
+        );
+        expect(find.text('Google Play'), findsOneWidget, reason: '$signed');
+        expect(find.text('Telegram channel'), findsNothing, reason: '$signed');
+        expect(downloader, findsNothing, reason: '$signed');
+      }
+    });
+
+    // The track says which build this is, not the device. A box that does
+    // not count as a TV here still runs the TV build.
+    testWidgets('offers only Google Play where the device is no TV', (
+      tester,
+    ) async {
+      FormFactor.isTvForTest = false;
+      await pump(
+        tester,
+        rulesWith(version(latest: '9.9.9')),
+        playTrack: PlayTrack.tv,
+      );
+      expect(find.text('Google Play'), findsOneWidget);
+      expect(find.text('Telegram channel'), findsNothing);
+    });
+
+    // Runs only in a run built with FORTIVA_PLAY_TRACK=tv, where the
+    // compiled-in track is the TV track.
+    const tvDefined = String.fromEnvironment('FORTIVA_PLAY_TRACK') == 'tv';
+    testWidgets(
+      'a build made with FORTIVA_PLAY_TRACK=tv offers only Google Play',
+      skip: !tvDefined,
+      (tester) async {
+        await pump(tester, rulesWith(forcedVersion()), playTrack: null);
+        expect(find.text('Google Play'), findsOneWidget);
+        expect(find.text('Telegram channel'), findsNothing);
+      },
+    );
+
+    testWidgets('a phone build on a TV keeps the Telegram button', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        rulesWith(version(latest: '9.9.9')),
+        playTrack: PlayTrack.phone,
+      );
+      expect(find.text('Google Play'), findsOneWidget);
+      expect(find.text('Telegram channel'), findsOneWidget);
+    });
   });
 
   group('a required update', () {

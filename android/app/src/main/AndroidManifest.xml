@@ -13,15 +13,19 @@
 
     <uses-sdk android:minSdkVersion="21" />
 
-    <!-- One app for phones and TVs. A TV has neither a touchscreen nor
-         need of one, and Google Play hides an app from TVs unless it says
-         both of these are optional. -->
+    <!-- One app for phones and TVs. A TV has no touchscreen and does not
+         need one, so the touchscreen is optional in every build.
+         Leanback is set by android/app/build.gradle.kts. The TV bundle
+         (FORTIVA_PLAY_TRACK=tv) requires it, because Google Play's TV
+         track takes only a bundle that does. Every other build, the phone
+         bundle and both APKs, says it is optional, so Google Play offers
+         the phone bundle to phones. -->
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
     <uses-feature
         android:name="android.software.leanback"
-        android:required="false" />
+        android:required="${leanbackRequired}" />
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />

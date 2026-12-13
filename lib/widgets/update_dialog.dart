@@ -9,6 +9,7 @@ import '../api/api_client.dart';
 import '../core/design_system.dart';
 import '../core/desktop_core.dart';
 import '../core/form_factor.dart';
+import '../core/play_track.dart';
 import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
@@ -50,11 +51,25 @@ import 'quota_card.dart';
 /// it twice. Every copy used to put Google Play first, and in the 30 days to
 /// 2026-10-09 about 12 phones moved this way.
 ///
-/// A TV that installed the APK can use neither: Google Play does not offer
-/// the app for TVs, and a TV has no Telegram, so opening the channel shows a
-/// QR code for a phone, which cannot install anything on the TV. On a TV
-/// whose copy Google did not sign, both dialogs also say to open the
-/// Downloader app and type [tvApkAddress] (issue #424).
+/// A TV that installed the APK can use neither. Google Play offers the app
+/// to TVs, but it cannot update a copy signed with our key, and many boxes
+/// have no Google Play at all. A TV has no Telegram either, so opening the
+/// channel shows a QR code for a phone, which cannot install anything on
+/// the TV. On a TV whose copy Google did not sign, both dialogs also say to
+/// open the Downloader app and type [tvApkAddress] (issue #424).
+///
+/// The TV build (PlayTrack.tv) has one button, Google Play, and never the
+/// Downloader line. Only Google Play's TV track gives out that build, and
+/// Google signs it. Its Telegram button would only show a QR code for a
+/// phone, and the channel APK cannot install over a copy Google signed. It
+/// offers Google Play even when its signature check fails. A phone build
+/// on a TV keeps both buttons, as above.
+///
+/// On Android the rules come from the block of the Google Play track this
+/// build was made for (ForceUpdate.androidFor, PlayTrack). The TV build
+/// follows the TV track, which can be some days behind the phone track. A
+/// phone build on a TV follows the older of the two tracks, because Google
+/// Play may update it from either one.
 ///
 /// Every copy runs the same code, so which copy this is comes from the app's
 /// own signing certificate, read at run time ([PlaySignature]). A check that
@@ -149,6 +164,7 @@ class UpdateDialog {
     bool? windows,
     bool? macos,
     bool? googleSigned,
+    String? playTrack,
     Future<void> Function(Uri url)? open,
     DesktopUpdate? desktop,
   }) async {
@@ -157,17 +173,22 @@ class UpdateDialog {
     try {
       // Passed in by tests, which run on none of these platforms. Windows
       // and macOS read their own numbers; anything else that is not iOS
-      // reads the Android ones, as it always has.
+      // reads the Android ones of the Google Play track this build was
+      // made for, and a phone build on a TV the older of the two tracks
+      // (ForceUpdate.androidFor). The track is compiled in, so tests pass
+      // it. It also says whether this is the TV build, which offers only
+      // Google Play.
       final isWindows = windows ?? (android == null && Platform.isWindows);
       final isMacOS =
           !isWindows && (macos ?? (android == null && DesktopCore.isMacOS));
       final isAndroid = !isWindows && !isMacOS && (android ?? !Platform.isIOS);
+      final track = playTrack ?? PlayTrack.current;
       final platform = isWindows
           ? rules.windows
           : isMacOS
           ? rules.macos
           : isAndroid
-          ? rules.android
+          ? rules.androidFor(track, onTv: FormFactor.isTv)
           : rules.ios;
       // A backend that does not know Windows or macOS yet has nothing to
       // offer it.
@@ -234,6 +255,7 @@ class UpdateDialog {
         need,
         android: isAndroid,
         googleSigned: signed,
+        tvBuild: isAndroid && track == PlayTrack.tv,
         // Passed in by tests, where there is no platform to open a link.
         open: open ?? _openOutside,
         desktop: updater,
@@ -363,6 +385,7 @@ class UpdateDialog {
     required bool android,
     required bool googleSigned,
     required Future<void> Function(Uri url) open,
+    bool tvBuild = false,
     DesktopUpdate? desktop,
     String? current,
   }) {
@@ -383,6 +406,7 @@ class UpdateDialog {
           forced: forced,
           android: android,
           googleSigned: googleSigned,
+          tvBuild: tvBuild,
           open: open,
           // Only the forced dialog installs here; an offer that shows did
           // so because the automatic update failed.
@@ -444,6 +468,7 @@ class _UpdateDialogBody extends StatefulWidget {
     required this.android,
     required this.googleSigned,
     required this.open,
+    this.tvBuild = false,
     this.desktop,
     this.current,
   });
@@ -462,6 +487,10 @@ class _UpdateDialogBody extends StatefulWidget {
   /// Whether Google signed this copy, so Google Play updates it and comes
   /// first. Any other copy, such as the channel APK, lists the channel first.
   final bool googleSigned;
+
+  /// Whether this is the TV build (PlayTrack.tv), which offers only Google
+  /// Play, whatever [googleSigned] says (see [UpdateDialog]).
+  final bool tvBuild;
   final Future<void> Function(Uri url) open;
 
   @override
@@ -777,9 +806,13 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
         ? s.updateRequiredBody
         : s.updateBody(platform.latestVersion);
     // A TV that installed the APK updates through Downloader (see
-    // [UpdateDialog]). A copy Google signed updates from Google Play.
+    // [UpdateDialog]). A copy Google signed, and the TV build, update from
+    // Google Play.
     final tvDownloader =
-        widget.android && FormFactor.isTv && !widget.googleSigned
+        widget.android &&
+            FormFactor.isTv &&
+            !widget.googleSigned &&
+            !widget.tvBuild
         ? Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
@@ -790,7 +823,8 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
         : null;
     final connect = _ConnectFirst(waiting: _waiting, onConnect: _connect);
     // The way that updates this copy in place comes first and filled; the
-    // other copy second (see [UpdateDialog]).
+    // other copy second. The TV build has only Google Play (see
+    // [UpdateDialog]).
     void fromPlay() => openFrom(platform.updateUrl);
     void fromChannel() => openFrom(
       platform.updateChannelFor(
@@ -800,7 +834,15 @@ class _UpdateDialogBodyState extends State<_UpdateDialogBody> {
     );
     const playIcon = Icon(Icons.shop_outlined);
     const channelIcon = Icon(Icons.send_rounded);
-    final updates = widget.googleSigned
+    final updates = widget.tvBuild
+        ? [
+            FilledButton.icon(
+              onPressed: fromPlay,
+              icon: playIcon,
+              label: Text(s.updateFromPlay),
+            ),
+          ]
+        : widget.googleSigned
         ? [
             FilledButton.icon(
               onPressed: fromPlay,

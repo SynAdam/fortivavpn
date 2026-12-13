@@ -1014,7 +1014,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (context.read<DedicatedState>().isBlocked) return false;
     if (context.read<TestPointRunner?>()?.active ?? false) return false;
-    final rules = context.read<AppConfigState>().versionRules?.android;
+    final versionRules = context.read<AppConfigState>().versionRules;
+    final rules = versionRules?.androidForThisBuild;
     if (rules != null &&
         UpdateCheck.decide(
               current: ApiConfig.appVersion,

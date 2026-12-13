@@ -13,8 +13,12 @@ import 'tunnel_channels.dart';
 /// signs the copies it delivers with it. The channel APK is signed with our
 /// upload key, so Play refuses to sell in it. The app reads its own signing
 /// certificate when it starts and offers Google Play only when it is
-/// Google's. That is the only difference between the copies, and it is
-/// read at run time, never chosen when the app is built.
+/// Google's. Between the copy from Google Play's phone track and the
+/// channel APK, that is the only difference, and it is read at run time,
+/// never chosen when the app is built. The TV build on Google Play's TV
+/// track differs in one more thing, chosen when it is built: its track
+/// (PlayTrack), which picks the update rules it follows and makes its
+/// update dialog offer only Google Play.
 ///
 /// A debug build is signed with the debug key, so it is never Google's.
 /// Tests pass the answer in.

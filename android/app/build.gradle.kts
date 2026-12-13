@@ -10,11 +10,44 @@ plugins {
     // id("com.google.firebase.crashlytics")
 }
 
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
 flutter {
     source = "../.."
+}
+
+// The Google Play track this build is for: "phone", or "tv" for the bundle
+// that goes on Play's TV track (tv:production). It comes from
+// `--dart-define=FORTIVA_PLAY_TRACK=tv`, the define the Dart code reads in
+// lib/core/play_track.dart, so one flag sets both and they cannot disagree.
+// Flutter hands Gradle every define in the dart-defines property: each
+// NAME=value in base64, joined by commas. A build without the define is a
+// phone build. Any other value, or two different values, fails the build.
+// The APKs are always phone builds, because phones install them too.
+val playTrack: String = run {
+    val name = "FORTIVA_PLAY_TRACK"
+    val defines = project.findProperty("dart-defines")?.toString().orEmpty()
+    val values = defines.split(",").filter { it.isNotBlank() }.mapNotNull { encoded ->
+        val define = try {
+            String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+        } catch (e: IllegalArgumentException) {
+            throw GradleException("cannot decode '$encoded' in Flutter's dart-defines: ${e.message}")
+        }
+        define.takeIf { it.startsWith("$name=") }?.substringAfter("=")
+    }.distinct()
+    if (values.size > 1) {
+        throw GradleException("$name is given more than once, as ${values.joinToString(" and ")}. Give it once.")
+    }
+    val track = values.singleOrNull() ?: "phone"
+    if (track != "phone" && track != "tv") {
+        throw GradleException(
+            "$name must be phone or tv, not '$track'. Build the TV bundle " +
+                "with --dart-define=$name=tv and every other build without it."
+        )
+    }
+    track
 }
 
 android {
@@ -54,9 +87,21 @@ android {
         // file that Flutter does not reliably rewrite. When it went stale the
         // build silently shipped the wrong versionCode, and a fresh clone with
         // no such file fell back to 1.
-        versionCode = flutter.versionCode
+        //
+        // The TV build (playTrack above) adds 1 to the versionCode, because
+        // Google Play takes each versionCode only once. The higher code also
+        // lets a TV that runs the phone build of the same version move to
+        // the TV build. So the build number in pubspec.yaml must go up by at
+        // least 2 from one tag to the next. The versionName is the same in
+        // both builds.
+        versionCode = flutter.versionCode + if (playTrack == "tv") 1 else 0
         versionName = flutter.versionName
         multiDexEnabled = true
+
+        // The leanback line of AndroidManifest.xml: required only in the TV
+        // build. Google Play's TV track takes only a bundle that requires
+        // leanback, and Play offers such a bundle to no phone.
+        manifestPlaceholders["leanbackRequired"] = (playTrack == "tv").toString()
 
         // Splits temporarily disabled to fix flutter run debug artifact detection
         // val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
