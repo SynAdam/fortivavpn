@@ -1,0 +1,9 @@
+- New setting: block adult content while connected.
+- A new install shows what the app collects.
+- The support chat asks before an AI answers, and you can write to our team only.
+- Premium from Google Play now works on your other devices with the same Google Play.
+- Server cities in your language.
+- Faster start, fewer freezes, most of all on TVs.
+- Connect works even before a server is shown.
+- Easier to enter a Premium key.
+- Windows and Mac apps install later updates themselves.
