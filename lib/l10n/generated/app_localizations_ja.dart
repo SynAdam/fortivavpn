@@ -1766,6 +1766,10 @@ class SJa extends S {
   String get premiumRenews => 'Google Play で自動更新されます';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Google Play を通じて、お持ちのほかの端末でも使えます。その端末で Fortiva を開くだけです。';
+
+  @override
   String get premiumSourceKey => 'キーで有効化';
 
   @override
@@ -1854,6 +1858,10 @@ class SJa extends S {
 
   @override
   String get premiumRestoreFailed => '購入を復元できませんでした。後でもう一度お試しください。';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'この購入は、利用できる上限の台数ですでに使われています。「サポート」からご連絡ください。お手伝いします。';
 
   @override
   String premiumRenewsDays(int count) {

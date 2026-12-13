@@ -358,9 +358,10 @@ void main() {
       expect(e.statusCode, 409);
     });
 
-    test('a purchase held on another phone is final, not retried', () async {
-      final e = await refused(409, _refusal('held_elsewhere'));
-      expect(e.reason, BillingException.heldElsewhere);
+    test('a purchase on as many devices as it can be is final, not '
+        'retried', () async {
+      final e = await refused(409, _refusal('devices_full'));
+      expect(e.reason, BillingException.devicesFull);
       expect(e.statusCode, 409);
       expect(e.isRetryable, isFalse);
     });

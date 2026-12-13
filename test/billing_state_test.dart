@@ -112,14 +112,14 @@ const (int, Object?) _notAvailable = (
   },
 );
 
-/// The answer to a background send of a purchase that runs on another
-/// phone that still exists.
-const (int, Object?) _heldElsewhere = (
+/// The answer to a purchase that is already on as many devices of its
+/// Google account as the backend allows at once.
+const (int, Object?) _devicesFull = (
   409,
   {
     'detail': {
-      'reason': 'held_elsewhere',
-      'message': 'This purchase is in use on another phone.',
+      'reason': 'devices_full',
+      'message': 'This purchase is already on as many devices as it can be.',
     },
   },
 );
@@ -1173,108 +1173,112 @@ void main() {
     });
   });
 
-  // Two phones signed in to one Google account both see its purchases.
-  // The background check sends auto true, and the backend then never moves
-  // a purchase that runs on another phone: it answers held_elsewhere. Each
-  // phone notes every token it has handled and never sends it from the
-  // background check again, so neither phone takes the subscription from
-  // the other on its own, and the move limit is spent only when a user
-  // taps Restore purchases.
-  group('two phones on one Google account', () {
-    test(
-      'neither phone takes the purchase from the other on its own',
-      () async {
-        // The backend's record: which phone the purchase runs on, and how
-        // many times it moved between phones.
-        String? holder;
-        var moves = 0;
-        (int, Object?) answer(http.Request request) {
-          final phone = request.url.pathSegments[3];
-          final auto = jsonDecode(request.body)['auto'] == true;
-          if (holder != null && holder != phone) {
-            if (auto) return _heldElsewhere;
-            moves++;
-          }
-          holder = phone;
-          return (
-            200,
-            {
-              'premium': {'active': true, 'source': 'google_play'},
-              'quota': _unlimited,
-            },
-          );
-        }
+  // A Google Play purchase has no key and follows the Google account. Two
+  // devices signed in to one account both see its purchases, and the
+  // backend puts each one that sends the token on the purchase and takes
+  // it from none. Each device notes every token it has handled and never
+  // sends it from the background check again, so a device does not ask
+  // about the same purchase on every launch.
+  group('two devices on one Google account', () {
+    test('the second device gets the purchase on its own, and the first '
+        'keeps it', () async {
+      // The backend's record: the devices the purchase is on.
+      final holders = <String>{};
+      (int, Object?) answer(http.Request request) {
+        holders.add(request.url.pathSegments[3]);
+        return (
+          200,
+          {
+            'premium': {'active': true, 'source': 'google_play'},
+            'quota': _unlimited,
+          },
+        );
+      }
 
-        // Phone A buys in the app.
-        final backendA = _Backend()
-          ..info = _info(googlePlay: true, playRestore: true)
-          ..onGoogle = answer;
-        final playA = _FakePlay();
-        final phoneA = _state(backendA, play: playA, device: 'PHONE-A');
-        await phoneA.start();
-        expect(await phoneA.buyOnPlay(phoneA.playPlans.single), isTrue);
-        playA.deliver(_paid('token-shared'));
+      // Phone A buys in the app.
+      final backendA = _Backend()
+        ..info = _info(googlePlay: true, playRestore: true)
+        ..onGoogle = answer;
+      final playA = _FakePlay();
+      final phoneA = _state(backendA, play: playA, device: 'PHONE-A');
+      await phoneA.start();
+      expect(await phoneA.buyOnPlay(phoneA.playPlans.single), isTrue);
+      playA.deliver(_paid('token-shared'));
+      await pumpEventQueue();
+
+      expect(holders, {'PHONE-A'});
+      expect(_autoFlags(backendA), [false]);
+      expect(await phoneA.handledPlayTokens(), {'token-shared'});
+      final prefsA = await _prefsOfThisPhone();
+
+      // Device B has no Premium and finds the purchase at launch and on
+      // every return to the app, then launches again.
+      SharedPreferences.setMockInitialValues({});
+      final backendB = _Backend()
+        ..info = _info(enabled: false, playRestore: true)
+        ..onGoogle = answer;
+      final playB = _FakePlay()
+        ..holding = [_paid('token-shared', needsCompleting: false)];
+      final phoneB = _state(backendB, play: playB, device: 'PHONE-B');
+      await phoneB.start();
+      for (var i = 0; i < 3; i++) {
+        phoneB.resumed();
         await pumpEventQueue();
+      }
 
-        expect(holder, 'PHONE-A');
-        expect(_autoFlags(backendA), [false]);
-        expect(await phoneA.handledPlayTokens(), {'token-shared'});
-        final prefsA = await _prefsOfThisPhone();
+      // Asked once with auto true, and it has Premium too. Nothing was
+      // shown, and nothing waits to be sent again.
+      expect(_autoFlags(backendB), [true]);
+      expect(holders, {'PHONE-A', 'PHONE-B'});
+      expect(phoneB.premium.active, isTrue);
+      expect(phoneB.premium.source, 'google_play');
+      expect(phoneB.playFlow, PlayFlow.idle);
+      expect(phoneB.isRestoring, isFalse);
+      expect(await phoneB.savedPlayTokens(), isEmpty);
+      expect(await phoneB.handledPlayTokens(), {'token-shared'});
 
-        // Phone B has no Premium and finds the purchase at launch and on
-        // every return to the app, then launches again.
-        SharedPreferences.setMockInitialValues({});
-        final backendB = _Backend()
-          ..info = _info(enabled: false, playRestore: true)
-          ..onGoogle = answer;
-        final playB = _FakePlay()
-          ..holding = [_paid('token-shared', needsCompleting: false)];
-        final phoneB = _state(backendB, play: playB, device: 'PHONE-B');
-        await phoneB.start();
-        for (var i = 0; i < 3; i++) {
-          phoneB.resumed();
-          await pumpEventQueue();
-        }
-        await _state(backendB, play: playB, device: 'PHONE-B').start();
+      // Phone A still sees the purchase in Play and never asks again.
+      SharedPreferences.setMockInitialValues(prefsA);
+      playA.holding = [_paid('token-shared', needsCompleting: false)];
+      final nextA = _state(backendA, play: playA, device: 'PHONE-A');
+      await nextA.start();
+      nextA.resumed();
+      await pumpEventQueue();
 
-        // Asked once with auto true, refused, and never asked again.
-        expect(_autoFlags(backendB), [true]);
-        expect(holder, 'PHONE-A');
-        expect(moves, 0);
-        expect(phoneB.premium.active, isFalse);
-        expect(phoneB.playFlow, PlayFlow.idle);
-        expect(phoneB.isRestoring, isFalse);
-        expect(await phoneB.savedPlayTokens(), isEmpty);
-        expect(await phoneB.handledPlayTokens(), {'token-shared'});
+      expect(_autoFlags(backendA), [false]);
+      expect(holders, {'PHONE-A', 'PHONE-B'});
+    });
 
-        // Phone B's user taps Restore purchases, which moves it there once.
-        expect(await phoneB.restorePlay(), RestoreOutcome.restored);
-        expect(_autoFlags(backendB), [true, false]);
-        expect(holder, 'PHONE-B');
-        expect(moves, 1);
+    test('a phone an older build noted as refused asks once more', () async {
+      // Builds up to 2.5.0 noted a purchase another phone held under
+      // billing_play_auto_restored and never asked about it again. A
+      // purchase is now on every device of its Google account.
+      SharedPreferences.setMockInitialValues({
+        'billing_play_auto_restored': ['token-shared'],
+      });
+      final play = _FakePlay()
+        ..holding = [_paid('token-shared', needsCompleting: false)];
+      final backend = _Backend()
+        ..info = _info(enabled: false, playRestore: true);
+      final billing = _state(backend, play: play);
+      await billing.start();
 
-        // Phone A has no Premium now and still sees the purchase in Play. It
-        // bought it, so its background check does not take it back.
-        SharedPreferences.setMockInitialValues(prefsA);
-        playA.holding = [_paid('token-shared', needsCompleting: false)];
-        final nextA = _state(backendA, play: playA, device: 'PHONE-A');
-        await nextA.start();
-        nextA.resumed();
-        await pumpEventQueue();
+      expect(_autoFlags(backend), [true]);
+      expect(billing.premium.active, isTrue);
+      expect(await billing.handledPlayTokens(), {'token-shared'});
 
-        expect(_autoFlags(backendA), [false]);
-        expect(holder, 'PHONE-B');
-        expect(moves, 1);
-      },
-    );
+      billing.resumed();
+      await pumpEventQueue();
+      expect(_autoFlags(backend), [true]);
+    });
 
     test('a background send with no answer is sent again with auto true, '
-        'and held_elsewhere ends it for good', () async {
+        'and a purchase on too many devices ends it for good', () async {
       final play = _FakePlay()
-        ..holding = [_paid('token-held', needsCompleting: false)];
+        ..holding = [_paid('token-full', needsCompleting: false)];
       final backend = _Backend()
         ..info = _info(enabled: false, playRestore: true)
-        ..google.addAll([_slow, _heldElsewhere]);
+        ..google.addAll([_slow, _devicesFull]);
       final billing = _state(backend, play: play);
       await billing.start();
 
@@ -1282,7 +1286,7 @@ void main() {
       // launch was done, with the flag it was first sent with.
       expect(_autoFlags(backend), [true, true]);
       expect(await billing.savedPlayTokens(), isEmpty);
-      expect(await billing.handledPlayTokens(), {'token-held'});
+      expect(await billing.handledPlayTokens(), {'token-full'});
       expect(billing.premium.active, isFalse);
       expect(billing.playFlow, PlayFlow.idle);
 
@@ -1293,11 +1297,11 @@ void main() {
     });
 
     test('a purchase Play still waits on goes with auto true, and once '
-        'held elsewhere it is only completed in Play', () async {
+        'refused for too many devices it is only completed in Play', () async {
       final play = _FakePlay()..holding = [_paid('token-wait')];
       final backend = _Backend()
         ..info = _info(enabled: false, playRestore: true)
-        ..google.add(_heldElsewhere);
+        ..google.add(_devicesFull);
       final billing = _state(backend, play: play);
       await billing.start();
 
@@ -1305,12 +1309,33 @@ void main() {
       expect(play.completed, isEmpty);
       expect(await billing.handledPlayTokens(), {'token-wait'});
 
-      // The next check does not ask the backend again. Another phone's
-      // license holds the purchase, so Play is told it was delivered.
+      // The next check does not ask the backend again. The purchase runs
+      // on the account's other devices, so Play is told it was delivered.
       billing.resumed();
       await pumpEventQueue();
       expect(_autoFlags(backend), [true]);
       expect(play.completed, ['token-wait']);
+    });
+
+    test('Restore purchases on a device the purchase has no room for says '
+        'so, and a later Restore still asks', () async {
+      final play = _FakePlay()
+        ..holding = [_paid('token-full', needsCompleting: false)];
+      final backend = _Backend()
+        ..info = _info(googlePlay: true)
+        ..google.add(_devicesFull);
+      final billing = _state(backend, play: play);
+      await billing.refresh();
+
+      expect(await billing.restorePlay(), RestoreOutcome.devicesFull);
+      expect(_autoFlags(backend), [false]);
+      expect(billing.premium.active, isFalse);
+      expect(await billing.handledPlayTokens(), {'token-full'});
+
+      // A place was freed since: the user asks again and gets it.
+      expect(await billing.restorePlay(), RestoreOutcome.restored);
+      expect(_autoFlags(backend), [false, false]);
+      expect(billing.premium.active, isTrue);
     });
 
     test('a purchase and Restore purchases send auto false and note their '

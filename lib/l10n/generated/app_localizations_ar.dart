@@ -1892,6 +1892,10 @@ class SAr extends S {
   String get premiumRenews => 'يتجدد تلقائيًا عبر Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'يعمل على أجهزتك الأخرى أيضًا عبر Google Play. ما عليك سوى فتح Fortiva هناك.';
+
+  @override
   String get premiumSourceKey => 'مفعّل بمفتاح';
 
   @override
@@ -2013,6 +2017,10 @@ class SAr extends S {
   @override
   String get premiumRestoreFailed =>
       'تعذّرت استعادة المشتريات. حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'هذه العملية الشرائية مفعّلة بالفعل على أكبر عدد ممكن من الأجهزة. اكتب إلينا في «الدعم» وسنساعدك.';
 
   @override
   String premiumRenewsDays(int count) {

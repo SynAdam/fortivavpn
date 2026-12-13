@@ -335,7 +335,10 @@ never asks for it and sends no rating asks):
 - Invite codes: entering a friend's code, and the invite screen with the
   data a person's invites earn. The code sheet takes Premium keys and gift
   codes only (`/billing/redeem`).
-- Buying Premium. The extension takes a key bought elsewhere.
+- Buying Premium. The extension takes a key bought elsewhere. A Google Play
+  purchase does not reach it, and that one is a limit of the platform:
+  Google Play hands a purchase only to the copy of the app it installed on
+  an Android device.
 - Blocking adult content, the app's switch in Settings. The proxy rules see
   the name of every site, so they can refuse one by answering with a proxy
   that leads nowhere (`pacScript`, `firefoxProxies`). It needs the list in

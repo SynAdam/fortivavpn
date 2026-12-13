@@ -1848,6 +1848,10 @@ class SVi extends S {
   String get premiumRenews => 'Tự động gia hạn qua Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Cũng dùng được trên các thiết bị khác của bạn qua Google Play. Chỉ cần mở Fortiva trên thiết bị đó.';
+
+  @override
   String get premiumSourceKey => 'Kích hoạt bằng khóa';
 
   @override
@@ -1962,6 +1966,10 @@ class SVi extends S {
   @override
   String get premiumRestoreFailed =>
       'Không thể khôi phục giao dịch mua của bạn. Hãy thử lại sau.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Giao dịch mua này đã được dùng trên số thiết bị tối đa. Hãy nhắn cho chúng tôi trong «Hỗ trợ» để được giúp.';
 
   @override
   String premiumRenewsDays(int count) {

@@ -1645,6 +1645,10 @@
   "@premiumRenews": {
     "description": "Shown under the status of a Google Play subscription that renews by itself."
   },
+  "premiumPlayOtherDevices": "Works on your other devices too, through Google Play. Just open Fortiva there.",
+  "@premiumPlayOtherDevices": {
+    "description": "Shown in the status card of a Google Play subscription, under how it was paid. A Google Play purchase has no key: Premium turns on in Fortiva on the buyer's other Android devices that use the same Google Play, the first time the app is opened there. Name Google Play, not an account: the app has no sign-in of its own. Say device, not phone: a tablet or a TV counts too. Names no number."
+  },
   "premiumSourceKey": "Activated with a key",
   "@premiumSourceKey": {
     "description": "How Premium was paid: an access key typed into the app."
@@ -1717,6 +1721,10 @@
     "description": "Shown after Restore purchases when Google Play has no purchase of Fortiva to restore. Name Google Play, not an account."
   },
   "premiumRestoreFailed": "Could not restore your purchase. Try again later.",
+  "premiumRestoreDevicesFull": "This purchase is already on as many devices as it can be. Write to «Support» and we will help.",
+  "@premiumRestoreDevicesFull": {
+    "description": "Shown after Restore purchases when the Google Play purchase is already on as many devices at once as it can be (reason devices_full). The limit is high and is there for safety, so name no number. «Support» is the name of the in-app chat screen (supportTitle): use that word exactly."
+  },
   "premiumRenewsDays": "{count, plural, =1{Billed every day. Renews automatically until you cancel.} other{Billed every {count} days. Renews automatically until you cancel.}}",
   "@premiumRenewsDays": {
     "description": "Under a Google Play plan's price: how often Play bills and that it renews until cancelled. {count} is the number of days in Play's own billing period, never a number from the app.",

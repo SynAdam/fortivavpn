@@ -50,8 +50,17 @@ enum PlayFlow {
 }
 
 /// What Restore purchases found. [notAvailable] means the backend restored
-/// nothing and said Premium is not sold to this device.
-enum RestoreOutcome { restored, nothing, unavailable, notAvailable, failed }
+/// nothing and said Premium is not sold to this device. [devicesFull]
+/// means it restored nothing because the purchase is already on as many
+/// devices as it can be.
+enum RestoreOutcome {
+  restored,
+  nothing,
+  unavailable,
+  notAvailable,
+  devicesFull,
+  failed,
+}
 
 /// What Settings > Account shows for Premium (BillingState.tile).
 enum PremiumTile {
@@ -66,7 +75,7 @@ enum PremiumTile {
 }
 
 /// What became of one Play purchase sent to the backend.
-enum _Confirmed { yes, no, notAvailable }
+enum _Confirmed { yes, no, notAvailable, devicesFull }
 
 /// Premium for this device: whether it has it, what is on sale, and the
 /// purchase flows.
@@ -139,13 +148,20 @@ class BillingState extends ChangeNotifier {
   static const String _unconfirmedPlayKey = 'billing_play_unconfirmed';
 
   /// Every Play purchase token this phone has handled: bought here,
-  /// restored by hand, restored on its own, or refused because another
-  /// phone holds it (held_elsewhere). The background check of owned
+  /// restored by hand, restored on its own, or sent once from the
+  /// background check whatever the answer. The background check of owned
   /// purchases ([_completeOwned]) never sends one of these to the backend
-  /// again. Cleared when the account is deleted, because the new account
+  /// again, so a phone does not ask about the same purchase on every
+  /// launch. Cleared when the account is deleted, because the new account
   /// should get back what the Google account pays for (see
   /// AccountService.accountPrefKeys).
-  static const String _handledKey = 'billing_play_auto_restored';
+  ///
+  /// Builds up to 2.5.0 kept this list under billing_play_auto_restored,
+  /// and noted there every purchase the backend refused because another
+  /// phone had it. A purchase is now on every device of its Google
+  /// account, so this build starts a new list: a phone refused then asks
+  /// once more, and is given the purchase.
+  static const String _handledKey = 'billing_play_handled';
 
   /// Set once the tunnel has been up and checked on this install. No offer
   /// shows before the first working connection. Cleared when the account
@@ -798,7 +814,11 @@ class BillingState extends ChangeNotifier {
         // the background: a load can find that same purchase again.
         if (notAvailable) unawaited(refresh());
       }
-      return notAvailable ? _Confirmed.notAvailable : _Confirmed.no;
+      if (notAvailable) return _Confirmed.notAvailable;
+      if (e.reason == BillingException.devicesFull) {
+        return _Confirmed.devicesFull;
+      }
+      return _Confirmed.no;
     } finally {
       _confirming.remove(p.token);
       if (bought) {
@@ -816,13 +836,11 @@ class BillingState extends ChangeNotifier {
       e.isRetryable || e.reason == 'unknown_product';
 
   /// What the line under the plans says after the backend refused a
-  /// purchase with [e]. held_elsewhere shows nothing: only the background
-  /// check can get it, and the purchase stays on the phone that has it.
+  /// purchase with [e].
   static PlayFlow _flowAfter(BillingException e) {
     if (_keepTrying(e)) return PlayFlow.retrying;
     return switch (e.reason) {
       BillingException.notAvailable => PlayFlow.notAvailable,
-      BillingException.heldElsewhere => PlayFlow.idle,
       _ => PlayFlow.refused,
     };
   }
@@ -850,7 +868,7 @@ class BillingState extends ChangeNotifier {
   /// saved with. Forgets the token once the backend has answered for good,
   /// either way.
   ///
-  /// A success or a held_elsewhere answer also notes the token as handled
+  /// A success or a devices_full answer also notes the token as handled
   /// ([_noteHandled]), so the background check never sends it again. The
   /// note is written before the token is forgotten, so a check that finds
   /// the token in neither list knows nobody has handled it.
@@ -876,7 +894,9 @@ class BillingState extends ChangeNotifier {
       _settleFlow(saved.token, PlayFlow.done);
     } on BillingException catch (e) {
       if (!_keepTrying(e)) {
-        if (e.reason == BillingException.heldElsewhere) {
+        // Final for this token on this device: the background check
+        // never sends it again, and only Restore purchases does.
+        if (e.reason == BillingException.devicesFull) {
           await _noteHandled(saved.token);
         }
         await _forget(saved.token);
@@ -922,8 +942,9 @@ class BillingState extends ChangeNotifier {
   ///
   /// A purchase Play still waits on whose token this phone has already
   /// handled is completed in Play without asking the backend again: the
-  /// backend took it up, here or on another phone, and acknowledges it
-  /// with Google too, so this only covers an acknowledgement that failed.
+  /// backend took it up, for this device or another of the account, and
+  /// acknowledges it with Google too, so this only covers an
+  /// acknowledgement that failed.
   Future<void> _completeOwned(PlayBilling play) async {
     final List<PlayPurchase> owned;
     try {
@@ -947,25 +968,23 @@ class BillingState extends ChangeNotifier {
     if (rails.playRestore && !premium.active) await _restoreOwned(owned);
   }
 
-  /// Restore purchases on its own, for a phone without Premium whose Google
-  /// account already pays for a subscription: a subscriber on a new phone
-  /// or after a factory reset, which gives the phone a new device id.
-  /// Nothing new shows on screen unless Premium comes on.
+  /// Restore purchases on its own, for a device without Premium whose
+  /// Google account already pays for a subscription: the buyer's other
+  /// phone, tablet or TV, a new phone, or a phone after a factory reset,
+  /// which gives it a new device id. Nothing new shows on screen unless
+  /// Premium comes on.
   ///
-  /// The send has auto true. The backend takes up a purchase no other
-  /// phone holds, under the same rules as Restore purchases, but
-  /// never moves one that runs on another phone that still exists: it
-  /// answers held_elsewhere, and this phone notes the token and shows
-  /// nothing. Two phones signed in to one Google account therefore never
-  /// take the subscription from each other in the background, and never
-  /// use up the move limit doing so. The user moves it with Restore
-  /// purchases on the Premium screen, which sends auto false.
+  /// A Google Play purchase has no key and follows the Google account, so
+  /// this is how it reaches the account's other devices: the backend puts
+  /// every device that sends the token on the purchase, and takes it from
+  /// none. The send has auto true, which the backend only keeps.
   ///
   /// Only tokens this phone has not handled yet are sent ([_handledKey]),
   /// and each is noted before it is sent, so it is sent from here once. A
   /// send that gets no answer is not lost: [_confirm] keeps the token with
   /// its auto flag, and it is sent again at launch and on every return to
-  /// the app until the backend answers.
+  /// the app until the backend answers. After a refusal the user can
+  /// still tap Restore purchases on the Premium screen.
   Future<void> _restoreOwned(List<PlayPurchase> owned) async {
     // The waiting list is read first. A send that finishes in between
     // notes its token before forgetting it, so it shows up in one of them.
@@ -999,14 +1018,15 @@ class BillingState extends ChangeNotifier {
   }
 
   /// Restore purchases: send every purchase this Google account owns to
-  /// the backend, which moves it to this device. For a new phone, or after
-  /// a reinstall.
+  /// the backend, which puts this device on it. For a device the
+  /// background check did not bring Premium to, a new phone, or after a
+  /// reinstall.
   ///
-  /// The user asked for it, so each send has auto false and may move a
-  /// purchase from another phone, counted against the move limit. The
-  /// backend never answers held_elsewhere to such a send, so there is no
-  /// text for it here. A token restored this way is noted as handled, and
-  /// the background check never sends it again.
+  /// The user asked for it, so each send has auto false. Nothing moves:
+  /// the account's other devices keep their Premium. A purchase already on
+  /// as many devices as it can be is refused with devices_full, which has
+  /// its own text. A token restored this way is noted as handled, and the
+  /// background check never sends it again.
   Future<RestoreOutcome> restorePlay() async {
     final play = _playBilling;
     if (play == null || _restoring) return RestoreOutcome.unavailable;
@@ -1031,17 +1051,21 @@ class BillingState extends ChangeNotifier {
       if (paid.isEmpty) return RestoreOutcome.nothing;
       var restored = false;
       var notAvailable = false;
+      var full = false;
       for (final p in paid) {
         switch (await _confirm(p, show: false, auto: false)) {
           case _Confirmed.yes:
             restored = true;
           case _Confirmed.notAvailable:
             notAvailable = true;
+          case _Confirmed.devicesFull:
+            full = true;
           case _Confirmed.no:
             break;
         }
       }
       if (restored) return RestoreOutcome.restored;
+      if (full) return RestoreOutcome.devicesFull;
       if (!notAvailable) return RestoreOutcome.failed;
       unawaited(refresh());
       return RestoreOutcome.notAvailable;
@@ -1345,9 +1369,8 @@ class BillingState extends ChangeNotifier {
 
   /// Note [token] as handled, so the background check never sends it to
   /// the backend again. The newest notes are kept. A Google account owns
-  /// few purchases at a time, and a token that falls off the end is sent
-  /// again only with auto true, which never takes a purchase from a phone
-  /// that still has it.
+  /// few purchases at a time, and a token that falls off the end is only
+  /// sent once more, which takes the purchase from no device.
   Future<void> _noteHandled(String token) async {
     try {
       final prefs = await SharedPreferences.getInstance();

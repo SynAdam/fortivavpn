@@ -1849,6 +1849,10 @@ class STr extends S {
   String get premiumRenews => 'Google Play üzerinden otomatik olarak yenilenir';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Google Play üzerinden diğer cihazlarınızda da çalışır. Orada Fortiva\'yı açmanız yeterli.';
+
+  @override
   String get premiumSourceKey => 'Anahtarla etkinleştirildi';
 
   @override
@@ -1944,6 +1948,10 @@ class STr extends S {
   @override
   String get premiumRestoreFailed =>
       'Satın alım geri yüklenemedi. Daha sonra tekrar deneyin.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Bu satın alım zaten olabileceği en fazla cihazda kullanılıyor. «Destek» bölümünden bize yazın, yardımcı olalım.';
 
   @override
   String premiumRenewsDays(int count) {

@@ -261,3 +261,7 @@ them.
 - It cannot ask for Google Play's rating card. The card is part of Google
   Play on Android, and the router program is installed with `install.sh`,
   not from Google Play. So it never asks and sends no rating asks.
+- It cannot read a Google Play purchase. Google Play hands a purchase only
+  to the copy of the app it installed on an Android device, so Premium
+  bought there is on the buyer's Android devices and does not show on a
+  router. A Premium key works on it (`fortiva redeem`).

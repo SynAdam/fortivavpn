@@ -1850,6 +1850,10 @@ class SId extends S {
   String get premiumRenews => 'Diperpanjang otomatis lewat Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Berlaku juga di perangkat Anda yang lain lewat Google Play. Cukup buka Fortiva di sana.';
+
+  @override
   String get premiumSourceKey => 'Diaktifkan dengan kunci';
 
   @override
@@ -1961,6 +1965,10 @@ class SId extends S {
   @override
   String get premiumRestoreFailed =>
       'Tidak dapat memulihkan pembelian Anda. Coba lagi nanti.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Pembelian ini sudah aktif di jumlah perangkat maksimum. Tulis ke kami di «Dukungan» dan kami akan membantu.';
 
   @override
   String premiumRenewsDays(int count) {

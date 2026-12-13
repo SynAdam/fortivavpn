@@ -1920,6 +1920,10 @@ class SUk extends S {
   String get premiumRenews => 'Поновлюється автоматично через Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Через Google Play працює і на інших ваших пристроях. Просто відкрийте там Fortiva.';
+
+  @override
   String get premiumSourceKey => 'Активовано ключем';
 
   @override
@@ -2048,6 +2052,10 @@ class SUk extends S {
   @override
   String get premiumRestoreFailed =>
       'Не вдалося відновити покупку. Спробуйте пізніше.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Ця покупка вже використовується на максимальній кількості пристроїв. Напишіть у «Підтримка», і ми допоможемо.';
 
   @override
   String premiumRenewsDays(int count) {

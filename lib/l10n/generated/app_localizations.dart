@@ -3063,6 +3063,12 @@ abstract class S {
   /// **'Renews automatically through Google Play'**
   String get premiumRenews;
 
+  /// Shown in the status card of a Google Play subscription, under how it was paid. A Google Play purchase has no key: Premium turns on in Fortiva on the buyer's other Android devices that use the same Google Play, the first time the app is opened there. Name Google Play, not an account: the app has no sign-in of its own. Say device, not phone: a tablet or a TV counts too. Names no number.
+  ///
+  /// In en, this message translates to:
+  /// **'Works on your other devices too, through Google Play. Just open Fortiva there.'**
+  String get premiumPlayOtherDevices;
+
   /// How Premium was paid: an access key typed into the app.
   ///
   /// In en, this message translates to:
@@ -3224,6 +3230,12 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Could not restore your purchase. Try again later.'**
   String get premiumRestoreFailed;
+
+  /// Shown after Restore purchases when the Google Play purchase is already on as many devices at once as it can be (reason devices_full). The limit is high and is there for safety, so name no number. «Support» is the name of the in-app chat screen (supportTitle): use that word exactly.
+  ///
+  /// In en, this message translates to:
+  /// **'This purchase is already on as many devices as it can be. Write to «Support» and we will help.'**
+  String get premiumRestoreDevicesFull;
 
   /// Under a Google Play plan's price: how often Play bills and that it renews until cancelled. {count} is the number of days in Play's own billing period, never a number from the app.
   ///

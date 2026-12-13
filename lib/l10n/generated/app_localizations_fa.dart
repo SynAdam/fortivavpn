@@ -1832,6 +1832,10 @@ class SFa extends S {
   String get premiumRenews => 'از طریق گوگل پلی خودکار تمدید می‌شود';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'از طریق گوگل پلی روی دستگاه‌های دیگرتان هم کار می‌کند. کافی است فورتیوا را آنجا باز کنید.';
+
+  @override
   String get premiumSourceKey => 'با کلید فعال شده';
 
   @override
@@ -1926,6 +1930,10 @@ class SFa extends S {
   @override
   String get premiumRestoreFailed =>
       'بازیابی خرید انجام نشد. کمی بعد دوباره امتحان کنید.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'این خرید همین حالا روی بیشترین تعداد دستگاه ممکن فعال است. در «پشتیبانی» بنویسید تا کمکتان کنیم.';
 
   @override
   String premiumRenewsDays(int count) {

@@ -1872,6 +1872,10 @@ class SUz extends S {
   String get premiumRenews => 'Google Play orqali avtomatik uzaytiriladi';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Google Play orqali boshqa qurilmalaringizda ham ishlaydi. U yerda Fortiva ilovasini ochish kifoya.';
+
+  @override
   String get premiumSourceKey => 'Kalit bilan faollashtirilgan';
 
   @override
@@ -1985,6 +1989,10 @@ class SUz extends S {
   @override
   String get premiumRestoreFailed =>
       'Xaridingizni tiklab boʻlmadi. Keyinroq qayta urinib koʻring.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Bu xarid allaqachon mumkin boʻlgan eng koʻp qurilmada ishlamoqda. «Qoʻllab-quvvatlash» boʻlimiga yozing, yordam beramiz.';
 
   @override
   String premiumRenewsDays(int count) {

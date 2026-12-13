@@ -1740,6 +1740,10 @@ class SZh extends S {
   String get premiumRenews => '通过 Google Play 自动续订';
 
   @override
+  String get premiumPlayOtherDevices =>
+      '通过 Google Play，您的其他设备也可使用，只需在那台设备上打开 Fortiva。';
+
+  @override
   String get premiumSourceKey => '已通过密钥激活';
 
   @override
@@ -1841,6 +1845,10 @@ class SZh extends S {
 
   @override
   String get premiumRestoreFailed => '无法恢复您的购买。请稍后再试。';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      '此购买已在可用的最多设备上使用。请在「客服」中联系我们，我们会为您处理。';
 
   @override
   String premiumRenewsDays(int count) {

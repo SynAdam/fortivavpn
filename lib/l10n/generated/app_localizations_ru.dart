@@ -1921,6 +1921,10 @@ class SRu extends S {
   String get premiumRenews => 'Продлевается автоматически через Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Через Google Play работает и на других ваших устройствах. Просто откройте там Fortiva.';
+
+  @override
   String get premiumSourceKey => 'Активирован ключом';
 
   @override
@@ -2049,6 +2053,10 @@ class SRu extends S {
   @override
   String get premiumRestoreFailed =>
       'Не удалось восстановить покупку. Попробуйте позже.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Эта покупка уже используется на максимальном числе устройств. Напишите в «Поддержка», и мы поможем.';
 
   @override
   String premiumRenewsDays(int count) {

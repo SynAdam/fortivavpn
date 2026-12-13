@@ -1864,6 +1864,10 @@ class SUr extends S {
   String get premiumRenews => 'Google Play کے ذریعے خود بخود تجدید ہوتا ہے';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Google Play کے ذریعے آپ کی دوسری ڈیوائسز پر بھی چلتا ہے۔ بس وہاں Fortiva کھولیں۔';
+
+  @override
   String get premiumSourceKey => 'کلید سے فعال کیا گیا';
 
   @override
@@ -1958,6 +1962,10 @@ class SUr extends S {
   @override
   String get premiumRestoreFailed =>
       'خریداری بحال نہیں ہو سکی۔ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'یہ خریداری پہلے ہی زیادہ سے زیادہ ممکنہ ڈیوائسز پر چل رہی ہے۔ «سپورٹ» میں لکھیں، ہم مدد کریں گے۔';
 
   @override
   String premiumRenewsDays(int count) {

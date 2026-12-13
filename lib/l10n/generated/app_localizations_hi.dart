@@ -1870,6 +1870,10 @@ class SHi extends S {
   String get premiumRenews => 'Google Play से अपने आप रिन्यू होता है';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Google Play के ज़रिए आपके दूसरे डिवाइस पर भी चलता है। बस वहां Fortiva खोलें।';
+
+  @override
   String get premiumSourceKey => 'कुंजी से चालू किया गया';
 
   @override
@@ -1982,6 +1986,10 @@ class SHi extends S {
   @override
   String get premiumRestoreFailed =>
       'खरीद बहाल नहीं हो सकी। बाद में फिर कोशिश करें।';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'यह खरीद पहले से अधिकतम संभव डिवाइस पर चल रही है। «सहायता» में लिखें, हम मदद करेंगे।';
 
   @override
   String premiumRenewsDays(int count) {

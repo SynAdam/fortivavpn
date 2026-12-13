@@ -178,12 +178,14 @@ class AccountService {
     // and still clears what an older build left.
     'billing_checkout_ref',
     // Every Google Play purchase token this device has handled: bought
-    // here, restored by hand, restored on its own, or refused because
-    // another phone holds it. The background check never sends these
-    // again. It goes with the account because the purchases were taken up
-    // by this device's row, and a new account should get back what the
-    // Google account pays for. A token another phone holds is only asked
-    // about once more, and that check never moves it.
+    // here, restored by hand, or sent once by the background check. That
+    // check never sends these again. It goes with the account because the
+    // purchases were taken up by this device's row, and a new account
+    // should get back what the Google account pays for: it asks once
+    // more, and the purchase is on every device of its Google account.
+    'billing_play_handled',
+    // The same list as builds up to 2.5.0 kept it. This build writes it no
+    // more, and still clears what an older build left.
     'billing_play_auto_restored',
     // Premium offers: the refill the limit sheet last opened for, when the
     // calm card last showed and how often, the end of Premium the note

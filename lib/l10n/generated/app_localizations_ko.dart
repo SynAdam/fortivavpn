@@ -1765,6 +1765,10 @@ class SKo extends S {
   String get premiumRenews => 'Google Play에서 자동으로 갱신됩니다';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Google Play를 통해 다른 기기에서도 사용할 수 있습니다. 그 기기에서 Fortiva를 열기만 하면 됩니다.';
+
+  @override
   String get premiumSourceKey => '키로 활성화됨';
 
   @override
@@ -1855,6 +1859,10 @@ class SKo extends S {
 
   @override
   String get premiumRestoreFailed => '구매를 복원하지 못했습니다. 나중에 다시 시도하세요.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      '이 구매는 이미 사용할 수 있는 최대 기기 수에서 쓰이고 있습니다. «고객 지원»에 알려 주시면 도와드리겠습니다.';
 
   @override
   String premiumRenewsDays(int count) {

@@ -431,6 +431,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
       RestoreOutcome.nothing => l10n.premiumRestoreNone,
       RestoreOutcome.unavailable => l10n.premiumPlayUnavailable,
       RestoreOutcome.notAvailable => l10n.premiumNotAvailable,
+      RestoreOutcome.devicesFull => l10n.premiumRestoreDevicesFull,
       RestoreOutcome.failed => l10n.premiumRestoreFailed,
     };
     showPremiumToast(messenger, text);
@@ -614,6 +615,11 @@ class _StatusCard extends StatelessWidget {
             : l10n.premiumActiveUntil(premiumDate(context, until)),
         ?_source(l10n),
         if (premium.autoRenewing == true) l10n.premiumRenews,
+        // A Google Play purchase has no key: it is on the buyer's other
+        // devices that use the same Google Play, once the app is opened
+        // there. The line names Google Play and no account, as every text
+        // of the app does (test/no_google_account_test.dart).
+        if (premium.source == 'google_play') l10n.premiumPlayOtherDevices,
       ];
     } else {
       title = null;
@@ -732,18 +738,23 @@ class PremiumKeyCard extends StatelessWidget {
               color: AppDesign.textSecondary,
             ),
           ),
-          const SizedBox(height: AppDesign.space4),
-          Text(
-            moves == null || days == null
-                ? l10n.premiumKeyMovesNoNumber
-                : NumberLocalizer.localize(
-                    l10n.premiumKeyMoves(moves, days),
-                    context,
-                  ),
-            style: AppDesign.textTheme.bodySmall?.copyWith(
-              color: AppDesign.textTertiary,
+          // Only a key on one device moves. A key on several devices stays
+          // on the devices it was first entered on, so the move limit says
+          // nothing about it.
+          if (seats == null || seats <= 1) ...[
+            const SizedBox(height: AppDesign.space4),
+            Text(
+              moves == null || days == null
+                  ? l10n.premiumKeyMovesNoNumber
+                  : NumberLocalizer.localize(
+                      l10n.premiumKeyMoves(moves, days),
+                      context,
+                    ),
+              style: AppDesign.textTheme.bodySmall?.copyWith(
+                color: AppDesign.textTertiary,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

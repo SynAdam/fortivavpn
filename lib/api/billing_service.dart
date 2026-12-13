@@ -32,13 +32,15 @@ class BillingException implements Exception {
   /// changes its mind, and a fresh GET .../billing then shows what is left.
   static const notAvailable = 'not_available';
 
-  /// Google Play only (409): the purchase runs on another phone that still
-  /// exists, and the app sent it from its silent check of owned purchases
-  /// (auto true), so the backend left it there. It is final for that token
-  /// on this phone: the app notes the token, never sends it from that
-  /// check again, and shows nothing. A send the user made (auto false)
-  /// never gets this answer.
-  static const heldElsewhere = 'held_elsewhere';
+  /// A key or a Google Play purchase is already on as many devices as it
+  /// can be (409). Redeem sends it for a key entered on one device too
+  /// many. Google Play sends it for a purchase that is already on as many
+  /// devices of its Google account as the backend allows at once, a high
+  /// safety limit that the buyer's own devices do not normally reach.
+  /// Final for that token on this device until the user asks again: the
+  /// app notes the token, never sends it from its silent check again, and
+  /// only Restore purchases says so.
+  static const devicesFull = 'devices_full';
 
   final String reason;
 
@@ -125,12 +127,14 @@ class BillingService {
 
   /// POST /api/v1/devices/{device_id}/billing/google
   ///
-  /// [auto] is true only for a purchase the app sends from its silent
-  /// check of what the Google account owns, at launch and on return to the
-  /// app. The backend then never moves a purchase that runs on another
-  /// phone, and refuses it with [BillingException.heldElsewhere] instead.
-  /// It is false for a purchase made in the app and for Restore purchases,
-  /// which move the purchase to this device as the user asked.
+  /// A Google Play purchase has no key and follows the Google account:
+  /// the backend puts every device that sends its token on the purchase,
+  /// and takes it from none. [auto] is true only for a purchase the app
+  /// sends from its silent check of what the Google account owns, at
+  /// launch and on return to the app, and false for a purchase made in the
+  /// app and for Restore purchases. The backend answers both the same and
+  /// only keeps the flag. A purchase already on as many devices as it can
+  /// be is refused with [BillingException.devicesFull].
   ///
   /// [source] names the place in the app the Premium screen was opened
   /// from (PremiumSource.wire), so the backend can count which offers

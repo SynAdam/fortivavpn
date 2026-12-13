@@ -152,6 +152,16 @@ class _FixedBilling extends BillingState {
   Future<void> refresh() async {}
 }
 
+/// Billing whose Restore purchases ends as the test says.
+class _RestoreBilling extends _FixedBilling {
+  _RestoreBilling(super.info, this.outcome, {super.products, super.play});
+
+  final RestoreOutcome outcome;
+
+  @override
+  Future<RestoreOutcome> restorePlay() async => outcome;
+}
+
 /// Billing whose Play flow the test turns on and off: a Buy tap starts
 /// it, and [setBusy] stands for a purchase Play finishes or reports later.
 class _FlowBilling extends _FixedBilling {
@@ -797,11 +807,14 @@ void main() {
       ) async {
         // Entering it on another device adds that device and keeps
         // Premium here, so the hint about moving Premium would be wrong.
+        // Nor does it ever move: the backend keeps it on the devices it
+        // was first entered on, so the move limit is not shown either.
         await tester.pumpWidget(card(3));
 
         expect(find.text(threeDevicesHint), findsOneWidget);
         expect(find.text(oneDeviceHint), findsNothing);
-        expect(find.text(movesLine), findsOneWidget);
+        expect(find.text(movesLine), findsNothing);
+        expect(find.textContaining('can move'), findsNothing);
       });
 
       for (final devices in <int?>[null, 1]) {
@@ -859,6 +872,82 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(oneDeviceHint), findsNothing);
+      });
+    });
+
+    group('a Google Play purchase', () {
+      const otherDevicesLine =
+          'Works on your other devices too, through Google Play. Just open '
+          'Fortiva there.';
+
+      testWidgets('has no key to show, and says it works on the other '
+          'devices too', (tester) async {
+        final billing = _FixedBilling(
+          _info(
+            premium: Premium(
+              active: true,
+              until: DateTime.utc(2026, 11, 8, 10),
+              source: 'google_play',
+              autoRenewing: true,
+            ),
+          ),
+          products: _playProducts,
+          play: _IdlePlay(),
+        );
+        await tester.pumpWidget(_app(billing, const PremiumScreen()));
+        await tester.pump();
+
+        expect(find.text('Paid through Google Play'), findsOneWidget);
+        expect(find.text(otherDevicesLine), findsOneWidget);
+        // Nothing to type on another device, and nothing that moves.
+        expect(find.byType(PremiumKeyCard), findsNothing);
+        expect(find.textContaining('Keep this key safe'), findsNothing);
+        expect(find.textContaining('can move'), findsNothing);
+        _expectNoOtherWayToPay();
+      });
+
+      testWidgets('Premium from a key does not say so', (tester) async {
+        final billing = _FixedBilling(
+          _info(
+            premium: const Premium(
+              active: true,
+              source: 'crypto',
+              code: 'K7QD-3MWX-9TZB-H2CF',
+              devices: 3,
+            ),
+          ),
+        );
+        await tester.pumpWidget(_app(billing, const PremiumScreen()));
+        await tester.pump();
+
+        expect(find.text(otherDevicesLine), findsNothing);
+        expect(find.textContaining('other devices too'), findsNothing);
+      });
+
+      testWidgets('Restore on one device too many says so and points to '
+          'Support', (tester) async {
+        final billing = _RestoreBilling(
+          _info(),
+          RestoreOutcome.devicesFull,
+          products: _playProducts,
+          play: _IdlePlay(),
+        );
+        await tester.pumpWidget(_app(billing, const PremiumScreen()));
+        await tester.pump();
+
+        final restore = find.text('Restore purchases');
+        await tester.scrollUntilVisible(restore, 100);
+        await tester.tap(restore);
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          find.text(
+            'This purchase is already on as many devices as it can be. '
+            'Write to «Support» and we will help.',
+          ),
+          findsOneWidget,
+        );
       });
     });
 

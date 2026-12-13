@@ -1906,6 +1906,10 @@ class SFr extends S {
   String get premiumRenews => 'Renouvelé automatiquement via Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Fonctionne aussi sur vos autres appareils via Google Play. Il suffit d\'y ouvrir Fortiva.';
+
+  @override
   String get premiumSourceKey => 'Activé avec une clé';
 
   @override
@@ -2019,6 +2023,10 @@ class SFr extends S {
   @override
   String get premiumRestoreFailed =>
       'Impossible de restaurer votre achat. Réessayez plus tard.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Cet achat est déjà sur le nombre maximal d\'appareils. Écrivez-nous dans « Assistance » et nous vous aiderons.';
 
   @override
   String premiumRenewsDays(int count) {

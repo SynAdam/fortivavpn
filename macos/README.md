@@ -225,3 +225,8 @@ installs it itself.
 - The app cannot ask for Google Play's rating card. The card is part of
   Google Play on Android, and the Mac app is installed from the website,
   not from Google Play. So it never asks and sends no rating asks.
+- The app cannot read a store purchase. Google Play hands a purchase only
+  to the copy of the app it installed on an Android device, and the App
+  Store only to a copy it installed, which the file from the website is
+  not. So Premium bought in a store does not show here, and a Premium key
+  under "Enter a code" is what works.

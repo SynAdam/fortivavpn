@@ -1889,6 +1889,10 @@ class SDe extends S {
   String get premiumRenews => 'Verlängert sich automatisch über Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Gilt über Google Play auch auf deinen anderen Geräten. Öffne dort einfach Fortiva.';
+
+  @override
   String get premiumSourceKey => 'Mit einem Schlüssel aktiviert';
 
   @override
@@ -2005,6 +2009,10 @@ class SDe extends S {
   @override
   String get premiumRestoreFailed =>
       'Der Kauf konnte nicht wiederhergestellt werden. Versuche es später noch einmal.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'Dieser Kauf ist schon auf so vielen Geräten aktiv, wie möglich ist. Schreib uns unter «Support», und wir helfen dir.';
 
   @override
   String premiumRenewsDays(int count) {

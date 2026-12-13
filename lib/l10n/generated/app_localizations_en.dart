@@ -1869,6 +1869,10 @@ class SEn extends S {
   String get premiumRenews => 'Renews automatically through Google Play';
 
   @override
+  String get premiumPlayOtherDevices =>
+      'Works on your other devices too, through Google Play. Just open Fortiva there.';
+
+  @override
   String get premiumSourceKey => 'Activated with a key';
 
   @override
@@ -1987,6 +1991,10 @@ class SEn extends S {
   @override
   String get premiumRestoreFailed =>
       'Could not restore your purchase. Try again later.';
+
+  @override
+  String get premiumRestoreDevicesFull =>
+      'This purchase is already on as many devices as it can be. Write to «Support» and we will help.';
 
   @override
   String premiumRenewsDays(int count) {
