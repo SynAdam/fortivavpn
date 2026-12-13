@@ -78,8 +78,8 @@ RUN curl -fsSLo /tmp/platform.zip "https://dl.google.com/android/repository/${PL
 
 # Go, the version of the toolchain line in go.mod. The sha256 is the one
 # https://go.dev/dl/ lists.
-ARG GO_VERSION=1.26.11
-ARG GO_SHA256=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
+ARG GO_VERSION=1.26.12
+ARG GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
 RUN curl -fsSLo /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz"; \
     echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c -; \
     tar -C /usr/local -xzf /tmp/go.tar.gz; \

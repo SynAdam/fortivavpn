@@ -12,8 +12,8 @@
 # Psiphon:            v1.0.11-0.20260821154217-96f782c6f662 (commit 96f782c6f662, buildRev 96f782c6f6)
 # Psiphon quic-go:    v0.0.0-20250527153145-79fe45fb83b1
 # Patch:              psiphon-quic-go/qpack-v0.6.patch sha256 91f6e87bc6e341ce1906597129a62de4413492883bfde53b180ba27a1049e57c
-# Built with:         go1.26.11, NDK 28.2.13676358, androidapi 21, javac 25.0.1
+# Built with:         go1.26.12, NDK 28.2.13676358, androidapi 21, javac 25.0.1
 # Built in:           /build/fortiva-core, Linux x86_64
-#                     in a container: android/core/build-in-linux.sh, Dockerfile sha256 66303fca9a8b8b2aa1d8404e4c3388c4b7b270aeb137c96830436c69d7fea9a5
+#                     in a container: android/core/build-in-linux.sh, Dockerfile sha256 f78bbb8fd489ea6f2f7810d721c736d43b7886bdc37156d54796cac62a1b3a04
 
-a07af13069e2fa3030300e87a0d93aa31fc392352d6b926886d1869853ab88d0  libv2ray.aar
+92ae45e8ceb5fa9a9a940abc60f48024e2960bc17f223654771f0ba0d100098a  libv2ray.aar

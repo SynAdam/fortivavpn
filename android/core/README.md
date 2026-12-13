@@ -406,13 +406,17 @@ Other things to know:
   the end-to-end test against our own `psiphond` shows that Psiphon still
   works with them.
 - Modules Xray-core already linked keep the versions AndroidLibXrayLite
-  pins, with two exceptions. Psiphon moves `pion/dtls/v3` from v3.1.4 to
-  v3.1.5. And grpc is at v1.83.2 and x/net at v0.62.0, because the versions
-  AndroidLibXrayLite pins (v1.82.1 and v0.57.0) have advisories in code the
-  core calls (see [Known vulnerabilities](#known-vulnerabilities)). They pull
-  x/crypto, x/sync, x/sys, x/text and genproto's googleapis/rpc up with them.
-  An AndroidLibXrayLite bump keeps these versions unless it requires newer
-  ones.
+  pins, with two exceptions. `pion/dtls/v3` is at v3.1.16, where
+  AndroidLibXrayLite pins v3.1.4 and Psiphon requires v3.1.5: every version
+  before v3.1.14 has advisories in code Psiphon's in-proxy calls, and v3.1.16
+  takes early application data again, which those fixes had turned off. It
+  brings `pion/transport/v5` in. And grpc is at v1.83.2 and x/net at v0.64.0,
+  because the versions AndroidLibXrayLite pins (v1.82.1 and v0.57.0) and
+  x/net up to v0.63.0 have advisories in code the core calls (see
+  [Known vulnerabilities](#known-vulnerabilities)). They pull x/crypto,
+  x/mod, x/sync, x/sys, x/text, x/tools and genproto's googleapis/rpc up
+  with them. An AndroidLibXrayLite bump keeps these versions unless it
+  requires newer ones.
 - `build.sh` sets `psiphon/common/buildinfo.buildRev` to the first 10 hex
   digits of the commit (`96f782c6f6`), as Psiphon's own `make.bash` does with
   `git rev-parse --short=10`. Psiphon sends it to its servers as
