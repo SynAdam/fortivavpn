@@ -1,5 +1,14 @@
-# Builds the Play bundle of a release tag, signs it with the upload key,
-# checks it, and uploads it to Google Play's production track.
+# Builds a Play bundle of a release tag, signs it with the upload key,
+# checks it, and uploads it to Google Play. The track input picks the
+# bundle: production builds the phone bundle with tool/release.sh --bundle,
+# and tv:production, Google Play's TV track, builds the TV bundle with
+# --tv-bundle (versionCode one above the phone bundle's, leanback required).
+# Each goes to review alone, except the first TV upload described below.
+# Start the tv:production run only once the phone release of the same tag is
+# live on Google Play. tool/play_publish.py
+# refuses the TV upload until production has published that release. A tag
+# whose release.sh has no --tv-bundle cannot build the TV bundle, and the run
+# stops there.
 #
 # Only by hand, and only once someone has looked at Play Console >
 # Publishing overview just before: nothing in review, and nothing under
@@ -7,15 +16,31 @@
 # API can read. console_checked says so, and the run stops without it. Play
 # itself is asked the rest before anything is uploaded.
 #
+# The first TV upload is the one exception. That is the first tv:production
+# run with upload on, and any run started again after it while no TV upload
+# has gone through, such as a run whose edit the bot deleted. The rehearsal
+# with upload off comes before the switch is saved and uses the normal check.
+# Once the phone release is live, the owner saves the switch to the TV track
+# in Play Console, and the switch waits under "Changes not yet sent for
+# review". On the first TV upload only, console_checked means that nothing is
+# in review and that the switch is the only item waiting. The upload sends
+# the switch and the TV release to one review together. Right after it,
+# "Changes in review" must hold only those two. If tool/play_publish.py says
+# the release was saved and not sent for review, or the review holds anything
+# else, press nothing in Play Console and ask the owner. Every tv:production
+# run after the first TV upload has gone through uses the normal check.
+#
 # The job runs in the environment "release", like the release workflow. Only
 # that environment holds the upload key and the Play service account, and a
 # reviewer must approve each run. Approve it right away: the Console check is
 # only as fresh as the approval. The source is the repository the mirror
-# reads, at the tag, built with tool/release.sh --bundle there, and uploaded
-# with that repository's tool/play_publish.py as its main has it. With upload
-# off it builds, checks and reads Play, and uploads nothing: a rehearsal,
-# which may build a branch (ref) instead of the tag, when that branch has the
-# tag's version.
+# reads, at the tag, built with tool/release.sh --bundle or --tv-bundle
+# there, and uploaded with that repository's tool/play_publish.py as its main
+# has it. With upload off it builds, checks and reads Play, and uploads
+# nothing: a rehearsal, which may build a branch (ref) instead of the tag,
+# when that branch has the tag's version. Rehearse tv:production this way
+# before the switch to the TV track is saved in Play Console for the first
+# time. That rehearsal passes only once the phone release is live.
 #
 # The bot reads Play with the same service account every 15 minutes, and a
 # new edit deletes an open one. A run whose edit it deletes uploads nothing
@@ -28,12 +53,19 @@ on:
       tag:
         description: The release tag, such as v2.4.0
         required: true
+      track:
+        description: production uploads the phone bundle, tv:production the TV bundle (only once this tag is live on phones)
+        type: choice
+        options:
+          - 'production'
+          - 'tv:production'
+        default: 'production'
       console_checked:
-        description: I have just seen nothing in review and nothing under "Changes not yet sent for review" in Play Console
+        description: I have just seen nothing in review and nothing under "Changes not yet sent for review" in Play Console (on the first TV upload only, the switch to the TV track may be the one item waiting, see the header of play.yml)
         type: boolean
         default: false
       upload:
-        description: Upload to production (off builds and checks only)
+        description: Upload to the track (off builds and checks only)
         type: boolean
         default: true
       ref:
@@ -57,14 +89,19 @@ jobs:
     timeout-minutes: 60
     env:
       TAG: ${{ inputs.tag }}
+      TRACK: ${{ inputs.track }}
       REF: ${{ inputs.ref }}
       UPLOAD: ${{ inputs.upload }}
       CONSOLE_CHECKED: ${{ inputs.console_checked }}
       SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
     steps:
-      - name: check the tag and the Console check
+      - name: check the tag, the track and the Console check
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $TAG"; exit 1; }
+          case "$TRACK" in
+            production | tv:production) ;;
+            *) echo "Not a track this workflow uploads to: $TRACK"; exit 1 ;;
+          esac
           [ "$CONSOLE_CHECKED" = true ] || {
             echo "Not started: look at Play Console > Publishing overview first, then start it again with console_checked."
             exit 1
@@ -126,8 +163,13 @@ jobs:
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=fortiva\nstoreFile=fortiva_release.keystore\n' \
             "$STORE_PASSWORD" "$KEY_PASSWORD" > android/keystore.properties
 
-      - name: build and check the Play bundle
-        run: ./tool/release.sh --bundle
+      - name: build and check the Play bundle of the track
+        run: |
+          if [ "$TRACK" = tv:production ]; then
+            ./tool/release.sh --tv-bundle
+          else
+            ./tool/release.sh --bundle
+          fi
 
       - name: remove the upload key
         if: always()
@@ -147,4 +189,9 @@ jobs:
           printf '%s' "$PLAY_SERVICE_ACCOUNT" | base64 -d > "$key"
           python3 -m pip install --quiet --disable-pip-version-check google-api-python-client google-auth
           git checkout --quiet origin/main -- tool/
-          FORTIVA_PLAY_KEY="$key" python3 tool/play_publish.py --track production --console-checked $CHECK
+          if [ "$TRACK" = tv:production ]; then
+            aab=build/tv-bundle/app-release-tv.aab
+          else
+            aab=build/app/outputs/bundle/release/app-release.aab
+          fi
+          FORTIVA_PLAY_KEY="$key" python3 tool/play_publish.py --track "$TRACK" --aab "$aab" --console-checked $CHECK
