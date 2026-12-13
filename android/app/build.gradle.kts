@@ -101,18 +101,29 @@ android {
             // Flutter was built for. With no --target-platform, Flutter
             // passes its default list (arm, arm64, x86_64), so the Play
             // bundle is unchanged. tool/release.sh checks each APK's ABIs.
+            //
+            // Since Flutter 3.47 its Gradle plugin puts arm, arm64 and
+            // x86_64 in the default config's list when it is applied, before
+            // this block runs. Gradle packs the ABIs of the default config
+            // and of the build type together, so the list is narrowed in
+            // both places. Narrowed here alone, x86_64 stayed in the APKs.
             val flutterAbis = mapOf(
                 "android-arm" to "armeabi-v7a",
                 "android-arm64" to "arm64-v8a",
                 "android-x64" to "x86_64",
             )
             (project.findProperty("target-platform") as? String)?.let { platforms ->
+                val abis = platforms.split(",").map { platform ->
+                    flutterAbis[platform]
+                        ?: throw GradleException("unknown target platform '$platform'")
+                }
+                defaultConfig.ndk {
+                    abiFilters.clear()
+                    abiFilters += abis
+                }
                 ndk {
                     abiFilters.clear()
-                    platforms.split(",").forEach { platform ->
-                        abiFilters += flutterAbis[platform]
-                            ?: throw GradleException("unknown target platform '$platform'")
-                    }
+                    abiFilters += abis
                 }
             }
         }
