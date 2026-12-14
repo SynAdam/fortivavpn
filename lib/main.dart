@@ -35,6 +35,7 @@ import 'core/update_gate.dart';
 import 'api/api_client.dart';
 import 'api/api_routes.dart';
 import 'api/bootstrap.dart';
+import 'api/size_cut.dart';
 import 'services/community_checks.dart';
 import 'services/delivery_log.dart';
 import 'services/door_refresh.dart';
@@ -527,6 +528,16 @@ class _AppBootstrapState extends State<_AppBootstrap> {
         network: ConnectFlow.currentNetworkKey,
         networkType: ownNetworkType,
       );
+      // Where the size probe found that a connection to us freezes once a
+      // few kilobytes have crossed it, each call on the phone's own network
+      // goes on a connection of its own (SizeCut). The backend can turn
+      // that off in the size probe block. A phone that never found the cut
+      // anywhere reads no network for it.
+      ApiClient.freshConnections = () async {
+        if (!appConfig.apiFreshConnections) return false;
+        if (!await SizeCut.any()) return false;
+        return SizeCut.on(await ConnectFlow.currentNetworkKey());
+      };
       _variantTests = VariantTester(
         dedicated,
         // Never beside a connect, a tunnel going down, a list being tested

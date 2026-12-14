@@ -124,27 +124,30 @@ void main() {
 
     late ReportQueue results;
 
-    SizeProbeRunner runner({Future<String> Function()? networkKey}) =>
-        SizeProbeRunner(
-          settings: () => settings,
-          busy: () => busy,
-          throughTunnel: () => throughTunnel,
-          stale: () => stale,
-          reload: () async {
-            reloads++;
-            onReload();
-          },
-          network: networkKey ?? () async => network,
-          networkType: () async => networkType,
-          routes: () async => routes,
-          client: (route, timeout) => MockClient((request) async {
-            requests.add(request);
-            return answer(request, route);
-          }),
-          results: results,
-          now: () => now,
-          newId: () => 'run-1',
-        );
+    SizeProbeRunner runner({
+      Future<String> Function()? networkKey,
+      Future<void> Function(String network, bool cut)? noteCut,
+    }) => SizeProbeRunner(
+      settings: () => settings,
+      busy: () => busy,
+      throughTunnel: () => throughTunnel,
+      stale: () => stale,
+      reload: () async {
+        reloads++;
+        onReload();
+      },
+      network: networkKey ?? () async => network,
+      networkType: () async => networkType,
+      routes: () async => routes,
+      client: (route, timeout) => MockClient((request) async {
+        requests.add(request);
+        return answer(request, route);
+      }),
+      results: results,
+      now: () => now,
+      newId: () => 'run-1',
+      noteCut: noteCut,
+    );
 
     Future<List<Map<String, dynamic>>> queued() => results.pending();
 
@@ -245,6 +248,68 @@ void main() {
       ]);
       expect(direct[2]['error'], 'received 1400 of 6000');
       expect(direct[4]['error'], 'received 0 of 3000');
+    });
+
+    // A line that freezes a connection once enough bytes have crossed it:
+    // the small transfers arrive and a larger one never answers. ApiClient
+    // then gives each call a connection of its own on this network.
+    test('a run whose direct route lost a transfer and carried another '
+        'notes the network as cut', () async {
+      final noted = <(String, bool)>[];
+      answer = (request, route) {
+        if (request.method == 'GET' &&
+            request.url.queryParameters['n'] == '6000') {
+          throw TimeoutException('no answer');
+        }
+        return honest(request, route);
+      };
+      await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
+      // The relay route lost the same transfer, and is not noted: only
+      // the phone's own line says what its network does.
+      expect(noted, [('wifi', true)]);
+    });
+
+    test(
+      'a run whose direct route carried everything clears the network',
+      () async {
+        final noted = <(String, bool)>[];
+        await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
+        expect(noted, [('wifi', false)]);
+      },
+    );
+
+    test('a direct route that carried nothing is down, not cut', () async {
+      final noted = <(String, bool)>[];
+      answer = (request, route) => route.name == 'direct'
+          ? throw TimeoutException('no answer')
+          : honest(request, route);
+      await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
+      expect(noted, [('wifi', false)]);
+    });
+
+    // A deploy or a rate limit answered after the small sizes arrived.
+    // The answer crossed the line, so the network is not cut.
+    test('a run stopped by an answer other than 200 is not a cut', () async {
+      final noted = <(String, bool)>[];
+      answer = (request, route) {
+        if (request.method == 'GET' &&
+            request.url.queryParameters['n'] == '6000') {
+          return http.Response('busy', 502);
+        }
+        return honest(request, route);
+      };
+      await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
+      expect(noted, [('wifi', false)]);
+    });
+
+    test('a run the network changed under notes nothing', () async {
+      final noted = <(String, bool)>[];
+      var reads = 0;
+      await runner(
+        networkKey: () async => reads++ == 0 ? 'wifi' : 'mobile:Carrier',
+        noteCut: (n, cut) async => noted.add((n, cut)),
+      ).maybeRun();
+      expect(noted, isEmpty);
     });
 
     test('a timeout is named the way the delivery log names it', () async {

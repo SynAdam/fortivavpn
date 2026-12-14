@@ -294,6 +294,13 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'them, and how long a closed card stays away. App-side timing that '
         'users never see.',
   ),
+  'lib/api/size_cut.dart': (
+    hits: ['Duration(days: 7)'],
+    reason:
+        'How long the size probe\'s finding that a network freezes a '
+        'connection counts without a new run. Connection tuning that '
+        'users never see.',
+  ),
   'lib/widgets/notices_switch.dart': (
     hits: ['Duration(days: 7)'],
     reason:

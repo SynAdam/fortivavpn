@@ -173,6 +173,7 @@ class ApiClient {
   factory ApiClient() => _instance;
   ApiClient._internal()
     : _direct = directClient(timeout: ApiConfig.timeout),
+      _newDirect = (() => directClient(timeout: ApiConfig.timeout)),
       _tunnelFor = ((socks) => tunnelClient(socks, timeout: ApiConfig.timeout)),
       _relayFor = ((relay) => relayClient(relay, timeout: ApiConfig.timeout)),
       _tunnelRelayFor = ((socks, relay) =>
@@ -187,6 +188,7 @@ class ApiClient {
       _tunnelSocks = null,
       _onCommunity = null,
       _relaysOnCommunity = null,
+      _freshConnections = null,
       _now = DateTime.now;
 
   /// A client whose routes are given, for tests that have no network.
@@ -203,7 +205,10 @@ class ApiClient {
     DateTime Function()? now,
     Future<void> Function(ApiRelay relay)? relayWorked,
     Future<void> Function(ApiRelay relay)? relayFailed,
+    http.Client? directFresh,
+    Future<bool> Function()? freshConnections,
   }) : _direct = direct,
+       _newDirect = (() => directFresh ?? direct),
        _tunnelFor = tunnel ?? ((_) => direct),
        _relayFor = relay ?? ((_) => direct),
        _tunnelRelayFor = tunnelRelay ?? ((_, _) => direct),
@@ -213,6 +218,7 @@ class ApiClient {
        _tunnelSocks = tunnelSocks,
        _onCommunity = tunnelOnCommunity,
        _relaysOnCommunity = relaysOnCommunity ?? (() => false),
+       _freshConnections = freshConnections,
        _now = now ?? DateTime.now;
 
   /// The SOCKS port of a running tunnel and its credentials, or null when
@@ -274,12 +280,47 @@ class ApiClient {
   /// failed and another route carried the call.
   static const preferOthersFor = Duration(minutes: 10);
 
+  /// Whether each call on the phone's own network, the direct route and
+  /// the relays dialled from it, goes on a connection of its own, closed
+  /// after the answer. Set at startup (main.dart) to whether the size probe
+  /// found the cut on the network the phone is on ([SizeCut]); null, or an
+  /// answer of false, keeps one connection open for many calls, as before.
+  ///
+  /// On a line that freezes a connection once a few kilobytes have crossed
+  /// it, a kept connection lets the small calls spend what the next larger
+  /// answer needed. Calls through the tunnel are left as they are: the
+  /// tunnel carries them abroad, past the line.
+  static Future<bool> Function()? freshConnections;
+
+  /// How long one reading of [freshConnections] is used. A reading kept
+  /// for longer could name the network the phone just left; read on every
+  /// call it would cost a platform read each time.
+  static const freshCheckFor = Duration(seconds: 30);
+
+  /// How long a call waits for [freshConnections] before it goes on the
+  /// connection it would have used anyway. The answer still counts for the
+  /// calls after it. On mobile data the read asks the platform for the
+  /// carrier, which can take seconds, and a call must not wait that long
+  /// to learn how to connect (ApiRelays.networkWait is the same).
+  static const freshWait = Duration(seconds: 1);
+
   /// How many relays a call tries through the tunnel. Each that does not
   /// answer costs a timeout, and a tunnel that carries nothing would fail
   /// them all.
   static const tunnelRelays = 2;
 
   final http.Client _direct;
+
+  /// Makes the client for calls that go on a connection of their own
+  /// ([freshConnections]). Kept apart from [_direct], so a fresh call never
+  /// takes a connection the earlier calls left open and spent.
+  final http.Client Function() _newDirect;
+  http.Client? _directFresh;
+  final Map<ApiRelay, http.Client> _relayFreshClients = {};
+  final Future<bool> Function()? _freshConnections;
+  bool _fresh = false;
+  DateTime? _freshReadAt;
+  Future<bool>? _freshRead;
   final http.Client Function(LocalSocks socks) _tunnelFor;
   final http.Client Function(ApiRelay relay) _relayFor;
   final http.Client Function(LocalSocks socks, ApiRelay relay) _tunnelRelayFor;
@@ -610,10 +651,12 @@ class ApiClient {
     String endpoint,
     String? encoded, [
     Map<String, String>? extra,
-  ]) {
-    final (client, base) = _clientFor(route);
+  ]) async {
+    final fresh = await _freshFor(route);
+    final (client, base) = _clientFor(route, fresh: fresh);
     final uri = Uri.parse('$base$endpoint');
     final headers = {...ApiConfig.headers, ...?extra};
+    if (fresh) return _sendFresh(client, method, uri, headers, encoded);
     final Future<http.Response> request = switch (method) {
       'GET' => client.get(uri, headers: headers),
       'POST' => client.post(uri, headers: headers, body: encoded),
@@ -623,18 +666,92 @@ class ApiClient {
     return request.timeout(ApiConfig.timeout);
   }
 
+  /// One call on a connection of its own: the request says
+  /// `Connection: close`, so the connection is closed after the answer and
+  /// never kept for the next call. A call that gets no answer in time is
+  /// aborted, so its frozen connection does not stay open behind it.
+  Future<http.Response> _sendFresh(
+    http.Client client,
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    String? body,
+  ) {
+    final abort = Completer<void>();
+    final request =
+        http.AbortableRequest(method, uri, abortTrigger: abort.future)
+          ..persistentConnection = false
+          ..headers.addAll(headers);
+    if (body != null) request.body = body;
+    final answer = client.send(request).then(http.Response.fromStream);
+    // After a timeout the aborted request still ends, with an error that
+    // nobody waits for any more.
+    unawaited(answer.then((_) {}, onError: (_) {}));
+    return answer.timeout(
+      ApiConfig.timeout,
+      onTimeout: () {
+        abort.complete();
+        throw TimeoutException('no answer', ApiConfig.timeout);
+      },
+    );
+  }
+
+  /// Whether a call on [route] goes on a connection of its own
+  /// ([freshConnections]). Only the direct route and the relays dialled
+  /// from the phone's own network. Calls that start together share one
+  /// read, and none waits for it longer than [freshWait]: past that it
+  /// goes the way the last reading said, kept connections at first.
+  /// Never throws.
+  Future<bool> _freshFor(_Route route) async {
+    if (route.kind != _RouteKind.direct && route.kind != _RouteKind.relay) {
+      return false;
+    }
+    final now = _now();
+    final readAt = _freshReadAt;
+    if (readAt != null && now.difference(readAt).abs() < freshCheckFor) {
+      return _fresh;
+    }
+    // Cleared once the read is over, never before it is in place: a
+    // callback on a future always runs later.
+    final read = _freshRead ??= _readFresh(now).whenComplete(() {
+      _freshRead = null;
+    });
+    try {
+      return await read.timeout(freshWait);
+    } on TimeoutException {
+      debugPrint('ApiClient: no answer yet on how to connect');
+      return _fresh;
+    }
+  }
+
+  Future<bool> _readFresh(DateTime at) async {
+    var fresh = false;
+    try {
+      fresh = await (_freshConnections ?? freshConnections)?.call() ?? false;
+    } catch (e) {
+      debugPrint('ApiClient: could not tell how to connect ($e)');
+    }
+    _fresh = fresh;
+    _freshReadAt = at;
+    return fresh;
+  }
+
   /// Asks [route] for a file ([getBytes]) and waits up to
   /// [ApiConfig.timeout] for the answer to begin. [_read] then reads the
   /// body. A route that has not answered by then is closed, so the request
   /// stops there instead of downloading the file in the background.
-  Future<http.StreamedResponse> _open(_Route route, String endpoint) {
-    final (client, base) = _clientFor(route);
+  Future<http.StreamedResponse> _open(_Route route, String endpoint) async {
+    final fresh = await _freshFor(route);
+    final (client, base) = _clientFor(route, fresh: fresh);
     final abort = Completer<void>();
-    final request = http.AbortableRequest(
-      'GET',
-      Uri.parse('$base$endpoint'),
-      abortTrigger: abort.future,
-    )..headers.addAll(ApiConfig.headers);
+    final request =
+        http.AbortableRequest(
+            'GET',
+            Uri.parse('$base$endpoint'),
+            abortTrigger: abort.future,
+          )
+          ..persistentConnection = !fresh
+          ..headers.addAll(ApiConfig.headers);
     final sent = client.send(request);
     return sent.timeout(
       ApiConfig.timeout,
@@ -708,7 +825,19 @@ class ApiClient {
 
   /// The client that carries a call on [route], and the base URL the call
   /// goes to there.
-  (http.Client, String) _clientFor(_Route route) {
+  (http.Client, String) _clientFor(_Route route, {bool fresh = false}) {
+    if (fresh && route.kind == _RouteKind.direct) {
+      return (_directFresh ??= _newDirect(), ApiConfig.baseUrl);
+    }
+    if (fresh && route.kind == _RouteKind.relay) {
+      return (
+        _relayFreshClients.putIfAbsent(
+          route.relay!,
+          () => _relayFor(route.relay!),
+        ),
+        route.relay!.url,
+      );
+    }
     return switch (route.kind) {
       _RouteKind.direct => (_direct, ApiConfig.baseUrl),
       _RouteKind.tunnel => (

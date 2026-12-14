@@ -131,6 +131,10 @@ class AccountService {
     'fortiva_size_probes_queue',
     'fortiva_delivery_log_queue',
     'fortiva_size_probe_marks',
+    // Which of those networks the size probe found freezing a connection
+    // to us (SizeCut). Same reason; at worst calls there share a
+    // connection again until the next run finds the cut.
+    'fortiva_size_cut_networks',
     // Which relay carried a call and which failed lately, on each network
     // this device was on, by transport and carrier (ApiRelays.memoryKey).
     // It describes this device's networks like the marks above, so it goes
@@ -465,6 +469,7 @@ class AccountService {
     'api_relay_memory',
     'fortiva_success_baseline_days',
     'fortiva_size_probe_marks',
+    'fortiva_size_cut_networks',
   ];
 
   /// Remove every key in [accountPrefKeys], then [networkPrefKeys] again.

@@ -198,6 +198,11 @@ class AppConfigState extends ChangeNotifier {
   /// cannot fetch the config runs no probe. See SizeProbeRunner.
   SizeProbeSettings? get sizeProbe => _config?.sizeProbe;
 
+  /// Whether ApiClient may give each call a connection of its own where
+  /// the size probe found the cut ([AppConfig.apiFreshConnections]). On
+  /// until a config in this run of the app says otherwise.
+  bool get apiFreshConnections => _config?.apiFreshConnections ?? true;
+
   /// Which phones the APN guide is for, from the last config that landed,
   /// in this run of the app or an earlier one. Null, which is off, on a
   /// phone the backend has never answered and after a config that had the

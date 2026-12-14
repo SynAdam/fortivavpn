@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
 import '../api/api_routes.dart';
+import '../api/size_cut.dart';
 import '../data/models/app_config.dart';
 import 'delivery_log.dart';
 import 'door_sweep.dart';
@@ -96,6 +97,7 @@ class SizeProbeRunner {
     DateTime Function()? now,
     String Function()? newId,
     Random? random,
+    Future<void> Function(String network, bool cut)? noteCut,
   }) : _settings = settings,
        _busy = busy,
        _throughTunnel = throughTunnel ?? (() => false),
@@ -108,7 +110,9 @@ class SizeProbeRunner {
        _results = results ?? ReportQueue.sizeProbes(),
        _now = now ?? DateTime.now,
        _newId = newId ?? newAttemptId,
-       _random = random ?? Random();
+       _random = random ?? Random(),
+       _noteCut =
+           noteCut ?? ((network, cut) => SizeCut.note(network, cut: cut));
 
   /// Where the "measured this network at this time" marks live.
   static const marksKey = 'fortiva_size_probe_marks';
@@ -132,6 +136,10 @@ class SizeProbeRunner {
   final DateTime Function() _now;
   final String Function() _newId;
   final Random _random;
+
+  /// Keeps whether the direct route of a finished run showed the cut
+  /// ([SizeCut]), for ApiClient to give each call a fresh connection there.
+  final Future<void> Function(String network, bool cut) _noteCut;
 
   bool _running = false;
 
@@ -217,6 +225,10 @@ class SizeProbeRunner {
         if (stopped) {
           finished = false;
           break;
+        }
+        // Only the phone's own line, measured whole on this network.
+        if (route.name == 'direct') {
+          await _noteCut(network, SizeCut.readingsShowCut(rows));
         }
       }
       // A run cut short by a connect or a change of network is not marked,

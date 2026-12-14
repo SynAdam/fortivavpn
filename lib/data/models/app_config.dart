@@ -249,6 +249,15 @@ class SizeProbeSettings {
   /// How long one transfer gets.
   final Duration timeout;
 
+  /// Whether ApiClient may give each call a connection of its own on a
+  /// network where the probe found the cut (SizeCut), from the block's
+  /// `api_fresh_connections` ([AppConfig.apiFreshConnections]). Read
+  /// whether or not the probe is on, so the backend can turn both off
+  /// together. Only a JSON false turns it off, so a backend that does not
+  /// send it leaves it on.
+  static bool freshConnectionsIn(Object? json) =>
+      !(json is Map && json['api_fresh_connections'] == false);
+
   /// The settings in [json], or null when the probe is off. Read without a
   /// cast, so a bad value turns the probe off and never throws away the
   /// rest of the config. A size that is not a whole number above zero is
@@ -494,6 +503,12 @@ class AppConfig {
   /// [SizeProbeSettings].
   final SizeProbeSettings? sizeProbe;
 
+  /// Whether ApiClient may give each call a connection of its own where
+  /// the size probe found the cut, from the `size_probe` block's
+  /// `api_fresh_connections`, also when the probe is off. On unless the
+  /// backend sends false. See [SizeProbeSettings.freshConnectionsIn].
+  final bool apiFreshConnections;
+
   /// Whether the app records what each connect tap did and sends it to
   /// POST /devices/{id}/connect-traces (ConnectTraces), from the
   /// `connect_trace` block's `enabled`. A missing block is off.
@@ -531,6 +546,7 @@ class AppConfig {
     this.bootstrapMirrors,
     this.deletedDataRetentionDays,
     this.sizeProbe,
+    this.apiFreshConnections = true,
     this.connectTrace = false,
     this.apnGuide,
     this.connectionData = ConnectionData.off,
@@ -566,6 +582,9 @@ class AppConfig {
         json['deleted_data_retention_days'],
       ),
       sizeProbe: SizeProbeSettings.fromJson(json['size_probe']),
+      apiFreshConnections: SizeProbeSettings.freshConnectionsIn(
+        json['size_probe'],
+      ),
       connectTrace: connectTraceOn(json['connect_trace']),
       apnGuide: ApnGuideSettings.fromJson(json['apn_guide']),
       connectionData: ConnectionData.fromJson(json['connection_data']),
@@ -621,7 +640,13 @@ class AppConfig {
       if (bootstrapMirrors != null) 'bootstrap_mirrors': bootstrapMirrors,
       if (deletedDataRetentionDays != null)
         'deleted_data_retention_days': deletedDataRetentionDays,
-      if (sizeProbe case final sizeProbe?) 'size_probe': sizeProbe.toJson(),
+      if (sizeProbe case final sizeProbe?)
+        'size_probe': {
+          ...sizeProbe.toJson(),
+          'api_fresh_connections': apiFreshConnections,
+        }
+      else if (!apiFreshConnections)
+        'size_probe': {'enabled': false, 'api_fresh_connections': false},
       if (connectTrace) 'connect_trace': {'enabled': true},
       if (apnGuide case final apnGuide?) 'apn_guide': apnGuide.toJson(),
       if (psiphon case final psiphon?) 'psiphon': psiphon.toJson(),
