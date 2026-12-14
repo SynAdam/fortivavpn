@@ -10,8 +10,8 @@ config fortiva 'main'
 	# and with the resolvers above left as they are, 1.1.1.3 answers lookups.
 	option block_adult '0'
 	# The country whose sites and addresses go around the tunnel, by its
-	# two-letter code: 'ir' or 'ru', whose lists the router holds. Empty is
-	# off. Another country is off too, and the log says why.
+	# two-letter code, such as 'tr' or 'ae': any country the apps offer.
+	# Empty is off. A code that is no country is off too, and the log says why.
 	option direct_country ''
 	# The WAN device, when the default route's is not the right one.
 	option wan ''

@@ -4,15 +4,22 @@
 // Command geotrim cuts the routing data down to the lists the router's rules
 // may name (config.routing): geoip and geosite "private"; geosite
 // "category-porn", which the setting to block adult content uses; and the
-// lists of the countries a router can send around its tunnel
-// (config/direct.go): geoip "ir" and "ru" and geosite "category-ir" and
-// "category-ru". The full files are 27 MB together and a router has a few
-// tens of megabytes of flash; these lists are a few hundred kilobytes. The
-// other countries' lists are not done yet (router/README.md). It can also
-// write one geosite list as JSON, which the browser extension builds its
-// "go direct" list from.
+// lists of the setting "a country's sites without the VPN"
+// (config/direct.go): every country's geoip list and geosite "category-ir"
+// and "category-ru". The full files are 27 MB together and a router has a
+// few tens of megabytes of flash.
 //
-//	geotrim -in DIR -out DIR                 trimmed geoip.dat and geosite.dat in DIR
+// geoip.dat keeps the private addresses and Iran's and Russia's, the
+// countries most people pick, about 150 KB. Every country's addresses go
+// into a packed file of their own (geopack.CountriesFile), about 1.9 MB,
+// and the router unpacks the one picked into memory (internal/geopack).
+// Each country keeps its IPv4 ranges alone, as the router's tunnel carries
+// IPv4 alone.
+//
+// It can also write one geosite list as JSON, which the browser extension
+// builds its "go direct" list from.
+//
+//	geotrim -in DIR -out DIR                 trimmed geoip.dat and geosite.dat, and countries.dat.gz, in DIR
 //	geotrim -in DIR -domains FILE            CATEGORY-IR's domains as JSON
 package main
 
@@ -28,19 +35,19 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/xtls/xray-core/common/geodata"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/geopack"
 )
 
-// The lists every rule the router's tunnel can have names. router/build.sh
-// runs geotrim with these, and the test builds the tunnel's configuration on
-// what they keep, for each country in routerCountries.
+// The lists geoip.dat and geosite.dat keep. With every country's addresses
+// in geopack.CountriesFile, they hold every list a rule of the router's
+// tunnel can name. router/build.sh runs geotrim with these, and the test
+// builds the tunnel's configuration on what they keep, for every country.
 const (
 	defaultIPs   = "PRIVATE,IR,RU"
 	defaultSites = "PRIVATE,CATEGORY-IR,CATEGORY-RU,CATEGORY-PORN"
 )
-
-// routerCountries are the countries whose lists defaultIPs and defaultSites
-// keep: the ones -direct-country can name on a router.
-var routerCountries = []string{"ir", "ru"}
 
 func main() {
 	in := flag.String("in", "", "directory with the full geoip.dat and geosite.dat")
@@ -89,9 +96,14 @@ func run(in, out string, ips, sites map[string]bool, domainsFile, domainsCode st
 	}
 
 	keptIP := &geodata.GeoIPList{}
+	countries := &geodata.GeoIPList{}
+	every := codes(strings.Join(config.DirectCountries(), ","))
 	for _, e := range ipList.Entry {
 		if ips[strings.ToUpper(e.Code)] {
 			keptIP.Entry = append(keptIP.Entry, ipv4Only(e))
+		}
+		if every[strings.ToUpper(e.Code)] {
+			countries.Entry = append(countries.Entry, ipv4Only(e))
 		}
 	}
 	keptSite := &geodata.GeoSiteList{}
@@ -106,10 +118,16 @@ func run(in, out string, ips, sites map[string]bool, domainsFile, domainsCode st
 	if err := allFound(sites, len(keptSite.Entry), "geosite"); err != nil {
 		return err
 	}
+	if err := allFound(every, len(countries.Entry), "countries"); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
 	if err := save(filepath.Join(out, "geoip.dat"), keptIP); err != nil {
+		return err
+	}
+	if err := geopack.Write(filepath.Join(out, geopack.CountriesFile), countries); err != nil {
 		return err
 	}
 	return save(filepath.Join(out, "geosite.dat"), keptSite)

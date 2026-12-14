@@ -12,6 +12,7 @@ import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/core/state/referral_state.dart';
 import 'package:fortiva_vpn/core/state/server_state.dart';
+import 'package:fortiva_vpn/data/country_names.dart';
 import 'package:fortiva_vpn/data/models/connection_info.dart';
 import 'package:fortiva_vpn/data/models/psiphon_settings.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
@@ -245,6 +246,30 @@ void main() {
     final codes = list.split(RegExp(r'\s+')).where((c) => c.isNotEmpty);
     expect(DirectCountry.codes.map((c) => c.toLowerCase()), codes.toList());
     expect(DirectCountry.codes, hasLength(250));
+  });
+
+  test('the router\'s page offers the same countries, named as the app '
+      'names them in English', () {
+    final page = File(
+      'router/files/www/luci-static/resources/view/fortiva/status.js',
+    ).readAsStringSync();
+    final block = RegExp(
+      r'var DIRECT_COUNTRIES = \{\n(.*?)\n\};',
+      dotAll: true,
+    ).firstMatch(page)!.group(1)!;
+    final offered = {
+      for (final m in RegExp(
+        r"^\t'([a-z]{2})': '((?:[^'\\]|\\.)*)',?$",
+        multiLine: true,
+      ).allMatches(block))
+        m.group(1)!.toUpperCase(): m.group(2)!.replaceAll(r"\'", "'"),
+    };
+    expect(block.split('\n'), hasLength(offered.length));
+    expect(offered.keys.toList()..sort(), DirectCountry.codes);
+    final english = countryNameTables['en']!;
+    for (final code in DirectCountry.codes) {
+      expect(offered[code], english[code], reason: code);
+    }
   });
 
   test('a code is kept in lower case, and anything else is off', () {

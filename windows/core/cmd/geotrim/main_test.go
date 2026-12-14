@@ -14,11 +14,14 @@ import (
 	_ "github.com/xtls/xray-core/main/distro/all"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/geopack"
 )
 
 // The router ships only the trimmed files, so the configuration it runs
 // must start on them: a list a rule names and the files lack makes the core
-// refuse every connect.
+// refuse every connect. Each country the apps offer starts on the data the
+// router reads for it: geoip.dat, or the country unpacked beside it from
+// the packed file (internal/geopack).
 func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 	full, _ := filepath.Abs("../../.assets")
 	if _, err := os.Stat(filepath.Join(full, "geosite.dat")); err != nil {
@@ -29,10 +32,14 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 	if err := run(full, out, codes(defaultIPs), codes(defaultSites), domains, "CATEGORY-IR"); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"geoip.dat", "geosite.dat"} {
+	for f, most := range map[string]int64{"geoip.dat": 1 << 20, "geosite.dat": 1 << 20, geopack.CountriesFile: 3 << 20} {
 		info, err := os.Stat(filepath.Join(out, f))
-		if err != nil || info.Size() > 1<<20 {
-			t.Fatalf("%s: %v, %d bytes", f, err, info.Size())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s: %d bytes", f, info.Size())
+		if info.Size() > most {
+			t.Fatalf("%s: %d bytes, more than %d", f, info.Size(), most)
 		}
 	}
 	var list struct {
@@ -43,11 +50,24 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 		t.Fatalf("the domain list has %d names: %v", len(list.Suffix), err)
 	}
 
-	t.Setenv("XRAY_LOCATION_ASSET", out)
-	// With the setting to block adult content off, and on, and with each
-	// country a router can send around its tunnel.
-	for _, country := range append([]string{""}, routerCountries...) {
-		for _, blockAdult := range []bool{false, true} {
+	// With no country, with each country the apps offer, and with the
+	// setting to block adult content off, and on with no country, with
+	// one geoip.dat holds and with one unpacked.
+	unpacked := filepath.Join(t.TempDir(), "geo")
+	for _, country := range append([]string{""}, config.DirectCountries()...) {
+		dir, err := geopack.Unpack(out, country, unpacked)
+		if err != nil {
+			t.Fatalf("%s: %v", country, err)
+		}
+		if held := country == "" || country == "ir" || country == "ru"; held != (dir == out) {
+			t.Fatalf("%s: read from %s", country, dir)
+		}
+		t.Setenv("XRAY_LOCATION_ASSET", dir)
+		adult := []bool{false}
+		if country == "" || country == "ir" || country == "tr" {
+			adult = append(adult, true)
+		}
+		for _, blockAdult := range adult {
 			built, err := config.BuildWith(context.Background(), config.Request{
 				Link:          "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
 				BlockAdult:    blockAdult,

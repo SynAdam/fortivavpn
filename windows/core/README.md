@@ -524,7 +524,10 @@ does on the router what the app does on a phone.
 Its log sink writes only the core's warnings and errors to stderr, the
 router's system log (`LogSink.QuietCore`), because the core's Info lines
 name every device's connections.
-`cmd/geotrim` cuts the routing data down to the lists the rules name.
+`cmd/geotrim` cuts the routing data down to the lists the rules name, and
+packs every country's addresses into a file of their own;
+`internal/geopack` unpacks the one country the router is set to send
+around its tunnel.
 `cmd/geobuild` builds the iOS app's routing data, the same lists, from
 permissively licensed sources instead of the GPL-3.0 files
 ([`ios/core/geo/README.md`](../../ios/core/geo/README.md)). A change

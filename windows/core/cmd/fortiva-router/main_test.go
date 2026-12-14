@@ -13,6 +13,7 @@ import (
 	"github.com/xtls/xray-core/common/geodata"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/geopack"
 )
 
 // A country whose lists the router's routing data holds is taken; one whose
@@ -46,6 +47,61 @@ func TestTheRouterTakesOnlyACountryItsDataHolds(t *testing.T) {
 		if got != want || (want == "" && code != "" && err == nil) {
 			t.Errorf("heldDirectCountry(%q) = %q, %v; want %q", code, got, err, want)
 		}
+	}
+}
+
+// A country the flash's geoip.dat lacks is unpacked into memory from the
+// packed file of every country, and the core reads the data from there; a
+// country geoip.dat holds is read from the flash, and what an earlier pick
+// unpacked is gone.
+func TestACountryTheFlashLacksIsUnpacked(t *testing.T) {
+	dir := t.TempDir()
+	ips, _ := proto.Marshal(&geodata.GeoIPList{Entry: []*geodata.GeoIP{
+		{Code: "PRIVATE", Cidr: []*geodata.CIDR{{Ip: []byte{10, 0, 0, 0}, Prefix: 8}}},
+		{Code: "IR", Cidr: []*geodata.CIDR{{Ip: []byte{192, 0, 2, 0}, Prefix: 24}}},
+	}})
+	sites, _ := proto.Marshal(&geodata.GeoSiteList{Entry: []*geodata.GeoSite{
+		{Code: "PRIVATE", Domain: []*geodata.Domain{{Type: geodata.Domain_Full, Value: "localhost"}}},
+		{Code: "CATEGORY-IR", Domain: []*geodata.Domain{{Type: geodata.Domain_Domain, Value: "example.ir"}}},
+	}})
+	os.WriteFile(filepath.Join(dir, "geoip.dat"), ips, 0o644)
+	os.WriteFile(filepath.Join(dir, "geosite.dat"), sites, 0o644)
+	err := geopack.Write(filepath.Join(dir, geopack.CountriesFile), &geodata.GeoIPList{Entry: []*geodata.GeoIP{
+		{Code: "DE", Cidr: []*geodata.CIDR{{Ip: []byte{203, 0, 113, 0}, Prefix: 24}}},
+		{Code: "IR", Cidr: []*geodata.CIDR{{Ip: []byte{192, 0, 2, 0}, Prefix: 24}}},
+		{Code: "TR", Cidr: []*geodata.CIDR{{Ip: []byte{198, 51, 100, 0}, Prefix: 24}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unpackDir = filepath.Join(t.TempDir(), "geo")
+	t.Cleanup(func() { unpackDir = filepath.Join(os.TempDir(), "fortiva", "geo") })
+
+	for _, c := range []struct{ code, want, reads string }{
+		{"de", "de", unpackDir},
+		{"TR", "tr", unpackDir},
+		{"ir", "ir", dir},
+		{"", "", dir},
+		{"zz", "", dir},
+	} {
+		t.Setenv("XRAY_LOCATION_ASSET", dir)
+		got, err := directCountryOf(c.code)
+		if got != c.want || (c.want == "" && c.code != "" && err == nil) {
+			t.Fatalf("directCountryOf(%q) = %q, %v; want %q", c.code, got, err, c.want)
+		}
+		if reads := os.Getenv("XRAY_LOCATION_ASSET"); reads != c.reads {
+			t.Fatalf("directCountryOf(%q): the core reads %s, want %s", c.code, reads, c.reads)
+		}
+		if _, err := os.Stat(unpackDir); (c.reads == unpackDir) != (err == nil) {
+			t.Fatalf("directCountryOf(%q): %s is there: %v", c.code, unpackDir, err == nil)
+		}
+	}
+
+	// An older package has no packed file: only geoip.dat's countries.
+	os.Remove(filepath.Join(dir, geopack.CountriesFile))
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
+	if got, err := directCountryOf("de"); got != "" || err == nil {
+		t.Fatalf("without %s: directCountryOf(de) = %q, %v", geopack.CountriesFile, got, err)
 	}
 }
 

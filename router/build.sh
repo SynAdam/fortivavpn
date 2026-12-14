@@ -108,7 +108,8 @@ log "fortiva-router $version, $relay_count built-in relays"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The routing data, cut to the lists the tunnel's rules name.
+# The routing data, cut to the lists the tunnel's rules name, and every
+# country's addresses packed (countries.dat.gz).
 (cd "$core" && go run ./cmd/geotrim -in .assets -out "$work/geo")
 
 dist="$PWD/dist"
@@ -151,7 +152,7 @@ for t in "${targets[@]}"; do
   mkdir -p "$tree/usr/lib/fortiva" "$tree/usr/share/fortiva"
   wc -c < "$bin" | tr -d ' ' > "$tree/usr/lib/fortiva/fortiva.size"
   gzip -9 -n -c "$bin" > "$tree/usr/lib/fortiva/fortiva.gz"
-  cp "$work/geo/geoip.dat" "$work/geo/geosite.dat" "$tree/usr/share/fortiva/"
+  cp "$work/geo/geoip.dat" "$work/geo/geosite.dat" "$work/geo/countries.dat.gz" "$tree/usr/share/fortiva/"
   cp "$root/LICENSE" "$tree/usr/share/fortiva/LICENSE"
   echo "$version" > "$tree/usr/share/fortiva/VERSION"
   # Modes of their own, whatever the builder's umask. Root's tar gives an

@@ -43,6 +43,7 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/geopack"
 )
 
 // version is set by router/build.sh from the app's version in pubspec.yaml.
@@ -115,7 +116,7 @@ func run(args []string) error {
 	xlog.RegisterHandler(logs)
 
 	resolvers := routerDNS(*dns, *blockAdult)
-	country, err := heldDirectCountry(*directCountry)
+	country, err := directCountryOf(*directCountry)
 	if err != nil {
 		logs.Printf("[router] -direct-country %q is off: %v", *directCountry, err)
 	}
@@ -319,11 +320,32 @@ func routerDNS(dns string, blockAdult bool) []string {
 	return list
 }
 
-// heldDirectCountry is the country of -direct-country when the router's
-// routing data holds every list its rules name, else "". The router ships
-// the lists of a few countries only (cmd/geotrim), and the core refuses a
-// configuration that names a list its files lack, so a country without
-// them would stop every connect. The error says why it is "".
+// unpackDir is where the addresses of a country the flash's geoip.dat
+// lacks are unpacked (internal/geopack): memory, as /tmp is on OpenWrt,
+// never the flash. remove.sh deletes /tmp/fortiva.
+var unpackDir = filepath.Join(os.TempDir(), "fortiva", "geo")
+
+// directCountryOf unpacks the addresses of -direct-country when the flash's
+// geoip.dat lacks them, points the core at the data that holds them, and
+// returns the country, or "" and why it is off.
+func directCountryOf(code string) (string, error) {
+	dir, unpackErr := geopack.Unpack(os.Getenv("XRAY_LOCATION_ASSET"), code, unpackDir)
+	if err := os.Setenv("XRAY_LOCATION_ASSET", dir); err != nil {
+		return "", err
+	}
+	country, err := heldDirectCountry(code)
+	if err != nil && unpackErr != nil {
+		err = fmt.Errorf("%w (%v)", err, unpackErr)
+	}
+	return country, err
+}
+
+// heldDirectCountry is the country of -direct-country when the routing data
+// the core reads holds every list its rules name, else "". The router ships
+// every country's lists (cmd/geotrim), but the core refuses a configuration
+// that names a list its files lack, so a country whose list is missing (a
+// code the apps do not offer, or one that could not be unpacked) would
+// stop every connect. The error says why it is "".
 func heldDirectCountry(code string) (string, error) {
 	if strings.TrimSpace(code) == "" {
 		return "", nil

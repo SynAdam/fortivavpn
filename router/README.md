@@ -65,9 +65,10 @@ internet device, when the default route's is not the right one). With
 `block_adult` on and `dns` left at 1.1.1.1, lookups go to 1.1.1.3, which
 answers no adult name. `direct_country` (empty, off, by default) is the
 app's setting "a country's sites without the VPN" (see the root README):
-`ir` or `ru` sends that country's sites and addresses out through the WAN,
-not through the tunnel. The router takes only those two, because its data
-holds only their lists; the program logs and ignores any other code. A test points the
+a country's two-letter code, such as `tr` or `ae`, sends that country's
+sites and addresses out through the WAN, not through the tunnel. It takes
+every country the apps offer, and the LuCI page lists them all by their
+English names; the program logs and ignores a code that is no country. A test points the
 router at another backend by writing its URL to `/etc/fortiva/api`, a file
 only root can write; the settings page and its ACL cannot reach it.
 
@@ -150,6 +151,20 @@ The package around it:
   private addresses and names, and Iran's and Russia's addresses (IPv4
   only, as the router keeps IPv6 out of the tunnel) and site lists, for
   `direct_country`.
+- `/usr/share/fortiva/countries.dat.gz` holds every country's IPv4
+  addresses, packed: 1.9 MB instead of 5.6 MB. When `direct_country` names
+  a country `geoip.dat` lacks, the program unpacks that country's list
+  alone into memory, with `geoip.dat`'s lists and a copy of `geosite.dat`,
+  in `/tmp/fortiva/geo`, and the core reads the data from there
+  (`internal/geopack`). It does this at every start and takes nothing else
+  from the file; a country `geoip.dat` holds, or none, removes the folder.
+  On a Mac the unpacking takes under 50 ms. The country's list is the only
+  memory it costs: about 2,000 to 3,000 ranges for most countries, which
+  cost what Iran's do, and 177,000 for the United States, the largest.
+  With the United States the program holds about 3 MB more once the core
+  has started, but for a moment while the core builds its matcher it takes
+  about 50 MB more than with Iran (80 MB in all, on a 64-bit Mac). A router
+  has at least 256 MB, so this fits.
 - LuCI: `www/luci-static/resources/view/fortiva/status.js`, its menu entry
   and its rpcd ACL. The page reads `fortiva status`, so the page and the
   command line always agree.
@@ -242,12 +257,11 @@ them.
   OpenWrt.
 - The LuCI page is in English only. It can take all 18 languages through
   LuCI's own translation files.
-- `direct_country` for every country, as the apps offer. The router's
-  flash holds Iran's and Russia's lists only: every country's IPv4 ranges
-  would add about 6 MB, more than many routers have free. It could fetch
-  the one list picked from the backend when it is set.
 - Trying `direct_country` on a router. The Go tests start the core with
-  each of the two lists on the trimmed data; `test/e2e.sh` does not set it.
+  every country's lists on the data the router reads for it, unpacked as
+  the router unpacks them; `test/e2e.sh` does not set it. The memory the
+  United States costs while the core starts (see "How it works") is
+  measured on a Mac only.
 - Choosing which devices on the network use Fortiva. Today every device
   does.
 - Choosing a location, as the app and the browser extension can. The page
