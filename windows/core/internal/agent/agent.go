@@ -42,6 +42,9 @@ type Options struct {
 	// BlockAdult is the setting to block adult content
 	// (config.Request.BlockAdult).
 	BlockAdult bool
+	// DirectCountry is the country whose sites go around the tunnel, or ""
+	// (config.Request.DirectCountry).
+	DirectCountry string
 	// Network names the WAN's kind ("ethernet", "mobile", "wifi").
 	Network func() string
 	// Liveness fetches a page through the tunnel every LivenessEvery, and a
@@ -449,6 +452,7 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 		p := ordered[chosen]
 		req := Request(ordered, chosen, results, a.o.DNS)
 		req.BlockAdult = a.o.BlockAdult
+		req.DirectCountry = a.o.DirectCountry
 		a.o.Logf("[agent] connecting through %s on server %d with %d standby doors", p.Door, p.ServerID, len(req.Alternates))
 		st, err := a.o.Tunnel.Connect(req)
 		if err == nil {

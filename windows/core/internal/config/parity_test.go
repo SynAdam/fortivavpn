@@ -57,6 +57,7 @@ type parityInput struct {
 	Penalties      []json.Number       `json:"penalties"`
 	DoorOutbounds  []json.RawMessage   `json:"doorOutbounds"`
 	BlockAdult     bool                `json:"block_adult"`
+	DirectCountry  string              `json:"direct_country"`
 	DNS            string              `json:"dns"`
 	OwnDoors       []int               `json:"own_doors"`
 	MoveBackEveryS *int                `json:"move_back_every_s"`
@@ -217,8 +218,9 @@ func readParity() (parityData, error) {
 
 // connectParams is what the desktop app sends the service for this connect.
 // lib/services/desktop_tunnel.dart passes link, alternates, exits,
-// penalties, dns, blockAdult, doorOutbounds, own_doors (as ownDoors) and
-// move_back_every_s (as moveBackEverySec) on from the app's connect call.
+// penalties, dns, blockAdult, direct_country (as directCountry),
+// doorOutbounds, own_doors (as ownDoors) and move_back_every_s (as
+// moveBackEverySec) on from the app's connect call.
 // The app sends each door outbound as JSON text, "" for a door without one,
 // and none at all when no door has one.
 func connectParams(in parityInput) ([]byte, error) {
@@ -237,6 +239,9 @@ func connectParams(in parityInput) ([]byte, error) {
 	}
 	if in.BlockAdult {
 		params["blockAdult"] = true
+	}
+	if in.DirectCountry != "" {
+		params["directCountry"] = in.DirectCountry
 	}
 	outbounds, err := doorOutboundTexts(in.DoorOutbounds)
 	if err != nil {
@@ -671,7 +676,7 @@ func TestParityNoticesEachComparedField(t *testing.T) {
 			rules[0], rules[2] = rules[2], rules[0]
 			return nil
 		}},
-		{"rule", reality, set("routing.rules[5].domain", []any{"domain:ir"})},
+		{"rule", reality, set("routing.rules[4].domain", []any{"domain:ir"})},
 		{"routing domainStrategy", reality, set("routing.domainStrategy", "IPIfNonMatch")},
 		{"resolver", reality, set("dns.servers[0]", "1.0.0.1")},
 		{"sniffing", reality, set("inbounds[0].sniffing.routeOnly", false)},

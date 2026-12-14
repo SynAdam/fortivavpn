@@ -63,7 +63,11 @@ default: known adult sites do not open on the network while Fortiva is
 connected; see "Blocking adult content" in the root README), and `wan` (the
 internet device, when the default route's is not the right one). With
 `block_adult` on and `dns` left at 1.1.1.1, lookups go to 1.1.1.3, which
-answers no adult name. A test points the
+answers no adult name. `direct_country` (empty, off, by default) is the
+app's setting "a country's sites without the VPN" (see the root README):
+`ir` or `ru` sends that country's sites and addresses out through the WAN,
+not through the tunnel. The router takes only those two, because its data
+holds only their lists; the program logs and ignores any other code. A test points the
 router at another backend by writing its URL to `/etc/fortiva/api`, a file
 only root can write; the settings page and its ACL cannot reach it.
 
@@ -140,9 +144,12 @@ The package around it:
   starts, and so does the service before it starts the program, so a crash
   or a kill cannot leave the lookups on a tunnel that is gone.
 - `/usr/share/fortiva/geoip.dat` and `geosite.dat` hold only the lists the
-  routing rules use (`cmd/geotrim`): 170 KB instead of 27 MB. 129 KB of it
+  routing rules use (`cmd/geotrim`): 280 KB instead of 27 MB. 129 KB of it
   is the list `block_adult` uses (43 KB in the packed download), and the
-  program holds about 1.3 MB more memory while that is on.
+  program holds about 1.3 MB more memory while that is on. The rest is
+  private addresses and names, and Iran's and Russia's addresses (IPv4
+  only, as the router keeps IPv6 out of the tunnel) and site lists, for
+  `direct_country`.
 - LuCI: `www/luci-static/resources/view/fortiva/status.js`, its menu entry
   and its rpcd ACL. The page reads `fortiva status`, so the page and the
   command line always agree.
@@ -235,6 +242,12 @@ them.
   OpenWrt.
 - The LuCI page is in English only. It can take all 18 languages through
   LuCI's own translation files.
+- `direct_country` for every country, as the apps offer. The router's
+  flash holds Iran's and Russia's lists only: every country's IPv4 ranges
+  would add about 6 MB, more than many routers have free. It could fetch
+  the one list picked from the backend when it is set.
+- Trying `direct_country` on a router. The Go tests start the core with
+  each of the two lists on the trimmed data; `test/e2e.sh` does not set it.
 - Choosing which devices on the network use Fortiva. Today every device
   does.
 - Choosing a location, as the app and the browser extension can. The page

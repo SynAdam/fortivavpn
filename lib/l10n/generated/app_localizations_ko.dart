@@ -154,6 +154,31 @@ class SKo extends S {
       'Fortiva가 연결되어 있는 동안 알려진 성인 사이트가 열리지 않습니다. 이 설정을 바꾸면 Fortiva가 다시 연결됩니다.';
 
   @override
+  String get directCountryTitle => '한 국가의 사이트는 VPN 없이';
+
+  @override
+  String get directCountrySubtitle =>
+      '선택한 국가의 사이트와 주소는 Fortiva를 거치지 않고 바로 열립니다. 더 빨리 열리고, 해외 방문자를 막는 사이트도 쓸 수 있으며, 할당량도 쓰지 않습니다. 인터넷 서비스 제공업체가 이 방문을 볼 수 있습니다. 나머지는 모두 Fortiva를 거칩니다.';
+
+  @override
+  String get directCountryOff => '끔';
+
+  @override
+  String get directCountryOffDetail => '모두 Fortiva를 거칩니다';
+
+  @override
+  String get directCountryPickTitle => '국가 선택';
+
+  @override
+  String get directCountrySearch => '국가 검색';
+
+  @override
+  String get directCountryDeviceRegion => '이 기기의 지역';
+
+  @override
+  String get directCountryNoMatch => '일치하는 국가가 없습니다';
+
+  @override
   String get about => '소개';
 
   @override

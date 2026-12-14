@@ -279,14 +279,17 @@ else
 fi
 
 # Anything routed direct is traffic leaving outside the tunnel, so it has to
-# be a deliberate choice rather than a leftover. Iran is now the deliberate
-# choice (#40): Iranian traffic goes direct, which is faster and does not
-# spend the daily allowance on traffic that never needed the tunnel.
-if echo "$RULES" | grep -q 'geoip:ir' && echo "$RULES" | grep -q 'geosite:category-ir'; then
-  ok "Iranian traffic routed direct, as decided in issue #40"
+# be a deliberate choice rather than a leftover. The stored preset is LAN
+# (lan-v1): private addresses and names only. A country's sites go direct
+# only when the person picks one under "A country's sites without the VPN";
+# DirectCountry.kt adds those rules when the tunnel starts, so they are never
+# in this stored ruleset. Iran went direct for everyone until that setting.
+OTHER_DIRECT="$(echo "$RULES" | tr ' ' '\n' | grep -vE '^(geoip:private|geosite:private)?$' | tr '\n' ' ')"
+if [ -z "$OTHER_DIRECT" ]; then
+  ok "the stored preset sends only local traffic direct"
 else
-  bad "the Iran preset is not live: $RULES" \
-      "WHITE_IRAN is the default; check ROUTING_PRESET_VERSION re-seeded"
+  bad "the stored preset sends more than local traffic direct: $OTHER_DIRECT" \
+      "LAN is the default; check ROUTING_PRESET_VERSION re-seeded"
 fi
 
 # China is the preset this app started on and must never come back: it sends

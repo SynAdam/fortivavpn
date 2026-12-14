@@ -154,6 +154,31 @@ class SEn extends S {
       'Known adult sites do not open while Fortiva is connected. Changing this reconnects Fortiva.';
 
   @override
+  String get directCountryTitle => 'A country\'s sites without the VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Sites and addresses in the country you pick open directly, not through Fortiva. They load faster, sites that refuse visitors from abroad work, and they do not use your allowance. Your internet provider can see these visits. Everything else stays in Fortiva.';
+
+  @override
+  String get directCountryOff => 'Off';
+
+  @override
+  String get directCountryOffDetail => 'Everything goes through Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Choose a country';
+
+  @override
+  String get directCountrySearch => 'Search countries';
+
+  @override
+  String get directCountryDeviceRegion => 'This device\'s region';
+
+  @override
+  String get directCountryNoMatch => 'No country matches';
+
+  @override
   String get about => 'About';
 
   @override

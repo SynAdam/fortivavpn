@@ -17,7 +17,8 @@ class PsiphonDnsTest {
     private fun template(): V2rayConfig {
         val text = File("src/main/assets/v2ray_config.json").readText()
         val config = Gson().fromJson(text, V2rayConfig::class.java)
-        // What getDns and the Iran preset put in, in the order they do.
+        // What getDns and getRouting put in with Iran's sites direct, in
+        // the order they do.
         config.dns = V2rayConfig.DnsBean(
             servers = arrayListOf(
                 "1.1.1.1",
@@ -57,7 +58,7 @@ class PsiphonDnsTest {
         assertEquals("dns-out", first.outboundTag)
         // Every other rule is still there, in its order: the resolver's own
         // queries to 1.1.1.1:53 still go to the proxy, the UDP/443 block
-        // and the Iran-direct rule stay.
+        // and the country's direct rule stay.
         assertEquals(before, config.routing.rules.drop(1))
     }
 

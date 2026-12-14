@@ -154,6 +154,31 @@ class SRu extends S {
       'Известные сайты для взрослых не открываются, пока есть подключение через Fortiva. При изменении этой настройки Fortiva переподключается.';
 
   @override
+  String get directCountryTitle => 'Сайты одной страны без VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Сайты и адреса выбранной страны открываются напрямую, не через Fortiva. Они загружаются быстрее, работают сайты, которые не пускают посетителей из-за рубежа, и они не расходуют ваш лимит. Ваш интернет-провайдер видит эти посещения. Всё остальное идёт через Fortiva.';
+
+  @override
+  String get directCountryOff => 'Выключено';
+
+  @override
+  String get directCountryOffDetail => 'Всё идёт через Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Выберите страну';
+
+  @override
+  String get directCountrySearch => 'Поиск страны';
+
+  @override
+  String get directCountryDeviceRegion => 'Регион этого устройства';
+
+  @override
+  String get directCountryNoMatch => 'Страна не найдена';
+
+  @override
   String get about => 'О приложении';
 
   @override

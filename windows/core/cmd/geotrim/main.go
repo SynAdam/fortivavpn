@@ -1,12 +1,16 @@
 // Copyright (C) 2026 The Fortiva Authors. GPL-3.0-or-later, with the
 // additional terms under section 7 in LICENSING.md.
 
-// Command geotrim cuts the routing data down to the lists the tunnel's rules
-// name (config.routing): geoip "private" and "ir", geosite "private",
-// "category-ir" and "category-porn", which the setting to block adult content
-// uses. The full files are 27 MB together and a router has a few tens of
-// megabytes of flash; the lists the rules use are a few hundred kilobytes. It can also write one geosite list as JSON, which the browser
-// extension builds its "go direct" list from.
+// Command geotrim cuts the routing data down to the lists the router's rules
+// may name (config.routing): geoip and geosite "private"; geosite
+// "category-porn", which the setting to block adult content uses; and the
+// lists of the countries a router can send around its tunnel
+// (config/direct.go): geoip "ir" and "ru" and geosite "category-ir" and
+// "category-ru". The full files are 27 MB together and a router has a few
+// tens of megabytes of flash; these lists are a few hundred kilobytes. The
+// other countries' lists are not done yet (router/README.md). It can also
+// write one geosite list as JSON, which the browser extension builds its
+// "go direct" list from.
 //
 //	geotrim -in DIR -out DIR                 trimmed geoip.dat and geosite.dat in DIR
 //	geotrim -in DIR -domains FILE            CATEGORY-IR's domains as JSON
@@ -26,13 +30,17 @@ import (
 	"github.com/xtls/xray-core/common/geodata"
 )
 
-// The lists every rule the tunnel can have names. router/build.sh runs geotrim
-// with these, and the test builds the tunnel's configuration on what they
-// keep.
+// The lists every rule the router's tunnel can have names. router/build.sh
+// runs geotrim with these, and the test builds the tunnel's configuration on
+// what they keep, for each country in routerCountries.
 const (
-	defaultIPs   = "PRIVATE,IR"
-	defaultSites = "PRIVATE,CATEGORY-IR,CATEGORY-PORN"
+	defaultIPs   = "PRIVATE,IR,RU"
+	defaultSites = "PRIVATE,CATEGORY-IR,CATEGORY-RU,CATEGORY-PORN"
 )
+
+// routerCountries are the countries whose lists defaultIPs and defaultSites
+// keep: the ones -direct-country can name on a router.
+var routerCountries = []string{"ir", "ru"}
 
 func main() {
 	in := flag.String("in", "", "directory with the full geoip.dat and geosite.dat")
@@ -83,7 +91,7 @@ func run(in, out string, ips, sites map[string]bool, domainsFile, domainsCode st
 	keptIP := &geodata.GeoIPList{}
 	for _, e := range ipList.Entry {
 		if ips[strings.ToUpper(e.Code)] {
-			keptIP.Entry = append(keptIP.Entry, e)
+			keptIP.Entry = append(keptIP.Entry, ipv4Only(e))
 		}
 	}
 	keptSite := &geodata.GeoSiteList{}
@@ -105,6 +113,23 @@ func run(in, out string, ips, sites map[string]bool, domainsFile, domainsCode st
 		return err
 	}
 	return save(filepath.Join(out, "geosite.dat"), keptSite)
+}
+
+// ipv4Only is a country's list with its IPv4 prefixes alone. The router's
+// tunnel carries IPv4 alone (engine/ipv6_linux.go), so the rest would take
+// flash and match nothing. The private list keeps its IPv6 prefixes, as it
+// always has.
+func ipv4Only(e *geodata.GeoIP) *geodata.GeoIP {
+	if strings.EqualFold(e.Code, "PRIVATE") {
+		return e
+	}
+	out := &geodata.GeoIP{Code: e.Code, ReverseMatch: e.ReverseMatch}
+	for _, c := range e.Cidr {
+		if len(c.Ip) == 4 {
+			out.Cidr = append(out.Cidr, c)
+		}
+	}
+	return out
 }
 
 // allFound refuses a trimmed file that lacks a list a rule names: the core

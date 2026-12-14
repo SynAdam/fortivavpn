@@ -44,21 +44,28 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 	}
 
 	t.Setenv("XRAY_LOCATION_ASSET", out)
-	// With the setting to block adult content off, and on.
-	for _, blockAdult := range []bool{false, true} {
-		built, err := config.BuildWith(context.Background(), config.Request{
-			Link:       "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
-			BlockAdult: blockAdult,
-		}, func(context.Context, string) ([]netip.Addr, error) { return nil, nil }, config.RouterAdapter)
-		if err != nil {
-			t.Fatal(err)
+	// With the setting to block adult content off, and on, and with each
+	// country a router can send around its tunnel.
+	for _, country := range append([]string{""}, routerCountries...) {
+		for _, blockAdult := range []bool{false, true} {
+			built, err := config.BuildWith(context.Background(), config.Request{
+				Link:          "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
+				BlockAdult:    blockAdult,
+				DirectCountry: country,
+			}, func(context.Context, string) ([]netip.Addr, error) { return nil, nil }, config.RouterAdapter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(built.Config)
+			if country != "" && !strings.Contains(string(raw), "geoip:"+country) {
+				t.Fatalf("%s: the rules do not name its addresses", country)
+			}
+			inst, err := core.StartInstance("json", raw)
+			if err != nil {
+				t.Fatalf("country %q, blockAdult %v: the core refused the router's rules on the trimmed data: %v", country, blockAdult, err)
+			}
+			_ = inst.Close()
 		}
-		raw, _ := json.Marshal(built.Config)
-		inst, err := core.StartInstance("json", raw)
-		if err != nil {
-			t.Fatalf("blockAdult %v: the core refused the router's rules on the trimmed data: %v", blockAdult, err)
-		}
-		_ = inst.Close()
 	}
 }
 

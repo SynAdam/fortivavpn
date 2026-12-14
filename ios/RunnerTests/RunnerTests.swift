@@ -96,6 +96,11 @@ final class FakeTunnel: TunnelControlling {
     func statusWord(completion: @escaping (String) -> Void) { completion("disconnected") }
     func vpnPermission(completion: @escaping (Bool) -> Void) { completion(true) }
     func setBlockAdult(_ on: Bool, completion: @escaping () -> Void) { completion() }
+    var directCountries: [String?] = []
+    func setDirectCountry(_ code: String?, completion: @escaping () -> Void) {
+        directCountries.append(code)
+        completion()
+    }
 
     var forgets = 0
     var forgetError: FlutterError?
@@ -201,6 +206,7 @@ func dartConnectArguments() -> [String: Any] {
         "move_back_every_s": 600,
         "dns": "9.9.9.9, 9.9.9.9,149.112.112.112",
         "block_adult": true,
+        "direct_country": "ru",
         "take_slot": true,
         "session_sample_ms": 5000,
         "session_stall_ms": 0,
@@ -245,6 +251,7 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(request["penalties"] as? [Int], [0, 1500])
         XCTAssertEqual(request["dns"] as? [String], ["9.9.9.9", "9.9.9.9", "149.112.112.112"])
         XCTAssertEqual(request["blockAdult"] as? Bool, true)
+        XCTAssertEqual(request["directCountry"] as? String, "ru")
         XCTAssertEqual(request["ownDoors"] as? [Int], [1])
         XCTAssertEqual(request["moveBackEverySec"] as? Int, 600)
         XCTAssertEqual(request["sessionSampleMs"] as? Int, 5000)
@@ -255,7 +262,7 @@ final class PayloadTests: XCTestCase {
         // Every key is a field of the core's config.Request, which refuses
         // any other.
         let fields: Set<String> = ["link", "alternates", "exits", "penalties", "dns", "blockAdult",
-                                   "doorOutbounds", "ownDoors", "moveBackEverySec", "sessionSampleMs",
+                                   "directCountry", "doorOutbounds", "ownDoors", "moveBackEverySec", "sessionSampleMs",
                                    "sessionStallMs", "sessionBusyBytes"]
         XCTAssertTrue(Set(request.keys).isSubset(of: fields), "\(request.keys)")
     }
@@ -312,6 +319,22 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(on.coreRequest["dns"] as? [String], ["9.9.9.9"])
         XCTAssertFalse(on.settingBlockAdult(false).blockAdult)
         XCTAssertNil(on.settingBlockAdult(false).coreRequest["blockAdult"])
+    }
+
+    func testTheDirectCountryIsOffUntilOneIsPicked() throws {
+        let payload = try XCTUnwrap(TunnelPayload(arguments: ["link": testLink, "block_adult": true]))
+        XCTAssertNil(payload.directCountry)
+        XCTAssertNil(payload.coreRequest["directCountry"])
+        let iran = payload.settingDirectCountry("IR")
+        XCTAssertEqual(iran.directCountry, "ir")
+        XCTAssertEqual(iran.coreRequest["directCountry"] as? String, "ir")
+        XCTAssertTrue(iran.blockAdult)
+        XCTAssertNil(iran.settingDirectCountry(nil).coreRequest["directCountry"])
+        // Not a code: the setting stays off, and the stored payload drops it.
+        let bad = iran.settingDirectCountry("iran")
+        XCTAssertNil(bad.directCountry)
+        XCTAssertNil(bad.arguments["direct_country"])
+        XCTAssertNil(TunnelPayload(arguments: ["link": testLink, "direct_country": "1r"])?.directCountry)
     }
 }
 
@@ -3701,6 +3724,15 @@ final class ChannelTests: XCTestCase {
         XCTAssertNil(call(channel, "disconnect", ["reason": "Something else"]))
         XCTAssertEqual(tunnel.stops, [.user, .allowance, .update, .accountDeleted, .stalled, .failed, .restart,
                                       .other, .other])
+    }
+
+    /// Dart sends the country picked, or nothing for off.
+    func testTheDirectCountryReachesTheTunnel() {
+        let tunnel = FakeTunnel()
+        let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
+        XCTAssertNil(call(channel, "setDirectCountry", ["country": "tr"]))
+        XCTAssertNil(call(channel, "setDirectCountry", ["country": NSNull()]))
+        XCTAssertEqual(tunnel.directCountries, ["tr", nil])
     }
 
     /// After the account is deleted the app asks once; a failure reaches

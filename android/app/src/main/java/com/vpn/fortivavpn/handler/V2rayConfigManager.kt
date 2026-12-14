@@ -200,7 +200,7 @@ object V2rayConfigManager {
      *   (`tcp://1.1.1.1`). The rule that sends port 53 at that address to
      *   `proxy` then carries the core's own queries through the proxy.
      *
-     * The Iran-direct rules, the UDP/443 block, sniffing and the counters
+     * The direct rules, the UDP/443 block, sniffing and the counters
      * are left as they are. Other UDP is lost through this proxy, and that
      * is accepted.
      */
@@ -737,6 +737,11 @@ object V2rayConfigManager {
             rulesetItems?.forEach { key ->
                 getRoutingUserRule(key, v2rayConfig)
             }
+
+            // The country whose sites go around the tunnel, when the person
+            // picked one: its names, then its addresses, after the preset's
+            // private rules (DirectCountry).
+            v2rayConfig.routing.rules.addAll(DirectCountry.rules(SettingsManager.directCountry()))
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to configure routing", e)
             return false
@@ -754,8 +759,8 @@ object V2rayConfigManager {
     //
     // If staging failed, these literals stand in for the private-network
     // token, which is the one geo rule that needs no database because those
-    // ranges are fixed. Every other token is dropped, which costs the Iran
-    // bypass preset but keeps the tunnel starting.
+    // ranges are fixed. Every other token is dropped, which leaves a picked
+    // country only its top-level domain but keeps the tunnel starting.
     private val PRIVATE_IP_RANGES = arrayListOf(
         "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
         "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16",
@@ -778,8 +783,8 @@ object V2rayConfigManager {
     private fun stripGeoAssetRules(context: Context, v2rayConfig: V2rayConfig) {
         if (SettingsManager.geoAssetsAvailable(context)) {
             // The core can resolve every token itself. Leaving them intact is
-            // the whole point of shipping the databases: geoip:ir and
-            // geosite:category-ir are what keep Iranian traffic off the
+            // the whole point of shipping the databases: a picked country's
+            // geoip and geosite lists are what keep its traffic off the
             // tunnel and out of the user's daily allowance.
             return
         }
@@ -872,6 +877,11 @@ object V2rayConfigManager {
      */
     private fun getUserRule2Domain(tag: String): ArrayList<String> {
         val domain = ArrayList<String>()
+        // The picked country's names go direct too (getRouting), so the
+        // domestic resolver answers them, as it answers the preset's.
+        if (tag == AppConfig.TAG_DIRECT) {
+            domain.addAll(DirectCountry.names(SettingsManager.directCountry()))
+        }
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
         rulesetItems?.forEach { key ->

@@ -154,6 +154,31 @@ class SFa extends S {
       'سایت‌های شناخته‌شدهٔ بزرگسالان تا وقتی فورتیوا وصل است باز نمی‌شوند. با تغییر این گزینه، فورتیوا دوباره وصل می‌شود.';
 
   @override
+  String get directCountryTitle => 'سایت‌های یک کشور بدون VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'سایت‌ها و آدرس‌های کشوری که انتخاب می‌کنید مستقیم باز می‌شوند و از فورتیوا رد نمی‌شوند. سریع‌تر باز می‌شوند، سایت‌هایی که بازدیدکنندهٔ خارج از کشور را نمی‌پذیرند هم کار می‌کنند و از سهمیهٔ شما کم نمی‌شوند. ارائه‌دهندهٔ اینترنت شما این بازدیدها را می‌بیند. بقیهٔ ترافیک از فورتیوا رد می‌شود.';
+
+  @override
+  String get directCountryOff => 'خاموش';
+
+  @override
+  String get directCountryOffDetail => 'همه چیز از فورتیوا رد می‌شود';
+
+  @override
+  String get directCountryPickTitle => 'انتخاب کشور';
+
+  @override
+  String get directCountrySearch => 'جستجوی کشور';
+
+  @override
+  String get directCountryDeviceRegion => 'منطقهٔ این دستگاه';
+
+  @override
+  String get directCountryNoMatch => 'کشوری پیدا نشد';
+
+  @override
   String get about => 'درباره';
 
   @override

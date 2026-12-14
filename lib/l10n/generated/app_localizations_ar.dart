@@ -154,6 +154,31 @@ class SAr extends S {
       'لا تُفتح مواقع البالغين المعروفة ما دامت Fortiva متصلة. عند تغيير هذا الخيار تعيد Fortiva الاتصال.';
 
   @override
+  String get directCountryTitle => 'مواقع بلد واحد دون VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'تُفتح المواقع والعناوين في البلد الذي تختاره مباشرةً، لا عبر Fortiva. تُحمَّل أسرع، وتعمل المواقع التي ترفض الزوار من الخارج، ولا تُحتسب من حصتك. يستطيع مزود الإنترنت رؤية هذه الزيارات. يبقى كل ما عدا ذلك في Fortiva.';
+
+  @override
+  String get directCountryOff => 'متوقف';
+
+  @override
+  String get directCountryOffDetail => 'يمر كل شيء عبر Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'اختر بلدًا';
+
+  @override
+  String get directCountrySearch => 'البحث عن بلد';
+
+  @override
+  String get directCountryDeviceRegion => 'منطقة هذا الجهاز';
+
+  @override
+  String get directCountryNoMatch => 'لا يوجد بلد مطابق';
+
+  @override
   String get about => 'حول';
 
   @override

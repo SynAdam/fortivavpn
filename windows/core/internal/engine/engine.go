@@ -543,7 +543,7 @@ func (e *Engine) prepare(ctx context.Context, req config.Request, run *attemptRu
 	}
 	if err != nil && grouped {
 		e.opts.Logs.Printf("[engine] door group refused, trying the chosen door alone: %v", err)
-		single := config.Request{Link: req.Link, DNS: req.DNS, BlockAdult: req.BlockAdult}
+		single := config.Request{Link: req.Link, DNS: req.DNS, BlockAdult: req.BlockAdult, DirectCountry: req.DirectCountry}
 		var again *config.Built
 		if again, err = build(single); err == nil {
 			built = again

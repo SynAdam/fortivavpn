@@ -75,7 +75,10 @@ differences that come from how the platforms work:
   lookup to the VPN's resolver. Windows asks the resolvers of every network
   at the same time and takes the first answer, which is usually the
   physical network's own, so a filter refuses lookups anywhere but the
-  tunnel.
+  tunnel. So with a country picked under "A country's sites without the
+  VPN" (`Request.DirectCountry`, [`internal/config/direct.go`](internal/config/direct.go)),
+  its names are looked up through the tunnel too, and only the connection
+  goes direct; Android asks its domestic resolver for them.
 - **Nothing depends on the core's process-wide tables.** Every Xray instance
   overwrites two of them when it starts: the resolver dialers use for a host
   name, and the outbounds a `dialerProxy` is looked up in. Android runs its
@@ -361,7 +364,8 @@ loads over IPv4, that a closed tunnel closes its copy, that a panic after
 the inbound is in closes the tunnel, and that five starts on one descriptor
 each carry traffic. Two cases need addresses a test may not name and are
 left to the device tests: a lookup to a resolver the app did not set, and
-an address of geoip:ir going direct. `tunfd_root_darwin_test.go`
+an address of the country picked under "A country's sites without the VPN"
+going direct. `tunfd_root_darwin_test.go`
 does the same on a real utun, as root:
 `sudo FORTIVA_UTUN_TEST=1 go test ./internal/engine -run Utun` (with the
 `-modfile` and `-tags` above for the iOS core).

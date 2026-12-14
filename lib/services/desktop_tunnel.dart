@@ -7,6 +7,7 @@ import 'package:win32_registry/win32_registry.dart';
 
 import '../utils/core_resolvers.dart';
 import 'block_adult.dart';
+import 'direct_country.dart';
 import 'mac_daemon.dart';
 import 'tunnel_channels.dart';
 import 'tunnel_pipe.dart';
@@ -103,6 +104,9 @@ class DesktopTunnel {
                 if (_dnsList(args['dns']) case final d when d.isNotEmpty)
                   'dns': d,
                 if (args[BlockAdult.argument] == true) 'blockAdult': true,
+                if (args[DirectCountry.argument] case final String c
+                    when c.isNotEmpty)
+                  'directCountry': c,
                 // The backend's outbound of each door, as JSON text, "" for
                 // a door without one. The service checks each before it
                 // dials a door with it (windows/core/internal/config/doors.go).

@@ -154,6 +154,31 @@ class STr extends S {
       'Fortiva bağlıyken bilinen yetişkin siteleri açılmaz. Bunu değiştirdiğinizde Fortiva yeniden bağlanır.';
 
   @override
+  String get directCountryTitle => 'Bir ülkenin siteleri VPN\'siz';
+
+  @override
+  String get directCountrySubtitle =>
+      'Seçtiğiniz ülkedeki siteler ve adresler Fortiva üzerinden değil, doğrudan açılır. Daha hızlı yüklenir, yurt dışından gelen ziyaretçileri reddeden siteler çalışır ve kotanızdan düşmez. İnternet sağlayıcınız bu ziyaretleri görebilir. Geri kalan her şey Fortiva\'dan geçer.';
+
+  @override
+  String get directCountryOff => 'Kapalı';
+
+  @override
+  String get directCountryOffDetail => 'Her şey Fortiva\'dan geçer';
+
+  @override
+  String get directCountryPickTitle => 'Ülke seçin';
+
+  @override
+  String get directCountrySearch => 'Ülke ara';
+
+  @override
+  String get directCountryDeviceRegion => 'Bu cihazın bölgesi';
+
+  @override
+  String get directCountryNoMatch => 'Eşleşen ülke yok';
+
+  @override
   String get about => 'Hakkında';
 
   @override

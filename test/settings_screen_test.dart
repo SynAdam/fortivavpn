@@ -35,7 +35,8 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<S> pump(WidgetTester tester, {String locale = 'en'}) async {
-    tester.view.physicalSize = const Size(400, 3400);
+    // Tall enough to build every row, the footer included.
+    tester.view.physicalSize = const Size(400, 3800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(

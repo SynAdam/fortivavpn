@@ -154,6 +154,31 @@ class SId extends S {
       'Situs dewasa yang dikenal tidak terbuka selama Fortiva terhubung. Saat pilihan ini diubah, Fortiva terhubung ulang.';
 
   @override
+  String get directCountryTitle => 'Situs satu negara tanpa VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Situs dan alamat di negara yang Anda pilih terbuka langsung, tidak lewat Fortiva. Lebih cepat dimuat, situs yang menolak pengunjung dari luar negeri tetap bisa dibuka, dan tidak memakai kuota Anda. Penyedia internet Anda dapat melihat kunjungan ini. Semua yang lain tetap lewat Fortiva.';
+
+  @override
+  String get directCountryOff => 'Nonaktif';
+
+  @override
+  String get directCountryOffDetail => 'Semua lewat Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Pilih negara';
+
+  @override
+  String get directCountrySearch => 'Cari negara';
+
+  @override
+  String get directCountryDeviceRegion => 'Wilayah perangkat ini';
+
+  @override
+  String get directCountryNoMatch => 'Tidak ada negara yang cocok';
+
+  @override
   String get about => 'Tentang';
 
   @override

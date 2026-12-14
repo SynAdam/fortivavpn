@@ -154,6 +154,31 @@ class SVi extends S {
       'Các trang người lớn đã biết sẽ không mở khi Fortiva đang kết nối. Khi bạn đổi tùy chọn này, Fortiva sẽ kết nối lại.';
 
   @override
+  String get directCountryTitle => 'Trang của một quốc gia không qua VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Các trang và địa chỉ ở quốc gia bạn chọn sẽ mở trực tiếp, không qua Fortiva. Chúng tải nhanh hơn, các trang chặn khách từ nước ngoài vẫn dùng được, và không tính vào hạn mức của bạn. Nhà mạng của bạn có thể thấy các lượt truy cập này. Mọi thứ khác vẫn đi qua Fortiva.';
+
+  @override
+  String get directCountryOff => 'Tắt';
+
+  @override
+  String get directCountryOffDetail => 'Mọi thứ đều đi qua Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Chọn quốc gia';
+
+  @override
+  String get directCountrySearch => 'Tìm quốc gia';
+
+  @override
+  String get directCountryDeviceRegion => 'Khu vực của thiết bị này';
+
+  @override
+  String get directCountryNoMatch => 'Không có quốc gia phù hợp';
+
+  @override
   String get about => 'Giới thiệu';
 
   @override

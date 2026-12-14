@@ -127,6 +127,15 @@ object AppConfig {
      * it too. Absent is off.
      */
     const val PREF_BLOCK_ADULT = "pref_block_adult"
+
+    /**
+     * The country whose sites go around the tunnel, by its code in lower
+     * case (SettingsManager.directCountry, DirectCountry). Written when the
+     * person changes the setting and on every connect, so the tile, the
+     * widget, always-on and Android's restart of the tunnel read it too.
+     * Absent or empty is off.
+     */
+    const val PREF_DIRECT_COUNTRY = "pref_direct_country"
     const val PREF_FRAGMENT_PACKETS = "pref_fragment_packets"
     const val PREF_FRAGMENT_LENGTH = "pref_fragment_length"
     const val PREF_FRAGMENT_INTERVAL = "pref_fragment_interval"

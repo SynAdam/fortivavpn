@@ -154,6 +154,31 @@ class SHi extends S {
       'जब तक Fortiva कनेक्ट है, वयस्कों वाली ज्ञात साइटें नहीं खुलतीं। इसे बदलने पर Fortiva फिर से कनेक्ट होता है।';
 
   @override
+  String get directCountryTitle => 'एक देश की साइटें बिना VPN के';
+
+  @override
+  String get directCountrySubtitle =>
+      'आपके चुने हुए देश की साइटें और पते सीधे खुलते हैं, Fortiva से होकर नहीं। वे तेज़ खुलते हैं, विदेश से आने वालों को रोकने वाली साइटें भी चलती हैं, और वे आपके कोटे में नहीं गिने जाते। आपका इंटरनेट प्रदाता ये विज़िट देख सकता है। बाकी सब Fortiva से होकर जाता है।';
+
+  @override
+  String get directCountryOff => 'बंद';
+
+  @override
+  String get directCountryOffDetail => 'सब कुछ Fortiva से होकर जाता है';
+
+  @override
+  String get directCountryPickTitle => 'देश चुनें';
+
+  @override
+  String get directCountrySearch => 'देश खोजें';
+
+  @override
+  String get directCountryDeviceRegion => 'इस डिवाइस का क्षेत्र';
+
+  @override
+  String get directCountryNoMatch => 'कोई देश नहीं मिला';
+
+  @override
   String get about => 'जानकारी';
 
   @override

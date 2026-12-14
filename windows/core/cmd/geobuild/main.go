@@ -8,17 +8,24 @@
 // of Loyalsoldier/v2ray-rules-dat, which are GPL-3.0, and cmd/geotrim cuts
 // them down for the router. The iOS app may hold no GPL code or data
 // (LICENSING.md, "The iOS build"), so its files are built here, with the
-// lists the tunnel's routing rules name (config.go, routing) and nothing
-// else:
+// lists the tunnel's routing rules name (config.go, routing; direct.go)
+// and nothing else:
 //
 //	geoip PRIVATE          private-ip.txt, written by hand from the IANA
 //	                       special-purpose address registries
-//	geoip IR               DB-IP's IP to Country Lite, CC BY 4.0
+//	geoip of each country  DB-IP's IP to Country Lite, CC BY 4.0: every
+//	                       country the setting "a country's sites without
+//	                       the VPN" may pick (config.DirectCountries)
 //	geosite PRIVATE        v2fly/domain-list-community's dlc.dat, MIT
 //	geosite CATEGORY-IR    the same, with iran-tld.txt, Iran's top-level
 //	                       domains from the IANA root zone database
+//	geosite CATEGORY-RU    the same dlc.dat
 //	geosite CATEGORY-PORN  the same dlc.dat; the setting to block adult
 //	                       content names it
+//
+// The core reads one list out of a file without reading the rest
+// (geodata's loader), so the lists of countries nobody picked cost space in
+// the app and no memory.
 //
 // The two downloads are pinned in sources.json by URL and SHA-256 (of the
 // data after gzip, when the file is compressed). A download whose sum
@@ -59,20 +66,30 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/xtls/xray-core/common/geodata"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 )
 
 // The lists the tunnel's routing rules name (internal/config/config.go,
-// routing): geoip:private, geoip:ir, geosite:private, geosite:category-ir
-// and, with the setting to block adult content, geosite:category-porn.
-// The test builds the iOS configuration and checks that it names exactly
-// these.
+// routing): geoip:private and geosite:private; with the setting to block
+// adult content, geosite:category-porn; and with a country picked
+// (direct.go), that country's geoip list and, for Iran and Russia, its
+// geosite list. The test builds the iOS configuration for every country
+// and checks that it names exactly these.
 var (
-	ipLists   = []string{"IR", "PRIVATE"}
-	siteLists = []string{"CATEGORY-IR", "CATEGORY-PORN", "PRIVATE"}
+	ipLists   = append(countryLists(), "PRIVATE")
+	siteLists = []string{"CATEGORY-IR", "CATEGORY-PORN", "CATEGORY-RU", "PRIVATE"}
 )
 
-// irCountry is the country whose addresses geoip IR holds.
-const irCountry = "IR"
+// countryLists are the geoip lists of the countries, by their codes in
+// upper case, as DB-IP writes them.
+func countryLists() []string {
+	var out []string
+	for _, c := range config.DirectCountries() {
+		out = append(out, strings.ToUpper(c))
+	}
+	return out
+}
 
 // Limits on what a download may be. The DB-IP file is about 5 MB
 // compressed and 32 MB of text; dlc.dat about 2.5 MB.
@@ -190,7 +207,7 @@ func build(ctx context.Context, dir string, f fetcher) (*built, error) {
 	if err != nil {
 		return nil, err
 	}
-	ir, err := countryRanges(dbip, irCountry)
+	byCountry, err := countryRanges(dbip)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", src.DBIP.Name, err)
 	}
@@ -203,10 +220,21 @@ func build(ctx context.Context, dir string, f fetcher) (*built, error) {
 		return nil, fmt.Errorf("%s: %w", src.DLC.Name, err)
 	}
 
-	ips := &geodata.GeoIPList{Entry: []*geodata.GeoIP{
-		{Code: irCountry, Cidr: cidrs(merge(ir))},
-		{Code: "PRIVATE", Cidr: cidrs(merge(prefixRanges(private)))},
-	}}
+	ips := &geodata.GeoIPList{}
+	for _, code := range ipLists {
+		ranges := ipv4Only(byCountry[code])
+		if len(ranges) == 0 {
+			// A few small territories have IPv6 addresses only.
+			ranges = byCountry[code]
+		}
+		if code == "PRIVATE" {
+			ranges = prefixRanges(private)
+		}
+		if len(ranges) == 0 {
+			return nil, fmt.Errorf("%s: no addresses for %s", src.DBIP.Name, code)
+		}
+		ips.Entry = append(ips.Entry, &geodata.GeoIP{Code: code, Cidr: cidrs(merge(ranges))})
+	}
 	if err := sane(ips, sites); err != nil {
 		return nil, err
 	}
@@ -246,7 +274,7 @@ func sane(ips *geodata.GeoIPList, sites *geodata.GeoSiteList) error {
 				v4++
 			}
 		}
-		if v4 == 0 {
+		if len(e.Cidr) == 0 || v4 == 0 && (e.Code == "IR" || e.Code == "PRIVATE") {
 			return fmt.Errorf("geoip %s has no IPv4 prefix", e.Code)
 		}
 	}
@@ -328,10 +356,25 @@ func sum(data []byte) string {
 // family.
 type addrRange struct{ first, last netip.Addr }
 
-// countryRanges reads DB-IP's country CSV, "first,last,country" on each
-// line, and returns the ranges of country.
-func countryRanges(csv []byte, country string) ([]addrRange, error) {
+// ipv4Only keeps the IPv4 ranges. The iOS tunnel carries IPv4 alone: it
+// refuses an IPv6 connection that no direct rule takes, and the app then
+// tries the site's IPv4 address, which the country's list holds. With the
+// IPv6 ranges of every country the file would be about 24 MB. A country
+// with IPv6 addresses only keeps them (build).
+func ipv4Only(in []addrRange) []addrRange {
 	var out []addrRange
+	for _, r := range in {
+		if r.first.Is4() {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// countryRanges reads DB-IP's country CSV, "first,last,country" on each
+// line, and returns each country's ranges by its code.
+func countryRanges(csv []byte) (map[string][]addrRange, error) {
+	out := map[string][]addrRange{}
 	sc := bufio.NewScanner(bytes.NewReader(csv))
 	n := 0
 	for sc.Scan() {
@@ -344,21 +387,15 @@ func countryRanges(csv []byte, country string) ([]addrRange, error) {
 		if len(f) != 3 {
 			return nil, fmt.Errorf("line %d: %d fields, not 3", n, len(f))
 		}
-		if f[2] != country {
-			continue
-		}
 		first, err1 := netip.ParseAddr(f[0])
 		last, err2 := netip.ParseAddr(f[1])
 		if err1 != nil || err2 != nil || first.Is4() != last.Is4() || last.Less(first) {
 			return nil, fmt.Errorf("line %d: not a range of addresses", n)
 		}
-		out = append(out, addrRange{first.Unmap(), last.Unmap()})
+		out[f[2]] = append(out[f[2]], addrRange{first.Unmap(), last.Unmap()})
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("no addresses for %s", country)
 	}
 	return out, nil
 }
@@ -587,7 +624,7 @@ func dedupe(in []*geodata.Domain) []*geodata.Domain {
 // the built files, which ios/core/check_geo.sh reads.
 func (b *built) recordLines() []string {
 	return []string{
-		fmt.Sprintf("%s  geo/%s  %s (geoip IR); IANA special-purpose registries, private-ip.txt (geoip PRIVATE)  %s",
+		fmt.Sprintf("%s  geo/%s  %s (geoip of each country); IANA special-purpose registries, private-ip.txt (geoip PRIVATE)  %s",
 			sum(b.geoip), geoipFile, b.src.DBIP.Name, b.src.DBIP.Licence),
 		fmt.Sprintf("%s  geo/%s  %s; Iran's top-level domains, iran-tld.txt  %s",
 			sum(b.geosite), geositeFile, b.src.DLC.Name, b.src.DLC.Licence),

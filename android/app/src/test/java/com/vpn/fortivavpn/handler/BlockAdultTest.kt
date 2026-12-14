@@ -33,7 +33,7 @@ class BlockAdultTest {
     fun setUp() {
         rig = ConfigRig()
         // As SettingsManager.initRoutingRulesets seeds them.
-        val preset = File("src/main/assets/custom_routing_white_iran").readText()
+        val preset = File("src/main/assets/custom_routing_lan").readText()
         MmkvManager.encodeRoutingRulesets(JsonUtil.fromJson(preset, Array<RulesetItem>::class.java).toMutableList())
     }
 

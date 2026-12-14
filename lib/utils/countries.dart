@@ -24,6 +24,13 @@ abstract final class CountryNames {
   static bool isCountry(String code) =>
       _english.containsKey(code.toUpperCase());
 
+  /// Every code the tables name, in upper case, in order.
+  static List<String> get codes => _codes;
+
+  static final List<String> _codes = List.unmodifiable(
+    _english.keys.toList()..sort(),
+  );
+
   /// Whether [code] may be shown as the country a server is in: a country
   /// the tables name, other than Iran.
   static bool isServerCountry(String code) {

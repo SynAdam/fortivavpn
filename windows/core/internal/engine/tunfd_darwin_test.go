@@ -406,7 +406,8 @@ func TestAPanicAfterTheInboundClosesTheTunnel(t *testing.T) {
 // only documentation addresses and the routing data counts every
 // documentation range as private, which goes direct: a lookup to a
 // resolver the request does not name, which goes to the doors only
-// because a public address does; and an address of geoip:ir going direct.
+// because a public address does; and an address of the country picked for
+// Request.DirectCountry going direct.
 // The device tests cover them.
 
 // udpEcho answers every datagram to addr, the web server's address, with

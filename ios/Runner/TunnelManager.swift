@@ -1086,6 +1086,9 @@ protocol TunnelControlling: AnyObject {
     /// ours that is saved and switched on, iOS's form of Android's consent.
     func vpnPermission(completion: @escaping (Bool) -> Void)
     func setBlockAdult(_ on: Bool, completion: @escaping () -> Void)
+    /// The country whose sites go around the tunnel, nil for none, kept as
+    /// setBlockAdult keeps its setting.
+    func setDirectCountry(_ code: String?, completion: @escaping () -> Void)
     /// After the account is deleted: stops our tunnel if it is up, then
     /// saves our configuration without the payload, so it no longer holds
     /// the link. Nil when that is done or there is no configuration of ours.
@@ -1864,6 +1867,18 @@ final class TunnelManager: TunnelControlling {
     /// Keeps the setting in the stored payload, so a start without the app
     /// uses it. A tunnel that is up keeps what it started with.
     func setBlockAdult(_ on: Bool, completion: @escaping () -> Void) {
+        changeStoredPayload({ $0.settingBlockAdult(on) }, completion: completion)
+    }
+
+    /// Keeps the country as setBlockAdult keeps its setting.
+    func setDirectCountry(_ code: String?, completion: @escaping () -> Void) {
+        changeStoredPayload({ $0.settingDirectCountry(code) }, completion: completion)
+    }
+
+    /// Saves our configuration with its stored payload changed by `change`.
+    /// Nothing is saved when there is no configuration or payload of ours.
+    private func changeStoredPayload(_ change: @escaping (TunnelPayload) -> TunnelPayload,
+                                     completion: @escaping () -> Void) {
         write { [weak self] done in
             let finish = {
                 done()
@@ -1876,7 +1891,7 @@ final class TunnelManager: TunnelControlling {
                       let payload = TunnelPayload(providerConfiguration: config.providerConfiguration) else {
                     return finish()
                 }
-                config.providerConfiguration = payload.settingBlockAdult(on).providerConfiguration
+                config.providerConfiguration = change(payload).providerConfiguration
                 ours.protocolConfiguration = config
                 self.system.save(ours) { _ in finish() }
             }

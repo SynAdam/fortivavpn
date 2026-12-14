@@ -154,6 +154,31 @@ class SUr extends S {
       'جب تک Fortiva متصل ہے، بالغوں کی معلوم سائٹس نہیں کھلتیں۔ اسے بدلنے پر Fortiva دوبارہ متصل ہوتا ہے۔';
 
   @override
+  String get directCountryTitle => 'ایک ملک کی سائٹس VPN کے بغیر';
+
+  @override
+  String get directCountrySubtitle =>
+      'آپ کے منتخب کردہ ملک کی سائٹس اور پتے Fortiva کے بجائے براہِ راست کھلتے ہیں۔ یہ تیزی سے کھلتے ہیں، بیرونِ ملک سے آنے والوں کو روکنے والی سائٹس بھی چلتی ہیں، اور یہ آپ کے کوٹے میں شمار نہیں ہوتے۔ آپ کا انٹرنیٹ فراہم کنندہ یہ وزٹس دیکھ سکتا ہے۔ باقی سب Fortiva سے گزرتا ہے۔';
+
+  @override
+  String get directCountryOff => 'بند';
+
+  @override
+  String get directCountryOffDetail => 'سب کچھ Fortiva سے گزرتا ہے';
+
+  @override
+  String get directCountryPickTitle => 'ملک منتخب کریں';
+
+  @override
+  String get directCountrySearch => 'ملک تلاش کریں';
+
+  @override
+  String get directCountryDeviceRegion => 'اس ڈیوائس کا علاقہ';
+
+  @override
+  String get directCountryNoMatch => 'کوئی ملک نہیں ملا';
+
+  @override
   String get about => 'کے بارے میں';
 
   @override

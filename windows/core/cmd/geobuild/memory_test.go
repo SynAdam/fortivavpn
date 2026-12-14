@@ -46,6 +46,9 @@ type memCase struct {
 	Adult bool   `json:"adult"`
 	// Strip takes every geoip: and geosite: list out of the rules.
 	Strip bool `json:"strip"`
+	// Country is the one the setting "a country's sites without the VPN"
+	// picks, or "".
+	Country string `json:"country,omitempty"`
 }
 
 // memReading is what the child process prints.
@@ -62,6 +65,12 @@ const memEnv = "FORTIVA_GEOBUILD_MEMORY_CASE"
 // (tunnel-parity-design.md, section 2.19).
 const maxListHeap = 4 << 20
 
+// The most one country's lists may add to the Go heap, with the setting
+// "a country's sites without the VPN" (config/direct.go). The extension
+// peaks at about 33 MiB of its 50 MiB with 200 connections open
+// (engine/footprint_darwin_test.go).
+const maxCountryHeap = 6 << 20
+
 func TestRoutingDataMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts the core in several processes")
@@ -71,6 +80,9 @@ func TestRoutingDataMemory(t *testing.T) {
 		{Name: "no lists in the rules", Dir: ours, Adult: true, Strip: true},
 		{Name: "iOS lists", Dir: ours},
 		{Name: "iOS lists, block adult", Dir: ours, Adult: true},
+		{Name: "iOS lists, Iran's sites direct", Dir: ours, Country: "ir"},
+		{Name: "iOS lists, Russia's sites direct", Dir: ours, Country: "ru"},
+		{Name: "iOS lists, the most ranges direct", Dir: ours, Country: "us"},
 	}
 	if full, _ := filepath.Abs("../../.assets"); fileExists(filepath.Join(full, geositeFile)) {
 		trimmed := trimGPL(t, full)
@@ -117,6 +129,14 @@ func TestRoutingDataMemory(t *testing.T) {
 	if added > maxListHeap {
 		t.Fatalf("the iOS lists add %s to the Go heap; the budget is %s", mib(added), mib(maxListHeap))
 	}
+	// The United States has the most ranges of any country, so no country
+	// the person can pick costs more.
+	most := readings["iOS lists, the most ranges direct"]
+	added = int64(most.HeapAfter) - int64(readings["iOS lists"].HeapAfter)
+	t.Logf("the country with the most ranges adds %s to the Go heap", mib(added))
+	if added > maxCountryHeap {
+		t.Fatalf("the country with the most ranges adds %s to the Go heap; the budget is %s", mib(added), mib(maxCountryHeap))
+	}
 }
 
 // TestRoutingDataMemoryCore is the child process of TestRoutingDataMemory.
@@ -134,7 +154,7 @@ func TestRoutingDataMemoryCore(t *testing.T) {
 	debug.SetGCPercent(10)
 	t.Setenv("XRAY_LOCATION_ASSET", c.Dir)
 
-	built := iosConfig(t, c.Adult)
+	built := iosConfig(t, c.Adult, c.Country)
 	if c.Strip {
 		stripLists(built.Config.Routing)
 	}

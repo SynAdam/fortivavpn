@@ -195,6 +195,7 @@ class ParityGoldensTest {
         val penalties = input.getAsJsonArray("penalties")?.map { number(it)?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0 }.orEmpty()
         val outbounds = input.getAsJsonArray("doorOutbounds")?.map { entry(it) }.orEmpty()
         SettingsManager.setBlockAdult(input["block_adult"]?.takeIf { it.isJsonPrimitive }?.asBoolean == true)
+        SettingsManager.setDirectCountry(input["direct_country"]?.takeIf { it.isJsonPrimitive }?.asString)
         val own = input.getAsJsonArray("own_doors")?.mapNotNull { number(it)?.toInt() }?.filter { it > 0 }.orEmpty()
         val everyS = input["move_back_every_s"]?.let { number(it)?.toInt() }
         MmkvManager.encodeSettings(AppConfig.PREF_AUTOSELECT_OWN, own.joinToString(","))

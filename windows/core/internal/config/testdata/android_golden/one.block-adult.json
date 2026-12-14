@@ -101,15 +101,7 @@
     ],
     "dns": {
       "servers": [
-        "1.1.1.3",
-        {
-          "address": "1.1.1.3",
-          "domains": [
-            "domain:ir",
-            "geosite:category-ir"
-          ],
-          "skipFallback": true
-        }
+        "1.1.1.3"
       ],
       "hosts": {
         "domain:googleapis.cn": "googleapis.com",
@@ -204,21 +196,6 @@
           "type": "field",
           "domain": [
             "geosite:private"
-          ],
-          "outboundTag": "direct"
-        },
-        {
-          "type": "field",
-          "domain": [
-            "domain:ir",
-            "geosite:category-ir"
-          ],
-          "outboundTag": "direct"
-        },
-        {
-          "type": "field",
-          "ip": [
-            "geoip:ir"
           ],
           "outboundTag": "direct"
         }

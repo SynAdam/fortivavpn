@@ -402,6 +402,12 @@ void main() {
     ) async {
       await tester.pumpWidget(_app(const SettingsScreen()));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text(en.shareDiagnosticsTitle),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
 
       expect(
         find.text(en.shareDiagnosticsBodyIos),

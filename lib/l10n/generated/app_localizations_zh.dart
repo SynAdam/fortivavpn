@@ -153,6 +153,31 @@ class SZh extends S {
       'Fortiva 连接期间，已知的成人网站无法打开。更改此选项后，Fortiva 会重新连接。';
 
   @override
+  String get directCountryTitle => '某个国家的网站不走 VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      '您所选国家的网站和地址将直接打开，不经过 Fortiva。加载更快，拒绝境外访客的网站也能使用，且不计入您的额度。您的网络服务商可以看到这些访问。其他所有流量仍经过 Fortiva。';
+
+  @override
+  String get directCountryOff => '关闭';
+
+  @override
+  String get directCountryOffDetail => '所有流量都经过 Fortiva';
+
+  @override
+  String get directCountryPickTitle => '选择国家';
+
+  @override
+  String get directCountrySearch => '搜索国家';
+
+  @override
+  String get directCountryDeviceRegion => '此设备的地区';
+
+  @override
+  String get directCountryNoMatch => '没有匹配的国家';
+
+  @override
   String get about => '关于';
 
   @override

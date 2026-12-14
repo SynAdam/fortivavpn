@@ -4,7 +4,7 @@ enum class RoutingType(val fileName: String) {
     WHITE("custom_routing_white"),
     BLACK("custom_routing_black"),
     GLOBAL("custom_routing_global"),
-    WHITE_IRAN("custom_routing_white_iran");
+    LAN("custom_routing_lan");
 
     companion object {
         fun fromIndex(index: Int): RoutingType {
@@ -12,7 +12,7 @@ enum class RoutingType(val fileName: String) {
                 0 -> WHITE
                 1 -> BLACK
                 2 -> GLOBAL
-                3 -> WHITE_IRAN
+                3 -> LAN
                 else -> WHITE
             }
         }

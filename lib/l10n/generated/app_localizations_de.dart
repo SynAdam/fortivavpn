@@ -154,6 +154,31 @@ class SDe extends S {
       'Bekannte Seiten für Erwachsene öffnen sich nicht, solange Fortiva verbunden ist. Wenn du das änderst, verbindet sich Fortiva neu.';
 
   @override
+  String get directCountryTitle => 'Seiten eines Landes ohne VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Seiten und Adressen im gewählten Land öffnen sich direkt, nicht über Fortiva. Sie laden schneller, Seiten, die Besucher aus dem Ausland ablehnen, funktionieren, und sie zählen nicht zu deinem Volumen. Dein Internetanbieter kann diese Aufrufe sehen. Alles andere bleibt in Fortiva.';
+
+  @override
+  String get directCountryOff => 'Aus';
+
+  @override
+  String get directCountryOffDetail => 'Alles läuft über Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Land wählen';
+
+  @override
+  String get directCountrySearch => 'Land suchen';
+
+  @override
+  String get directCountryDeviceRegion => 'Region dieses Geräts';
+
+  @override
+  String get directCountryNoMatch => 'Kein passendes Land';
+
+  @override
   String get about => 'Über';
 
   @override

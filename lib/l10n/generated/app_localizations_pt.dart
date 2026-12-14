@@ -154,6 +154,31 @@ class SPt extends S {
       'Sites adultos conhecidos não abrem enquanto a Fortiva está conectada. Ao mudar esta opção, a Fortiva se reconecta.';
 
   @override
+  String get directCountryTitle => 'Sites de um país sem VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Sites e endereços do país que você escolher abrem diretamente, não pela Fortiva. Carregam mais rápido, sites que recusam visitantes do exterior funcionam e não gastam a sua franquia. O seu provedor de internet pode ver esses acessos. Todo o resto continua na Fortiva.';
+
+  @override
+  String get directCountryOff => 'Desativado';
+
+  @override
+  String get directCountryOffDetail => 'Tudo passa pela Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Escolha um país';
+
+  @override
+  String get directCountrySearch => 'Buscar país';
+
+  @override
+  String get directCountryDeviceRegion => 'Região deste aparelho';
+
+  @override
+  String get directCountryNoMatch => 'Nenhum país encontrado';
+
+  @override
   String get about => 'Sobre';
 
   @override

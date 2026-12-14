@@ -24,7 +24,10 @@ import '../core/state/server_state.dart';
 import '../core/state/support_state.dart';
 import '../core/store_rules.dart';
 import '../data/models/version_info.dart';
+import '../utils/countries.dart';
+import '../widgets/server_title.dart';
 import '../services/block_adult.dart';
+import '../services/direct_country.dart';
 import '../services/notice_channel.dart';
 import '../services/session_tracker.dart';
 import '../services/tunnel_notices.dart';
@@ -44,6 +47,7 @@ import '../widgets/support_button.dart';
 import '../widgets/tappable.dart';
 import '../widgets/ui/section_label.dart';
 import 'data_notice_screen.dart';
+import 'direct_country_screen.dart';
 import 'dns_settings_screen.dart';
 import 'invite_screen.dart';
 import 'ip_info_screen.dart';
@@ -98,6 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _appVersion;
   bool _shareDiagnostics = true;
   bool _blockAdult = false;
+  String? _directCountry;
   bool _isDeletingAccount = false;
 
   @override
@@ -160,7 +165,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadBlockAdult() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() => _blockAdult = BlockAdult.isOn(prefs));
+    setState(() {
+      _blockAdult = BlockAdult.isOn(prefs);
+      _directCountry = DirectCountry.of(prefs);
+    });
   }
 
   /// Keeps the choice, and connects again when a tunnel is up or being
@@ -175,6 +183,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final dedicated = context.read<DedicatedState>();
     final servers = context.read<ServerState>();
     await vpn.setBlockAdult(value);
+    await reconnect(
+      vpn: vpn,
+      flow: flow,
+      dedicated: dedicated,
+      servers: servers,
+    );
+  }
+
+  /// Opens the country picker, keeps what is picked, and connects again
+  /// as [_setBlockAdult] does.
+  Future<void> _pickDirectCountry() async {
+    // Read before the wait: the screen may be gone after it.
+    final vpn = context.read<VpnService>();
+    final flow = context.read<ConnectFlow>();
+    final dedicated = context.read<DedicatedState>();
+    final servers = context.read<ServerState>();
+    final picked = await DirectCountryScreen.open(
+      context,
+      selected: _directCountry,
+    );
+    if (picked == null) return;
+    final country = DirectCountry.normal(picked);
+    if (country == _directCountry) return;
+    AppHaptics.selection();
+    if (mounted) setState(() => _directCountry = country);
+    await vpn.setDirectCountry(country);
     await reconnect(
       vpn: vpn,
       flow: flow,
@@ -252,6 +286,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
+              // Second in the first group, so it is found without a
+              // scroll, with what it does written under it.
+              if (DirectCountry.supported) _buildDirectCountryTile(l10n),
               _buildTile(
                 context,
                 icon: Icons.dns_outlined,
@@ -892,6 +929,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(width: AppDesign.space8),
               Switch.adaptive(value: _blockAdult, onChanged: _setBlockAdult),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The row of "a country's sites without the VPN": what is picked now,
+  /// Off or a country's name, and under it what the setting does, always
+  /// shown. A tap opens the picker.
+  Widget _buildDirectCountryTile(S l10n) {
+    final country = _directCountry;
+    final value = country == null
+        ? l10n.directCountryOff
+        : CountryNames.nameOf(country, appLanguage(context)) ??
+              country.toUpperCase();
+    return InkWell(
+      onTap: _pickDirectCountry,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: SettingsScreen.rowMinHeight,
+        ),
+        child: Padding(
+          // The end inset of the arrow in _buildTile.
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            SettingsScreen._rowPaddingStart,
+            12,
+            9,
+            12,
+          ),
+          child: Row(
+            children: [
+              const _IconBox(icon: Icons.alt_route_rounded),
+              const SizedBox(width: SettingsScreen._iconGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.directCountryTitle, style: _titleStyle()),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppDesign.space2),
+                      child: Text(
+                        value,
+                        style: AppDesign.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: country == null
+                              ? AppDesign.textSecondary
+                              : AppDesign.brandBright,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppDesign.space4),
+                      child: Text(
+                        l10n.directCountrySubtitle,
+                        style: _subtitleStyle(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppDesign.space8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppDesign.textTertiary,
+                size: 20,
+              ),
             ],
           ),
         ),

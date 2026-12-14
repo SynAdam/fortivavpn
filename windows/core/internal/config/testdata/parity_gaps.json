@@ -234,6 +234,12 @@
       "reason": "The QUIC rule and the adult-site rule both send to block, so their order does not matter; Android puts the adult rule first."
     },
     {
+      "id": "group.direct-country-block-adult",
+      "path": "config.routing.rules[network=udp;port=443 -> block]",
+      "category": "routing",
+      "reason": "The QUIC rule and the adult-site rule both send to block, so their order does not matter; Android puts the adult rule first."
+    },
+    {
       "id": "vmess.b64-domain-server",
       "path": "config.outbounds.proxy.settings.vnext[0].address",
       "category": "door-address",
@@ -358,42 +364,6 @@
       "path": "config.outbounds.*.streamSettings.kcpSettings",
       "category": "kcp",
       "reason": "No share-link format sets mKCP tuning, so Go writes no kcpSettings and the core defaults apply: mtu 1350, tti 50, uplink 5, downlink 20 (link.kcpStream)."
-    },
-    {
-      "id": "*",
-      "path": "config.routing.rules[ip=geoip:private,geoip:ir -> direct]",
-      "category": "routing",
-      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
-    },
-    {
-      "id": "*",
-      "path": "config.routing.rules[domain=geosite:private,domain:ir,geosite:category-ir -> direct]",
-      "category": "routing",
-      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
-    },
-    {
-      "id": "*",
-      "path": "config.routing.rules[ip=geoip:private -> direct]",
-      "category": "routing",
-      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
-    },
-    {
-      "id": "*",
-      "path": "config.routing.rules[ip=geoip:ir -> direct]",
-      "category": "routing",
-      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
-    },
-    {
-      "id": "*",
-      "path": "config.routing.rules[domain=geosite:private -> direct]",
-      "category": "routing",
-      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
-    },
-    {
-      "id": "*",
-      "path": "config.routing.rules[domain=domain:ir,geosite:category-ir -> direct]",
-      "category": "routing",
-      "reason": "Go sends private and Iranian addresses direct in one rule, and names in another, after every refusal (config.go, routing). Every connection goes where it went before."
     },
     {
       "id": "edge.tcp-http-header",

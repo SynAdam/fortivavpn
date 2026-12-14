@@ -34,6 +34,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/xtls/xray-core/common/geodata"
 	xlog "github.com/xtls/xray-core/common/log"
 	"github.com/xtls/xray-core/core"
 	_ "github.com/xtls/xray-core/main/distro/all"
@@ -91,6 +92,7 @@ func run(args []string) error {
 	wan := flags.String("wan", "", "WAN device to bind the tunnel's own connections to (default: the device of the default route)")
 	dns := flags.String("dns", config.DefaultDNS, "resolvers asked through the tunnel, comma separated IPv4 addresses")
 	blockAdult := flags.Bool("block-adult", false, "block adult content: refuse the sites of the list, and ask "+config.FamilyDNS+" when -dns is the default")
+	directCountry := flags.String("direct-country", "", "the country whose sites and addresses go around the tunnel, by its two-letter code (default: none)")
 	model := flags.String("model", "", "the router's model, for the backend")
 	osVersion := flags.String("os", "", "the firmware and its version, for the backend")
 	lang := flags.String("lang", "en", "the router's interface language")
@@ -113,6 +115,10 @@ func run(args []string) error {
 	xlog.RegisterHandler(logs)
 
 	resolvers := routerDNS(*dns, *blockAdult)
+	country, err := heldDirectCountry(*directCountry)
+	if err != nil {
+		logs.Printf("[router] -direct-country %q is off: %v", *directCountry, err)
+	}
 
 	engine.RouterWAN = *wan
 	engine.RouterAdapterName = config.RouterAdapter.Name
@@ -162,7 +168,8 @@ func run(args []string) error {
 		Language:  *lang,
 		DNS:       resolvers,
 
-		BlockAdult: *blockAdult,
+		BlockAdult:    *blockAdult,
+		DirectCountry: country,
 		Network: func() string {
 			if binder == nil {
 				return ""
@@ -310,6 +317,35 @@ func routerDNS(dns string, blockAdult bool) []string {
 		return []string{config.FamilyDNS}
 	}
 	return list
+}
+
+// heldDirectCountry is the country of -direct-country when the router's
+// routing data holds every list its rules name, else "". The router ships
+// the lists of a few countries only (cmd/geotrim), and the core refuses a
+// configuration that names a list its files lack, so a country without
+// them would stop every connect. The error says why it is "".
+func heldDirectCountry(code string) (string, error) {
+	if strings.TrimSpace(code) == "" {
+		return "", nil
+	}
+	names, addresses := config.DirectLists(code)
+	if addresses == nil {
+		return "", errors.New("not a country code")
+	}
+	ips, err := geodata.ParseIPRules(addresses)
+	if err == nil {
+		_, err = geodata.IPReg.BuildIPMatcher(ips)
+	}
+	if err == nil && len(names) > 0 {
+		var sites []*geodata.DomainRule
+		if sites, err = geodata.ParseDomainRules(names, geodata.Domain_Substr); err == nil {
+			_, err = geodata.DomainReg.BuildDomainMatcher(sites)
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("the router's routing data does not hold its lists: %w", err)
+	}
+	return strings.ToLower(strings.TrimSpace(code)), nil
 }
 
 // resolver looks door names up on the WAN, around a tunnel that may be up.

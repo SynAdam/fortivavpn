@@ -338,6 +338,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<Number>("session_busy_bytes")?.toLong(),
                         )
                         SettingsManager.setBlockAdult(call.argument<Boolean>("block_adult") == true)
+                        SettingsManager.setDirectCountry(call.argument<String>("direct_country"))
                         // Our own doors held behind a community link, by
                         // their positions in the link and the alternates,
                         // and the backend's interval for checking them
@@ -370,6 +371,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<Number>("session_busy_bytes")?.toLong(),
                         )
                         SettingsManager.setBlockAdult(call.argument<Boolean>("block_adult") == true)
+                        SettingsManager.setDirectCountry(call.argument<String>("direct_country"))
                         val timeoutMs = PsiphonSession.timeoutOf(call.argument<Number>("establish_timeout_ms")?.toLong())
                         // The network's server list the app keeps, by its
                         // path, when it has the one the backend names. The
@@ -388,6 +390,13 @@ class MainActivity : FlutterActivity() {
                     // widget, always-on. A tunnel that is up keeps what it
                     // was started with until the app connects again.
                     SettingsManager.setBlockAdult(call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
+
+                "setDirectCountry" -> {
+                    // As setBlockAdult: sent with every connect too, and kept
+                    // here at once for a start without the app. Null is off.
+                    SettingsManager.setDirectCountry(call.argument<String>("country"))
                     result.success(null)
                 }
 

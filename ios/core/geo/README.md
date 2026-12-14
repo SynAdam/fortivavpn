@@ -2,19 +2,27 @@
 
 `geoip.dat` and `geosite.dat` in this folder are the routing data the iOS
 tunnel extension ships. The tunnel's routing rules
-(`windows/core/internal/config/config.go`, `routing`) name five lists, and
-these files hold those five and nothing else:
+(`windows/core/internal/config/config.go`, `routing`, and `direct.go` for
+the setting "a country's sites without the VPN") name these lists, and the
+files hold them and nothing else:
 
 | List | Built from | Licence |
 | --- | --- | --- |
 | `geoip:private` | [`private-ip.txt`](private-ip.txt): the IANA special-purpose address registries and the multicast ranges, written by hand | public facts |
-| `geoip:ir` | DB-IP's IP to Country Lite, the ranges with the country code IR | CC BY 4.0 |
+| `geoip:ad` to `geoip:zw`, one for each of the 250 countries the setting offers | DB-IP's IP to Country Lite, the ranges with that country code | CC BY 4.0 |
 | `geosite:private` | v2fly/domain-list-community's `dlc.dat`, list PRIVATE | MIT |
 | `geosite:category-ir` | the same `dlc.dat`, list CATEGORY-IR, with Iran's two top-level domains from [`iran-tld.txt`](iran-tld.txt) | MIT; public facts |
+| `geosite:category-ru` | the same `dlc.dat`, list CATEGORY-RU | MIT |
 | `geosite:category-porn` | the same `dlc.dat`, list CATEGORY-PORN | MIT |
 
+A country's list holds its IPv4 ranges only. The tunnel keeps IPv6 out on
+every platform but Android, so IPv6 ranges would cost room and memory for
+nothing; they would make `geoip.dat` four times larger (24 MB). The one
+country DB-IP gives no IPv4 range (CC, the Cocos Islands) keeps its IPv6
+ranges, so its list is not empty. PRIVATE keeps both.
+
 No other rule of the iOS configuration names routing data
-(`TestTheBuiltListsAreTheOnesTheIOSRulesName`).
+(`TestTheBuiltListsAreTheOnesTheIOSRulesName`, which tries every country).
 
 The Android, Windows and macOS builds ship the `geoip.dat` and `geosite.dat`
 of Loyalsoldier/v2ray-rules-dat instead. Those are GPL-3.0, and the iOS app
@@ -25,8 +33,9 @@ attribution and the MIT licence of v2fly's lists included.
 
 ## Why these sources
 
-- **Iran's addresses.** The RIR delegation files (RIPE NCC's statistics,
-  where Iran's address blocks are registered) were the first choice. The
+- **The countries' addresses.** The RIR delegation files (RIPE NCC's
+  statistics, where Iran's address blocks are registered) were the first
+  choice. The
   RIPE NCC copyright statement allows their use only for private,
   non-commercial, research or educational purposes without its written
   consent, so they are not used. DB-IP's Lite database is under CC BY 4.0,
@@ -41,9 +50,10 @@ Every list has a permissive source.
 
 ## Where the files live, and why they are committed
 
-The built files are committed here: 43,618 and 138,298 bytes, 182 KB
-together. The public copy takes files of this size, and they are not in Git
-LFS. They are not built during the app's build, for two reasons: the build
+The built files are committed here: 5,973,336 and 164,346 bytes, 6.1 MB
+together and about 1.9 MB compressed in the app. Before the setting offered
+every country they held Iran alone, 182 KB together. The public copy takes
+files of this size, and they are not in Git LFS. They are not built during the app's build, for two reasons: the build
 would need the network on the release Mac, and DB-IP keeps only its last
 few monthly files, so an older release could no longer be built from its
 pins. [`geo-sources.txt`](../geo-sources.txt) records each file's SHA-256,
@@ -96,7 +106,8 @@ go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl ./cmd/geobui
 
 (`ios/core/stage.sh` stages that core.) They check that the core loads
 these files with the iOS adapter's configuration, with the setting to block
-adult content off and on; that the core is the iOS one; that the rules name
+adult content off and on, and with every country the setting offers; that
+the core is the iOS one; that the rules name
 exactly these lists; that each list holds what its rule is for; that the
 committed files are what the pinned sources build (when the downloads are
 in the cache); and what the lists cost in memory.
@@ -129,6 +140,11 @@ in the cache); and what the lists cost in memory.
 
 ## Memory
 
+The core reads only the lists its rules name, one at a time, out of the
+file (Xray's `common/geodata` loader), so the size of `geoip.dat` costs
+room on the phone, not memory. A country's list costs memory only while
+the setting names it.
+
 `TestRoutingDataMemory` starts the core with the iOS configuration and the
 extension's memory settings (limit 30 MiB, GC 10 %), each case in a process
 of its own, and reads the Go heap after a collection, before and after the
@@ -147,6 +163,26 @@ setting to block adult content on, against the same rules with no lists.
 That is about what the GPL lists cut by geotrim cost. The test fails when
 the lists add more than 4 MiB with block adult on. phys_footprint moves by
 about 1 MiB from run to run, so it is a rough reading.
+
+With a country picked, on 2026-12-14 (one run on a Mac with the iOS core;
+the same rules, block adult off):
+
+| Country | Go heap added when the core starts | phys_footprint after |
+| --- | --- | --- |
+| none | 0.97 MiB | 13.1 MiB |
+| Iran (CATEGORY-IR and IR's addresses) | 0.96 MiB | 13.0 MiB |
+| Russia (CATEGORY-RU and RU's addresses) | 1.42 MiB | 14.0 MiB |
+| United States, the most ranges | 3.84 MiB | 22.9 MiB |
+
+The test fails when a country adds more than 6 MiB to the Go heap. The
+United States adds about 10 MiB to phys_footprint, more than its heap,
+because loading its list takes memory that the collector frees but the
+process keeps for a while. Added to the tunnel's peak below (32 MiB), that
+is close to the 50 MiB iOS gives a tunnel extension. Most countries' lists
+are far shorter: 2,036 prefixes for Iran, 4,416 for Türkiye and 12,902 for
+Russia, against 151,405 for the United States, 42,093 for Canada and
+40,048 for the United Kingdom. Not done yet: a check on an iPhone of the
+tunnel's peak with the United States picked.
 
 The whole tunnel, with `footprint_darwin_test.go` in
 `windows/core/internal/engine` (the packet path, 200 connections and

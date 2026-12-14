@@ -588,25 +588,28 @@ func (r *recorder) Connect(req config.Request) (engine.Status, error) {
 	return r.Tunnel.Connect(req)
 }
 
-// The router's setting to block adult content is in every connect it makes.
+// The router's setting to block adult content, and the country whose sites
+// go around its tunnel, are in every connect it makes.
 func TestTheSettingToBlockAdultContentReachesTheTunnel(t *testing.T) {
 	probeURL, probeAddr := probe(t)
 	b := &backend{
 		paths: []Path{{ServerID: 1, InboundID: 1, Door: "tcp-reality", URI: door(t, probeAddr)}},
 		quota: Quota{LimitBytes: 1 << 30, RemainingBytes: 1 << 30},
 	}
-	for _, on := range []bool{false, true} {
+	for i, on := range []bool{false, true} {
+		country := []string{"", "ru"}[i]
 		rec := &recorder{}
 		ag, _ := testAgent(t, b, probeURL, t.TempDir(), func(o *Options) {
 			rec.Tunnel, o.Tunnel = o.Tunnel, rec
 			o.BlockAdult = on
+			o.DirectCountry = country
 		})
 		start(t, ag)
 		waitFor(t, "the router is connected", func() bool { return ag.Status().State == StateConnected })
 		rec.mu.Lock()
 		for _, req := range rec.reqs {
-			if req.BlockAdult != on {
-				t.Errorf("setting %v: connected with blockAdult %v", on, req.BlockAdult)
+			if req.BlockAdult != on || req.DirectCountry != country {
+				t.Errorf("setting %v, %q: connected with blockAdult %v, directCountry %q", on, country, req.BlockAdult, req.DirectCountry)
 			}
 		}
 		rec.mu.Unlock()

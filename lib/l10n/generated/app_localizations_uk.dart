@@ -154,6 +154,31 @@ class SUk extends S {
       'Відомі сайти для дорослих не відкриваються, доки є підключення через Fortiva. Після зміни цього налаштування Fortiva перепідключається.';
 
   @override
+  String get directCountryTitle => 'Сайти однієї країни без VPN';
+
+  @override
+  String get directCountrySubtitle =>
+      'Сайти та адреси вибраної країни відкриваються напряму, не через Fortiva. Вони завантажуються швидше, працюють сайти, що не пускають відвідувачів з-за кордону, і вони не витрачають ваш ліміт. Ваш інтернет-провайдер бачить ці відвідування. Усе інше йде через Fortiva.';
+
+  @override
+  String get directCountryOff => 'Вимкнено';
+
+  @override
+  String get directCountryOffDetail => 'Усе йде через Fortiva';
+
+  @override
+  String get directCountryPickTitle => 'Виберіть країну';
+
+  @override
+  String get directCountrySearch => 'Пошук країни';
+
+  @override
+  String get directCountryDeviceRegion => 'Регіон цього пристрою';
+
+  @override
+  String get directCountryNoMatch => 'Країну не знайдено';
+
+  @override
   String get about => 'Про застосунок';
 
   @override

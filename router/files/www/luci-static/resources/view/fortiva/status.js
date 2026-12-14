@@ -186,6 +186,17 @@ return view.extend({
 		o.default = '0';
 		o.rmempty = false;
 
+		// The countries whose lists the router's routing data holds
+		// (windows/core/cmd/geotrim, routerCountries). The apps offer every
+		// country; router/README.md, "Not done yet", says why this does not.
+		o = s.option(form.ListValue, 'direct_country', _("A country's sites without the VPN"),
+			_("Sites and addresses in the country you pick open directly, not through Fortiva: faster, and sites that refuse visitors from abroad work. They do not use the allowance, and your internet provider can see them. Everything else stays in Fortiva. Changing this reconnects Fortiva."));
+		o.value('', _('Off'));
+		o.value('ir', _('Iran'));
+		o.value('ru', _('Russia'));
+		o.default = '';
+		o.rmempty = false;
+
 		o = s.option(form.Value, 'wan', _('Internet device'),
 			_('Leave empty to use the device of the default route. Set it only when the router has more than one way out.'));
 		o.optional = true;

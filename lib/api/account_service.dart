@@ -234,6 +234,9 @@ class AccountService {
     // Whether to block adult content. A choice about the app, not data about
     // the account, and one that must not turn itself off.
     'pref_block_adult',
+    // The country whose sites go around the tunnel. A choice about the
+    // app, as the one above.
+    'pref_direct_country',
     // Whether to send failure diagnostics. A choice about the app, not
     // data about the account.
     'pref_share_diagnostics',

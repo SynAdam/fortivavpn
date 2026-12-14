@@ -11,5 +11,5 @@
 # lines below. Do not edit them by hand: run, from windows/core,
 #   go run ./cmd/geobuild
 
-4ad9261e13035b14f6afc17be746aa8577c2a23ef311d50234009c44586f46dc  geo/geoip.dat  DB-IP IP to Country Lite, November 2026 release (geoip IR); IANA special-purpose registries, private-ip.txt (geoip PRIVATE)  CC-BY-4.0
-d904fa9330de7989b9f29516d8744ef8de54b11482f903480d10a47ee30d6cc9  geo/geosite.dat  v2fly/domain-list-community release 20261201001928 (commit 929dd312c5623cffd099c09e3a9b771a8641cbbe); Iran's top-level domains, iran-tld.txt  MIT
+06787020f5331a317201cdda82015c2d9b4a3210bc73f9491564696b43938547  geo/geoip.dat  DB-IP IP to Country Lite, November 2026 release (geoip of each country); IANA special-purpose registries, private-ip.txt (geoip PRIVATE)  CC-BY-4.0
+06061b345256f09fc4507ee37097ed1a5e4bbf8a4582fce45af145ff31ffbe9e  geo/geosite.dat  v2fly/domain-list-community release 20261201001928 (commit 929dd312c5623cffd099c09e3a9b771a8641cbbe); Iran's top-level domains, iran-tld.txt  MIT

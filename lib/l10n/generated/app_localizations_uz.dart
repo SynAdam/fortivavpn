@@ -154,6 +154,31 @@ class SUz extends S {
       'Fortiva ulangan paytda kattalar uchun moʻljallangan maʼlum saytlar ochilmaydi. Bu sozlamani oʻzgartirsangiz, Fortiva qayta ulanadi.';
 
   @override
+  String get directCountryTitle => 'Bir davlat saytlari VPN\'siz';
+
+  @override
+  String get directCountrySubtitle =>
+      'Siz tanlagan davlatdagi saytlar va manzillar Fortiva orqali emas, toʻgʻridan-toʻgʻri ochiladi. Ular tezroq yuklanadi, chet eldan kiruvchilarni rad etadigan saytlar ishlaydi va limitingizdan sarflanmaydi. Internet provayderingiz bu tashriflarni koʻra oladi. Qolgan hammasi Fortiva orqali oʻtadi.';
+
+  @override
+  String get directCountryOff => 'Oʻchiq';
+
+  @override
+  String get directCountryOffDetail => 'Hammasi Fortiva orqali oʻtadi';
+
+  @override
+  String get directCountryPickTitle => 'Davlatni tanlang';
+
+  @override
+  String get directCountrySearch => 'Davlatni qidirish';
+
+  @override
+  String get directCountryDeviceRegion => 'Ushbu qurilma mintaqasi';
+
+  @override
+  String get directCountryNoMatch => 'Mos davlat topilmadi';
+
+  @override
   String get about => 'Ilova haqida';
 
   @override

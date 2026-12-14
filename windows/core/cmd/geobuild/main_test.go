@@ -103,13 +103,17 @@ func TestMergeJoinsRangesThatTouchOrOverlap(t *testing.T) {
 	}
 }
 
-func TestCountryRangesReadsOneCountry(t *testing.T) {
+func TestCountryRangesReadsEveryCountry(t *testing.T) {
 	csv := "192.0.2.0,192.0.2.255,IR\n198.51.100.0,198.51.100.255,ZZ\n2001:db8::,2001:db8::ffff,IR\n203.0.113.0,203.0.113.15,DE\n"
-	got, err := countryRanges([]byte(csv), "IR")
+	got, err := countryRanges([]byte(csv))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []addrRange{rng(t, "192.0.2.0", "192.0.2.255"), rng(t, "2001:db8::", "2001:db8::ffff")}
+	want := map[string][]addrRange{
+		"IR": {rng(t, "192.0.2.0", "192.0.2.255"), rng(t, "2001:db8::", "2001:db8::ffff")},
+		"ZZ": {rng(t, "198.51.100.0", "198.51.100.255")},
+		"DE": {rng(t, "203.0.113.0", "203.0.113.15")},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v, want %v", got, want)
 	}
@@ -119,12 +123,9 @@ func TestCountryRangesReadsOneCountry(t *testing.T) {
 		"192.0.2.0,2001:db8::,IR\n",
 		"192.0.2.0,x,IR\n",
 	} {
-		if _, err := countryRanges([]byte(bad), "IR"); err == nil {
+		if _, err := countryRanges([]byte(bad)); err == nil {
 			t.Errorf("%q was read", bad)
 		}
-	}
-	if _, err := countryRanges([]byte("192.0.2.0,192.0.2.255,DE\n"), "IR"); err == nil {
-		t.Error("a file without the country was read")
 	}
 }
 
@@ -157,6 +158,7 @@ func fakeDLC(t *testing.T) []byte {
 			{Type: geodata.Domain_Full, Value: "www.example.net"},
 		}},
 		{Code: "CATEGORY-PORN", Domain: []*geodata.Domain{{Type: geodata.Domain_Regex, Value: `^x\.example$`}}},
+		{Code: "CATEGORY-RU", Domain: []*geodata.Domain{{Type: geodata.Domain_Domain, Value: "example.org"}}},
 	}}
 	data, err := proto.Marshal(l)
 	if err != nil {
@@ -190,7 +192,7 @@ func TestPickSitesKeepsTheNamedListsSortedWithoutRepeats(t *testing.T) {
 			t.Errorf("%s keeps fields Xray does not know", e.Code)
 		}
 	}
-	if !reflect.DeepEqual(codes, []string{"CATEGORY-IR", "CATEGORY-PORN", "PRIVATE"}) {
+	if !reflect.DeepEqual(codes, []string{"CATEGORY-IR", "CATEGORY-PORN", "CATEGORY-RU", "PRIVATE"}) {
 		t.Fatalf("lists %v", codes)
 	}
 	var rules []string
@@ -238,6 +240,19 @@ func fakeSources(t *testing.T) (dir string, f fetcher, srv *httptest.Server) {
 		csv.WriteString(a.String() + "," + b.String() + "," + cc + "\n")
 	}
 	csv.WriteString("2001:db8::,2001:db8::ffff,IR\n")
+	// Every other country: one address of 198.51.100.0/24 and an IPv6
+	// range, but CC, which has an IPv6 range only, as in DB-IP.
+	for i, code := range countryLists() {
+		if code == "IR" {
+			continue
+		}
+		v6 := netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 0, 1, 0, byte(i)})
+		csv.WriteString(v6.String() + "," + v6.String() + "," + code + "\n")
+		if code != "CC" {
+			a := netip.AddrFrom4([4]byte{198, 51, 100, byte(i)})
+			csv.WriteString(a.String() + "," + a.String() + "," + code + "\n")
+		}
+	}
 	dbip := []byte(csv.String())
 	dlc := fakeDLC(t)
 	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -282,17 +297,27 @@ func TestBuildGivesTheSameBytesAndUsesTheCache(t *testing.T) {
 	if err := proto.Unmarshal(a.geoip, &ips); err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	// A list for every country, in order, then PRIVATE. A country keeps
+	// its IPv4 ranges alone, unless it has none.
+	var got, codes []string
 	for _, e := range ips.Entry {
+		codes = append(codes, e.Code)
+		if e.Code != "IR" && e.Code != "PRIVATE" && e.Code != "CC" && e.Code != "RU" {
+			continue
+		}
 		for _, c := range e.Cidr {
 			a, _ := netip.AddrFromSlice(c.Ip)
 			got = append(got, e.Code+" "+netip.PrefixFrom(a, int(c.Prefix)).String())
 		}
 	}
+	if !reflect.DeepEqual(codes, ipLists) || len(codes) != 251 {
+		t.Fatalf("lists %v", codes)
+	}
 	want := []string{
+		"CC 2001:db8:1:26::/128",
 		"IR 192.0.2.0/28", "IR 192.0.2.32/28", "IR 192.0.2.64/28", "IR 192.0.2.96/28",
 		"IR 192.0.2.128/28", "IR 192.0.2.160/28", "IR 192.0.2.192/28", "IR 192.0.2.224/28",
-		"IR 2001:db8::/112",
+		"RU 198.51.100.190/32",
 		"PRIVATE 10.0.0.0/8", "PRIVATE 192.0.2.0/24", "PRIVATE 198.51.100.0/24", "PRIVATE 203.0.113.0/24",
 		"PRIVATE 2001:db8::/32",
 	}
@@ -392,12 +417,13 @@ func geoTags(t *testing.T, cfg any) []string {
 	return out
 }
 
-func iosConfig(t *testing.T, blockAdult bool) *config.Built {
+func iosConfig(t *testing.T, blockAdult bool, directCountry string) *config.Built {
 	t.Helper()
 	built, err := config.BuildWith(context.Background(), config.Request{
-		Link:       "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
-		Alternates: []string{"vless://11111111-2222-3333-4444-555555555556@192.0.2.11:443?type=tcp&security=none#u"},
-		BlockAdult: blockAdult,
+		Link:          "vless://11111111-2222-3333-4444-555555555555@192.0.2.10:443?type=tcp&security=none#t",
+		Alternates:    []string{"vless://11111111-2222-3333-4444-555555555556@192.0.2.11:443?type=tcp&security=none#u"},
+		BlockAdult:    blockAdult,
+		DirectCountry: directCountry,
 	}, func(context.Context, string) ([]netip.Addr, error) { return nil, nil }, config.IOSAdapter)
 	if err != nil {
 		t.Fatal(err)
@@ -406,9 +432,10 @@ func iosConfig(t *testing.T, blockAdult bool) *config.Built {
 }
 
 // geobuild builds exactly the lists the iOS configuration names, with the
-// setting to block adult content off and on. A list the rules name and
-// the files lack makes the core refuse every connect; a new list in the
-// rules must come with a permissive source.
+// setting to block adult content off and on, and with each country the
+// setting "a country's sites without the VPN" may pick. A list the rules
+// name and the files lack makes the core refuse every connect; a new list
+// in the rules must come with a permissive source.
 func TestTheBuiltListsAreTheOnesTheIOSRulesName(t *testing.T) {
 	want := map[string]bool{}
 	for _, c := range ipLists {
@@ -418,13 +445,15 @@ func TestTheBuiltListsAreTheOnesTheIOSRulesName(t *testing.T) {
 		want["geosite:"+strings.ToLower(c)] = true
 	}
 	got := map[string]bool{}
-	for _, adult := range []bool{false, true} {
-		for _, tag := range geoTags(t, iosConfig(t, adult)) {
-			got[tag] = true
-		}
-		tun := geoTags(t, iosConfig(t, adult).Tun)
-		if len(tun) > 0 {
-			t.Fatalf("the TUN inbound names routing data: %v", tun)
+	for _, country := range append([]string{""}, config.DirectCountries()...) {
+		for _, adult := range []bool{false, true} {
+			for _, tag := range geoTags(t, iosConfig(t, adult, country)) {
+				got[tag] = true
+			}
+			tun := geoTags(t, iosConfig(t, adult, country).Tun)
+			if len(tun) > 0 {
+				t.Fatalf("the TUN inbound names routing data: %v", tun)
+			}
 		}
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -467,8 +496,14 @@ func TestTheIOSCoreLoadsTheCommittedFiles(t *testing.T) {
 	dir, _ := filepath.Abs(geoDir)
 	t.Setenv("XRAY_LOCATION_ASSET", dir)
 	for _, adult := range []bool{false, true} {
-		if err := startCore(t, iosConfig(t, adult)); err != nil {
+		if err := startCore(t, iosConfig(t, adult, "")); err != nil {
 			t.Fatalf("block adult %v: the core refused the iOS rules on the committed files: %v", adult, err)
+		}
+	}
+	// Each country the app offers, so none of them stops every connect.
+	for _, country := range config.DirectCountries() {
+		if err := startCore(t, iosConfig(t, false, country)); err != nil {
+			t.Fatalf("%s: the core refused the iOS rules on the committed files: %v", country, err)
 		}
 	}
 }
@@ -538,6 +573,23 @@ func TestTheCommittedListsMatchWhatTheRulesAreFor(t *testing.T) {
 		}
 	}
 
+	// Each country's list holds what DB-IP places there and nothing of
+	// the documentation ranges; Russia's names and addresses as a sample.
+	for _, code := range []string{"ru", "gb", "us", "tr"} {
+		e := ipEntry(&ips, strings.ToUpper(code))
+		if e == nil || len(e.Cidr) < 100 {
+			t.Fatalf("geoip %s has fewer than 100 prefixes", code)
+		}
+		m := ipMatcher(t, "geoip:"+code)
+		if m.Match(net.ParseIP("192.0.2.1")) || !m.Match(net.IP(e.Cidr[len(e.Cidr)/2].Ip)) {
+			t.Errorf("geoip:%s does not match what it holds", code)
+		}
+	}
+	russia := siteMatcher(t, "geosite:category-ru")
+	if !russia.MatchAny("yandex.ru") || russia.MatchAny("example.com") {
+		t.Error("geosite:category-ru does not hold yandex.ru, or holds example.com")
+	}
+
 	iran := siteMatcher(t, "geosite:category-ir")
 	for _, name := range []string{"example.ir", "www.example.ir", "example.xn--mgba3a4f16a"} {
 		if !iran.MatchAny(name) {
@@ -566,7 +618,10 @@ func TestTheCommittedListsMatchWhatTheRulesAreFor(t *testing.T) {
 	}
 }
 
-// The committed files stay small: the extension has 50 MiB in all.
+// The committed files stay small. The core reads only the lists a
+// configuration names out of them (geodata's loader), so their size costs
+// space in the app, not the extension's memory (50 MiB in all); the memory
+// test measures the lists. Every country's IPv4 ranges are about 6 MB.
 func TestTheCommittedFilesAreSmall(t *testing.T) {
 	total := int64(0)
 	for _, f := range []string{geoipFile, geositeFile} {
@@ -576,7 +631,7 @@ func TestTheCommittedFilesAreSmall(t *testing.T) {
 		}
 		total += info.Size()
 	}
-	if total > 512<<10 {
-		t.Fatalf("the routing data is %d KiB; the budget is 512 KiB", total>>10)
+	if total > 8<<20 {
+		t.Fatalf("the routing data is %d KiB; the budget is 8 MiB", total>>10)
 	}
 }

@@ -210,6 +210,24 @@ void main() {
       },
     );
 
+    test('connect carries the country whose sites go around the tunnel only '
+        'when one is picked', () async {
+      service = await FakeService.start((m, p) => {'seq': 1});
+      final tunnel = DesktopTunnel(pipe: UnixSocketPipe(service.path));
+      await tunnel.method.invokeMethod('connect', {
+        'link': 'vless://a',
+        'direct_country': 'ru',
+      });
+      await tunnel.method.invokeMethod('connect', {
+        'link': 'vless://b',
+        'direct_country': '',
+      });
+      expect(service.requests.map((r) => r['params']), [
+        {'link': 'vless://a', 'directCountry': 'ru'},
+        {'link': 'vless://b'},
+      ]);
+    });
+
     test(
       'a refused link is a PlatformException with the service\'s code',
       () async {

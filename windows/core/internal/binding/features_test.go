@@ -187,7 +187,7 @@ func variants(req config.Request, answers map[string][]string) ([]variant, error
 		out = append(out, variant{"from the links", withTun(again)})
 	}
 	if len(built.Doors) > 1 {
-		alone, err := buildIOS(config.Request{Link: req.Link, DNS: req.DNS, BlockAdult: req.BlockAdult}, answers)
+		alone, err := buildIOS(config.Request{Link: req.Link, DNS: req.DNS, BlockAdult: req.BlockAdult, DirectCountry: req.DirectCountry}, answers)
 		if err != nil {
 			return nil, fmt.Errorf("the chosen door alone: %w", err)
 		}
@@ -213,6 +213,7 @@ type parityInput struct {
 	Penalties      []json.Number       `json:"penalties"`
 	DoorOutbounds  []json.RawMessage   `json:"doorOutbounds"`
 	BlockAdult     bool                `json:"block_adult"`
+	DirectCountry  string              `json:"direct_country"`
 	DNS            string              `json:"dns"`
 	OwnDoors       []int               `json:"own_doors"`
 	MoveBackEveryS *int                `json:"move_back_every_s"`
@@ -243,6 +244,9 @@ func (in parityInput) params() ([]byte, error) {
 	}
 	if in.BlockAdult {
 		p["blockAdult"] = true
+	}
+	if in.DirectCountry != "" {
+		p["directCountry"] = in.DirectCountry
 	}
 	var outbounds []string
 	for _, raw := range in.DoorOutbounds {

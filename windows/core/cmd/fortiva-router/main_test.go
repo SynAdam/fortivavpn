@@ -8,8 +8,46 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
+	"github.com/xtls/xray-core/common/geodata"
+
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 )
+
+// A country whose lists the router's routing data holds is taken; one whose
+// lists it lacks, or no country at all, is off, so the core is never given
+// a list it would refuse.
+func TestTheRouterTakesOnlyACountryItsDataHolds(t *testing.T) {
+	dir := t.TempDir()
+	ips, _ := proto.Marshal(&geodata.GeoIPList{Entry: []*geodata.GeoIP{
+		{Code: "PRIVATE", Cidr: []*geodata.CIDR{{Ip: []byte{10, 0, 0, 0}, Prefix: 8}}},
+		{Code: "IR", Cidr: []*geodata.CIDR{{Ip: []byte{192, 0, 2, 0}, Prefix: 24}}},
+		{Code: "TR", Cidr: []*geodata.CIDR{{Ip: []byte{198, 51, 100, 0}, Prefix: 24}}},
+	}})
+	sites, _ := proto.Marshal(&geodata.GeoSiteList{Entry: []*geodata.GeoSite{
+		{Code: "PRIVATE", Domain: []*geodata.Domain{{Type: geodata.Domain_Full, Value: "localhost"}}},
+		{Code: "CATEGORY-IR", Domain: []*geodata.Domain{{Type: geodata.Domain_Domain, Value: "example.ir"}}},
+	}})
+	os.WriteFile(filepath.Join(dir, "geoip.dat"), ips, 0o644)
+	os.WriteFile(filepath.Join(dir, "geosite.dat"), sites, 0o644)
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
+
+	for code, want := range map[string]string{
+		"":     "",
+		"ir":   "ir",
+		" IR ": "ir",
+		"tr":   "tr", // addresses and its top-level domain only
+		"ru":   "",   // its lists are not in the data
+		"de":   "",
+		"zz":   "",
+	} {
+		got, err := heldDirectCountry(code)
+		if got != want || (want == "" && code != "" && err == nil) {
+			t.Errorf("heldDirectCountry(%q) = %q, %v; want %q", code, got, err, want)
+		}
+	}
+}
 
 func TestBlockingAdultContentChangesOnlyTheDefaultResolver(t *testing.T) {
 	for _, c := range []struct {

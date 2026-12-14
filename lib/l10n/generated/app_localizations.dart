@@ -405,6 +405,54 @@ abstract class S {
   /// **'Known adult sites do not open while Fortiva is connected. Changing this reconnects Fortiva.'**
   String get blockAdultSubtitle;
 
+  /// Settings row, Network section: the setting that sends one country's sites and addresses around the VPN, directly through the person's own internet. Off until the person picks a country. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'A country\'s sites without the VPN'**
+  String get directCountryTitle;
+
+  /// Under directCountryTitle, always shown, four sentences: the sites and addresses of the picked country open directly, not through Fortiva; why that helps (faster, sites that refuse visitors from abroad work, they do not use the daily allowance: use the app's word for the allowance); the person's internet provider can see those visits; everything else stays in Fortiva.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites and addresses in the country you pick open directly, not through Fortiva. They load faster, sites that refuse visitors from abroad work, and they do not use your allowance. Your internet provider can see these visits. Everything else stays in Fortiva.'**
+  String get directCountrySubtitle;
+
+  /// Under directCountryTitle and in the country list: no country is picked, so everything goes through Fortiva. One word, as a settings value.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get directCountryOff;
+
+  /// Under directCountryOff in the country list: with it, all traffic goes through Fortiva.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything goes through Fortiva'**
+  String get directCountryOffDetail;
+
+  /// Title of the screen that lists the countries for directCountryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a country'**
+  String get directCountryPickTitle;
+
+  /// Hint in the search field above the country list.
+  ///
+  /// In en, this message translates to:
+  /// **'Search countries'**
+  String get directCountrySearch;
+
+  /// Small label over the country the device's region settings name, which the country list shows first.
+  ///
+  /// In en, this message translates to:
+  /// **'This device\'s region'**
+  String get directCountryDeviceRegion;
+
+  /// Shown in the country list when the search finds no country.
+  ///
+  /// In en, this message translates to:
+  /// **'No country matches'**
+  String get directCountryNoMatch;
+
   /// No description provided for @about.
   ///
   /// In en, this message translates to:

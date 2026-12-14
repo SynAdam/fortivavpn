@@ -25,6 +25,7 @@ import '../utils/standby_doors.dart';
 import '../utils/tls_fragment.dart';
 import '../utils/vless_link.dart';
 import 'block_adult.dart';
+import 'direct_country.dart';
 import 'connect_diagnostics.dart';
 import 'door_sweep.dart';
 import 'failure_verdict.dart';
@@ -3204,6 +3205,7 @@ class VpnService extends ChangeNotifier {
         prefs.getString('pref_remote_dns'),
       ).join(',');
       final blockAdult = BlockAdult.isOn(prefs);
+      final directCountry = DirectCountry.of(prefs);
       // The network's server list, when the phone has the one the
       // settings name. Without it the network starts as it always has.
       final entries = psiphon == null ? null : await _psiphonEntries(psiphon);
@@ -3239,6 +3241,8 @@ class VpnService extends ChangeNotifier {
             // Left out while it is off, which the platform reads as off, so
             // such a connect is sent as before.
             if (blockAdult) BlockAdult.argument: true,
+            // Left out while it is off, as block_adult is.
+            DirectCountry.argument: ?directCountry,
             ...session,
           });
         } else {
@@ -3273,6 +3277,7 @@ class VpnService extends ChangeNotifier {
             ..._moveBackArgs(server, standby),
             if (remoteDns.isNotEmpty) 'dns': remoteDns,
             if (blockAdult) BlockAdult.argument: true,
+            DirectCountry.argument: ?directCountry,
             'take_slot': takeSlot,
             ...session,
           });
@@ -3349,6 +3354,29 @@ class VpnService extends ChangeNotifier {
     if (!BlockAdult.platformKeeps) return;
     try {
       await _methodChannel.invokeMethod('setBlockAdult', {'on': on});
+    } catch (e) {
+      // The next connect carries it.
+      debugPrint('VpnService: the platform was not told of the setting ($e)');
+    }
+  }
+
+  /// Keeps the setting "a country's sites without the VPN" ([code] in any
+  /// case, null for off), and tells the platform where a start without
+  /// the app reads it, as [setBlockAdult] does. A tunnel that is up keeps
+  /// what it was started with: the caller connects again.
+  Future<void> setDirectCountry(String? code) async {
+    final country = DirectCountry.normal(code);
+    final prefs = await SharedPreferences.getInstance();
+    if (country == null) {
+      await prefs.remove(DirectCountry.prefKey);
+    } else {
+      await prefs.setString(DirectCountry.prefKey, country);
+    }
+    if (!DirectCountry.platformKeeps) return;
+    try {
+      await _methodChannel.invokeMethod('setDirectCountry', {
+        'country': country,
+      });
     } catch (e) {
       // The next connect carries it.
       debugPrint('VpnService: the platform was not told of the setting ($e)');

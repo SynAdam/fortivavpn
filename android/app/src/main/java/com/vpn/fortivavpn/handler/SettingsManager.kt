@@ -30,13 +30,15 @@ object SettingsManager {
 
     /** Bumped when the shipped default ruleset changes, to re-seed installs. */
     private const val ROUTING_PRESET_STAMP = "pref_routing_preset_applied"
-    private const val ROUTING_PRESET_VERSION = "white-iran-v1"
+    private const val ROUTING_PRESET_VERSION = "lan-v1"
 
     /**
-     * Seed the routing rules: Iranian traffic direct, everything else
-     * through the tunnel.
+     * Seed the routing rules: private addresses and names direct, QUIC
+     * refused, everything else through the tunnel. A country's sites go
+     * direct only when the person picks one ([directCountry]); its rules
+     * are added on every connect, not stored here.
      *
-     * The history, because the stamp above has now moved twice. The
+     * The history, because the stamp above has now moved three times. The
      * original default was [RoutingType.WHITE], which routes `geoip:cn`
      * and `geosite:cn` direct, and that was harmless only because the geo
      * databases were never staged: both rules were stripped on every
@@ -44,7 +46,8 @@ object SettingsManager {
      * Staging the databases (#39) made country rules real, so the default
      * moved to GLOBAL, which is what users were already getting.
      *
-     * It is now [RoutingType.WHITE_IRAN], decided in #40. An Iranian user
+     * It then became `custom_routing_white_iran`, which sent Iran's names
+     * and addresses direct for everyone, decided in #40. An Iranian user
      * loading an Iranian site was sending that traffic to Helsinki and
      * back: slower than a direct connection, and spending the daily
      * allowance on traffic that never needed the tunnel.
@@ -55,11 +58,18 @@ object SettingsManager {
      * inside the tunnel, and after this it is not. #40 records the
      * decision and the argument on both sides.
      *
+     * It is now [RoutingType.LAN], since the setting "a country's sites
+     * without the VPN" (2026-12-14). Every country is treated alike, and
+     * the setting is off until the person picks one, so nobody's sites go
+     * around the tunnel without their choice. The Settings row says what
+     * the choice costs, the ISP's view included.
+     *
      * Re-seeding on a new stamp is what carries existing installs over
      * deliberately rather than by accident. It is safe only because
-     * nothing in the app can edit routing: there is no picker, so the
-     * stored rules are always a pristine preset. Give users a routing
-     * screen and this has to respect their choice instead.
+     * nothing in the app can edit the stored rules: there is no picker for
+     * them, so they are always a pristine preset. The country setting
+     * keeps its choice apart (PREF_DIRECT_COUNTRY), not in these rules. Give
+     * users a routing screen and this has to respect their choice instead.
      */
     fun initRoutingRulesets(context: Context) {
         val exist = MmkvManager.decodeRoutingRulesets()
@@ -80,7 +90,7 @@ object SettingsManager {
      */
     private fun getPresetRoutingRulesets(
         context: Context,
-        index: Int = RoutingType.WHITE_IRAN.ordinal,
+        index: Int = RoutingType.LAN.ordinal,
     ): MutableList<RulesetItem>? {
         val fileName = RoutingType.fromIndex(index).fileName
         val assets = Utils.readTextFromAssets(context, fileName)
@@ -382,6 +392,20 @@ object SettingsManager {
     /** Keeps the user's choice for the tunnel's process: see [blockAdult]. */
     fun setBlockAdult(on: Boolean) {
         MmkvManager.encodeSettings(AppConfig.PREF_BLOCK_ADULT, on)
+    }
+
+    /**
+     * The country whose sites and addresses go around the tunnel, by its
+     * code in lower case, or null while the setting is off or names no
+     * country the app knows (DirectCountry). V2rayConfigManager.getRouting
+     * adds its two rules after the preset's.
+     */
+    fun directCountry(): String? =
+        DirectCountry.of(MmkvManager.decodeSettingsString(AppConfig.PREF_DIRECT_COUNTRY))
+
+    /** Keeps the user's choice for the tunnel's process: see [directCountry]. */
+    fun setDirectCountry(code: String?) {
+        MmkvManager.encodeSettings(AppConfig.PREF_DIRECT_COUNTRY, DirectCountry.of(code) ?: "")
     }
 
     /**

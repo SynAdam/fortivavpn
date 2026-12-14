@@ -103,9 +103,12 @@ because the backend's alerts and dashboards read those rows as a phone's.
 Browsers will get their own reporting later.
 
 Iranian sites, every name under `.ir`, and local and private addresses go
-direct, as the app sends them direct: they work without Fortiva and should
-not use the allowance. The list is `src/direct-domains.js`, made from the
-same routing data the app ships.
+direct. The list is `src/direct-domains.js`, made from the same routing
+data the app ships. The app did the same until it got the setting "a
+country's sites without the VPN" (see the root README): it now sends local
+addresses direct and a country's sites only when the person picks one, so
+the extension differs from it here until it gets the setting (see "Not
+done yet").
 
 ## The popup
 
@@ -339,6 +342,15 @@ never asks for it and sends no rating asks):
   purchase does not reach it, and that one is a limit of the platform:
   Google Play hands a purchase only to the copy of the app it installed on
   an Android device.
+- The setting "a country's sites without the VPN", off by default, with
+  the app's picker of every country in the popup. The extension then
+  sends no Iranian site direct until Iran is picked. A browser can match
+  the country's names only: its top-level domain, and the site lists the
+  app uses for Iran and Russia (`geosite:category-ir`,
+  `geosite:category-ru`). It cannot match the country's addresses: the PAC
+  script would have to look every name up outside the proxy to see its
+  address, which a proxy must not do. That part is a limit of the
+  platform.
 - Blocking adult content, the app's switch in Settings. The proxy rules see
   the name of every site, so they can refuse one by answering with a proxy
   that leads nowhere (`pacScript`, `firefoxProxies`). It needs the list in

@@ -107,6 +107,10 @@ final class TunnelChannel {
         case "setBlockAdult":
             tunnel.setBlockAdult(args["on"] as? Bool ?? false) { reply(nil) }
 
+        case "setDirectCountry":
+            // Dart sends the code in lower case, or nothing for off.
+            tunnel.setDirectCountry(args["country"] as? String) { reply(nil) }
+
         case "forgetLink":
             // After the account is deleted (lib/api/account_service.dart).
             tunnel.forgetPayload { reply($0) }

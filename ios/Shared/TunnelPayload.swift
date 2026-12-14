@@ -134,6 +134,28 @@ struct TunnelPayload {
         return TunnelPayload(arguments: map) ?? self
     }
 
+    /// The country whose sites and addresses go around the tunnel, as two
+    /// lower-case letters, or nil while the setting is off. The core sends
+    /// nothing around for a code it does not know (directCountry in
+    /// windows/core/internal/config/direct.go).
+    var directCountry: String? { (arguments["direct_country"] as? String).flatMap(Self.countryCode) }
+
+    /// The same payload with that country changed; nil, or a text that is
+    /// no code, turns it off.
+    func settingDirectCountry(_ code: String?) -> TunnelPayload {
+        var map = arguments
+        map.removeValue(forKey: "direct_country")
+        if let normal = code.flatMap(Self.countryCode) { map["direct_country"] = normal }
+        return TunnelPayload(arguments: map) ?? self
+    }
+
+    /// `text` as a country code in lower case, or nil when it is not two
+    /// letters.
+    static func countryCode(_ text: String) -> String? {
+        let code = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return code.count == 2 && code.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) }) ? code : nil
+    }
+
     /// The DNS screen's resolvers that the core accepts. Dart sends them as
     /// "ip,ip". The core refuses the whole start when one of them is not an
     /// address it reads (isCoreResolver), so one it would refuse is dropped
@@ -174,6 +196,7 @@ struct TunnelPayload {
         let servers = dns
         if !servers.isEmpty { out["dns"] = servers }
         if blockAdult { out["blockAdult"] = true }
+        if let country = directCountry { out["directCountry"] = country }
         // Outbounds as JSON text, one per entry, "" for an entry without
         // one. The core checks each one before it uses it.
         if let list = arguments["doorOutbounds"] as? [Any],

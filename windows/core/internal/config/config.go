@@ -248,6 +248,12 @@ type Request struct {
 	// the person chose stay theirs. Off, the configuration is the one built
 	// without the setting.
 	BlockAdult bool `json:"blockAdult,omitempty"`
+	// DirectCountry is the app's setting "a country's sites without the
+	// VPN": the code of the country (one of DirectCountries, any case)
+	// whose sites and addresses go direct, not through the doors (direct.go).
+	// Empty, or a code not in the list, is off: only private addresses and
+	// names go direct.
+	DirectCountry string `json:"directCountry,omitempty"`
 	// DoorOutbounds is the backend's outbound for each door, Link first, as
 	// the app sends it: the JSON text `{"outbound": {...},
 	// "helper_outbounds": [...]}`, or "" for a door without one. A door with
@@ -363,7 +369,7 @@ func BuildWith(ctx context.Context, req Request, resolve Resolver, adapter Adapt
 		// adapter's resolvers, which the first routing rule sends through
 		// the doors, and nothing here looks a name up itself.
 		Outbounds: outbounds,
-		Routing:   routing(resolvers, adapter, req.BlockAdult),
+		Routing:   routing(resolvers, adapter, req.BlockAdult, req.DirectCountry),
 	}
 	built.Tun = tunInbound(adapter, resolvers)
 	return built, nil
@@ -753,13 +759,14 @@ func dnsServers(requested []string, fallback string) ([]string, error) {
 //     address alone. Refused everywhere, QUIC makes every browser fall back
 //     to TCP the same way, where the name is read. With blockAdult, adult
 //     sites are refused as well.
-//  3. Direct, one rule for addresses and one for names, each for the lists
-//     it names. All of them go direct, so their order changes nothing.
+//  3. Direct: private addresses, then private names, then, with a country
+//     picked (directCountry), its names and its addresses (direct.go). All
+//     of them go direct, so their order changes nothing; it is Android's.
 //  4. IPv6 is refused. It comes after the direct rules, so IPv6 they name
 //     still goes direct. The servers have no IPv6 to send the rest out
 //     from, and refusing it at once makes an app that tried IPv6
 //     fall back to IPv4 instead of waiting.
-func routing(resolvers []string, adapter AdapterSpec, blockAdult bool) *xray.Routing {
+func routing(resolvers []string, adapter AdapterSpec, blockAdult bool, directCountry string) *xray.Routing {
 	lookups := xray.Rule{Type: "field", IP: resolvers, Port: "53", OutboundTag: ProxyTag}
 
 	refused := []xray.Rule{
@@ -771,9 +778,10 @@ func routing(resolvers []string, adapter AdapterSpec, blockAdult bool) *xray.Rou
 	}
 
 	direct := []xray.Rule{
-		{Type: "field", IP: []string{"geoip:private", "geoip:ir"}, OutboundTag: DirectTag},
-		{Type: "field", Domain: []string{"geosite:private", "domain:ir", "geosite:category-ir"}, OutboundTag: DirectTag},
+		{Type: "field", IP: []string{"geoip:private"}, OutboundTag: DirectTag},
+		{Type: "field", Domain: []string{"geosite:private"}, OutboundTag: DirectTag},
 	}
+	direct = append(direct, directRules(directCountry)...)
 
 	noIPv6 := xray.Rule{Type: "field", IP: []string{"::/0"}, OutboundTag: BlockTag}
 

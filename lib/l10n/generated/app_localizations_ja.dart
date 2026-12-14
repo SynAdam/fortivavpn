@@ -154,6 +154,31 @@ class SJa extends S {
       'Fortiva の接続中は、既知のアダルトサイトが開かなくなります。この設定を変えると、Fortiva は再接続します。';
 
   @override
+  String get directCountryTitle => '特定の国のサイトは VPN を通さない';
+
+  @override
+  String get directCountrySubtitle =>
+      '選んだ国のサイトとアドレスは、Fortiva を通さずに直接開きます。読み込みが速くなり、海外からの接続を拒むサイトも使え、割り当ても消費しません。これらのアクセスはインターネット事業者から見えます。それ以外はすべて Fortiva を通ります。';
+
+  @override
+  String get directCountryOff => 'オフ';
+
+  @override
+  String get directCountryOffDetail => 'すべて Fortiva を通ります';
+
+  @override
+  String get directCountryPickTitle => '国を選択';
+
+  @override
+  String get directCountrySearch => '国を検索';
+
+  @override
+  String get directCountryDeviceRegion => 'このデバイスの地域';
+
+  @override
+  String get directCountryNoMatch => '一致する国がありません';
+
+  @override
   String get about => 'アプリについて';
 
   @override

@@ -351,18 +351,21 @@ cut from them. The iOS extension carries its own two files instead, which
 and SHA-256 in `ios/core/geo/sources.json`. They hold only the lists the
 tunnel's routing rules name.
 
-- **geoip IR** (the addresses of Iran): IP to Country Lite by DB-IP, the
-  November 2026 release. Licensed under the Creative Commons Attribution
-  4.0 International License,
+- **geoip of each country** (the addresses of the country a person picks
+  for the setting "a country's sites without the VPN"): IP to Country Lite
+  by DB-IP, the November 2026 release. Licensed under the Creative Commons
+  Attribution 4.0 International License,
   https://creativecommons.org/licenses/by/4.0/. IP Geolocation by DB-IP,
-  https://db-ip.com. We keep only the ranges DB-IP gives the country code
-  IR, joined into prefixes.
-- **geosite PRIVATE, CATEGORY-IR and CATEGORY-PORN** (local names,
-  Iranian sites, and the adult sites the setting to block adult content
-  refuses): `dlc.dat` of v2fly/domain-list-community, release
-  20261201001928, https://github.com/v2fly/domain-list-community. We keep
-  these three lists unchanged, apart from their order, and add Iran's two
-  top-level domains to CATEGORY-IR. Its licence:
+  https://db-ip.com. We keep the IPv4 ranges DB-IP gives each country code,
+  joined into prefixes, and a country's IPv6 ranges only when it has no
+  IPv4 range.
+- **geosite PRIVATE, CATEGORY-IR, CATEGORY-RU and CATEGORY-PORN** (local
+  names, Iranian and Russian sites, and the adult sites the setting to
+  block adult content refuses): `dlc.dat` of
+  v2fly/domain-list-community, release 20261201001928,
+  https://github.com/v2fly/domain-list-community. We keep these four lists
+  unchanged, apart from their order, and add Iran's two top-level domains
+  to CATEGORY-IR. Its licence:
 
   ```text
   MIT License

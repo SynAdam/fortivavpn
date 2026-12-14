@@ -58,14 +58,14 @@ EOF
 
   rule "Routing data"
   cat <<'EOF'
-Iran's address ranges: IP to Country Lite by DB-IP, November 2026 release,
-licensed under the Creative Commons Attribution 4.0 International License
-(https://creativecommons.org/licenses/by/4.0/). IP Geolocation by DB-IP,
-https://db-ip.com. Fortiva keeps only the ranges with the country code IR,
-joined into prefixes.
+Each country's address ranges: IP to Country Lite by DB-IP, November 2026
+release, licensed under the Creative Commons Attribution 4.0 International
+License (https://creativecommons.org/licenses/by/4.0/). IP Geolocation by
+DB-IP, https://db-ip.com. Fortiva keeps each country's IPv4 ranges, joined
+into prefixes, and its IPv6 ranges only when it has no IPv4 range.
 
-Local names, Iranian sites and adult sites: the lists PRIVATE, CATEGORY-IR
-and CATEGORY-PORN of v2fly/domain-list-community
+Local names, Iranian and Russian sites and adult sites: the lists PRIVATE,
+CATEGORY-IR, CATEGORY-RU and CATEGORY-PORN of v2fly/domain-list-community
 (https://github.com/v2fly/domain-list-community), kept unchanged apart from
 their order, with Iran's two top-level domains added. Its licence:
 
