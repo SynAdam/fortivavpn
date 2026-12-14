@@ -104,6 +104,14 @@ windows/core/build.sh macos      # the core; embed_tunnel.sh builds it when miss
 flutter build macos --debug      # build/macos/Build/Products/Debug/Fortiva VPN.app
 ```
 
+Since Flutter 3.47 the plugins reach Xcode as Swift packages, not as
+CocoaPods: the Xcode project links one package that Flutter writes,
+`Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage`, and the
+plugins' code is in the app's own executable, no longer in a framework
+each under `Contents/Frameworks`. Flutter leaves the Podfile in place,
+because it is not the stock one (it sets macOS 13.0), and `Podfile.lock`
+now lists only `FlutterMacOS`.
+
 The Xcode project signs with the team's Apple Development certificate
 Open the app, tap connect, allow Fortiva in System
 Settings when macOS asks, and connect again. To drive the core by hand
@@ -141,6 +149,20 @@ Wi-Fi, with the daemon allowed in System Settings:
 Not tried yet: `sudo pkill fortiva-core` while connected, moving between
 Wi-Fi and Ethernet, a DNS leak test site, and a network with native IPv6
 (the Wi-Fi above had none).
+
+### Tried on a Mac, 2026-12-14
+
+2.6.0, the first release built with the plugins as Swift packages, from
+the disk image the website serves, copied over 2.5.0 in Applications on a
+MacBook:
+
+- The app opened its window, read its saved settings and its key store,
+  reached Apple's store service, and registered with the backend as 2.6.0.
+  It logged no missing plugin.
+- The daemon moved to the new core by itself, seconds after the copy:
+  `fortiva-core call hello` answered `2.6.0+87`.
+
+Not tried that day: connecting. Another VPN was up on that Mac.
 
 ## Releasing
 
