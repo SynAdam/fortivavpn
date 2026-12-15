@@ -614,7 +614,7 @@ func (e *Engine) attach(run *attemptRun, fd int) error {
 				e.opts.Logs.Printf("[engine] this core does not close its copy of the tunnel's descriptor; build it with ios/core/build.sh")
 			}
 		} else {
-			err = addInbound(p.inst, p.built.Tun)
+			err = e.addAdapter(p)
 		}
 		if err != nil {
 			p.close()

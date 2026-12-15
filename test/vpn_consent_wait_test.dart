@@ -208,6 +208,83 @@ void main() {
     });
   });
 
+  group('the watchdog of a desktop service', () {
+    late String nativeStatus;
+
+    setUp(() {
+      nativeStatus = 'connecting';
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            switch (call.method) {
+              case 'connect':
+                // The service answers at once; the outcome comes later.
+                return null;
+              case 'getStatus':
+                return nativeStatus;
+              default:
+                return null;
+            }
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    VpnService service({required bool desktop}) => VpnService(
+      events: VpnEventReporter(send: (_, _, _) async {}),
+      diagnostics: _FakeDiagnostics(),
+      serviceEndsStarts: desktop,
+    );
+
+    test('waits once more while the service is still connecting', () {
+      fakeAsync((async) {
+        final vpn = service(desktop: true);
+        unawaited(vpn.connect(_server).catchError((_) {}));
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 25));
+        async.flushMicrotasks();
+        expect(vpn.status, VpnStatus.connecting);
+        expect(vpn.errorMessage, isNull);
+
+        // The adapter came up late, as on the PCs that took 11 seconds.
+        vpn.applyNativeStatus('connected');
+        async.flushMicrotasks();
+        expect(vpn.status, VpnStatus.connected);
+        expect(vpn.errorMessage, isNull);
+        vpn.dispose();
+      });
+    });
+
+    test('still fails a service that says nothing after the second wait', () {
+      fakeAsync((async) {
+        final vpn = service(desktop: true);
+        unawaited(vpn.connect(_server).catchError((_) {}));
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 41));
+        async.flushMicrotasks();
+        expect(vpn.status, VpnStatus.error);
+        vpn.dispose();
+      });
+    });
+
+    test('a phone gets no second wait', () {
+      fakeAsync((async) {
+        final vpn = service(desktop: false);
+        unawaited(vpn.connect(_server).catchError((_) {}));
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 21));
+        async.flushMicrotasks();
+        expect(vpn.status, VpnStatus.error);
+        vpn.dispose();
+      });
+    });
+  });
+
   group('the connect flow deadline', () {
     ConnectFlow flow(_FakeVpn vpn) => ConnectFlow(
       vpn: vpn,

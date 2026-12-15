@@ -35,7 +35,8 @@ app's tunnel core ("The iOS build", below).
    `Fortiva` adapter appears and the two halves of the address space, IPv4 and
    IPv6, are routed to it. This is Android's order (proxy first, then the
    VPN), for the same reason: a door can accept a connection and forward
-   nothing.
+   nothing. When Windows refuses the adapter, the service tries again, up
+   to three starts in all (`Engine.addAdapter`, below).
 4. The core's own sockets are bound to the interface that holds the real
    default route, so its doors and its `direct` traffic never loop into the
    tunnel they carry.
@@ -212,6 +213,37 @@ reason: `config`, `start`, `verify` or `adapter`; a tunnel that was up when
 the service stopped ends as `disconnected` with reason `killed`, and one
 the service closed because no one was signed in to Windows any more with
 reason `signed_out` (below).
+
+## When Windows refuses the adapter
+
+From 2.3.0 to 2.6.0, failed connects on PCs carried these refusals of the
+adapter:
+
+- "The system cannot find the file specified." and "Cannot create a file
+  when that file already exists." Almost every PC that had one connected
+  on a later try.
+- `proxy/tun: unable to set routes` > "Element not found." Almost no PC
+  that had it ever connected.
+- Fewer: "The device is not ready for use.", "There is not enough space on
+  the disk."
+
+The adapter has a fixed name and GUID, and the one of the tunnel before
+can take a moment to go, which is what "already exists" says. So a refused
+start is tried again after 1 second, then after 2 more (`adapterBusy` in
+[`internal/engine/adapter.go`](internal/engine/adapter.go)). A full disk is
+not tried again.
+
+"Element not found" comes from the adapter's IPv6 routes on a PC where
+Windows gives new adapters no IPv6, for example with IPv6 turned off in the
+registry (`DisabledComponents`). Those PCs never connected. When no
+network on the PC has an IPv6 default route, nothing can leave around the
+tunnel over IPv6, so the next try goes up at once on IPv4 alone, and the
+service gives the adapter its IPv4 resolvers itself (`adapterNoIPv6`). With
+an IPv6 default route somewhere, the start is only tried again.
+
+`TestWindowsAdapterIsTriedAgain`, in the Windows e2e workflow, puts an
+adapter with the tunnel's name and GUID in the way, and checks both: the
+wait, and a start on IPv4 alone with pages loading through it.
 
 ## Shutdown, sleep and sign-out
 
@@ -567,8 +599,9 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   server of the pipe is the service (pipe-name squatting). The pipe is open
   to every signed-in user, and its `logs` and `diagnostics` hold the core's
   Info lines.
-- An adapter left behind by a crash is reused on the next connect, by name;
-  confirm that on the VM.
+- Trying the IPv4-only start on a PC with IPv6 turned off. The e2e test
+  takes the refusal for one, because a hosted runner needs a restart to
+  turn IPv6 off.
 - The connect argument Android takes and the service does not: `take_slot`
   (`lib/services/vpn_service.dart`, `connect`).
 - A backend outbound of hysteria or WireGuard is dialled from its link,

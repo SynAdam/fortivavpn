@@ -11,6 +11,7 @@ import '../../data/models/server.dart';
 import '../api/api_client.dart';
 import '../api/account_service.dart';
 import '../api/local_socks.dart';
+import '../core/desktop_core.dart';
 import '../core/tunnel_core.dart';
 import '../data/models/app_config.dart' show FeatureFlags;
 import '../data/models/connection_data.dart';
@@ -248,6 +249,22 @@ class VpnService extends ChangeNotifier {
   /// longer for the backup network.
   Duration _startTimeout = _connectTimeout;
 
+  /// Whether the tunnel is a service that ends every start itself and says
+  /// how: the desktop core (lib/services/desktop_tunnel.dart), on Windows
+  /// and macOS. Its start can take longer than [_connectTimeout]: up to 8
+  /// seconds of lookups, two fetches of 5 seconds through the doors, and the
+  /// adapter, which some PCs took 11 seconds to make, and which the service
+  /// tries up to three times. Until 2.6.0 the watchdog failed such a start
+  /// at 20 seconds and sent a stop that reached the service just as the
+  /// tunnel came up, so a tunnel that worked was reported as a failed start
+  /// and then as a drop. So while the service still says "connecting", the
+  /// watchdog waits once more.
+  final bool _serviceEndsStarts;
+
+  /// Whether the watchdog of the current start has waited once more for a
+  /// service still connecting ([_serviceEndsStarts]).
+  bool _watchdogWaitedForService = false;
+
   VpnStatus get status => _status;
   bool get awaitingPermission => _awaitingPermission;
   ConnectionInfo? get currentConnection => _currentConnection;
@@ -417,8 +434,10 @@ class VpnService extends ChangeNotifier {
     PsiphonSettings? Function()? psiphon,
     Future<String?> Function(PsiphonSettings settings)? psiphonEntries,
     bool? android,
+    @visibleForTesting bool? serviceEndsStarts,
     @visibleForTesting Future<bool> Function()? trafficCheck,
   }) : _android = android ?? Platform.isAndroid,
+       _serviceEndsStarts = serviceEndsStarts ?? DesktopCore.active,
        _events = events ?? VpnEventReporter(),
        _diagnostics =
            diagnostics ?? ConnectDiagnostics(channel: _methodChannel),
@@ -3020,6 +3039,13 @@ class VpnService extends ChangeNotifier {
           _armConnectWatchdog();
           return;
         }
+        if (native == 'connecting' &&
+            _serviceEndsStarts &&
+            !_watchdogWaitedForService) {
+          _watchdogWaitedForService = true;
+          _armConnectWatchdog();
+          return;
+        }
       } catch (_) {}
 
       if (run != _attemptRun || _status != VpnStatus.connecting) return;
@@ -3142,6 +3168,7 @@ class VpnService extends ChangeNotifier {
     _startTimeout = psiphon == null
         ? _connectTimeout
         : psiphon.establishTimeout + psiphonStartSlack;
+    _watchdogWaitedForService = false;
     _isVerifying = false;
     _isEnablingVpn = false;
 
