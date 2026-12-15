@@ -1,0 +1,5 @@
+- New setting: a country's sites without the VPN. Sites of the country you pick open directly.
+- It starts off, so Iranian sites, which always opened directly before, now go through Fortiva until you pick Iran.
+- Windows: shutting down or signing out now disconnects, and the timer stops.
+- Windows: some PCs that could not connect now can, and a slow start gets more time.
+- The server list loads more reliably on some networks.
