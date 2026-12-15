@@ -88,9 +88,14 @@ When the backend cannot be reached on a connect (no answer, or a 5xx from
 something in front of it) and an earlier answer's proxies are saved, the
 extension checks those on its own, connects through the ones that pass,
 and asks the backend again through them. They still take this browser's
-credentials, because the password is the device's stable id. A browser
-that has never had an answer still needs the backend direct; the
-extension has no relays.
+credentials, because the password is the device's stable id. The proxies
+kept for this are those of the last answer that had any (`lastProxies`),
+because an answer to a browser out of data has none. Until 2026-12-15 that
+empty answer replaced them, and after the reset a browser on a network that
+filters the backend's name could not ask it anything: it stayed out of data
+until the backend could be reached direct. A browser that has
+never had an answer still needs the backend direct; the extension has no
+relays.
 
 The rules in effect are kept in storage as the "route" (`src/core.js`):
 off, only the check through one proxy, or the full rules. Firefox answers

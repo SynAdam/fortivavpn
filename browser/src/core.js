@@ -121,6 +121,14 @@ export function outOfData(quota) {
   return quota.blocked === true || (!quota.unlimited && quota.limit_bytes > 0 && quota.remaining_bytes <= 0);
 }
 
+// waitsForReset says whether a browser out of data has nothing to try
+// before its allowance resets: the quota says it is used up, and the reset
+// is still ahead.
+function waitsForReset(quota, now) {
+  const reset = quota && Date.parse(quota.resets_at);
+  return outOfData(quota) && !!reset && reset > now;
+}
+
 export class Controller {
   // env: {store: {get(keys), set(obj)}, proxy: {full(proxies),
   // probe(proxy), clear(), controlledByOther()}, api: Api,
@@ -254,11 +262,16 @@ export class Controller {
       proxies = usable(cfg.proxies);
     } catch (e) {
       // The backend out of reach, as where a network filters its name. The
-      // proxies of its last answer still take this browser's credentials,
-      // since the password is the device id: they are checked, and the
-      // backend is asked again through the ones that pass.
-      const { proxies: saved } = await this.env.store.get(['proxies']);
-      proxies = usable(saved);
+      // proxies of its last answer that had any still take this browser's
+      // credentials, since the password is the device id: they are checked,
+      // and the backend is asked again through the ones that pass. An answer
+      // to a browser out of data has none, and until 2026-12-15 it left
+      // nothing to check: after the reset such a browser could only ask
+      // direct, and on a network that filters the backend's name it stayed
+      // out of data for good.
+      const { proxies: saved, lastProxies } = await this.env.store.get(['proxies', 'lastProxies']);
+      proxies = usable(lastProxies);
+      if (!proxies.length) proxies = usable(saved);
       if (!unreachable(e) || !proxies.length) {
         await this.env.store.set({ status: Status.FAILED, error: e instanceof ApiError && e.status === 0 ? 'network' : 'server' });
         return this.snapshot();
@@ -322,8 +335,7 @@ export class Controller {
       if (s.status === Status.NO_DATA) {
         // It waits for the reset, unless the quota fetched since says there
         // is data again.
-        const reset = s.quota && Date.parse(s.quota.resets_at);
-        if (outOfData(s.quota) && reset && reset > now) return;
+        if (waitsForReset(s.quota, now)) return;
       } else if (s.status === Status.CONNECTING) {
         if (now - (s.lastTryAt || 0) < STUCK_MS) return;
       } else if (now - (s.lastTryAt || 0) < retryWait(s)) {
@@ -453,7 +465,10 @@ export class Controller {
   }
 
   // fetchConfigs asks the backend for this browser's proxies and quota,
-  // through whatever rules are in effect, and keeps the answer.
+  // through whatever rules are in effect, and keeps the answer. The proxies
+  // of the last answer that had any are kept apart (lastProxies): they are
+  // the way to the backend when it cannot be reached direct (connectNow),
+  // also once an answer withheld them because the data ran out.
   async fetchConfigs(id) {
     let cfg;
     try {
@@ -466,8 +481,10 @@ export class Controller {
       await this.register(id);
       cfg = await this.env.api.browserConfigs(id);
     }
+    const proxies = cfg.proxies.filter(validProxy);
     await this.env.store.set({
-      proxies: cfg.proxies.filter(validProxy),
+      proxies,
+      ...(proxies.length && { lastProxies: proxies }),
       quota: cfg.quota,
       fetchedAt: this.now(),
       refreshAfterS: Number.isFinite(cfg.refresh_after_s) && cfg.refresh_after_s >= 60 ? cfg.refresh_after_s : 3600,
@@ -505,11 +522,14 @@ export class Controller {
 
   // resumeIfData connects again, after the work at hand, when the quota
   // just fetched brought data back to a browser that was out of it and is
-  // still wanted on: a code was redeemed, or the allowance was reset. The
-  // status says "connecting" at once, so the popup shows it.
+  // still wanted on: a code was redeemed, or the allowance was reset. Also
+  // when the fetch failed but the reset the quota named has passed, as a
+  // check does (tick): the connect asks the backend through the saved
+  // proxies when it cannot be reached direct. The status says "connecting"
+  // at once, so the popup shows it.
   async resumeIfData() {
     const s = await this.read();
-    if (!s.wanted || s.status !== Status.NO_DATA || outOfData(s.quota)) return;
+    if (!s.wanted || s.status !== Status.NO_DATA || waitsForReset(s.quota, this.now())) return;
     await this.env.store.set({ status: Status.CONNECTING, error: '', lastTryAt: this.now() });
     this.serial(() => this.connectNow());
   }

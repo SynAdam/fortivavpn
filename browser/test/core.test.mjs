@@ -529,6 +529,63 @@ test('out of data, a check connects again once the quota fetched since has data'
   assert.equal((await p.controller.snapshot()).status, Status.ON);
 });
 
+// The allowance runs out and the backend's answer withholds the proxies.
+// After the reset the backend's name is filtered where the browser is:
+// only a call through a proxy gets there. The proxies of the last answer
+// that had any still take this browser's credentials, now that the reset
+// switched its client on again.
+function resetWhileFiltered(w, fresh) {
+  w.clock = Date.parse('2027-01-15T20:31:00Z');
+  w.broken.clear();
+  w.answer = () => (w.route.mode === 'full' ? { proxies: [fresh], quota: QUOTA, refresh_after_s: 3600 } : new ApiError(0, 'network'));
+}
+
+test('after the reset, a backend out of reach is asked through the proxies saved before the allowance ran out', async () => {
+  const used = { ...QUOTA, remaining_bytes: 0, blocked: true, resets_at: '2027-01-15T20:30:00Z' };
+  const w = world();
+  await w.controller.connect();
+  w.broken.add(PROXY.host);
+  w.answer = () => ({ proxies: [], quota: used, refresh_after_s: 3600 });
+  await w.controller.tick();
+  assert.equal((await w.controller.snapshot()).status, Status.NO_DATA);
+  const fresh = { ...PROXY, label: 'Germany, fresh' };
+  resetWhileFiltered(w, fresh);
+  w.checks = [];
+  await w.controller.tick();
+  const snap = await w.controller.snapshot();
+  assert.equal(snap.status, Status.ON);
+  assert.deepEqual(w.checks.slice(0, 1), [PROXY.host]);
+  assert.equal(snap.quota.remaining_bytes, QUOTA.remaining_bytes, 'the quota is the new day\'s');
+  assert.deepEqual(w.applied, [fresh]);
+});
+
+test('after the reset, the same holds when the used-up allowance was found through the proxies', async () => {
+  const used = { ...QUOTA, remaining_bytes: 0, blocked: true, resets_at: '2027-01-15T20:30:00Z' };
+  const w = world();
+  await w.controller.connect();
+  // The popup's refresh, through the proxies in use, gets the answer that
+  // withholds them.
+  w.answer = () => ({ proxies: [], quota: used, refresh_after_s: 3600 });
+  await w.controller.refreshQuota();
+  assert.equal((await w.controller.snapshot()).status, Status.NO_DATA);
+  resetWhileFiltered(w, PROXY);
+  await w.controller.tick();
+  assert.equal((await w.controller.snapshot()).status, Status.ON);
+});
+
+test('out of data, opening the popup after the reset connects even when the backend is out of reach', async () => {
+  const used = { ...QUOTA, remaining_bytes: 0, blocked: true, resets_at: '2027-01-15T20:30:00Z' };
+  const w = world();
+  await w.controller.connect();
+  w.answer = () => ({ proxies: [], quota: used, refresh_after_s: 3600 });
+  await w.controller.refreshQuota();
+  resetWhileFiltered(w, PROXY);
+  await w.controller.refreshQuota();
+  assert.equal((await w.controller.snapshot()).status, Status.CONNECTING, 'the popup shows the connect at once');
+  await w.controller.busy;
+  assert.equal((await w.controller.snapshot()).status, Status.ON);
+});
+
 test('without the person\'s leave, the registration carries no browser, system or language, and says so', async () => {
   const w = world();
   w.env.info.shareTechnical = async () => false;
