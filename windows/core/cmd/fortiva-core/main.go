@@ -56,8 +56,16 @@ func main() {
 	switch cmd {
 	case "service":
 		asService = true
+		// One check waits at a time; a check that comes while one waits
+		// would close the same tunnel.
+		signedOut := make(chan string, 1)
 		err = service.Run(func(ctx context.Context) error {
-			return serve(ctx, engine.NewLogSink(nil, false), "")
+			return serve(ctx, engine.NewLogSink(nil, false), "", signedOut)
+		}, func(why string) {
+			select {
+			case signedOut <- why:
+			default:
+			}
 		})
 	case "run":
 		err = runConsole(os.Args[2:])
@@ -93,12 +101,14 @@ func runConsole(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return serve(ctx, engine.NewLogSink(os.Stderr, *debug), *assets)
+	return serve(ctx, engine.NewLogSink(os.Stderr, *debug), *assets, nil)
 }
 
 // serve runs the tunnel and its control endpoint until ctx ends, then closes
-// the tunnel, which removes the adapter and its routes.
-func serve(ctx context.Context, logs *engine.LogSink, assets string) error {
+// the tunnel, which removes the adapter and its routes. Each word on
+// signedOut says the service found no one signed in to Windows
+// (service.Run), which closes the tunnel too; a run by hand has none.
+func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <-chan string) error {
 	if err := setAssetLocation(assets); err != nil {
 		return err
 	}
@@ -163,6 +173,22 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go watchReplaced(ctx, stop, eng, logs.Printf)
+
+	// Windows' Shut down with Fast Startup signs everyone out and keeps
+	// this process through the shutdown, tunnel and all.
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case why := <-signedOut:
+				if st := eng.Status(); st.State == engine.Connecting || st.State == engine.Connected {
+					logs.Printf("[core] no one is signed in to Windows (%s); closing the tunnel", why)
+					eng.SignedOut()
+				}
+			}
+		}
+	}()
 
 	srv := &control.Server{
 		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate}),

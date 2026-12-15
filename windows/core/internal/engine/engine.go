@@ -51,6 +51,9 @@ const (
 	// ReasonKilled: the service stopped while the tunnel was up. Android
 	// uses the same word when the system kills its tunnel.
 	ReasonKilled = "killed"
+	// ReasonSignedOut: no one was signed in to Windows any more, as when it
+	// shuts down with Fast Startup (SignedOut).
+	ReasonSignedOut = "signed_out"
 )
 
 // Status is the tunnel's state, numbered so a watcher can ask for anything
@@ -708,6 +711,19 @@ func (e *Engine) Disconnect() Status {
 // reported as killed, which the app reports as a drop.
 func (e *Engine) Close() Status {
 	return e.stop(ReasonKilled)
+}
+
+// SignedOut is Disconnect for the service finding no one signed in to the
+// PC: a tunnel that was up is reported with ReasonSignedOut. Windows' Shut
+// down with Fast Startup signs everyone out and hibernates the service
+// with its tunnel, so without this the tunnel was still up on the next
+// start, its time counted from the day before. An engine with no tunnel
+// starting or up is left as it is.
+func (e *Engine) SignedOut() Status {
+	if st := e.Status(); st.State != Connecting && st.State != Connected {
+		return st
+	}
+	return e.stop(ReasonSignedOut)
 }
 
 func (e *Engine) stop(reason string) Status {

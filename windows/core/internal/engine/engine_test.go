@@ -192,6 +192,38 @@ func TestConnectVerifyAndDisconnect(t *testing.T) {
 	}
 }
 
+// With no one signed in to Windows, the service closes the tunnel, and the
+// app reads why at its next start.
+func TestNoOneSignedInClosesTheTunnel(t *testing.T) {
+	url, addr, _ := web(t)
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	e := testEngine(url)
+
+	idle := e.Status()
+	if st := e.SignedOut(); st.Seq != idle.Seq || st.State != Disconnected {
+		t.Fatalf("with no tunnel: %+v, want the status left as %+v", st, idle)
+	}
+
+	st, err := e.Connect(config.Request{Link: link})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st = settle(t, e, st.Seq); st.State != Connected {
+		t.Fatalf("state %s (%s: %s), want connected", st.State, st.Reason, st.Error)
+	}
+	st = e.SignedOut()
+	if st.State != Disconnected || st.Reason != ReasonSignedOut {
+		t.Errorf("after the sign-out: %s %q, want disconnected %q", st.State, st.Reason, ReasonSignedOut)
+	}
+	if e.TunnelStats() != nil {
+		t.Error("the tunnel is still there")
+	}
+	if again := e.SignedOut(); again.Seq != st.Seq {
+		t.Errorf("a second check changed the status: %+v", again)
+	}
+}
+
 // through fetches a page as a program on the PC does: from an address, with
 // the site's name only in what it sends (the HTTP Host header, or the TLS
 // hello's server name), through an inbound that sniffs as the TUN inbound

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -41,13 +42,22 @@ func IsService() bool {
 }
 
 // Run runs fn as the service until the service manager stops it. The context
-// fn receives ends on stop and on system shutdown.
-func Run(fn func(ctx context.Context) error) error {
-	return svc.Run(Name, &handler{fn: fn})
+// fn receives ends on stop and on a full shutdown.
+//
+// signedOut is called, on a goroutine of its own, when no one is signed in
+// to Windows any more, with what the service saw ([signInCheck]). That is
+// how Shut down looks with Fast Startup, which Windows turns on by default:
+// it signs everyone out and hibernates the system with its services, so
+// the service gets no stop and no shutdown. It wakes on the next start
+// with the tunnel it had, and the app showed it connected since the day
+// before. Sleep keeps the person signed in and keeps the tunnel.
+func Run(fn func(ctx context.Context) error, signedOut func(why string)) error {
+	return svc.Run(Name, &handler{fn: fn, signedOut: signedOut})
 }
 
 type handler struct {
-	fn func(ctx context.Context) error
+	fn        func(ctx context.Context) error
+	signedOut func(why string)
 }
 
 func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
@@ -58,7 +68,10 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 	done := make(chan error, 1)
 	go func() { done <- h.fn(ctx) }()
 
-	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	status <- svc.Status{
+		State:   svc.Running,
+		Accepts: svc.AcceptStop | svc.AcceptShutdown | svc.AcceptPowerEvent | svc.AcceptSessionChange,
+	}
 	for {
 		select {
 		case err := <-done:
@@ -72,6 +85,12 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 			switch req.Cmd {
 			case svc.Interrogate:
 				status <- req.CurrentStatus
+			case svc.PowerEvent, svc.SessionChange:
+				// The service manager waits for this loop to take the next
+				// request, so the check runs beside it.
+				if why, ok := signInCheck(uint32(req.Cmd), req.EventType); ok {
+					go h.checkSignedIn(why)
+				}
 			case svc.Stop, svc.Shutdown:
 				status <- svc.Status{State: svc.StopPending, WaitHint: uint32(stopTimeout / time.Millisecond)}
 				cancel()
@@ -83,6 +102,50 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 			}
 		}
 	}
+}
+
+// checkSignedIn calls signedOut when no one is signed in to Windows. After a
+// sign-out it asks again a little later as well, because the session that
+// signs out can still hold its user for a moment after Windows says so.
+func (h *handler) checkSignedIn(why string) {
+	if h.signedOut == nil {
+		return
+	}
+	for _, wait := range signInWaits(why) {
+		time.Sleep(wait)
+		if !someoneSignedIn() {
+			h.signedOut(why)
+			return
+		}
+	}
+}
+
+// someoneSignedIn reports whether anyone is signed in to Windows, at the PC
+// or over Remote Desktop: whether any session has a user's token. The
+// services' session and the sign-in screen's have none. When Windows cannot
+// say, it counts as yes, so a failed question never closes a tunnel.
+// Asking for a session's token needs LocalSystem, which the service runs as.
+func someoneSignedIn() bool {
+	var sessions *windows.WTS_SESSION_INFO
+	var count uint32
+	// 0 is WTS_CURRENT_SERVER_HANDLE, this PC.
+	if err := windows.WTSEnumerateSessions(0, 0, 1, &sessions, &count); err != nil {
+		return true
+	}
+	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(sessions)))
+	for _, s := range unsafe.Slice(sessions, count) {
+		var token windows.Token
+		err := windows.WTSQueryUserToken(s.SessionID, &token)
+		if err == nil {
+			token.Close()
+			return true
+		}
+		// No user in the session, or the session ended since the list.
+		if !errors.Is(err, windows.ERROR_NO_TOKEN) && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+			return true
+		}
+	}
+	return false
 }
 
 // Install registers exePath as the service and starts it. Run again on an

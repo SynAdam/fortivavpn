@@ -25,7 +25,8 @@ var errAppManaged = errors.New("the Fortiva app adds and removes the daemon on m
 func IsService() bool { return os.Getppid() == 1 }
 
 // Run runs fn until launchd stops the daemon, which it does with SIGTERM.
-func Run(fn func(ctx context.Context) error) error {
+// A Mac stops its daemons when it shuts down, so nothing calls signedOut.
+func Run(fn func(ctx context.Context) error, signedOut func(why string)) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return fn(ctx)

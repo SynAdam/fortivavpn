@@ -209,7 +209,31 @@ Where a call has a twin on the app's mobile channel
 States are the strings the app's status stream already uses: `connecting`,
 `connected`, `failed`, `disconnecting`, `disconnected`. A failure carries a
 reason: `config`, `start`, `verify` or `adapter`; a tunnel that was up when
-the service stopped ends as `disconnected` with reason `killed`.
+the service stopped ends as `disconnected` with reason `killed`, and one
+the service closed because no one was signed in to Windows any more with
+reason `signed_out` (below).
+
+## Shutdown, sleep and sign-out
+
+The service runs as long as Windows does, so the tunnel outlives the app's
+window. It closes the tunnel:
+
+- when it stops, which a full shutdown or a restart does: reason `killed`;
+- when no one is signed in to Windows any more: reason `signed_out`.
+
+Shut down with Fast Startup, which Windows turns on by default, is not a
+full shutdown. Windows signs everyone out and hibernates the system with
+its services, so the service gets no stop and no shutdown. Before this
+check it woke on the next start with the tunnel it had, and the app showed
+it connected, timed from the day before. So the service asks Windows who is
+signed in after a suspend, a resume and a sign-out
+([`internal/service/signin.go`](internal/service/signin.go)), and closes
+the tunnel when no session has a user. The suspend before such a shutdown
+finds no one; if the system hibernates before the tunnel is closed, the
+resume on the next start, which comes before the sign-in screen, finds no
+one either. Sleep keeps the person signed in, so the tunnel stays up
+through sleep. Signing out of the last session closes it too: the app went
+with that person.
 
 ## Building
 
@@ -571,6 +595,9 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   (`ios/core/patches/xray-tun-lookup-flows.patch`). Windows still holds
   it, which costs memory but does not end the tunnel there. Android asks
   the core's resolver instead.
+- Trying "Shutdown, sleep and sign-out" (above) on a Windows PC: after Shut
+  down with Fast Startup and a start, the app must show the tunnel closed;
+  after sleep, still up. A hosted runner cannot shut down or sleep.
 - Closing the window leaves the tunnel up, with no tray icon, and a second
   copy of the app can start.
 - The service's stop closes the pipe before the tunnel reports `killed`, so

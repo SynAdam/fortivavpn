@@ -16,7 +16,7 @@ var errWindowsOnly = errors.New("the service exists only on Windows; use \"forti
 
 func IsService() bool { return false }
 
-func Run(func(ctx context.Context) error) error { return errWindowsOnly }
+func Run(func(ctx context.Context) error, func(why string)) error { return errWindowsOnly }
 
 func Install(string) error { return errWindowsOnly }
 
