@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/store_rules.dart';
 import '../data/models/checklist_settings.dart';
 import 'door_sweep.dart';
 
@@ -56,16 +57,25 @@ class ConnectDiagnostics {
   /// A third site, Bale's web app, was dropped on 2026-10-24. Bale is a
   /// state platform, and the app never asks one by itself
   /// (StatePlatforms).
-  static const homeUrls = ['https://www.digikala.com/', 'https://divar.ir/'];
+  ///
+  /// None on iOS, which may hold no address of a site in Iran
+  /// (StoreRules.asksSitesInIran). A release build for iOS compiles
+  /// Platform.isIOS as a constant, so the compiler leaves the two
+  /// addresses out of the iOS app.
+  static final List<String> homeUrls = Platform.isIOS
+      ? const <String>[]
+      : const ['https://www.digikala.com/', 'https://divar.ir/'];
 
   /// How long [homeCheck] waits for each of the connection and the answer.
   /// Longer than [timeout]: it runs only once the sites abroad failed, on a
   /// network that may be slow, and a phone that is offline fails at once.
   static const homeTimeout = Duration(seconds: 4);
 
-  /// The sites [homeCheck] tries: the backend's, or [homeUrls].
-  static List<String> get currentHomeUrls =>
-      ChecklistSettings.current?.homeControl ?? homeUrls;
+  /// The sites [homeCheck] tries: the backend's, or [homeUrls]. None on
+  /// iOS, whatever the backend sends (StoreRules.asksSitesInIran).
+  static List<String> get currentHomeUrls => StoreRules.asksSitesInIran
+      ? ChecklistSettings.current?.homeControl ?? homeUrls
+      : const <String>[];
 
   final MethodChannel? _channel;
 
@@ -327,23 +337,15 @@ class ConnectDiagnostics {
   /// that reaches them says nothing to a site inside the country. No
   /// user agent is sent.
   ///
-  /// On iOS, while our tunnel is up and the app's door checks go around
-  /// it, the tunnel core makes the fetch ([_reachThroughCore]).
+  /// Never made on iOS, whatever [urls] holds: the iOS app asks no site
+  /// inside a country (StoreRules.asksSitesInIran), and answers `fail` at
+  /// once, as it does for an empty list.
   Future<Map<String, dynamic>> homeCheck({List<String>? urls}) async {
-    final list = urls ?? currentHomeUrls;
+    final list = StoreRules.asksSitesInIran
+        ? urls ?? currentHomeUrls
+        : const <String>[];
     if (list.isEmpty) return {'control_home': 'fail'};
     final sw = Stopwatch()..start();
-    final core = await _reachThroughCore(list, homeTimeout, _answerAny);
-    if (core != null) {
-      final url = core.url;
-      final ms = sw.elapsedMilliseconds;
-      if (url == null) return {'control_home': 'fail', 'control_home_ms': ms};
-      return {
-        'control_home': 'ok',
-        'control_home_ms': ms,
-        'control_home_url': url,
-      };
-    }
     final clients = <HttpClient>[];
     final first = Completer<String?>();
     var left = list.length;
@@ -380,11 +382,12 @@ class ConnectDiagnostics {
   }
 
   /// What the tunnel core's fetch counts (the channel's `reach`): a 204
-  /// or a 200 with redirects followed, only a 204, or any answer, with no
-  /// redirect followed in the last two.
+  /// or a 200 with redirects followed, or only a 204 with no redirect
+  /// followed. The core also takes `any`, for any answer. Only the home
+  /// check asked for it, and iOS, the one platform whose core makes the
+  /// app's fetches, makes no home check ([homeCheck]).
   static const _answerOk = 'ok';
   static const _answer204 = '204';
-  static const _answerAny = 'any';
 
   /// [urls] asked by the tunnel core, each with [wait], all at once, with
   /// [answer] saying what counts: the address that answered, or a null

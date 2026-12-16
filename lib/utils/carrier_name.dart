@@ -1,3 +1,5 @@
+import 'dart:io';
+
 /// One spelling per Iranian mobile operator.
 ///
 /// Android names the operator a phone is on (TelephonyManager's
@@ -6,6 +8,11 @@
 /// the ones the backend files operators under (its CARRIER_ALIASES), so a
 /// list of carriers the backend sends matches the phone whichever spelling
 /// the phone uses.
+///
+/// The iOS app holds no spelling (StoreRules.asksSitesInIran): iOS gives
+/// an app no operator name, so nothing there would read one. A release
+/// build for iOS compiles Platform.isIOS as a constant, so the compiler
+/// leaves the names out of the iOS app.
 abstract final class CarrierName {
   static const hamrahAval = 'Hamrah Aval';
   static const irancell = 'Irancell';
@@ -13,21 +20,23 @@ abstract final class CarrierName {
 
   /// Spellings, lower-cased with each run of spaces, hyphens and
   /// underscores made one space, mapped to the operator: the backend's
-  /// aliases for the mobile operators, and "HAMRAHE AVVAL".
-  static const _aliases = {
-    'mci': hamrahAval,
-    'ir mci': hamrahAval,
-    'irmci': hamrahAval,
-    'mcci': hamrahAval,
-    'hamrah aval': hamrahAval,
-    'hamrahe aval': hamrahAval,
-    'hamrahe avval': hamrahAval,
-    'irancell': irancell,
-    'mtn irancell': irancell,
-    'ir mtn': irancell,
-    'rightel': rightel,
-    'ir rightel': rightel,
-  };
+  /// aliases for the mobile operators, and "HAMRAHE AVVAL". None on iOS.
+  static final Map<String, String> _aliases = Platform.isIOS
+      ? const <String, String>{}
+      : const <String, String>{
+          'mci': hamrahAval,
+          'ir mci': hamrahAval,
+          'irmci': hamrahAval,
+          'mcci': hamrahAval,
+          'hamrah aval': hamrahAval,
+          'hamrahe aval': hamrahAval,
+          'hamrahe avval': hamrahAval,
+          'irancell': irancell,
+          'mtn irancell': irancell,
+          'ir mtn': irancell,
+          'rightel': rightel,
+          'ir rightel': rightel,
+        };
 
   static final _separators = RegExp(r'[\s_-]+');
 

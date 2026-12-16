@@ -53,9 +53,10 @@ it keeps the pub cache in `/Users/Shared/fortiva-ios-pub-cache` and Xcode's
 intermediates in the clone's `build/ios/obj`. It then runs
 `ios/scan_build.sh` on the app, which refuses the names listed in
 `tool/ios_scan_names.txt` (left out of the public copy), GPL code (sing,
-Psiphon, the GPL routing data), a home folder path, and a binary that
-imports `mach_vm_region` or `proc_regionfilename`, which the iOS SDK does
-not declare.
+Psiphon, the GPL routing data), an address of a site in Iran ("No address
+of a site in Iran" below), a home folder path, and a binary that imports
+`mach_vm_region` or `proc_regionfilename`, which the iOS SDK does not
+declare.
 
 ### The licence hold
 
@@ -268,6 +269,41 @@ One place in the app says what the App Store allows:
 The strings for paying with crypto and Telegram Stars were removed from
 every language on 2026-12-01. No screen used them, but they were compiled
 into every app.
+
+## No address of a site in Iran
+
+Decided on 2026-12-15. Apple follows the U.S. sanctions rules, and under App
+Store guideline 5 it takes no app that holds a link to a site in a country
+under U.S. embargo. `StoreRules.asksSitesInIran` is false on iOS, so the iOS
+app differs from the other platforms in three ways:
+
+- **No home check.** On the other platforms, a phone that reaches no site
+  abroad asks sites inside the country, to tell a cut way abroad from no
+  internet (`ConnectDiagnostics.homeCheck`). The app's own two sites are in
+  Iran, and the app cannot tell where a site the backend sends is. So the
+  iOS app asks none, whatever the backend sends. Such a phone is read as
+  having no internet, and the tap keeps trying, as it does after a cut.
+- **No site under Iran's top-level domains is asked**, whoever names it:
+  not as a control site, a mirror or a test address
+  (`StatePlatforms.mayAsk`).
+- **The lists that name sites, apps and operators in Iran are not in the
+  build**: the two home sites, the state platforms' Android packages and
+  domains, the operators' spellings and the access point names of the APN
+  guide. Nothing on iOS needs them: iOS gives an app no operator name, its
+  share sheet takes no list of apps to hide, the rule above covers the
+  state platforms' domains under Iran's top-level domains, and the backend
+  keeps the others out of every list it sends. Each list is picked with
+  `Platform.isIOS`, which a release build for iOS compiles as a constant,
+  so the compiler drops the names. `ios/scan_build.sh` refuses a built app
+  that holds one, and `test/ios_no_sites_in_iran_test.dart` reads the
+  source.
+
+The setting "a country's sites without the VPN" stays on iOS, for every
+country. It routes traffic and asks no site. Its routing data
+([`core/geo/`](core/geo/README.md)) holds each country's addresses and
+v2fly's lists of Iranian and Russian sites, as names to match and never as
+links. `ios/scan_build.sh` leaves those two files to `check_geo.sh`, which
+checks them by their sums.
 
 ## Not done yet
 

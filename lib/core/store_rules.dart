@@ -15,8 +15,9 @@ import 'package:flutter/foundation.dart';
 ///
 /// It also says which servers the app may use on this platform
 /// ([usesCommunityLinks]), whether it may copy this device's connection
-/// link ([exportsLinks]), and where Contact Us goes while the support chat
-/// is off ([contactsOnTelegram]).
+/// link ([exportsLinks]), where Contact Us goes while the support chat
+/// is off ([contactsOnTelegram]), and whether the app may hold or ask a
+/// site in Iran ([asksSitesInIran]).
 ///
 /// `flutter test` runs as Android ([defaultTargetPlatform]). A test checks
 /// iOS by setting debugDefaultTargetPlatformOverride, as the tests of
@@ -94,4 +95,27 @@ abstract final class StoreRules {
 
   /// An email to [supportEmail].
   static final supportMail = Uri(scheme: 'mailto', path: supportEmail);
+
+  /// Whether the app may hold the address of a site in Iran, or ask one by
+  /// itself. False on iOS (decided 2026-12-15). Apple follows the U.S.
+  /// sanctions rules, and under App Store guideline 5 it takes no app that
+  /// holds a link to a site in a country under U.S. embargo. So on iOS:
+  ///
+  ///  * the app makes no home check (ConnectDiagnostics.homeCheck). Its
+  ///    own two sites are in Iran, and it cannot tell where a site the
+  ///    backend sends is. A phone whose sites abroad do not answer is read
+  ///    as having no internet, never as cut off;
+  ///  * no site under Iran's top-level domains is one the app asks by
+  ///    itself, whoever names it (StatePlatforms.mayAsk);
+  ///  * the lists that name sites, apps and operators in Iran are left
+  ///    out of the build: ConnectDiagnostics.homeUrls, the state
+  ///    platforms' packages and domains (StatePlatforms), CarrierName's
+  ///    spellings and ApnGuide.apnNames. Each is picked with
+  ///    Platform.isIOS, which a release build for iOS compiles as a
+  ///    constant, so the compiler drops the names. ios/scan_build.sh
+  ///    refuses an iOS app that holds one.
+  ///
+  /// The setting "a country's sites without the VPN" stays on iOS for
+  /// every country: it routes traffic, and asks no site.
+  static bool get asksSitesInIran => !_ios;
 }

@@ -63,11 +63,16 @@ class ApnGuide extends ChangeNotifier {
   static const quietFor = Duration(days: 14);
 
   /// The access point each operator's SIM carries mobile data through, as
-  /// the steps name it. The steps name none for any other operator.
-  static const apnNames = {
-    CarrierName.hamrahAval: 'mcinet',
-    CarrierName.irancell: 'mtnirancell',
-  };
+  /// the steps name it. The steps name none for any other operator. None
+  /// on iOS, where the card never shows and the build holds no operator's
+  /// name (StoreRules.asksSitesInIran): a release build for iOS compiles
+  /// Platform.isIOS as a constant, so the compiler leaves them out.
+  static final Map<String, String> apnNames = Platform.isIOS
+      ? const <String, String>{}
+      : const <String, String>{
+          CarrierName.hamrahAval: 'mcinet',
+          CarrierName.irancell: 'mtnirancell',
+        };
 
   /// How long one read of the platform may take.
   static const _timeout = Duration(seconds: 2);

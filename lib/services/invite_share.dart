@@ -28,8 +28,9 @@ class InviteShare {
   InviteShare._();
 
   /// Hidden from every share sheet, whatever the backend sends: the state
-  /// platforms' packages (StatePlatforms.packages).
-  static const builtInExclude = StatePlatforms.packages;
+  /// platforms' packages (StatePlatforms.packages). None on iOS, where the
+  /// share sheet takes no such list.
+  static List<String> get builtInExclude => StatePlatforms.packages;
 
   /// Whether the native share method is used. Android only; tests set it.
   @visibleForTesting
