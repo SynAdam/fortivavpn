@@ -16,7 +16,8 @@
       the file back after the archive.
   python3 -I ios/signing.py version ARCHIVE NAME NUMBER
       Checks that the app and each extension in the archive have that
-      version and build number.
+      version and build number, and were built with the Xcode a release
+      needs or a later one (ios/xcode_pin.sh).
   python3 -I ios/signing.py entitlements IPA
       Checks that the app and each extension in the IPA are signed for the
       team and carry every entitlement their .entitlements file asks for.
@@ -163,10 +164,23 @@ def manual(pbxproj: str) -> None:
         f.write("".join(out))
 
 
+def lowest_xcode() -> tuple[str, int]:
+    """The lowest Xcode a release is built with, as ios/xcode_pin.sh names
+    it and as an Info.plist writes it (DTXcode)."""
+    out = []
+    for flag in ([], ["--dtxcode"]):
+        result = subprocess.run(["bash", "ios/xcode_pin.sh", *flag], capture_output=True, text=True)
+        if result.returncode != 0 or not result.stdout.strip():
+            fail("ios/xcode_pin.sh did not name the lowest Xcode")
+        out.append(result.stdout.strip())
+    return out[0], int(out[1])
+
+
 def version(archive: str, name: str, number: str) -> None:
     apps = glob.glob(os.path.join(archive, "Products/Applications/*.app"))
     if len(apps) != 1:
         fail(f"{archive} holds {len(apps)} apps, not 1")
+    lowest, lowest_dtxcode = lowest_xcode()
     for bundle in [apps[0], *sorted(glob.glob(os.path.join(apps[0], "PlugIns/*.appex")))]:
         with open(os.path.join(bundle, "Info.plist"), "rb") as f:
             info = plistlib.load(f)
@@ -175,6 +189,15 @@ def version(archive: str, name: str, number: str) -> None:
             fail(
                 f"{os.path.relpath(bundle, archive)} has version {found[0]} ({found[1]}), "
                 f"pubspec.yaml {name} ({number})"
+            )
+        # Xcode writes its own version into each bundle it builds: 2720 for
+        # 27.2. A bundle built with an older one has the older SDK too.
+        built_with = str(info.get("DTXcode") or "")
+        if not built_with.isdigit() or int(built_with) < lowest_dtxcode:
+            fail(
+                f"{os.path.relpath(bundle, archive)} was built with Xcode {built_with or 'unknown'} (DTXcode), "
+                f"SDK {info.get('DTSDKName') or 'unknown'}; a release is built with Xcode {lowest} "
+                f"({lowest_dtxcode}) or later (ios/xcode_pin.sh)"
             )
 
 

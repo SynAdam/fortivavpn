@@ -194,6 +194,10 @@ command -v go >/dev/null || die "go not found: FortivaCore is built from source"
 if [[ $release == 1 ]]; then
   bash tool/flutter_pin.sh --check || die "install that flutter first"
 fi
+# And it is built with Xcode 27.1 or later (ios/xcode_pin.sh says why).
+if [[ $release == 1 ]]; then
+  bash ios/xcode_pin.sh --check || die "build with that Xcode: set DEVELOPER_DIR to it, or pick it with xcode-select"
+fi
 
 if [[ $release == 1 ]]; then
   export PUB_CACHE="/Users/Shared/fortiva-ios-pub-cache"

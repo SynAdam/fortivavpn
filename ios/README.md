@@ -29,6 +29,10 @@ You need Xcode 27.1 or later with the iPhone and simulator SDKs, Flutter,
 CocoaPods and Go. Any Go works: `windows/core/go.mod` pins the toolchain,
 and Go fetches it. Nothing is in Git LFS.
 
+A release is built with Xcode 27.1 or later, never with whatever Xcode a Mac
+happens to have ("The Xcode of a release" below). A debug or simulator
+build may use an older one.
+
 ```bash
 bash ios/build.sh --no-codesign          # a release build, not signed
 bash ios/build.sh --simulator --debug    # a debug build for the simulator
@@ -57,6 +61,37 @@ Psiphon, the GPL routing data), an address of a site in Iran ("No address
 of a site in Iran" below), a home folder path, and a binary that imports
 `mach_vm_region` or `proc_regionfilename`, which the iOS SDK does not
 declare.
+
+### The Xcode of a release
+
+Decided on 2026-12-16. Every release build of the iOS app (a release build,
+`--archive` and `--ipa`) is made with Xcode 27.1 or later, so with the iOS 27
+SDK. [`xcode_pin.sh`](xcode_pin.sh) holds the lowest Xcode and says why:
+one build of 2.5.0 was made with Xcode 26.6 on a Mac that had no other, and
+App Store Connect answered that from April 2027 an upload needs the iOS 27
+SDK. The builds before it came from the iOS 27.2 SDK.
+
+Three places keep the rule:
+
+- `ios/build.sh` runs `ios/xcode_pin.sh --check` before a release build and
+  stops on an older Xcode, or on one it cannot read.
+- `ios/signing.py version` reads `DTXcode` in the archive's app and
+  extension, which Xcode writes into each bundle it builds, and refuses an
+  archive that an older Xcode made, whatever made it.
+- `ios/core/inputs.sh` counts the Xcode in use among FortivaCore's inputs,
+  so the core is built again when the Xcode changes, and a core built with
+  one Xcode is never linked into an app built with another.
+
+The Xcode in use is the one `xcodebuild` runs: `DEVELOPER_DIR` when it is
+set, else the one `xcode-select` names. A Mac can keep an older Xcode as its
+default and build a release with a second one:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode-27.2.app/Contents/Developer bash ios/build.sh --ipa
+```
+
+To raise the lowest Xcode, change `LOWEST` in `ios/xcode_pin.sh`. Lower it
+only with the owner's yes.
 
 ### The licence hold
 

@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// The App Store modes of ios/build.sh: --archive (not signed) and --ipa
 /// (signed manually, exported with ios/ExportOptions.plist). The script runs
 /// in a temporary copy of the files it reads, with stand-ins for flutter,
-/// xcrun, go, git, security, codesign and ios/scan_build.sh that write down
-/// how they were called, and a home folder of its own for the profiles. So
-/// these tests build nothing, sign nothing and reach no one.
+/// xcrun, xcodebuild, go, git, security, codesign and ios/scan_build.sh that
+/// write down how they were called, and a home folder of its own for the
+/// profiles. So these tests build nothing, sign nothing and reach no one.
 void main() {
   late Directory dir;
   late File calls;
@@ -17,6 +17,10 @@ void main() {
   final pinnedFlutter = RegExp(
     r'flutter-version: *([0-9.]+)',
   ).firstMatch(File('.github/workflows/ci.yml').readAsStringSync())!.group(1)!;
+
+  /// The lowest Xcode a release is built with (ios/xcode_pin.sh).
+  final lowestXcode =
+      (Process.runSync('bash', ['ios/xcode_pin.sh']).stdout as String).trim();
 
   /// The stand-in flutter's answer to the release's version check
   /// (tool/flutter_pin.sh): the pinned version unless FAKE_FLUTTER_VERSION
@@ -124,6 +128,7 @@ ${development ? '<key>get-task-allow</key><true/>' : ''}
       'ios/Runner/Runner.entitlements',
       'ios/tunnel-ext/tunnel_ext.entitlements',
       'tool/flutter_pin.sh',
+      'ios/xcode_pin.sh',
       '.github/workflows/ci.yml',
     ]) {
       File('${dir.path}/$path').createSync(recursive: true);
@@ -142,6 +147,16 @@ ${development ? '<key>get-task-allow</key><true/>' : ''}
         executable: true,
       );
     }
+    // xcodebuild -version, which the release's Xcode check reads
+    // (ios/xcode_pin.sh): Xcode 27.2 unless FAKE_XCODE_VERSION names
+    // another, and nothing at all when it is "none". Like the flutter
+    // version check, it is not a step of the build, so it is not written
+    // down with the calls. The build itself goes through xcrun.
+    write('bin/xcodebuild', r'''#!/usr/bin/env bash
+[[ "${FAKE_XCODE_VERSION:-}" == none ]] && exit 1
+echo "Xcode ${FAKE_XCODE_VERSION:-27.2}"
+echo "Build version 27B52"
+''', executable: true);
     // The keychain: FAKE_IDENTITY is the name of its one identity, if any,
     // and FAKE_KEYCHAINS the search list. A profile decodes to itself.
     write('bin/security', r'''#!/usr/bin/env bash
@@ -178,8 +193,10 @@ ent["com.apple.developer.team-identifier"] = team
 sys.stdout.buffer.write(plistlib.dumps(ent))
 ''', executable: true);
     // xcodebuild: an archive holds an app and an extension with
-    // ARCHIVE_VERSION ("name number"), and the project as it was during the
-    // archive is kept next to the calls; an export writes one IPA.
+    // ARCHIVE_VERSION ("name number"), built with Xcode ARCHIVE_DTXCODE
+    // (2720, which is 27.2, unless set; "none" leaves it out), and the
+    // project as it was during the archive is kept next to the calls; an
+    // export writes one IPA.
     write('bin/xcrun', r'''#!/usr/bin/env python3
 import os, plistlib, shutil, sys, zipfile
 args = sys.argv[1:]
@@ -189,8 +206,12 @@ def value(flag):
     return args[args.index(flag) + 1]
 name, number = os.environ.get("ARCHIVE_VERSION", "1.2.3 45").split()
 def info(bundle_id):
-    return plistlib.dumps({"CFBundleIdentifier": bundle_id,
-                           "CFBundleShortVersionString": name, "CFBundleVersion": number})
+    d = {"CFBundleIdentifier": bundle_id,
+         "CFBundleShortVersionString": name, "CFBundleVersion": number}
+    built_with = os.environ.get("ARCHIVE_DTXCODE", "2720")
+    if built_with != "none":
+        d.update({"DTXcode": built_with, "DTSDKName": "iphoneos" + built_with[:2] + "." + built_with[2]})
+    return plistlib.dumps(d)
 if args[-1] == "archive":
     shutil.copy("ios/Runner.xcodeproj/project.pbxproj", os.environ["CALLS"] + ".pbxproj")
     app = value("-archivePath") + "/Products/Applications/Runner.app"
@@ -432,6 +453,81 @@ elif args[:2] == ["xcodebuild", "-exportArchive"]:
     final result = build(['--debug'], env: {'FAKE_FLUTTER_VERSION': '3.38.7'});
     expect(result.stderr, isNot(contains('the app builds with')));
   });
+
+  // A release is built with Xcode 27.1 or later, the iOS 27 SDK
+  // (ios/xcode_pin.sh): never with whatever Xcode a Mac happens to have.
+  for (final args in [
+    ['--archive'],
+    ['--ipa'],
+    ['--no-codesign'],
+  ]) {
+    for (final xcode in ['26.6', '27.0', '27', '16.4']) {
+      test('${args.join(' ')} with Xcode $xcode stops before anything', () {
+        final result = build(
+          args,
+          env: {...distribution, 'FAKE_XCODE_VERSION': xcode},
+        );
+        expect(result.exitCode, 1);
+        expect(
+          result.stderr,
+          contains(
+            'the Xcode in use is $xcode; a release of the iOS app is built '
+            'with Xcode $lowestXcode or later',
+          ),
+        );
+        expect(called().where((l) => !l.startsWith('security')), isEmpty);
+      });
+    }
+  }
+
+  test('a release stops when the Xcode in use cannot be read', () {
+    final result = build(
+      ['--archive'],
+      env: {...distribution, 'FAKE_XCODE_VERSION': 'none'},
+    );
+    expect(result.exitCode, 1);
+    expect(result.stderr, contains('the Xcode in use cannot be read'));
+    expect(called().where((l) => !l.startsWith('security')), isEmpty);
+  });
+
+  for (final xcode in ['27.1', '27.1.1', '27.2', '27.10', '28.0']) {
+    test('a release is built with Xcode $xcode', () {
+      final result = build(['--archive'], env: {'FAKE_XCODE_VERSION': xcode});
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(archiveCall(), isNotNull);
+    });
+  }
+
+  test('a debug build may use an older Xcode', () {
+    final result = build(['--debug'], env: {'FAKE_XCODE_VERSION': '26.6'});
+    expect(result.stderr, isNot(contains('the Xcode in use')));
+  });
+
+  for (final (dtxcode, shown) in [
+    ('2660', 'Xcode 2660'),
+    ('2700', 'Xcode 2700'),
+    ('none', 'Xcode unknown'),
+  ]) {
+    for (final mode in ['--archive', '--ipa']) {
+      test('$mode refuses an archive built with $shown', () {
+        // The archive says which Xcode made it, whatever the check before
+        // the build read: an archive made with an older one has the older
+        // SDK, and is not exported.
+        final result = build(
+          [mode],
+          env: {...distribution, 'ARCHIVE_DTXCODE': dtxcode},
+        );
+        expect(result.exitCode, 1);
+        expect(result.stderr, contains('was built with $shown (DTXcode)'));
+        expect(
+          result.stderr,
+          contains('a release is built with Xcode $lowestXcode'),
+        );
+        expect(exportCall(), isNull);
+        expect(scans(), isEmpty);
+      });
+    }
+  }
 
   test('--ipa without a distribution identity stops before anything', () {
     final result = build(['--ipa']);

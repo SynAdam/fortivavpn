@@ -2,9 +2,14 @@
 #
 # Prints one SHA-256 for everything FortivaCore.xcframework is built from:
 # windows/core, ios/core (its staged sources and its output left out),
-# Android's Xray-core patches and pin, and the app's version, which the
-# framework's Info.plist carries. Markdown files are left out, because no
-# build reads them.
+# Android's Xray-core patches and pin, the app's version, which the
+# framework's Info.plist carries, and the Xcode in use, whose compiler and
+# iPhone SDK build it. Markdown files are left out, because no build reads
+# them.
+#
+# The Xcode is part of it so that a core built with one Xcode is never
+# linked into an app built with another: a release is built with Xcode 27.1
+# or later (ios/xcode_pin.sh), the core included.
 #
 #   ios/core/inputs.sh
 #
@@ -25,4 +30,7 @@ cd "$(dirname "$0")/../.."
     -not -name '*.md' \
     -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256
   grep -m1 '^version:' pubspec.yaml
+  # "Xcode 27.2" and "Build version 27B52", or one fixed line where there
+  # is no Xcode, so the sum can still be read there.
+  xcodebuild -version 2>/dev/null || echo "no Xcode"
 } | shasum -a 256 | cut -d' ' -f1
