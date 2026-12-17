@@ -1,0 +1,1 @@
+- Windows and Mac: the Premium screen now has a "Buy on the website" button. It opens the Premium page of our website, where you pay and get a Premium key, then you enter the key in the app.
