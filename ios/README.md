@@ -189,6 +189,19 @@ status stays `disconnected`, and the app shows its error bar.
   the whole connect map in the VPN configuration as one versioned JSON
   object, and starts the extension. A start the app did not make (the
   Settings switch, a start by iOS) rebuilds the same tunnel from it.
+- **Another app's VPN at a tap.** iOS runs the VPN of the configuration
+  chosen in Settings, one at a time, and choosing ours there ends another
+  app's VPN that is up: tried on an iPhone with V2Box on 2026-12-17. A tap
+  on Connect made while another app's VPN is up chooses ours the same
+  way, with Connect On Demand off, before the search (`takeSlot`,
+  `TunnelManager.takeSlot`), and waits up to 2.5 seconds for that VPN's
+  interface to go. The door checks and the control fetch then see the
+  phone's own network, as on Android. A tap with no configuration of ours
+  yet leaves it to the dial, which shows the Add VPN Configurations alert
+  as before. `otherVpn` says another app's VPN is up only while a VPN
+  interface is up and ours is down and not chosen, so a VPN interface
+  while ours is chosen is never read as one. `otherVpnCount` answers
+  nothing. Device test L11 in [DEVICE-TESTS.md](DEVICE-TESTS.md).
 - **Connect On Demand.** Once a connect made in the app is connected, the
   app turns on iOS's Connect On Demand for our configuration, with one
   rule: connect on any network. When iOS ends the extension without a
@@ -415,9 +428,6 @@ checks them by their sums.
 - **Connect On Demand after iOS ends the extension, on a phone.** Device
   test L6 has not run on one yet. L7, the Settings switch, ran on an
   iPhone on 2026-12-06 (iOS 27.2.1).
-- **Taking the slot from another VPN on a tap.** `takeSlot` answers false
-  and `otherVpnCount` nothing, as Dart expects, and the Dart side asks them
-  on Android only.
 - **The memory on a phone.** The core's memory was measured on a Mac only
   (`core/README.md`). A phone decides whether the core fits in the 50 MiB
   iOS gives the extension.

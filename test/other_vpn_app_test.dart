@@ -752,6 +752,80 @@ void main() {
     });
   });
 
+  group('the slot on iOS', () {
+    const tunnel = MethodChannel('fortiva/tunnel');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<String> asked;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      asked = [];
+      messenger.setMockMethodCallHandler(tunnel, (call) async {
+        asked.add(call.method);
+        switch (call.method) {
+          case 'otherVpn':
+          case 'takeSlot':
+            return true;
+          case 'otherVpnCount':
+            return 1;
+        }
+        return null;
+      });
+    });
+
+    tearDown(() => messenger.setMockMethodCallHandler(tunnel, null));
+
+    VpnService service({required bool ios}) => VpnService(
+      events: _Reporter(),
+      diagnostics: _NoDiagnostics(),
+      android: false,
+      ios: ios,
+    );
+
+    test('iOS is asked whether another app holds the slot and takes it for '
+        'a tap, as Android is, and is never asked to count VPNs', () async {
+      final vpn = service(ios: true);
+      addTearDown(vpn.dispose);
+
+      expect(await vpn.otherVpnUp(), isTrue);
+      expect(await vpn.takeSlotForTap(), isTrue);
+      expect(await vpn.otherVpnCount(), isNull);
+      expect(asked, ['otherVpn', 'takeSlot']);
+    });
+
+    test('a desktop has no slot to ask about', () async {
+      final vpn = service(ios: false);
+      addTearDown(vpn.dispose);
+
+      expect(await vpn.otherVpnUp(), isFalse);
+      expect(await vpn.takeSlotForTap(), isFalse);
+      expect(await vpn.otherVpnCount(), isNull);
+      expect(asked, isEmpty);
+    });
+
+    test('the iOS channel hands both calls to the tunnel', () {
+      // TunnelManager.takeSlot and otherVpnHoldsSlot. Up to 2026-12-17 the
+      // channel answered takeSlot with false, and the search of a tap ran
+      // through the other app's VPN.
+      final lines = File(
+        'ios/Runner/TunnelChannel.swift',
+      ).readAsLinesSync().map((l) => l.trim()).toList();
+      for (final line in [
+        'case "takeSlot":',
+        'tunnel.takeSlot { reply(\$0) }',
+        'case "otherVpn":',
+        'tunnel.otherVpnHoldsSlot { reply(\$0) }',
+      ]) {
+        expect(lines, contains(line));
+      }
+      expect(
+        lines.indexOf('tunnel.takeSlot { reply(\$0) }'),
+        lines.indexOf('case "takeSlot":') + 3,
+      );
+    });
+  });
+
   test('on Android only a tap calls VpnService.prepare', () {
     // The calls that take the slot, as they stand. A new one takes the slot
     // from any other VPN app on the phone the moment it runs, so it belongs

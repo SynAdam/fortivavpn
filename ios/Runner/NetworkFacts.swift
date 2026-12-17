@@ -56,6 +56,13 @@ final class NetworkFacts {
     /// (ScopedInterfaces), so a test on a phone can record what it says
     /// with and without another app's VPN up.
     static func vpnInterfaceIsUp() -> Bool? {
+        vpnInterfaceCount().map { $0 > 0 }
+    }
+
+    /// How many VPN interfaces have their own proxy scope, read as
+    /// vpnInterfaceIsUp reads them. Nil when the system does not say.
+    /// TunnelManager.takeSlot waits for the count to fall.
+    static func vpnInterfaceCount() -> Int? {
         guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
               let scoped = settings["__SCOPED__"] as? [String: Any] else {
             os_log("other vpn: unknown", log: log, type: .default)
@@ -63,7 +70,7 @@ final class NetworkFacts {
         }
         let kinds = ScopedInterfaces(names: scoped.keys)
         kinds.write(to: log)
-        return kinds.vpnUp
+        return kinds.vpnCount
     }
 
     // MARK: - Network facts of the channel
@@ -244,8 +251,11 @@ struct ScopedInterfaces: Equatable {
         }
     }
 
+    /// How many of them are a VPN's.
+    var vpnCount: Int { tun + ipsec + ppp + tap }
+
     /// Whether one of them is a VPN's.
-    var vpnUp: Bool { tun + ipsec + ppp + tap > 0 }
+    var vpnUp: Bool { vpnCount > 0 }
 
     /// One line in the unified log: what vpnInterfaceIsUp answers, and the
     /// counts.

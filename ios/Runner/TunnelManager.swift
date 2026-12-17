@@ -1108,6 +1108,11 @@ protocol TunnelControlling: AnyObject {
     /// What the app knows about the start whose failure the status stream
     /// sent last, once, or nil (TunnelManager.takeStartFailure).
     func takeStartFailure(completion: @escaping ([String: Any]?) -> Void)
+    /// Whether another app's VPN holds the phone's VPN slot (otherVpn).
+    func otherVpnHoldsSlot(completion: @escaping (Bool) -> Void)
+    /// Takes the slot from another app's VPN for a tap, before its search
+    /// (takeSlot). True once that VPN is down.
+    func takeSlot(completion: @escaping (Bool) -> Void)
 }
 
 /// What TunnelManager asks of NetworkExtension, of the extension's record
@@ -1133,6 +1138,9 @@ protocol TunnelSystem: AnyObject {
     func readRecord() -> TunnelRecord?
     /// Runs `block` on the main queue after `seconds`.
     func after(_ seconds: TimeInterval, _ block: @escaping () -> Void)
+    /// How many VPN interfaces are up (NetworkFacts.vpnInterfaceCount), ours
+    /// included, or nil when iOS does not say.
+    func vpnInterfaces(_ done: @escaping (Int?) -> Void)
 }
 
 /// NetworkExtension, the app group and the main queue.
@@ -1187,6 +1195,13 @@ final class NetworkExtensionSystem: TunnelSystem {
 
     func after(_ seconds: TimeInterval, _ block: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: block)
+    }
+
+    func vpnInterfaces(_ done: @escaping (Int?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let count = NetworkFacts.vpnInterfaceCount()
+            DispatchQueue.main.async { done(count) }
+        }
     }
 }
 
@@ -1894,6 +1909,103 @@ final class TunnelManager: TunnelControlling {
                 config.providerConfiguration = change(payload).providerConfiguration
                 ours.protocolConfiguration = config
                 self.system.save(ours) { _ in finish() }
+            }
+        }
+    }
+
+    // MARK: - Another app's VPN
+
+    /// iOS runs the VPN of the configuration chosen in Settings, one at a
+    /// time. Choosing ours there ends another app's VPN that is up (tried on
+    /// an iPhone with V2Box on 2026-12-17), and the app chooses ours as that
+    /// tap does: isEnabled, saved.
+    ///
+    /// Another app's VPN holds the slot when a VPN interface is up while
+    /// our tunnel is down and ours is not the configuration chosen. With
+    /// ours chosen, an interface the check counts is none of another app's
+    /// VPN in our slot, so the answer is false.
+    func otherVpnHoldsSlot(completion: @escaping (Bool) -> Void) {
+        if isUp { return completion(false) }
+        system.vpnInterfaces { [weak self] count in
+            guard let self = self, let count = count, count > 0 else { return completion(false) }
+            self.loadOurs { ours, _ in completion(ours?.isEnabled != true) }
+        }
+    }
+
+    /// For a tap made while another app's VPN holds the slot
+    /// (VpnService.takeSlotForTap): chooses our configuration before the
+    /// tap's search, so iOS ends that VPN, and the door checks and the
+    /// control fetch see the phone's own network and not that VPN's. True
+    /// once fewer VPN interfaces are up than before, within
+    /// takeSlotPolls * takeSlotPoll seconds.
+    ///
+    /// False, with nothing changed, while our tunnel is up or on its way,
+    /// with no VPN interface up, with ours chosen already, and with no
+    /// configuration of ours: saving the first one shows the Add VPN
+    /// Configurations alert, and the tap's dial shows it as before. The
+    /// configuration keeps the payload it has; the dial saves the new one.
+    func takeSlot(completion: @escaping (Bool) -> Void) {
+        if isUp { return completion(false) }
+        system.vpnInterfaces { [weak self] before in
+            guard let self = self, let before = before, before > 0 else { return completion(false) }
+            self.loadOurs { ours, error in
+                guard error == nil, let ours = ours, !ours.isEnabled else { return completion(false) }
+                // Off first, as for the tap's connect: iOS would otherwise
+                // start our tunnel with the last connect's payload the
+                // moment ours is chosen.
+                self.decideOnDemand(.appStop(.restart)) {
+                    self.chooseOurs { chosen in
+                        guard chosen else { return completion(false) }
+                        os_log("slot taken for a tap", log: self.log, type: .default)
+                        self.waitForFewerVpns(than: before, polls: Self.takeSlotPolls, completion)
+                    }
+                }
+            }
+        }
+    }
+
+    /// How often takeSlot reads the VPN interfaces, and how many times
+    /// before it gives up. VpnService.takeSlotForTap waits 4 seconds for
+    /// the answer.
+    static let takeSlotPoll: TimeInterval = 0.25
+    static let takeSlotPolls = 10
+
+    /// Saves our configuration chosen, with Connect On Demand off. False
+    /// when it is gone or the save failed.
+    private func chooseOurs(_ done: @escaping (Bool) -> Void) {
+        write { [weak self] finish in
+            guard let self = self else {
+                finish()
+                return done(false)
+            }
+            self.loadOurs { ours, _ in
+                guard let ours = ours else {
+                    finish()
+                    return done(false)
+                }
+                ours.isEnabled = true
+                OnDemand.set(ours, on: false)
+                self.system.save(ours) { error in
+                    finish()
+                    if let error = error {
+                        os_log("choosing ours failed, code %{public}ld", log: self.log, type: .error,
+                               (error as NSError).code)
+                        return done(false)
+                    }
+                    done(true)
+                }
+            }
+        }
+    }
+
+    /// Reads the VPN interfaces until fewer than `before` are up, at most
+    /// `polls` more times.
+    private func waitForFewerVpns(than before: Int, polls: Int, _ done: @escaping (Bool) -> Void) {
+        system.vpnInterfaces { [weak self] now in
+            if let now = now, now < before { return done(true) }
+            guard let self = self, polls > 0 else { return done(false) }
+            self.system.after(Self.takeSlotPoll) {
+                self.waitForFewerVpns(than: before, polls: polls - 1, done)
             }
         }
     }

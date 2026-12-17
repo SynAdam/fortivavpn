@@ -225,8 +225,13 @@ class VpnService extends ChangeNotifier {
   bool _mayTakeSlot = false;
 
   /// Whether the phone's VPN slot is Android's ([otherVpnUp],
-  /// [takeSlotForTap]). Elsewhere there is none to ask about.
+  /// [takeSlotForTap], [otherVpnCount]).
   final bool _android;
+
+  /// Whether it is iOS's: the configuration chosen in Settings, which runs
+  /// alone. iOS answers [otherVpnUp] and [takeSlotForTap] too, and not
+  /// [otherVpnCount]. Elsewhere there is no slot to ask about.
+  final bool _ios;
   Timer? _connectWatchdog;
   Timer? _heartbeat;
 
@@ -338,8 +343,13 @@ class VpnService extends ChangeNotifier {
   /// The connect flow calls this for a tap alone (ConnectFlow._takeSlotFirst).
   /// Up to 2.2.0 a carrier read did the same by accident on mobile data,
   /// and on Wi-Fi the checks ran through the other app's VPN.
+  ///
+  /// On iOS the app chooses its configuration, as a tap on it in Settings
+  /// does, and iOS ends the other app's VPN (TunnelManager.takeSlot).
+  /// Before 2026-12-17 iOS took nothing before the search, which ran
+  /// through the other app's VPN until the dial ended it.
   Future<bool> takeSlotForTap() async {
-    if (!_android) return false;
+    if (!_android && !_ios) return false;
     try {
       return await _methodChannel
               .invokeMethod<bool>('takeSlot')
@@ -378,9 +388,11 @@ class VpnService extends ChangeNotifier {
   }
 
   /// Whether another app's VPN is up now. Read without touching the slot.
-  /// False where the platform will not say.
+  /// False where the platform will not say. On iOS: a VPN interface is up
+  /// while ours is down and not the configuration chosen
+  /// (TunnelManager.otherVpnHoldsSlot).
   Future<bool> otherVpnUp() async {
-    if (!_android) return false;
+    if (!_android && !_ios) return false;
     try {
       return await _methodChannel
               .invokeMethod<bool>('otherVpn')
@@ -434,9 +446,11 @@ class VpnService extends ChangeNotifier {
     PsiphonSettings? Function()? psiphon,
     Future<String?> Function(PsiphonSettings settings)? psiphonEntries,
     bool? android,
+    bool? ios,
     @visibleForTesting bool? serviceEndsStarts,
     @visibleForTesting Future<bool> Function()? trafficCheck,
   }) : _android = android ?? Platform.isAndroid,
+       _ios = ios ?? Platform.isIOS,
        _serviceEndsStarts = serviceEndsStarts ?? DesktopCore.active,
        _events = events ?? VpnEventReporter(),
        _diagnostics =

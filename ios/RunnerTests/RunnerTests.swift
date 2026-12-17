@@ -132,6 +132,16 @@ final class FakeTunnel: TunnelControlling {
         startFailure = nil
         completion(facts)
     }
+
+    /// What otherVpn and takeSlot answer, and the takes asked for.
+    var otherVpnHolds = false
+    var takeAnswer = false
+    var takes = 0
+    func otherVpnHoldsSlot(completion: @escaping (Bool) -> Void) { completion(otherVpnHolds) }
+    func takeSlot(completion: @escaping (Bool) -> Void) {
+        takes += 1
+        completion(takeAnswer)
+    }
 }
 
 final class FakeFacts: NetworkFactsProviding {
@@ -1674,6 +1684,11 @@ final class FakeSystem: TunnelSystem {
     var startError: Error?
     /// iOS's code for the last disconnect (lastDisconnectCode).
     var disconnectCode: Int? = 0
+    /// The VPN interfaces iOS shows (vpnInterfaces), nil when it does not
+    /// say. A save that chooses ours ends another app's VPN that is up, as
+    /// iOS ends it, while otherVpnEndsWhenOursChosen.
+    var vpnCount: Int? = 0
+    var otherVpnEndsWhenOursChosen = true
     private(set) var starts = 0
     private(set) var stops = 0
     /// Connect On Demand as each save that worked left it.
@@ -1784,6 +1799,10 @@ final class FakeSystem: TunnelSystem {
             }
             self.changes += 1
             self.loadedAt[ObjectIdentifier(manager)] = self.changes
+            if manager.isEnabled, !self.enabled, self.otherVpnEndsWhenOursChosen,
+               let count = self.vpnCount, count > 0 {
+                self.vpnCount = count - 1
+            }
             self.enabled = manager.isEnabled
             self.onDemand = manager.isOnDemandEnabled
             self.savedOnDemand.append(manager.isOnDemandEnabled)
@@ -1806,6 +1825,138 @@ final class FakeSystem: TunnelSystem {
 
     func after(_ seconds: TimeInterval, _ block: @escaping () -> Void) {
         timers.append((seconds: seconds, block: block))
+    }
+
+    func vpnInterfaces(_ done: @escaping (Int?) -> Void) {
+        answers.append { [unowned self] in done(self.vpnCount) }
+    }
+}
+
+/// A tap made while another app's VPN holds the slot (TunnelManager.takeSlot
+/// and otherVpnHoldsSlot): ours is chosen before the tap's search, with
+/// Connect On Demand off, as a tap on it in Settings chooses it, and the
+/// answer waits for that VPN's interface to go.
+final class TunnelManagerSlotTests: XCTestCase {
+    let system = FakeSystem()
+    let kept = MemoryOnDemand()
+    lazy var tunnel = TunnelManager(system: system,
+                                    flow: StatusFlow(reported: MemoryReportedStart(), kept: MemoryKeptEnds()),
+                                    onDemandKept: kept)
+
+    /// Another app's VPN is up and chosen. Ours is saved and not chosen,
+    /// with Connect On Demand still on from the tunnel that VPN replaced.
+    func otherAppsVpnUp() {
+        system.enabled = false
+        system.onDemand = true
+        system.vpnCount = 1
+    }
+
+    func take() -> Bool? {
+        var answer: Bool?
+        tunnel.takeSlot { answer = $0 }
+        system.settle()
+        return answer
+    }
+
+    func holds() -> Bool? {
+        var answer: Bool?
+        tunnel.otherVpnHoldsSlot { answer = $0 }
+        system.settle()
+        return answer
+    }
+
+    func testATapChoosesOursAndAnswersOnceTheOtherVpnIsDown() {
+        otherAppsVpnUp()
+        XCTAssertEqual(holds(), true)
+
+        XCTAssertEqual(take(), true)
+
+        XCTAssertTrue(system.enabled)
+        XCTAssertFalse(system.onDemand, "iOS would start the last connect's tunnel")
+        XCTAssertFalse(system.savedOnDemand.contains(true))
+        XCTAssertEqual(kept.wish, false)
+        XCTAssertEqual(system.vpnCount, 0)
+        XCTAssertEqual(system.starts, 0, "the take starts no tunnel: the dial does")
+        XCTAssertTrue(system.timerSeconds.isEmpty)
+        XCTAssertEqual(holds(), false)
+    }
+
+    func testAVpnThatStaysUpEndsTheWaitAfterThePolls() {
+        otherAppsVpnUp()
+        system.otherVpnEndsWhenOursChosen = false
+        var answer: Bool?
+        tunnel.takeSlot { answer = $0 }
+        system.settle()
+        for _ in 0..<TunnelManager.takeSlotPolls {
+            XCTAssertNil(answer)
+            XCTAssertEqual(system.timerSeconds, [TunnelManager.takeSlotPoll])
+            system.fire()
+        }
+        XCTAssertEqual(answer, false)
+        XCTAssertTrue(system.timerSeconds.isEmpty)
+        XCTAssertTrue(system.enabled, "ours stays chosen for the dial")
+        // Within the 4 seconds VpnService.takeSlotForTap waits.
+        XCTAssertLessThanOrEqual(Double(TunnelManager.takeSlotPolls) * TunnelManager.takeSlotPoll, 3)
+    }
+
+    func testNoVpnUpTakesNothing() {
+        system.enabled = false
+        for count in [0, nil] as [Int?] {
+            system.vpnCount = count
+            XCTAssertEqual(holds(), false)
+            XCTAssertEqual(take(), false)
+        }
+        XCTAssertFalse(system.enabled)
+        XCTAssertTrue(system.savedOnDemand.isEmpty)
+    }
+
+    /// A VPN interface while ours is chosen is none of another app's VPN
+    /// in our slot: iOS would have unchosen ours to run it.
+    func testAVpnInterfaceWhileOursIsChosenTakesNothing() {
+        system.enabled = true
+        system.vpnCount = 1
+        XCTAssertEqual(holds(), false)
+        XCTAssertEqual(take(), false)
+        XCTAssertTrue(system.savedOnDemand.isEmpty)
+    }
+
+    /// Saving the first configuration shows the Add VPN Configurations
+    /// alert, which the tap's dial shows as before.
+    func testNoConfigurationOfOursLeavesTheAlertToTheDial() {
+        system.ours = nil
+        system.vpnCount = 1
+        XCTAssertEqual(holds(), true)
+        XCTAssertEqual(take(), false)
+        XCTAssertTrue(system.savedOnDemand.isEmpty)
+    }
+
+    func testASaveThatFailsTakesNothing() {
+        otherAppsVpnUp()
+        system.saveError = NEVPNError(.configurationReadWriteFailed)
+        XCTAssertEqual(take(), false)
+        XCTAssertFalse(system.enabled)
+        XCTAssertEqual(system.vpnCount, 1)
+    }
+
+    func testOurTunnelUpOrStartingTakesNothing() {
+        for status in [NEVPNStatus.connected, .connecting, .reasserting] {
+            let system = FakeSystem()
+            system.status = status
+            system.vpnCount = 1
+            let tunnel = TunnelManager(system: system,
+                                       flow: StatusFlow(reported: MemoryReportedStart(), kept: MemoryKeptEnds()),
+                                       onDemandKept: MemoryOnDemand())
+            tunnel.launch()
+            system.settle()
+            XCTAssertTrue(tunnel.isUp, "\(status.rawValue)")
+            var holds: Bool?
+            var took: Bool?
+            tunnel.otherVpnHoldsSlot { holds = $0 }
+            tunnel.takeSlot { took = $0 }
+            system.settle()
+            XCTAssertEqual(holds, false)
+            XCTAssertEqual(took, false)
+        }
     }
 }
 
@@ -3431,6 +3582,7 @@ final class NetworkFactTests: XCTestCase {
         let some = ScopedInterfaces(names: ["en0", "utun4", "ipsec0", "ppp0", "tap1", "utun5"])
         XCTAssertTrue(some.vpnUp)
         XCTAssertEqual([some.tun, some.ipsec, some.ppp, some.tap, some.other], [2, 1, 1, 1, 1])
+        XCTAssertEqual([none.vpnCount, some.vpnCount], [0, 5])
         for name in ["utun3", "ipsec2", "ppp0", "tap0"] {
             XCTAssertTrue(ScopedInterfaces(names: [name]).vpnUp, name)
         }
@@ -3684,6 +3836,19 @@ final class ChannelTests: XCTestCase {
         XCTAssertFalse(unreadable?.message?.contains("vless") ?? true)
     }
 
+    /// otherVpn and takeSlot are the tunnel's (TunnelManager.takeSlot).
+    func testTheSlotIsAskedOfTheTunnel() {
+        let tunnel = FakeTunnel()
+        let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
+        XCTAssertEqual(call(channel, "otherVpn", nil) as? Bool, false)
+        XCTAssertEqual(call(channel, "takeSlot", nil) as? Bool, false)
+        tunnel.otherVpnHolds = true
+        tunnel.takeAnswer = true
+        XCTAssertEqual(call(channel, "otherVpn", nil) as? Bool, true)
+        XCTAssertEqual(call(channel, "takeSlot", nil) as? Bool, true)
+        XCTAssertEqual(tunnel.takes, 2)
+    }
+
     /// The tests run in the simulator, which registers as a test device
     /// (lib/services/test_lab.dart).
     func testTheSimulatorIsATestDevice() {
@@ -3695,7 +3860,6 @@ final class ChannelTests: XCTestCase {
     func testTheAnswersAndroidsDartExpects() {
         let tunnel = FakeTunnel()
         let channel = TunnelChannel(tunnel: tunnel, core: FakeCore(), facts: FakeFacts())
-        XCTAssertEqual(call(channel, "takeSlot", nil) as? Bool, false)
         XCTAssertNil(call(channel, "otherVpnCount", nil))
         XCTAssertEqual(call(channel, "getStatus", nil) as? String, "disconnected")
         XCTAssertEqual(call(channel, "ipv6Route", nil) as? Bool, true)

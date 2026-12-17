@@ -134,3 +134,29 @@ followed by `restart connected` once the app is open.
 
 Record: the number of `stop 17` lines, the time of each, the `restart`
 lines after each, and whether the app was open when it came.
+
+## L11. Another app's VPN is up at a tap
+
+1. Connect in Fortiva once and tap Disconnect, so the phone has a
+   configuration of ours.
+2. Connect another VPN app, such as V2Box, and wait for its Connected.
+3. Open Fortiva and tap Connect. Within about 3 seconds, before the app
+   checks any server, the other app's VPN goes off: Settings > VPN shows
+   Fortiva VPN chosen. Then the app searches and connects. No alert shows.
+4. On the Mac: `python3 ios/device-kit/kit.py collect --label L11 --last 5`.
+   The app's lines show, in this order: `other vpn: yes; scoped interfaces`
+   with its counts, `on demand 0 after event 108`, `slot taken for a tap`,
+   then `other vpn: no` or a smaller tun count, then the tunnel's `start`.
+5. Tap Disconnect, make sure no other VPN is up, and tap Connect. The app
+   connects as before, and `collect --label L11-none --last 3` shows no
+   `slot taken for a tap`. Its `other vpn` lines say `no`.
+6. Connect the other VPN app again while Fortiva is connected. Fortiva
+   shows Disconnected and no error. Open Fortiva and wait 2 minutes without
+   a tap: the other app's VPN stays up.
+
+Pass: at step 3 the other app's VPN is off before the first server check,
+and the app connects; step 5 takes nothing; step 6 leaves the other VPN up.
+
+Record: the counts in each `other vpn` line of steps 4 and 5, the seconds
+from the tap to `slot taken for a tap`, and whether the other app showed an
+alert or turned its VPN on again.

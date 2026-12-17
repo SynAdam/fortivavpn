@@ -116,12 +116,12 @@ final class TunnelChannel {
             tunnel.forgetPayload { reply($0) }
 
         case "takeSlot":
-            // Enabling our configuration on a tapped connect is the take.
-            reply(false)
+            // A tap made while another app's VPN holds the slot, before its
+            // search (TunnelManager.takeSlot).
+            tunnel.takeSlot { reply($0) }
 
         case "otherVpn":
-            let up = tunnel.isUp
-            background { reply(up ? false : (NetworkFacts.vpnInterfaceIsUp() ?? false)) }
+            tunnel.otherVpnHoldsSlot { reply($0) }
 
         case "otherVpnCount":
             reply(nil)
