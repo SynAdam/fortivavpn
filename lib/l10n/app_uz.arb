@@ -538,6 +538,8 @@
   "premiumEnterCode": "Kod kiritish",
   "premiumKeyChip": "Premium kaliti",
   "premiumNeedsPlayVersion": "Google Play orqali sotib olish uchun Fortiva ilovasining Google Play versiyasi kerak.",
+  "premiumBuyOnWebsite": "Saytda sotib olish",
+  "premiumBuyOnWebsiteHint": "Premium kalitini olish uchun saytimizda toʻlov qiling, soʻng uni shu yerga kiriting.",
   "premiumOff": "Premium hozir sotuvda emas.",
   "premiumLoadFailed": "Premium yuklanmadi. Ulanishni tekshirib, qayta urinib koʻring.",
   "premiumRetry": "Qayta urinish",

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2091,6 +2092,13 @@ class SHi extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'Google Play से खरीदने के लिए आपको Fortiva का Google Play संस्करण चाहिए।';
+
+  @override
+  String get premiumBuyOnWebsite => 'वेबसाइट पर खरीदें';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      'प्रीमियम कुंजी पाने के लिए हमारी वेबसाइट पर भुगतान करें, फिर उसे यहाँ डालें।';
 
   @override
   String get premiumOff => 'प्रीमियम अभी बिक्री पर नहीं है।';

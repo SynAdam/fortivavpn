@@ -25,10 +25,11 @@ const _sitePrefixes = {
 };
 
 /// The pages the app opens that the site has in every language of
-/// [_sitePrefixes]: the home page and the privacy policy. Both answered
-/// under every prefix on 2026-12-05. Before adding a page here, check that
-/// it does.
-const _pagesInEveryLanguage = {'/', '/privacy'};
+/// [_sitePrefixes]: the home page and the privacy policy, which answered
+/// under every prefix on 2026-12-05, and the Premium page the Windows and
+/// Mac apps buy on (StoreRules.buysOnWebsite), which did on 2026-12-17.
+/// Before adding a page here, check that it does.
+const _pagesInEveryLanguage = {'/', '/privacy', '/premium'};
 
 /// The website's address for one of its pages, in the app's language.
 ///

@@ -538,6 +538,8 @@
   "premiumEnterCode": "Nhập mã",
   "premiumKeyChip": "Khóa Premium",
   "premiumNeedsPlayVersion": "Để mua qua Google Play, bạn cần bản Fortiva từ Google Play.",
+  "premiumBuyOnWebsite": "Mua trên trang web",
+  "premiumBuyOnWebsiteHint": "Thanh toán trên trang web của chúng tôi để nhận khóa Premium, rồi nhập khóa vào đây.",
   "premiumOff": "Premium hiện không mở bán.",
   "premiumLoadFailed": "Không tải được Premium. Hãy kiểm tra kết nối và thử lại.",
   "premiumRetry": "Thử lại",

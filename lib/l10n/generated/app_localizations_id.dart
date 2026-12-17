@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2074,6 +2075,13 @@ class SId extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'Untuk membeli lewat Google Play, Anda memerlukan Fortiva versi Google Play.';
+
+  @override
+  String get premiumBuyOnWebsite => 'Beli di situs web';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      'Bayar di situs web kami untuk mendapatkan kunci Premium, lalu masukkan di sini.';
 
   @override
   String get premiumOff => 'Premium sedang tidak dijual.';

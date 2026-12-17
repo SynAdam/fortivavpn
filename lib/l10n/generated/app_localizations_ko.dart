@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1959,6 +1960,13 @@ class SKo extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'Google Play로 구매하려면 Google Play 버전의 Fortiva가 필요합니다.';
+
+  @override
+  String get premiumBuyOnWebsite => '웹사이트에서 구매';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      '웹사이트에서 결제하면 프리미엄 키를 받을 수 있습니다. 받은 키를 여기에 입력하세요.';
 
   @override
   String get premiumOff => '지금은 프리미엄을 판매하지 않습니다.';

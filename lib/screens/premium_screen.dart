@@ -14,6 +14,7 @@ import '../services/play_billing.dart';
 import '../utils/app_date.dart';
 import '../utils/number_localizer.dart';
 import '../utils/places.dart';
+import '../utils/site_links.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/outside_link.dart';
 import '../widgets/redeem_code_dialog.dart';
@@ -51,8 +52,14 @@ export '../data/models/billing.dart' show PremiumSource;
 /// (BillingState.playSupported), which only the copy Google Play signed
 /// can. Any other copy, such as the APK posted in the Telegram channel,
 /// shows "Enter a code" and one line saying that buying through Google
-/// Play needs the Google Play version. No copy shows, names or links any
-/// other way to pay, as Google Play's payments policy asks.
+/// Play needs the Google Play version. No Android copy shows, names or
+/// links any other way to pay, as Google Play's payments policy asks.
+///
+/// The Windows and Mac apps buy on the website (BillingState.buysOnWebsite,
+/// since 2026-12-17): under "Enter a code" they show "Buy on the website",
+/// which opens the website's Premium page in the app's language, and a line
+/// saying that the page gives a key to enter here. They come from our
+/// website, not from a store, and show no line about Google Play.
 class PremiumScreen extends StatefulWidget {
   const PremiumScreen({
     super.key,
@@ -70,6 +77,9 @@ class PremiumScreen extends StatefulWidget {
 
   /// "Enter a code", the first button under the headline.
   static const codeButtonKey = Key('premium-enter-code');
+
+  /// "Buy on the website", on the Windows and Mac apps.
+  static const websiteButtonKey = Key('premium-buy-on-website');
 
   /// Open the screen from [source]. Does nothing where this platform may
   /// not sell Premium (StoreRules.sellsPremium). Every way in is hidden
@@ -235,7 +245,20 @@ class _PremiumScreenState extends State<PremiumScreen> {
         ),
         const SizedBox(height: 24),
       ],
-      if (billing.playSupported)
+      if (billing.buysOnWebsite) ...[
+        // The Windows and Mac apps: the website sells a key for this box.
+        FilledButton.icon(
+          key: PremiumScreen.websiteButtonKey,
+          onPressed: () =>
+              openOutside(sitePage('/premium', appLanguage(context))),
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          label: Text(l10n.premiumBuyOnWebsite),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        ),
+        const SizedBox(height: 12),
+        PremiumNote(text: l10n.premiumBuyOnWebsiteHint),
+        const SizedBox(height: 8),
+      ] else if (billing.playSupported)
         ..._playRails(context, l10n, billing)
       else if (billing.rails.googlePlay) ...[
         // Google Play sells here, but not in this copy. The line names no

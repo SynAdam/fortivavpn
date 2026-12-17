@@ -538,6 +538,8 @@
   "premiumEnterCode": "Masukkan kode",
   "premiumKeyChip": "Kunci Premium",
   "premiumNeedsPlayVersion": "Untuk membeli lewat Google Play, Anda memerlukan Fortiva versi Google Play.",
+  "premiumBuyOnWebsite": "Beli di situs web",
+  "premiumBuyOnWebsiteHint": "Bayar di situs web kami untuk mendapatkan kunci Premium, lalu masukkan di sini.",
   "premiumOff": "Premium sedang tidak dijual.",
   "premiumLoadFailed": "Tidak dapat memuat Premium. Periksa koneksi Anda dan coba lagi.",
   "premiumRetry": "Coba lagi",

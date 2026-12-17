@@ -538,6 +538,8 @@
   "premiumEnterCode": "コードを入力",
   "premiumKeyChip": "プレミアムキー",
   "premiumNeedsPlayVersion": "Google Play で購入するには、Google Play 版の Fortiva が必要です。",
+  "premiumBuyOnWebsite": "ウェブサイトで購入",
+  "premiumBuyOnWebsiteHint": "ウェブサイトでお支払いいただくと、プレミアムキーが表示されます。そのキーをここで入力してください。",
   "premiumOff": "プレミアムは現在販売していません。",
   "premiumLoadFailed": "プレミアムを読み込めませんでした。接続を確認してもう一度お試しください。",
   "premiumRetry": "再試行",

@@ -538,6 +538,8 @@
   "premiumEnterCode": "Ввести код",
   "premiumKeyChip": "Ключ Премиум",
   "premiumNeedsPlayVersion": "Чтобы купить через Google Play, нужна версия Fortiva из Google Play.",
+  "premiumBuyOnWebsite": "Купить на сайте",
+  "premiumBuyOnWebsiteHint": "Оплатите на нашем сайте, чтобы получить ключ Премиум, и введите его здесь.",
   "premiumOff": "Премиум сейчас не продаётся.",
   "premiumLoadFailed": "Не удалось загрузить Премиум. Проверьте подключение и попробуйте снова.",
   "premiumRetry": "Повторить",

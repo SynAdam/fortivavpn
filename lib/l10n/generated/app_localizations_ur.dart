@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2067,6 +2068,13 @@ class SUr extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'Google Play کے ذریعے خریدنے کے لیے آپ کو Fortiva کا Google Play ورژن چاہیے۔';
+
+  @override
+  String get premiumBuyOnWebsite => 'ویب سائٹ سے خریدیں';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      'پریمیم کلید حاصل کرنے کے لیے ہماری ویب سائٹ پر ادائیگی کریں، پھر اسے یہاں درج کریں۔';
 
   @override
   String get premiumOff => 'پریمیم ابھی فروخت کے لیے دستیاب نہیں۔';

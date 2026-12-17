@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2034,6 +2035,13 @@ class SFa extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'برای خرید از طریق گوگل پلی به نسخه گوگل پلی فورتیوا نیاز دارید.';
+
+  @override
+  String get premiumBuyOnWebsite => 'خرید از سایت';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      'در سایت ما پرداخت کنید تا کلید پریمیوم بگیرید، بعد آن را همین‌جا وارد کنید.';
 
   @override
   String get premiumOff => 'پریمیوم فعلاً فروخته نمی‌شود.';

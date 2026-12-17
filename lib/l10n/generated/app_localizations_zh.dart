@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1945,6 +1946,12 @@ class SZh extends S {
   @override
   String get premiumNeedsPlayVersion =>
       '要通过 Google Play 购买，您需要 Google Play 版本的 Fortiva。';
+
+  @override
+  String get premiumBuyOnWebsite => '在网站上购买';
+
+  @override
+  String get premiumBuyOnWebsiteHint => '在我们的网站上付款即可获得高级版密钥，然后在此处输入。';
 
   @override
   String get premiumOff => '高级版目前暂停销售。';

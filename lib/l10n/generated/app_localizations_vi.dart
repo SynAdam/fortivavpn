@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2067,6 +2068,13 @@ class SVi extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'Để mua qua Google Play, bạn cần bản Fortiva từ Google Play.';
+
+  @override
+  String get premiumBuyOnWebsite => 'Mua trên trang web';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      'Thanh toán trên trang web của chúng tôi để nhận khóa Premium, rồi nhập khóa vào đây.';
 
   @override
   String get premiumOff => 'Premium hiện không mở bán.';

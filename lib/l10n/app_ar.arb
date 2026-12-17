@@ -538,6 +538,8 @@
   "premiumEnterCode": "إدخال رمز",
   "premiumKeyChip": "مفتاح بريميوم",
   "premiumNeedsPlayVersion": "للشراء عبر Google Play، تحتاج إلى نسخة Google Play من Fortiva.",
+  "premiumBuyOnWebsite": "الشراء من الموقع",
+  "premiumBuyOnWebsiteHint": "ادفع على موقعنا لتحصل على مفتاح بريميوم، ثم أدخله هنا.",
   "premiumOff": "بريميوم غير معروض للبيع الآن.",
   "premiumLoadFailed": "تعذّر تحميل بريميوم. تحقق من اتصالك وحاول مرة أخرى.",
   "premiumRetry": "حاول مرة أخرى",

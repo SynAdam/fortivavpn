@@ -538,6 +538,8 @@
   "premiumEnterCode": "Kod girin",
   "premiumKeyChip": "Premium anahtarı",
   "premiumNeedsPlayVersion": "Google Play üzerinden satın almak için Fortiva'nın Google Play sürümü gerekir.",
+  "premiumBuyOnWebsite": "Web sitesinden satın al",
+  "premiumBuyOnWebsiteHint": "Premium anahtarı almak için web sitemizde ödeme yapın, ardından anahtarı buraya girin.",
   "premiumOff": "Premium şu anda satışta değil.",
   "premiumLoadFailed": "Premium yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "premiumRetry": "Tekrar deneyin",

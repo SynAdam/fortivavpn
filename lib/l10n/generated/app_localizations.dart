@@ -3357,6 +3357,18 @@ abstract class S {
   /// **'To buy through Google Play, you need the Google Play version of Fortiva.'**
   String get premiumNeedsPlayVersion;
 
+  /// Button on the Premium screen of the Windows and Mac apps only. It opens the website's Premium page, which sells a Premium key. Never shown on Android or iOS.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy on the website'**
+  String get premiumBuyOnWebsite;
+
+  /// Under the premiumBuyOnWebsite button on the Windows and Mac apps: the website gives a key, which is entered on this screen with premiumEnterCode. Names no way to pay and no price.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay on our website to get a Premium key, then enter it here.'**
+  String get premiumBuyOnWebsiteHint;
+
   /// No description provided for @premiumOff.
   ///
   /// In en, this message translates to:

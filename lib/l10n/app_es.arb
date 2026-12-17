@@ -538,6 +538,8 @@
   "premiumEnterCode": "Ingresar un código",
   "premiumKeyChip": "Clave Premium",
   "premiumNeedsPlayVersion": "Para comprar a través de Google Play, necesitas la versión de Fortiva de Google Play.",
+  "premiumBuyOnWebsite": "Comprar en el sitio web",
+  "premiumBuyOnWebsiteHint": "Paga en nuestro sitio web para obtener una clave Premium y luego ingrésala aquí.",
   "premiumOff": "Premium no está a la venta en este momento.",
   "premiumLoadFailed": "No se pudo cargar Premium. Revisa tu conexión e intenta de nuevo.",
   "premiumRetry": "Intentar de nuevo",

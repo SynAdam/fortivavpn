@@ -25,6 +25,23 @@ import 'package:flutter/foundation.dart';
 abstract final class StoreRules {
   static bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
 
+  static bool get _desktop =>
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  /// Whether Premium is bought on the website on this platform: the
+  /// Windows and Mac apps (decided 2026-12-17). They come from our website,
+  /// not from Google Play or the App Store, and cannot buy inside the app,
+  /// so the Premium screen's "Buy on the website" opens the website's
+  /// Premium page (sitePage('/premium')). It sells a key, which goes in
+  /// "Enter a code". BillingState.canBuy counts it as a way to buy, so the
+  /// offers the backend turns on show here as on Android.
+  ///
+  /// Never on Android: the copy from Google Play and the APK are one app,
+  /// and Google Play's payments policy forbids pointing its users to
+  /// another way to pay. Never on iOS (guideline 3.1.1, [sellsPremium]).
+  static bool get buysOnWebsite => _desktop;
+
   /// Whether this platform may sell Premium or take a code for it: the
   /// Premium screen and the Premium pill, "Enter a code", every offer of
   /// Premium, the renewal reminder, the support chat's question about

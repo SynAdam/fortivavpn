@@ -273,12 +273,23 @@ class BillingState extends ChangeNotifier {
   /// plan. A copy that cannot buy through Play, such as the channel APK,
   /// is offered nothing, wherever it is opened. Nor is a platform whose
   /// store does not let it sell Premium (StoreRules.sellsPremium).
+  ///
+  /// A Windows or Mac computer buys on the website instead
+  /// ([buysOnWebsite]), since 2026-12-17.
   bool get canBuy =>
       StoreRules.sellsPremium &&
       enabled &&
-      playBilling &&
-      rails.googlePlay &&
-      plans.any((plan) => plan.google != null);
+      (buysOnWebsite ||
+          (playBilling &&
+              rails.googlePlay &&
+              plans.any((plan) => plan.google != null)));
+
+  /// Whether this device buys Premium on the website: a platform where the
+  /// website sells it (StoreRules.buysOnWebsite, the Windows and Mac apps),
+  /// sales are on, and the backend takes codes, because the website sells
+  /// a key that goes in "Enter a code". The Premium screen then shows "Buy
+  /// on the website" where Android shows Google Play's plans.
+  bool get buysOnWebsite => StoreRules.buysOnWebsite && enabled && rails.codes;
 
   /// Whether there is something to buy here and this device does not have
   /// Premium yet. The places that offer Premium ask [offersAllowed], which

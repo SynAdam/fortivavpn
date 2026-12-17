@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2178,6 +2179,13 @@ class SRu extends S {
   @override
   String get premiumNeedsPlayVersion =>
       'Чтобы купить через Google Play, нужна версия Fortiva из Google Play.';
+
+  @override
+  String get premiumBuyOnWebsite => 'Купить на сайте';
+
+  @override
+  String get premiumBuyOnWebsiteHint =>
+      'Оплатите на нашем сайте, чтобы получить ключ Премиум, и введите его здесь.';
 
   @override
   String get premiumOff => 'Премиум сейчас не продаётся.';

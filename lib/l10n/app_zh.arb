@@ -538,6 +538,8 @@
   "premiumEnterCode": "输入代码",
   "premiumKeyChip": "高级版密钥",
   "premiumNeedsPlayVersion": "要通过 Google Play 购买，您需要 Google Play 版本的 Fortiva。",
+  "premiumBuyOnWebsite": "在网站上购买",
+  "premiumBuyOnWebsiteHint": "在我们的网站上付款即可获得高级版密钥，然后在此处输入。",
   "premiumOff": "高级版目前暂停销售。",
   "premiumLoadFailed": "无法加载高级版。请检查网络连接后重试。",
   "premiumRetry": "重试",
