@@ -1,0 +1,1 @@
+- Windows: opening Fortiva again now brings the open window to the front instead of opening a second one.
