@@ -58,7 +58,7 @@ func TestTheDoorThatLastWorkedGoesFirstAndFailedOnesLast(t *testing.T) {
 		{ServerID: 3, InboundID: 1}: now.Add(-time.Hour),
 	}
 	var got []string
-	for _, p := range Order(paths, last, failed, now, 10*time.Minute) {
+	for _, p := range Order(paths, Memory{LastDoor: last}, failed, now, 10*time.Minute) {
 		got = append(got, p.URI)
 	}
 	if strings.Join(got, "") != "cdeba" {
@@ -116,7 +116,7 @@ func TestChecksTheSearchCutShortDoNotCountAsClosed(t *testing.T) {
 	if chosen != 0 || results[1] != -2 || results[2] != -2 {
 		t.Fatalf("chose %d with %v, want 0 with the other two never finished (-2)", chosen, results)
 	}
-	if req := Request(paths, chosen, results, nil); len(req.Alternates) != 2 {
+	if req := Request(Held(paths, chosen, results), nil); len(req.Alternates) != 2 {
 		t.Fatalf("standby doors %v, want both unfinished doors", req.Alternates)
 	}
 }
@@ -124,7 +124,7 @@ func TestChecksTheSearchCutShortDoNotCountAsClosed(t *testing.T) {
 func TestStandbyDoorsLeaveOutTheOnesFoundClosed(t *testing.T) {
 	paths := []Path{path(1, 1, "a"), path(1, 2, "b"), path(2, 1, "c"), path(2, 2, "d"), path(3, 1, "e"), path(3, 2, "f"), path(4, 1, "g")}
 	paths[2].PenaltyMs = 700
-	req := Request(paths, 1, []int64{-1, 50, 30, -1, -2, -2, -2}, []string{"9.9.9.9"})
+	req := Request(Held(paths, 1, []int64{-1, 50, 30, -1, -2, -2, -2}), []string{"9.9.9.9"})
 	if req.Link != "b" || strings.Join(req.Alternates, "") != "cefg" {
 		t.Fatalf("link %s standby %v", req.Link, req.Alternates)
 	}
@@ -349,12 +349,46 @@ func door(t *testing.T, target string) string {
 // probe answers the request every door check and every connect fetches.
 func probe(t *testing.T) (url, addr string) {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	srv.Listener = holdTLS{srv.Listener}
+	srv.Start()
 	t.Cleanup(srv.Close)
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
 	return "http://" + probeHost + ":" + strconv.Itoa(port) + "/generate_204", srv.Listener.Addr().String()
+}
+
+// holdTLS never answers a TLS handshake. The core's door group measures its
+// doors with an https page, which every test door sends here too. A wrong
+// answer would count the doors as dead at once, and then the group starts on
+// whichever of them it heard from last.
+type holdTLS struct{ net.Listener }
+
+func (l holdTLS) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &heldConn{Conn: c}, nil
+}
+
+type heldConn struct {
+	net.Conn
+	begun bool
+}
+
+func (c *heldConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	handshake := !c.begun && n > 0 && b[0] == 0x16
+	c.begun = c.begun || n > 0
+	for handshake && err == nil {
+		_, err = c.Conn.Read(b)
+	}
+	if handshake {
+		return 0, err
+	}
+	return n, err
 }
 
 // backend is the API, recording what the router sent.
@@ -365,9 +399,16 @@ type backend struct {
 	registers []map[string]any
 	events    []map[string]any
 	redeemed  []string
-	// fetches is when each /configs/dedicated call arrived.
+	// fetches is when each /configs/dedicated call arrived, and asked what
+	// it said.
 	fetches []time.Time
-	down    atomic.Bool
+	asked   []map[string]any
+	// more, when set, adds keys to the answer to a /configs/dedicated call.
+	more func(body map[string]any) map[string]any
+	// hold, when set, keeps the answer to such a call waiting until the
+	// channel it returns is closed, if it returns one.
+	hold func(body map[string]any) <-chan struct{}
+	down atomic.Bool
 	// conns counts the connections the router opened to the backend.
 	conns atomic.Int32
 	// holdEvents keeps every events call waiting until release is closed.
@@ -409,7 +450,24 @@ func (b *backend) handler(t *testing.T) http.Handler {
 			_, _ = io.WriteString(w, `{"api_relays":[]}`)
 		case r.URL.Path == "/api/v1/configs/dedicated":
 			b.fetches = append(b.fetches, time.Now())
-			_ = json.NewEncoder(w).Encode(map[string]any{"configs": []string{}, "paths": b.paths, "quota": b.quota})
+			b.asked = append(b.asked, body)
+			answer := map[string]any{"configs": []string{}, "paths": b.paths, "quota": b.quota}
+			if b.more != nil {
+				for k, v := range b.more(body) {
+					answer[k] = v
+				}
+			}
+			if b.hold != nil {
+				if until := b.hold(body); until != nil {
+					b.mu.Unlock()
+					select {
+					case <-until:
+					case <-r.Context().Done():
+					}
+					b.mu.Lock()
+				}
+			}
+			_ = json.NewEncoder(w).Encode(answer)
 		case strings.HasSuffix(r.URL.Path, "/events"):
 			for _, e := range body["events"].([]any) {
 				b.events = append(b.events, e.(map[string]any))
@@ -429,6 +487,15 @@ func (b *backend) fetchTimes() []time.Time {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return append([]time.Time(nil), b.fetches...)
+}
+
+func (b *backend) lastAsked() map[string]any {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.asked) == 0 {
+		return nil
+	}
+	return b.asked[len(b.asked)-1]
 }
 
 func (b *backend) eventList() []map[string]any {

@@ -70,8 +70,15 @@ export class Api {
   }
 
   // The proxies this browser may use, its credentials and its allowance.
-  async browserConfigs(deviceId) {
-    const data = await this.post('/api/v1/configs/browser', { device_id: deviceId });
+  // offers says that this version reads spare, locations and pick
+  // (core.js). pickedServerId is the server of the location the person
+  // chose, left out while there is none.
+  async browserConfigs(deviceId, pickedServerId = 0) {
+    const data = await this.post('/api/v1/configs/browser', {
+      device_id: deviceId,
+      offers: true,
+      ...(pickedServerId > 0 && { picked_server_id: pickedServerId }),
+    });
     if (!data || !Array.isArray(data.proxies) || typeof data.quota !== 'object' || data.quota === null) {
       throw new ApiError(0, 'format', 'the backend sent an answer without proxies or quota');
     }

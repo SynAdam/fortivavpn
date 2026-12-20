@@ -11,6 +11,7 @@
 //	fortiva-router status          what it is doing, as JSON
 //	fortiva-router connect         turn the tunnel on (it stays on across restarts)
 //	fortiva-router disconnect      turn the tunnel off (it stays off across restarts)
+//	fortiva-router location [ID]   list the locations, or go through one ("auto" for automatic)
 //	fortiva-router redeem CODE     apply a Premium code to this router
 //	fortiva-router version         what it was built from
 //	fortiva-router call M [JSON]   send any control call and print the answer
@@ -30,6 +31,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -71,19 +73,41 @@ func main() {
 		}
 		params, _ := json.Marshal(map[string]string{"code": strings.TrimSpace(os.Args[2])})
 		err = call([]string{"redeem", string(params)})
+	case "location":
+		var params string
+		if params, err = locationParams(os.Args[2:]); err == nil {
+			err = call([]string{"location", params})
+		}
 	case "version":
 		out, _ := json.MarshalIndent(hello(), "", "  ")
 		fmt.Println(string(out))
 	case "call":
 		err = call(os.Args[2:])
 	default:
-		fmt.Fprintln(os.Stderr, "usage: fortiva-router run [flags] | status | connect | disconnect | redeem CODE | version | call METHOD [JSON]")
+		fmt.Fprintln(os.Stderr, "usage: fortiva-router run [flags] | status | connect | disconnect | location [ID|auto] | redeem CODE | version | call METHOD [JSON]")
 		os.Exit(2)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fortiva-router:", err)
 		os.Exit(1)
 	}
+}
+
+// locationParams are the params of the control call "location" for what was
+// typed after the command: nothing to list the locations, "auto", or the id
+// of one of them.
+func locationParams(args []string) (string, error) {
+	if len(args) == 0 {
+		return "{}", nil
+	}
+	id := 0
+	if want := strings.TrimSpace(args[0]); want != "auto" {
+		var err error
+		if id, err = strconv.Atoi(want); err != nil || id < 1 {
+			return "", errors.New("location needs an id from \"fortiva location\", or auto")
+		}
+	}
+	return fmt.Sprintf(`{"server_id":%d}`, id), nil
 }
 
 func run(args []string) error {
@@ -227,6 +251,8 @@ func handler(eng *engine.Engine, ag *agent.Agent, logs *engine.LogSink) control.
 		case "refresh":
 			ag.Refresh()
 			return ag.Status(), nil
+		case "location":
+			return location(ctx, ag, params)
 		case "redeem":
 			var p struct {
 				Code string `json:"code"`
@@ -260,6 +286,39 @@ func handler(eng *engine.Engine, ag *agent.Agent, logs *engine.LogSink) control.
 			return nil, control.Errorf(control.CodeUnknownMethod, "%s", method)
 		}
 	}
+}
+
+// locationFailed is what the person reads when the backend did not send the
+// doors of the location they chose. The words are the app's own.
+const locationFailed = "Could not load this list. Try again."
+
+// location answers the control call of that name. Without a server_id it
+// lists the places the router can go through, 0 is automatic, and any other
+// one sends the router through that server.
+func location(ctx context.Context, ag *agent.Agent, params json.RawMessage) (any, error) {
+	var p struct {
+		ServerID *int `json:"server_id"`
+	}
+	if len(params) > 0 {
+		if err := json.Unmarshal(params, &p); err != nil || p.ServerID != nil && *p.ServerID < 0 {
+			return nil, control.Errorf(control.CodeBadRequest, "location needs {\"server_id\": ...}, or 0 for automatic")
+		}
+	}
+	answer := map[string]any{"ok": true}
+	if p.ServerID != nil {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if !ag.SetLocation(ctx, *p.ServerID) {
+			answer["ok"], answer["message"] = false, locationFailed
+		}
+	}
+	st := ag.Status()
+	answer["picked"] = st.Picked
+	if st.Locations == nil {
+		st.Locations = []agent.Location{}
+	}
+	answer["locations"] = st.Locations
+	return answer, nil
 }
 
 // liveness fetches the probe page the ordinary way, which on a router with a

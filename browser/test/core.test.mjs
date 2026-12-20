@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { ApiError } from '../src/api.js';
-import { Controller, Status, arrange, locationsOf, rotate, spread } from '../src/core.js';
+import { Controller, Status, arrange, locationsOf, namesOf, rotate, spread } from '../src/core.js';
 
 const PASSWORD = '11111111-2222-3333-4444-555555555555';
 const PROXY = { server_id: 7, host: 'p.example.com', port: 8443, label: 'Germany', username: 'fortiva', password: PASSWORD };
@@ -35,6 +35,8 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     broken: new Set(),
     registered: [],
     configCalls: 0,
+    // The chosen server each configs call named, 0 for none.
+    picks: [],
     healthy,
     other,
     answer: () => ({ proxies, quota, refresh_after_s: 3600 }),
@@ -69,8 +71,9 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     info: { version: '2.3.0', model: 'Chrome 131', os: 'Windows', language: () => 'fa' },
     api: {
       async register(body) { w.calls.push('register'); w.via.push(w.route.mode); w.registered.push(body); },
-      async browserConfigs() {
+      async browserConfigs(id, picked = 0) {
         w.calls.push('configs');
+        w.picks.push(picked);
         w.via.push(w.route.mode);
         w.configCalls++;
         const a = w.answer();
@@ -776,4 +779,616 @@ test('a stop while a check finds the connection gone turns it off, not to a fail
   assert.equal(off.status, Status.OFF);
   assert.equal(off.error, '');
   assert.equal(w.route.mode, 'off');
+});
+
+const SE = { server_id: 21, host: 'se.example.com', port: 9443, label: 'Sweden', username: 'fortiva', password: PASSWORD };
+const NL = { server_id: 31, host: 'nl.example.com', port: 9443, label: 'Netherlands', username: 'fortiva', password: PASSWORD };
+const spare = (p) => ({ ...p, spare: true });
+const ids = (list) => list.map((p) => p.server_id);
+const ordered = (proxies, more = {}) => ({ proxies, quota: QUOTA, refresh_after_s: 3600, ordered: true, ...more });
+
+// A backend that knows the place of NL by name and sends its proxy once the
+// browser asks for it. The word is what it says when it cannot.
+function withName(w, { word = '' } = {}) {
+  w.ready = true;
+  w.env.api.browserConfigs = async (id, picked = 0) => {
+    w.calls.push('configs');
+    w.via.push(w.route.mode);
+    w.configCalls++;
+    w.picks.push(picked);
+    if (w.unreachable) throw new ApiError(0, 'network');
+    if (picked === NL.server_id && w.ready) return ordered([DE, FI1, NL]);
+    return ordered([DE, FI1], { locations: [{ server_id: 31, country_code: 'NL', city: 'Amsterdam', label: 'Netherlands' }], ...(picked && word && { pick: word }) });
+  };
+  return w;
+}
+
+test('spare proxies are not in the list of locations, except the chosen one and the one in use', async () => {
+  assert.deepEqual(locationsOf([DE, spare(FI1), spare(SE)]), ['Germany']);
+  assert.deepEqual(locationsOf([DE, spare(FI1), spare(SE)], { label: 'Finland', serverId: 14 }), ['Germany', 'Finland']);
+  assert.deepEqual(locationsOf([DE, spare(FI1), spare(SE)], null, (p) => p.server_id === 21), ['Germany', 'Sweden']);
+  // Nothing would be left to show, so everything shows.
+  assert.deepEqual(locationsOf([spare(DE), spare(FI1)]), ['Germany', 'Finland']);
+  // Only a plain true marks a spare.
+  assert.deepEqual(locationsOf([{ ...DE, spare: 'true' }, { ...FI1, spare: 1 }, spare(SE)]), ['Germany', 'Finland']);
+
+  const w = world();
+  w.answer = () => ordered([DE, spare(FI1), spare(SE)]);
+  assert.deepEqual((await w.controller.connect()).locations, ['Germany']);
+  // Germany fails, so a spare carries the browser, and the person sees where
+  // they are.
+  w.broken.add(DE.host);
+  const snap = await w.controller.connect();
+  assert.equal(snap.location, 'Finland');
+  assert.deepEqual(snap.locations, ['Germany', 'Finland']);
+});
+
+test('a spare proxy is checked only when no other one passed, and still stands behind them', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1, spare(SE), spare(NL)]);
+  w.broken.add(DE.host);
+  await w.controller.connect();
+  assert.deepEqual(w.checks, [DE.host, FI1.host]);
+  // The ones that were not checked go before the one that failed.
+  assert.deepEqual(ids(w.applied), [14, 21, 31, 13]);
+
+  // Every other one failed: the spares, one at a time, until one passes.
+  w.broken.add(FI1.host);
+  w.checks = [];
+  assert.equal((await w.controller.connect()).status, Status.ON);
+  assert.deepEqual(w.checks, [DE.host, FI1.host, SE.host]);
+  assert.deepEqual(ids(w.applied), [21, 31, 13, 14]);
+  // The same when the connection fails while it is on.
+  w.broken.add(SE.host);
+  w.checks = [];
+  await w.controller.tick();
+  assert.deepEqual(w.checks, ['full', DE.host, FI1.host, SE.host, NL.host]);
+  assert.equal((await w.controller.snapshot()).location, 'Netherlands');
+});
+
+test('a stop while the spares are checked turns nothing on', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, spare(FI1), spare(SE)]);
+  let checks = 0;
+  w.env.health = (signal) => new Promise((resolve) => {
+    checks++;
+    if (checks === 1) resolve(false);
+    else signal.addEventListener('abort', () => resolve(false), { once: true });
+  });
+  const connecting = w.controller.connect();
+  await until(() => checks === 2);
+  const [, off] = await Promise.all([connecting, w.controller.disconnect()]);
+  assert.equal(off.status, Status.OFF);
+  assert.equal(checks, 2);
+  assert.equal(w.fulls, 0);
+});
+
+test('every call names the chosen server, and none while there is no choice', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1, FI2]);
+  await w.controller.connect();
+  await w.controller.setLocation('Finland');
+  await w.controller.refreshQuota();
+  w.broken.add(FI1.host);
+  await w.controller.tick();
+  await w.controller.setLocation('');
+  assert.deepEqual(w.picks, [0, 14, 14, 14, 0]);
+  assert.equal(w.data.pickedServerId, 0);
+});
+
+test('a choice kept by an older version gets its server before the first call', async () => {
+  // Up to 2.8.0 only the label was kept, next to the proxies of the last
+  // answer.
+  const w = world();
+  w.answer = () => ordered([DE, FI1, FI2]);
+  await w.env.store.set({ chosenLocation: 'Finland', proxies: [DE, FI1, FI2] });
+  assert.equal((await w.controller.connect()).location, 'Finland');
+  assert.deepEqual(w.picks, [14]);
+
+  // No saved proxy says which server it was: the answer does.
+  const v = world();
+  v.answer = () => ordered([DE, FI2]);
+  await v.env.store.set({ chosenLocation: 'Finland' });
+  await v.controller.refreshQuota();
+  await v.controller.refreshQuota();
+  assert.deepEqual(v.picks, [0, 17]);
+
+  // A label no longer offered is automatic, as before.
+  const u = world();
+  u.answer = () => ordered([DE, FI1], { pick: 'no' });
+  await u.env.store.set({ chosenLocation: 'Japan', proxies: [DE] });
+  const snap = await u.controller.connect();
+  assert.equal(snap.chosenLocation, '');
+  assert.equal(snap.pickWaits, false);
+  assert.equal(u.data.chosenLocation, 'Japan');
+});
+
+test('with an answer that has none of the new keys, a choice that is gone shows as automatic and is kept', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1]);
+  await w.controller.connect();
+  await w.controller.setLocation('Finland');
+  w.answer = () => ordered([DE]);
+  let snap = await w.controller.refreshQuota();
+  assert.equal(snap.chosenLocation, '');
+  assert.equal(snap.pickWaits, false);
+  assert.deepEqual(snap.locations, ['Germany']);
+  assert.deepEqual(snap.names, []);
+  // Its proxy goes with it, as in the versions before.
+  assert.deepEqual(ids(w.applied), [13]);
+  w.answer = () => ordered([DE, FI1]);
+  snap = await w.controller.refreshQuota();
+  assert.equal(snap.chosenLocation, 'Finland');
+});
+
+test('the backend\'s other locations are names the person can choose, and a bad list is none', async () => {
+  assert.deepEqual(namesOf([{ server_id: 31, country_code: 'NL', city: 'Amsterdam', label: 'Netherlands' }]), [{ server_id: 31, label: 'Netherlands' }]);
+  for (const bad of [undefined, null, 'x', {}, [null, 3, {}, { server_id: '31', label: 'a' }, { server_id: 0, label: 'a' }, { server_id: 31 }, { server_id: 31, label: 5 }]]) {
+    assert.deepEqual(namesOf(bad), []);
+  }
+  const w = withName(world());
+  const snap = await w.controller.connect();
+  // After the ones with a proxy, and a place with one is there once.
+  assert.deepEqual(snap.locations, ['Germany', 'Finland', 'Netherlands']);
+  assert.deepEqual(snap.names, ['Netherlands']);
+  const v = world();
+  v.answer = () => ordered([DE, FI1], { locations: 'nothing readable' });
+  assert.deepEqual((await v.controller.connect()).locations, ['Germany', 'Finland']);
+});
+
+test('choosing a name fetches its proxy through the ones in use, and moves only once it is here', async () => {
+  const w = withName(world());
+  await w.controller.connect();
+  w.ready = false;
+  w.via = [];
+  w.checks = [];
+  const cleared = w.cleared;
+  let snap = await w.controller.setLocation('Netherlands');
+  // Not now: what works stays on, and the choice is kept.
+  assert.deepEqual(w.via, ['full']);
+  assert.deepEqual(w.checks, []);
+  assert.equal(w.cleared, cleared, 'the rules were turned off');
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.location, 'Germany');
+  assert.equal(snap.chosenLocation, 'Netherlands');
+  assert.equal(snap.pickWaits, true);
+
+  // Tried again, it comes: only it is checked, and it goes in front.
+  w.ready = true;
+  snap = await w.controller.setLocation('Netherlands');
+  assert.deepEqual(w.picks, [0, 31, 31]);
+  assert.deepEqual(w.checks, [NL.host]);
+  assert.equal(w.cleared, cleared);
+  assert.equal(snap.location, 'Netherlands');
+  assert.equal(snap.pickWaits, false);
+  assert.deepEqual(snap.names, []);
+  assert.deepEqual(ids(w.applied), [31, 13, 14]);
+  assert.deepEqual(await w.controller.credentialsFor(NL.host, NL.port), { username: 'fortiva', password: PASSWORD });
+  // The next answers keep it, because each call names it.
+  snap = await w.controller.refreshQuota();
+  assert.equal(snap.chosenLocation, 'Netherlands');
+  assert.deepEqual(ids(w.applied), [31, 13, 14]);
+});
+
+test('the credentials of a fetched proxy are known before the browser is sent to it', async () => {
+  const w = withName(world());
+  await w.controller.connect();
+  const asked = [];
+  const probe = w.env.proxy.probe;
+  w.env.proxy.probe = async (p) => {
+    asked.push(await w.controller.credentialsFor(p.host, p.port));
+    await probe(p);
+  };
+  await w.controller.setLocation('Netherlands');
+  assert.deepEqual(asked, [{ username: 'fortiva', password: PASSWORD }]);
+});
+
+test('a fetched proxy that fails its check leaves the working ones as they were', async () => {
+  const w = withName(world());
+  await w.controller.connect();
+  w.broken.add(NL.host);
+  const snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.location, 'Germany');
+  assert.equal(snap.chosenLocation, 'Netherlands');
+  assert.equal(snap.pickWaits, false);
+  assert.deepEqual(ids(w.applied), [13, 14, 31]);
+});
+
+test('a chosen name waits through "later" and through a backend out of reach, and a later answer brings it', async () => {
+  for (const unreachable of [false, true]) {
+    const w = withName(world(), { word: 'later' });
+    await w.controller.connect();
+    w.ready = false;
+    w.unreachable = unreachable;
+    let snap = await w.controller.setLocation('Netherlands');
+    assert.equal(snap.status, Status.ON);
+    assert.equal(snap.pickWaits, true);
+    assert.deepEqual(snap.locations, ['Germany', 'Finland', 'Netherlands']);
+    w.unreachable = false;
+    w.ready = true;
+    w.clock += 61 * 60 * 1000;
+    await w.controller.tick();
+    snap = await w.controller.snapshot();
+    assert.equal(snap.status, Status.ON);
+    assert.equal(snap.location, 'Netherlands');
+    assert.equal(snap.pickWaits, false);
+  }
+});
+
+test('"later" keeps the chosen location in use, and says nothing failed', async () => {
+  const w = world();
+  w.answer = () => ordered([NL, DE, FI1]);
+  await w.controller.connect();
+  await w.controller.setLocation('Germany');
+  assert.deepEqual(ids(w.applied), [13, 31, 14]);
+  w.answer = () => ordered([NL, FI1], { pick: 'later' });
+  w.checks = [];
+  let snap = await w.controller.refreshQuota();
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.location, 'Germany');
+  assert.equal(snap.chosenLocation, 'Germany');
+  assert.equal(snap.pickWaits, false);
+  // In its old place, in the list and in the rules.
+  assert.deepEqual(snap.locations, ['Netherlands', 'Germany', 'Finland']);
+  assert.deepEqual(ids(w.applied), [13, 31, 14]);
+  assert.deepEqual(ids(w.data.lastProxies), [31, 13, 14]);
+  assert.deepEqual(w.checks, []);
+  // Over more than one such answer, and at the next connect.
+  await w.controller.refreshQuota();
+  snap = await w.controller.connect();
+  assert.equal(snap.location, 'Germany');
+
+  // Another choice: its answer is all there is.
+  w.answer = () => ordered([NL, FI1], { pick: 'later' });
+  snap = await w.controller.setLocation('Finland');
+  assert.deepEqual(ids(w.applied), [14, 31]);
+  assert.deepEqual(ids(w.data.lastProxies), [31, 14]);
+});
+
+test('"later" keeps the only proxy that works while the backend is filtered when called direct', async () => {
+  const w = world();
+  w.answer = () => (w.route.mode === 'off' && w.filtered ? new ApiError(0, 'network') : ordered(w.list, w.more));
+  w.list = [DE, FI1, NL];
+  await w.controller.connect();
+  await w.controller.setLocation('Netherlands');
+  w.filtered = true;
+  w.broken.add(DE.host).add(FI1.host);
+  w.list = [DE, FI1];
+  w.more = { pick: 'later' };
+  await w.controller.refreshQuota();
+  for (let i = 0; i < 5; i++) {
+    w.clock += 2 * 60 * 1000;
+    await w.controller.tick();
+    const snap = await w.controller.snapshot();
+    assert.equal(snap.status, Status.ON);
+    assert.equal(snap.location, 'Netherlands');
+  }
+  // It fails for a moment: the browser finds its way back to it.
+  w.broken.add(NL.host);
+  await w.controller.tick();
+  w.broken.delete(NL.host);
+  w.clock += 2 * 60 * 1000;
+  await w.controller.tick();
+  assert.equal((await w.controller.snapshot()).location, 'Netherlands');
+});
+
+test('a chosen location that failed and that the backend cannot send says so, and is not checked at every answer', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1]);
+  await w.controller.connect();
+  await w.controller.setLocation('Finland');
+  w.answer = () => ordered([DE], { pick: 'later' });
+  w.broken.add(FI1.host);
+  await w.controller.tick();
+  let snap = await w.controller.snapshot();
+  assert.equal(snap.location, 'Germany');
+  assert.equal(snap.chosenLocation, 'Finland');
+  assert.equal(snap.pickWaits, true);
+  assert.deepEqual(ids(w.applied), [13, 14]);
+  w.checks = [];
+  await w.controller.refreshQuota();
+  assert.deepEqual(w.checks, []);
+  // An answer brings it: checked once, and in front again.
+  w.broken.delete(FI1.host);
+  w.answer = () => ordered([DE, FI1]);
+  snap = await w.controller.refreshQuota();
+  assert.deepEqual(w.checks, [FI1.host]);
+  assert.equal(snap.location, 'Finland');
+  assert.equal(snap.pickWaits, false);
+});
+
+test('a chosen location is kept through a used-up allowance, and that is no failure', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1]);
+  await w.controller.connect();
+  await w.controller.setLocation('Finland');
+  const spent = { ...QUOTA, remaining_bytes: 0, blocked: true, resets_at: new Date(w.clock + 60 * 60 * 1000).toISOString() };
+  w.answer = () => ({ proxies: [], quota: spent, refresh_after_s: 3600, pick: 'later' });
+  let snap = await w.controller.refreshQuota();
+  assert.equal(snap.status, Status.NO_DATA);
+  assert.equal(snap.pickWaits, false);
+  assert.equal(w.data.pickWaits, false);
+  // After the reset its server is slow: its proxy is the one from before.
+  w.answer = () => ordered([DE], { pick: 'later' });
+  w.clock += 61 * 60 * 1000;
+  await w.controller.tick();
+  snap = await w.controller.snapshot();
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.location, 'Finland');
+
+  // One that waited when the data ran out: there is nothing to try again.
+  const v = withName(world());
+  await v.controller.connect();
+  v.ready = false;
+  assert.equal((await v.controller.setLocation('Netherlands')).pickWaits, true);
+  v.env.api.browserConfigs = async () => ({ proxies: [], quota: spent, refresh_after_s: 3600 });
+  snap = await v.controller.refreshQuota();
+  assert.equal(snap.status, Status.NO_DATA);
+  assert.equal(snap.pickWaits, false);
+  assert.equal(snap.chosenLocation, 'Netherlands');
+});
+
+test('a place chosen with the data used up connects again once the answer has data', async () => {
+  const w = world();
+  w.answer = () => ({ proxies: [], quota: { ...QUOTA, remaining_bytes: 0, blocked: true }, refresh_after_s: 3600, locations: [{ server_id: 31, label: 'Netherlands' }] });
+  assert.equal((await w.controller.connect()).status, Status.NO_DATA);
+  w.answer = () => ordered([DE, NL]);
+  const snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.status, Status.CONNECTING);
+  await w.controller.busy;
+  assert.equal((await w.controller.snapshot()).location, 'Netherlands');
+});
+
+test('a popup opened while a chosen name is asked for reads that, and no failure', async () => {
+  for (const fails of [false, true]) {
+    const w = withName(world());
+    await w.controller.connect();
+    const answer = w.env.api.browserConfigs;
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    w.env.api.browserConfigs = async (id, picked) => {
+      await held;
+      return answer(id, picked);
+    };
+    const calls = w.picks.length;
+    const choosing = w.controller.setLocation('Netherlands');
+    await until(() => w.data.pickAsking > 0);
+    let snap = await w.controller.snapshot();
+    assert.equal(w.picks.length, calls);
+    assert.equal(snap.chosenLocation, 'Netherlands');
+    assert.equal(snap.status, Status.ON);
+    assert.equal(snap.pickAsking, true);
+    assert.equal(snap.pickWaits, false);
+    // The browser stopped the background during the call: it is over.
+    w.clock += 3 * 60 * 1000;
+    snap = await w.controller.snapshot();
+    assert.equal(snap.pickAsking, false);
+    assert.equal(snap.pickWaits, true);
+    w.clock -= 3 * 60 * 1000;
+    w.unreachable = fails;
+    release();
+    snap = await choosing;
+    assert.equal(snap.pickAsking, false);
+    assert.equal(snap.pickWaits, fails);
+    assert.equal((await w.controller.snapshot()).pickWaits, fails);
+  }
+});
+
+test('a choice moves to the other server of its place when its own is gone', async () => {
+  for (const more of [{}, { pick: 'no' }]) {
+    const w = world();
+    w.answer = () => ordered([DE, FI1]);
+    await w.controller.connect();
+    await w.controller.setLocation('Finland');
+    w.answer = () => ordered([DE, FI2], more);
+    let snap = await w.controller.refreshQuota();
+    assert.equal(snap.chosenLocation, 'Finland');
+    assert.equal(snap.pickWaits, false);
+    assert.equal(w.data.pickedServerId, 17);
+    // The word is from a backend that knows of places: the browser follows
+    // at once. With any other it does as before.
+    assert.equal(snap.location, more.pick ? 'Finland' : 'Germany');
+    snap = await w.controller.connect();
+    assert.equal(snap.location, 'Finland');
+    assert.deepEqual(w.picks, [0, 14, 14, 17]);
+  }
+});
+
+test('"no" next to the chosen proxy itself is none', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1], { pick: 'no' });
+  await w.controller.connect();
+  const snap = await w.controller.setLocation('Finland');
+  assert.equal(snap.chosenLocation, 'Finland');
+  assert.equal(snap.location, 'Finland');
+  assert.equal(w.data.pickedServerId, 14);
+});
+
+test('a lost registration is made again, and the call after it names the choice too', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1]);
+  await w.controller.connect();
+  await w.controller.setLocation('Finland');
+  w.calls = [];
+  w.picks = [];
+  w.answer = () => {
+    w.answer = () => ordered([DE, FI1]);
+    return new ApiError(404, 'unknown_device');
+  };
+  await w.controller.refreshQuota();
+  assert.deepEqual(w.calls, ['configs', 'register', 'configs']);
+  assert.deepEqual(w.picks, [14, 14]);
+});
+
+test('a choice follows the name the backend gives its place', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1]);
+  await w.controller.connect();
+  await w.controller.setLocation('Finland');
+  w.answer = () => ordered([DE, { ...FI1, label: 'Fortiva FI Helsinki' }]);
+  const snap = await w.controller.refreshQuota();
+  assert.equal(snap.chosenLocation, 'Fortiva FI Helsinki');
+  assert.equal(snap.location, 'Fortiva FI Helsinki');
+  assert.equal(w.data.pickedServerId, 14);
+});
+
+test('of two servers in a place, the choice is the one in use, then one that is not spare', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, spare(FI2), FI1]);
+  await w.controller.refreshQuota();
+  await w.controller.setLocation('Finland');
+  assert.equal(w.data.pickedServerId, 14);
+  // The other one carries the browser.
+  await w.controller.setLocation('');
+  w.broken.add(DE.host).add(FI1.host);
+  assert.equal((await w.controller.connect()).location, 'Finland');
+  assert.equal(w.applied[0].server_id, 17);
+  await w.controller.setLocation('Finland');
+  assert.equal(w.data.pickedServerId, 17);
+});
+
+test('the chosen server goes before the others of its place, and a spare one there waits its turn', async () => {
+  assert.deepEqual(ids(arrange([DE, FI2, FI1], { ordered: true, chosen: 'Finland', server: 14 })), [14, 17, 13]);
+  const pick = { label: 'Finland', serverId: 14 };
+  assert.deepEqual(locationsOf([DE, spare(FI2)], pick), ['Germany']);
+  assert.deepEqual(locationsOf([DE, spare(FI2)], { label: 'Finland', serverId: 0 }), ['Germany', 'Finland']);
+
+  const w = world();
+  w.answer = () => ordered([DE, spare(FI2), FI1]);
+  await w.controller.connect();
+  w.checks = [];
+  const snap = await w.controller.setLocation('Finland');
+  assert.deepEqual(w.checks, [FI1.host, DE.host]);
+  assert.deepEqual(ids(w.applied), [14, 13, 17]);
+  assert.equal(snap.location, 'Finland');
+  // One there that is not spare comes second, whatever the order.
+  w.answer = () => ordered([DE, FI2, FI1]);
+  w.checks = [];
+  await w.controller.connect();
+  assert.deepEqual(w.checks, [FI1.host, FI2.host, DE.host]);
+
+  // The same when its proxy is fetched while the browser is on: the spare
+  // one of the place does not go in front of what works.
+  const v = withName(world());
+  await v.controller.connect();
+  v.env.api.browserConfigs = async () => ordered([DE, { ...SE, label: 'Netherlands', spare: true }, NL]);
+  v.broken.add(NL.host);
+  v.checks = [];
+  await v.controller.setLocation('Netherlands');
+  assert.deepEqual(v.checks, [NL.host]);
+  assert.equal(v.applied[0].server_id, 13);
+});
+
+test('a place the browser is on already is not checked again when an answer names it', async () => {
+  const w = world();
+  w.answer = () => ordered([DE, FI1]);
+  await w.controller.connect();
+  await w.env.store.set({ chosenLocation: 'Germany', pickedServerId: 99, pickWaits: true });
+  w.checks = [];
+  const snap = await w.controller.refreshQuota();
+  assert.deepEqual(w.checks, []);
+  assert.equal(snap.location, 'Germany');
+  assert.equal(snap.pickWaits, false);
+});
+
+test('asking again for a place the last answer no longer names still names its server', async () => {
+  const w = withName(world(), { word: 'later' });
+  await w.controller.connect();
+  w.ready = false;
+  await w.controller.setLocation('Netherlands');
+  w.env.api.browserConfigs = async (id, picked) => {
+    w.picks.push(picked);
+    return picked === 31 && w.ready ? ordered([DE, NL]) : ordered([DE]);
+  };
+  await w.controller.refreshQuota();
+  assert.deepEqual(w.data.otherPlaces, []);
+  w.ready = true;
+  const snap = await w.controller.setLocation('Netherlands');
+  assert.deepEqual(w.picks, [0, 31, 31, 31]);
+  assert.equal(snap.location, 'Netherlands');
+});
+
+test('a location the backend refuses is forgotten', async () => {
+  const w = withName(world(), { word: 'no' });
+  await w.controller.connect();
+  w.ready = false;
+  const snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.chosenLocation, '');
+  assert.equal(snap.pickWaits, false);
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.location, 'Germany');
+  await w.controller.refreshQuota();
+  assert.deepEqual(w.picks, [0, 31, 0]);
+});
+
+test('a name chosen while off is asked for, with nothing turned on', async () => {
+  const w = withName(world());
+  await w.controller.refreshQuota();
+  let snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.status, Status.OFF);
+  assert.equal(snap.pickWaits, false);
+  assert.equal(w.fulls, 0);
+  assert.deepEqual(w.checks, []);
+  snap = await w.controller.connect();
+  assert.equal(snap.location, 'Netherlands');
+});
+
+test('a name chosen while off with the backend filtered comes through the proxies that work', async () => {
+  const w = withName(world());
+  await w.controller.connect();
+  await w.controller.disconnect();
+  const plain = w.env.api.browserConfigs;
+  // Only a call through a proxy gets there.
+  w.env.api.browserConfigs = async (id, picked) => {
+    w.unreachable = w.route.mode !== 'full';
+    return plain(id, picked);
+  };
+  let snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.status, Status.OFF);
+  assert.equal(snap.pickWaits, true);
+  w.via = [];
+  snap = await w.controller.connect();
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.location, 'Netherlands');
+  assert.deepEqual(w.via, ['off', 'full']);
+});
+
+test('another extension holding the proxy setting is found before a fetched proxy is checked', async () => {
+  const w = withName(world());
+  await w.controller.connect();
+  w.other = true;
+  w.checks = [];
+  const snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.status, Status.OTHER);
+  assert.deepEqual(w.checks, []);
+  assert.equal(w.applied, null);
+});
+
+test('a stop while a fetched proxy is checked turns everything off', async () => {
+  const w = withName(world());
+  await w.controller.connect();
+  const fulls = w.fulls;
+  let checks = 0;
+  w.env.health = (signal) => new Promise((resolve) => {
+    checks++;
+    signal.addEventListener('abort', () => resolve(false), { once: true });
+  });
+  const choosing = w.controller.setLocation('Netherlands');
+  await until(() => checks === 1);
+  const [, off] = await Promise.all([choosing, w.controller.disconnect()]);
+  assert.equal(off.status, Status.OFF);
+  assert.equal(w.route.mode, 'off');
+  // The refresh put the new proxy behind the ones in use, and no more.
+  assert.equal(w.fulls, fulls + 1);
+});
+
+test('the allowance found used up while a name is fetched turns the proxies off', async () => {
+  const w = world();
+  w.answer = () => ordered([DE], { locations: [{ server_id: 31, label: 'Netherlands' }] });
+  await w.controller.connect();
+  w.answer = () => ({ proxies: [], quota: { ...QUOTA, remaining_bytes: 0, blocked: true }, refresh_after_s: 3600, pick: 'later' });
+  const snap = await w.controller.setLocation('Netherlands');
+  assert.equal(snap.status, Status.NO_DATA);
+  assert.equal(w.applied, null);
 });

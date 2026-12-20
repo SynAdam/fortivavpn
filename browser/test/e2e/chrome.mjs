@@ -2,8 +2,8 @@
 // popup's button, the backend calls, each proxy checked on its own, an
 // HTTPS proxy asking for credentials and getting them, a page loaded
 // through the proxy that works while the first one answers 502, WebRTC kept
-// to the proxies, the tries after a failure, a used-up allowance, and
-// turning it off.
+// to the proxies, the tries after a failure, a location fetched by name, a
+// used-up allowance, and turning it off.
 //
 //   node browser/build.mjs && node browser/test/e2e/chrome.mjs
 //
@@ -112,7 +112,9 @@ function brokenProxy() {
 
 const good = workingProxy();
 const bad = brokenProxy();
-for (const p of [good, bad]) {
+// The proxy of a location the backend first sends by name only.
+const far = workingProxy();
+for (const p of [good, bad, far]) {
   await new Promise((r) => p.server.listen(0, '127.0.0.1', r));
   p.port = p.server.address().port;
 }
@@ -126,6 +128,8 @@ const backend = {
     { server_id: 1, host: 'localhost', port: bad.port, label: 'Broken server', username: 'fortiva', password: PASSWORD },
     { server_id: 2, host: 'localhost', port: good.port, label: 'Test server', username: 'fortiva', password: PASSWORD },
   ],
+  // Keys it adds to the answer, from the request: the other locations.
+  more: () => ({}),
   outOfData: false,
   // Milliseconds the next configs/browser answer waits.
   delay: 0,
@@ -160,6 +164,7 @@ const api = http.createServer((req, res) => {
         proxies: backend.proxies(),
         quota: { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false },
         refresh_after_s: 3600,
+        ...backend.more(data),
       });
     }
     res.writeHead(404);
@@ -291,6 +296,69 @@ await popup.waitForSelector('#power[data-state="off"]', { timeout: 10000 });
 for (let i = 0; i < 50 && (await stored()).wanted !== false; i++) await new Promise((r) => setTimeout(r, 200));
 if ((await stored()).wanted !== false) fail('the button did not stop the tries');
 
+// A spare server is not on the list of locations and is not checked while
+// another one works. A place known by name only is on the list: choosing it
+// fetches its proxy while the working one stays on, and a place whose proxy
+// does not come says so and can be asked for again.
+const FAR = 'Fortiva NL Amsterdam';
+let farReady = false;
+const asked = [];
+backend.proxies = () => [
+  { server_id: 2, host: 'localhost', port: good.port, label: 'Test server', username: 'fortiva', password: PASSWORD },
+  { server_id: 1, host: 'localhost', port: bad.port, label: 'Broken server', username: 'fortiva', password: PASSWORD, spare: true },
+];
+backend.more = (data) => {
+  asked.push([data.offers, data.picked_server_id]);
+  if (data.picked_server_id !== 3) return { ordered: true, locations: [{ server_id: 3, country_code: 'NL', city: 'Amsterdam', label: FAR }] };
+  if (!farReady) return { ordered: true, pick: 'later' };
+  return { ordered: true, proxies: [...backend.proxies(), { server_id: 3, host: 'localhost', port: far.port, label: FAR, username: 'fortiva', password: PASSWORD }] };
+};
+const badSaw = bad.tunnels.length;
+await popup.click('#power');
+await statusIs('Connected', 30000);
+if (bad.tunnels.length !== badSaw) fail('a spare proxy was checked while another one works');
+await popup.click('#placeRow');
+const offered = await popup.$$eval('#placeList .name', (all) => all.map((n) => n.textContent));
+if (offered.join(' | ') !== 'Automatic | Test server | Amsterdam, Netherlands') fail(`the list of locations: ${offered.join(' | ')}`);
+if (shots) await popup.screenshot({ path: join(shots, 'popup-locations-en.png') });
+backend.delay = 3000;
+await popup.click('#placeList .place:last-child');
+// A click outside the popup closes it. One opened again while the backend is
+// still asked says so, and not that it failed.
+const reopened = await context.newPage();
+await reopened.goto(`chrome-extension://${id}/popup.html`);
+try {
+  await reopened.waitForSelector('#placeRow.asking', { timeout: 2000 });
+} catch {
+  fail('a popup opened again does not show that the location is asked for');
+}
+if (!(await reopened.isHidden('#placeWaits'))) fail('a popup opened again says that a call under way failed');
+await reopened.waitForSelector('#placeWaits:not([hidden])', { timeout: 15000 });
+if (await reopened.$('#placeRow.asking')) fail('the popup opened again still waits after the answer');
+await reopened.close();
+await popup.waitForSelector('#placeWaits:not([hidden])', { timeout: 15000 });
+if ((await text('#placeWaitsText')) !== 'Could not load this list' || (await text('#placeRetry')) !== 'Try again') fail(`a location that did not come says ${await text('#placeWaits')}`);
+if ((await text('#status')) !== 'Connected' || (await text('#location')) !== 'Location: Test server') fail('asking for a location touched the connection');
+if (shots) await popup.screenshot({ path: join(shots, 'popup-location-waits-en.png'), fullPage: true });
+farReady = true;
+await popup.click('#placeRetry');
+try {
+  await popup.waitForFunction(() => document.querySelector('#location').textContent.endsWith('Amsterdam, Netherlands'), null, { timeout: 15000 });
+} catch {
+  fail(`the fetched location is not in use: ${await text('#location')}, ${await text('#status')}`);
+}
+if (!(await popup.isHidden('#placeWaits'))) fail('the note stayed after the location came');
+if (!far.challenged) fail('the fetched proxy never asked for credentials');
+await page.goto('https://example.com/?far', { timeout: 30000 });
+if (!far.tunnels.includes('example.com:443')) fail(`the page did not go through the fetched proxy: ${far.tunnels}`);
+if (asked.some(([offers]) => offers !== true) || asked.at(-1)[1] !== 3) fail(`the calls said ${JSON.stringify(asked)}`);
+await popup.click('#power');
+await statusIs('Not connected', 10000);
+await popup.click('#placeRow');
+await popup.click('#placeList .place:first-child');
+await popup.waitForFunction(() => document.querySelector('#placeValue').textContent === 'Automatic', null, { timeout: 10000 });
+backend.more = () => ({});
+
 // The allowance runs out while connected: the proxy refuses every request,
 // and the extension finds out from the backend at once.
 backend.proxies = () => [{ server_id: 2, host: 'localhost', port: good.port, label: 'Test server', username: 'fortiva', password: PASSWORD }];
@@ -343,6 +411,7 @@ if (shots) await popup.screenshot({ path: join(shots, 'popup-new-install-en.png'
 await context.close();
 good.server.close();
 bad.server.close();
+far.server.close();
 api.close();
 console.log(`passed: good proxy challenged ${good.challenged}, tunnels ${[...new Set(good.tunnels)].join(', ')}; 502 proxy saw ${bad.tunnels.join(', ')}; calls ${[...new Set(calls)].join(', ')}`);
 process.exit(0);

@@ -71,8 +71,22 @@ type Memory struct {
 	// LastDoor is the door that last carried a tunnel, by server and
 	// inbound, which the next search tries first.
 	LastDoor *DoorKey `json:"last_door,omitempty"`
+	// Picked is the server of the location the person chose, or 0 for
+	// automatic, and PickedPlace its name, for a list that does not hold it.
+	Picked      int    `json:"picked,omitempty"`
+	PickedPlace string `json:"picked_place,omitempty"`
+	// PickMissed is true once a connect tried the picked server and had to
+	// go through another one. Choosing a location again clears it.
+	PickMissed bool `json:"pick_missed,omitempty"`
 	// Relays is the backend's list from /app/config.
 	Relays []Relay `json:"relays,omitempty"`
+}
+
+// at says whether the door leaves from the chosen location: from the chosen
+// server, or from another one in the same place.
+func (m Memory) at(door *Path) bool {
+	return door != nil && m.Picked > 0 &&
+		(door.ServerID == m.Picked || m.PickedPlace != "" && door.Place() == m.PickedPlace)
 }
 
 // DoorKey names one door of one server.

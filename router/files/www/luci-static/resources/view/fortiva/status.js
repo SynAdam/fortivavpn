@@ -316,13 +316,46 @@ function row(label, value) {
 	]);
 }
 
+// The name of a location as the apps write it, "Helsinki, Finland", from the
+// name the backend gives it: "Fortiva FI Helsinki", where the country is its
+// code or its flag.
+function placeName(label) {
+	var rest = String(label || '').trim().replace(/^fortiva\s*/i, '');
+	var flag = /^\uD83C([\uDDE6-\uDDFF])\uD83C([\uDDE6-\uDDFF])\s*/.exec(rest);
+	var code = /^([A-Z]{2})(?:\s+|$)/.exec(rest);
+	var country = '';
+	if (flag) {
+		country = String.fromCharCode(flag[1].charCodeAt(0) - 0xDDE6 + 65, flag[2].charCodeAt(0) - 0xDDE6 + 65);
+		rest = rest.substring(flag[0].length);
+	} else if (code) {
+		country = code[1];
+		rest = rest.substring(code[0].length);
+	}
+	country = DIRECT_COUNTRIES[country.toLowerCase()] || country;
+	if (rest && country && rest !== country)
+		return rest + ', ' + country;
+	return rest || country || String(label || '');
+}
+
+// What the list of locations offers: automatic first, then each place by its
+// server's id.
+function locationChoices(st) {
+	return [ [ '0', _('Automatic') ] ].concat((st && st.locations || []).map(function(l) {
+		return [ String(l.server_id), placeName(l.label) ];
+	}));
+}
+
+// What the person reads when the doors of the location they chose did not
+// come. The words are the app's own, and the program says the same.
+var LOCATION_FAILED = _('Could not load this list. Try again.');
+
 function statusRows(st) {
 	if (!st)
 		return [ row(_('Status'), _('The Fortiva service is not running.')) ];
 
 	var rows = [ row(_('Status'), E('strong', {}, [ STATES[st.state] || st.state ])) ];
 	if (st.state === 'connected' && st.door)
-		rows.push(row(_('Server'), st.door.label || '-'));
+		rows.push(row(_('Location'), placeName(st.location || st.door.label) || '-'));
 	var q = st.quota;
 	if (q) {
 		if (q.unlimited) {
@@ -368,6 +401,20 @@ return view.extend({
 		}).then(L.bind(this.refresh, this));
 	},
 
+	choose: function(select) {
+		var value = select.value;
+		if (!value)
+			return Promise.resolve();
+		// From here on the list follows what the status says is chosen.
+		delete select.dataset.touched;
+		return fs.exec_direct('/usr/bin/fortiva', [ 'location', value === '0' ? 'auto' : value ], 'json').then(function(res) {
+			if (!res || !res.ok)
+				ui.addNotification(null, E('p', {}, [ LOCATION_FAILED ]), 'warning');
+		}).catch(function() {
+			ui.addNotification(null, E('p', {}, [ LOCATION_FAILED ]), 'error');
+		}).then(L.bind(this.refresh, this));
+	},
+
 	refresh: function() {
 		var self = this;
 		return readStatus().then(function(st) { self.paint(st); });
@@ -388,6 +435,42 @@ return view.extend({
 			button.disabled = !st;
 			button.dataset.on = off ? '1' : '0';
 		}
+		this.paintLocations(st);
+	},
+
+	// The list is drawn again only when it changed, so one that is open or
+	// that someone is choosing from stays as it is. A choice not sent yet is
+	// kept while the list still has it.
+	paintLocations: function(st) {
+		var box = document.getElementById('fortiva-location-box');
+		var select = document.getElementById('fortiva-location');
+		if (!box || !select)
+			return;
+		var choices = locationChoices(st);
+		var picked = String(st && st.picked || 0);
+		box.style.display = choices.length > 2 || picked !== '0' ? '' : 'none';
+		// The program says which of the two it is: the call for the doors is
+		// under way, from this page or another one, or it failed.
+		document.getElementById('fortiva-location-waits').style.display = st && st.pick_waits ? '' : 'none';
+		var button = document.getElementById('fortiva-location-use');
+		var asking = st && st.pick_asking ? '1' : '';
+		if ((button.dataset.asking || '') !== asking) {
+			button.dataset.asking = asking;
+			button.disabled = !!asking;
+			button.className = 'btn cbi-button cbi-button-action' + (asking ? ' spinning' : '');
+		}
+		var drawn = JSON.stringify([ choices, picked ]);
+		if (select.dataset.drawn === drawn && select.dataset.touched)
+			return;
+		var kept = select.dataset.touched && choices.some(function(c) { return c[0] === select.value; }) ? select.value : picked;
+		if (select.dataset.drawn !== drawn) {
+			select.dataset.drawn = drawn;
+			while (select.firstChild)
+				select.removeChild(select.firstChild);
+			choices.forEach(function(c) { select.appendChild(E('option', { 'value': c[0] }, [ c[1] ])); });
+		}
+		if (select.value !== kept)
+			select.value = kept;
 	},
 
 	render: function(data) {
@@ -413,10 +496,27 @@ return view.extend({
 			'click': ui.createHandlerFn(this, function() { return self.redeem(codeInput); })
 		}, [ _('Apply code') ]);
 
+		var locationSelect = E('select', {
+			'id': 'fortiva-location',
+			'class': 'cbi-input-select',
+			'aria-label': _('Location'),
+			'change': function(ev) { ev.currentTarget.dataset.touched = '1'; }
+		});
+		var locationButton = E('button', {
+			'id': 'fortiva-location-use',
+			'class': 'btn cbi-button cbi-button-action',
+			'click': ui.createHandlerFn(this, function() { return self.choose(locationSelect); })
+		}, [ _('Use this location') ]);
+
 		var status = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, [ _('Status') ]),
 			E('table', { 'class': 'table', 'id': 'fortiva-status' }),
 			E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left' }, [ toggle ]),
+			E('div', { 'id': 'fortiva-location-box', 'style': 'display:none' }, [
+				E('h3', {}, [ _('Location') ]),
+				E('div', {}, [ locationSelect, ' ', locationButton ]),
+				E('p', { 'id': 'fortiva-location-waits', 'style': 'display:none' }, [ LOCATION_FAILED ])
+			]),
 			E('h3', {}, [ _('Premium') ]),
 			E('p', {}, [ _('A Premium code from Fortiva works on this router the same way it works on a phone.') ]),
 			E('div', {}, [ codeInput, ' ', codeButton ])

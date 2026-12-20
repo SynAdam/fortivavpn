@@ -1,6 +1,11 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +17,8 @@ import (
 
 	"github.com/xtls/xray-core/common/geodata"
 
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/agent"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/geopack"
 )
@@ -140,5 +147,82 @@ func TestTheHookIsToldTheResolvers(t *testing.T) {
 	got, _ := os.ReadFile(out)
 	if want := "up 1.1.1.3,9.9.9.9\ndown 1.1.1.3,9.9.9.9\n"; string(got) != want {
 		t.Errorf("the hook got %q, want %q", strings.TrimSpace(string(got)), want)
+	}
+}
+
+func TestWhatIsTypedAfterLocation(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, `{}`},
+		{[]string{"auto"}, `{"server_id":0}`},
+		{[]string{" 12 "}, `{"server_id":12}`},
+		{[]string{"0"}, ""},
+		{[]string{"-3"}, ""},
+		{[]string{"Helsinki"}, ""},
+		{[]string{""}, ""},
+	} {
+		got, err := locationParams(c.args)
+		if got != c.want || (c.want == "") != (err != nil) {
+			t.Errorf("locationParams(%q) = %q, %v; want %q", c.args, got, err, c.want)
+		}
+	}
+}
+
+// The control call "location" lists the places, chooses one, says so when
+// its doors did not come, and goes back to automatic. It never holds a link.
+func TestTheLocationCall(t *testing.T) {
+	const door = `{"server_id":1,"inbound_id":1,"door":"tcp-reality","uri":"vless://made-up-id@192.0.2.1:443?type=tcp#Fortiva%20DE%20Nuremberg"}`
+	const behind = `{"server_id":9,"inbound_id":1,"door":"tcp-reality","uri":"vless://made-up-id@192.0.2.9:443?type=tcp#Fortiva%20NL%20Amsterdam"}`
+	ready := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		answer := `{"paths":[` + door + `],"quota":{"unlimited":true},"locations":[{"server_id":9,"country_code":"NL","city":"Amsterdam","label":"Fortiva NL Amsterdam"}]}`
+		if body["picked_server_id"] == float64(9) {
+			answer = `{"paths":[` + door + `],"quota":{"unlimited":true},"pick":"later"}`
+			if ready {
+				answer = `{"paths":[` + door + `,` + behind + `],"quota":{"unlimited":true}}`
+			}
+		}
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	store, err := agent.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(agent.Options{Store: store, API: &agent.API{Base: srv.URL, Platform: "router"}, Tunnel: engine.New(engine.Options{})})
+	ask := func(params string) string {
+		t.Helper()
+		out, err := handler(nil, ag, nil)(context.Background(), "location", json.RawMessage(params))
+		if err != nil {
+			t.Fatalf("location %s: %v", params, err)
+		}
+		data, _ := json.Marshal(out)
+		if strings.Contains(string(data), "vless") || strings.Contains(string(data), "192.0.2.") {
+			t.Fatalf("location %s answered with a link: %s", params, data)
+		}
+		return string(data)
+	}
+
+	if got := ask(""); got != `{"locations":[],"ok":true,"picked":0}` {
+		t.Fatalf("before the first answer: %s", got)
+	}
+	if got := ask(`{"server_id":9}`); got != `{"locations":[{"server_id":1,"label":"Fortiva DE Nuremberg"}],"message":"Could not load this list. Try again.","ok":false,"picked":9}` {
+		t.Fatalf("a location whose doors did not come: %s", got)
+	}
+	ready = true
+	if got := ask(`{"server_id":9}`); got != `{"locations":[{"server_id":1,"label":"Fortiva DE Nuremberg"},{"server_id":9,"label":"Fortiva NL Amsterdam"}],"ok":true,"picked":9}` {
+		t.Fatalf("a location whose doors came: %s", got)
+	}
+	if got := ask(`{"server_id":0}`); got != `{"locations":[{"server_id":1,"label":"Fortiva DE Nuremberg"},{"server_id":9,"label":"Fortiva NL Amsterdam"}],"ok":true,"picked":0}` {
+		t.Fatalf("back to automatic: %s", got)
+	}
+	for _, bad := range []string{`{"server_id":-1}`, `{"server_id":"nine"}`, `[]`} {
+		if _, err := handler(nil, ag, nil)(context.Background(), "location", json.RawMessage(bad)); err == nil || !strings.Contains(err.Error(), control.CodeBadRequest) {
+			t.Errorf("location %s: %v, want a bad request", bad, err)
+		}
 	}
 }

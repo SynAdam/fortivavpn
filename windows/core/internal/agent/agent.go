@@ -22,6 +22,9 @@ type Tunnel interface {
 	Watch(ctx context.Context, after uint64) engine.Status
 	RealPing(ctx context.Context, link string) int64
 	TunnelStats() map[string]any
+	// DoorIndex is the position in the connect request of the door in use,
+	// or false when the tunnel holds one door or none is up.
+	DoorIndex() (int, bool)
 }
 
 // Options configure an Agent.
@@ -141,6 +144,16 @@ type Status struct {
 	Route    string        `json:"api_route,omitempty"`
 	Error    string        `json:"error,omitempty"`
 	Version  string        `json:"version"`
+	// Location is the name of the place the tunnel's door leaves from.
+	Location string `json:"location,omitempty"`
+	// Locations are the places the person can choose. Picked is the server
+	// of the chosen one, or 0 for automatic. PickAsking is true while the
+	// backend is asked for its doors, and PickWaits once an answer, or an
+	// error, came without them.
+	Locations  []Location `json:"locations,omitempty"`
+	Picked     int        `json:"picked,omitempty"`
+	PickAsking bool       `json:"pick_asking,omitempty"`
+	PickWaits  bool       `json:"pick_waits,omitempty"`
 	// ConfigsAt is when the doors were last fetched from the backend.
 	ConfigsAt *time.Time `json:"configs_at,omitempty"`
 }
@@ -157,6 +170,29 @@ type Agent struct {
 	wake     chan struct{}
 	events   []map[string]any
 	deviceID string
+	// doors is the last answer that had doors. An answer to a router out of
+	// data has none, and the chosen server's are kept from here (fetch).
+	doors *Configs
+	// held is the doors of the tunnel that is up, as the core numbers them.
+	held []Path
+	// picks counts the changes of the chosen location, so a connect that
+	// began before one says nothing about it.
+	picks int
+	// asked is true from the moment the person chose a location, or went
+	// back to automatic, until the tunnel connects again for it. Its doors
+	// are here, so nothing waits for a call.
+	asked bool
+	// untold is true until the backend has heard of the choice.
+	untold bool
+	// asking counts the calls under way for the doors of a chosen location.
+	asking int
+
+	// fetching holds one token while the doors are asked for. The calls go
+	// one at a time, so an answer asked for before a choice never replaces
+	// the one asked for after it.
+	fetching chan struct{}
+	// saving keeps the writes of the memory in order.
+	saving sync.Mutex
 }
 
 // New returns an agent. Run starts it.
@@ -167,6 +203,8 @@ func New(o Options) *Agent {
 		status: Status{State: StateStarting, Since: time.Now().UnixMilli(), Version: o.Version},
 		failed: map[DoorKey]time.Time{},
 		wake:   make(chan struct{}, 1),
+
+		fetching: make(chan struct{}, 1),
 	}
 }
 
@@ -186,7 +224,45 @@ func (a *Agent) Status() Status {
 		}
 		st.Doors = len(a.configs.Usable())
 	}
+	var inUse Location
+	if st.Door = a.inUse(); st.Door != nil {
+		inUse = Location{ServerID: st.Door.ServerID, Label: st.Door.Place()}
+		st.Location = inUse.Label
+	}
+	if a.memory.Picked > 0 {
+		st.Picked = a.memory.Picked
+		st.PickAsking = a.asking > 0
+		st.PickWaits = !st.PickAsking && a.pickWaits()
+	}
+	st.Locations = a.configs.Places(Location{ServerID: st.Picked, Label: a.memory.PickedPlace}, inUse)
 	return st
+}
+
+// inUse is the door the tunnel goes through, or nil without one. The core
+// moves to a standby door by itself, often one of another server, so it is
+// not always the door the connect began with (status.Door), which the events
+// name. Called with mu held.
+func (a *Agent) inUse() *Path {
+	if a.status.Door == nil {
+		return nil
+	}
+	if i, ok := a.o.Tunnel.DoorIndex(); ok && i < len(a.held) {
+		door := a.held[i]
+		return &door
+	}
+	return a.status.Door
+}
+
+// pickWaits says whether the chosen location could not be loaded: the last
+// answer lacks it, and what the router has of it from before does not work
+// either. An answer without any door, as when the allowance is used up, says
+// nothing about the location. Called with mu held.
+func (a *Agent) pickWaits() bool {
+	c := a.configs
+	if c.withoutDoors() || a.memory.at(a.inUse()) {
+		return false
+	}
+	return !c.Has(a.memory.Picked) || c.held && a.memory.PickMissed
 }
 
 // SetPaused turns the tunnel off (true) or back on (false). The choice
@@ -194,12 +270,183 @@ func (a *Agent) Status() Status {
 func (a *Agent) SetPaused(paused bool) {
 	a.mu.Lock()
 	a.memory.Paused = paused
+	if paused {
+		a.asked = false
+	}
+	a.mu.Unlock()
+	a.saveMemory()
+	a.poke()
+}
+
+// saveMemory writes the memory as it is now. Run and the control socket
+// both change it, so the writes go one at a time and the newest one is last.
+func (a *Agent) saveMemory() {
+	a.saving.Lock()
+	defer a.saving.Unlock()
+	a.mu.Lock()
 	m := a.memory
 	a.mu.Unlock()
 	if err := a.o.Store.SaveMemory(m); err != nil {
 		a.o.Logf("[agent] save memory: %v", err)
 	}
-	a.poke()
+}
+
+// SetLocation sends the router through the place the person chose: a
+// server's id from Status.Locations, or 0 for automatic. When the doors are
+// here the tunnel connects again at once, and the list is fetched after it.
+// Otherwise the backend is asked for them first, through the tunnel while
+// one is up, and the tunnel stays where it is until they are here. It
+// reports false when they did not come. The choice is then kept for the next
+// answer, unless the backend refused it.
+func (a *Agent) SetLocation(ctx context.Context, server int) bool {
+	server = max(server, 0)
+	a.mu.Lock()
+	was := a.memory.Picked
+	if server == 0 && was == 0 {
+		a.mu.Unlock()
+		return true
+	}
+	// Asked again for one that could not be loaded.
+	again := server == was && a.pickWaits()
+	if server == 0 {
+		// A connect under way to the place they left is noticed when it ends
+		// (connect).
+		door := a.inUse()
+		a.asked = door != nil && door.ServerID == was
+		a.forgetPick()
+		if last := a.memory.LastDoor; last != nil && last.ServerID == was {
+			a.memory.LastDoor = nil
+		}
+	} else {
+		if was != server {
+			a.memory.PickedPlace = a.configs.nameOf(server)
+		}
+		a.memory.Picked, a.memory.PickMissed = server, false
+		a.picks++
+		// The person asks for it now, so a door that failed a moment ago is
+		// tried again.
+		for k := range a.failed {
+			if k.ServerID == server {
+				delete(a.failed, k)
+			}
+		}
+	}
+	a.untold = true
+	here := server == 0 || a.configs.Has(server) && !again
+	if server > 0 {
+		a.asked = here && !a.memory.Paused
+	}
+	if !here {
+		a.asking++
+	}
+	place := a.memory.PickedPlace
+	a.mu.Unlock()
+	a.saveMemory()
+	if here {
+		a.poke()
+		return true
+	}
+
+	if err := a.fetch(ctx, false); err != nil {
+		a.o.Logf("[agent] fetch the doors of a location: %v", err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.asking--
+	// The answer can move the choice to another server of the same place
+	// (fetch). The person may also have chosen another one meanwhile, and
+	// then that choice moves the tunnel.
+	m := a.memory
+	if mine := m.Picked == server || m.Picked > 0 && place != "" && m.PickedPlace == place; !mine {
+		return a.configs.Has(server)
+	}
+	here = a.configs.Has(m.Picked)
+	a.asked = here && !m.Paused
+	none := a.configs != nil && a.configs.withoutDoors()
+	if door := a.inUse(); door == nil || none || here && !m.at(door) {
+		a.poke()
+	}
+	// Out of data, the location comes with the doors after the reset.
+	return none || here && !(again && a.configs.held)
+}
+
+// forgetPick is called with mu held.
+func (a *Agent) forgetPick() {
+	a.memory.Picked, a.memory.PickedPlace, a.memory.PickMissed = 0, "", false
+	a.picks++
+}
+
+// mustMove says whether the tunnel that is up has to connect again for the
+// chosen location, whose doors are here, and whether it may close at once:
+// when the person asks for it now and the last answer holds the doors.
+// Otherwise one of them has to open first (pickOpens). When nobody asks, it
+// is only for a location that waited for its doors when this tunnel began.
+// The core goes back by itself to one it left (preferPick), and one that a
+// connect had to go past (PickMissed) is tried again at the next connect.
+func (a *Agent) mustMove() (move, atOnce bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	m := a.memory
+	if m.Picked <= 0 {
+		return a.asked, true
+	}
+	if m.PickMissed || !a.configs.Has(m.Picked) || m.at(a.inUse()) {
+		a.asked = false
+		return false, false
+	}
+	return a.asked || !m.at(a.status.Door), a.asked && !a.configs.held
+}
+
+// pickOpens checks the doors of the chosen location while the tunnel stays
+// up, and says whether one opened. When none did, the location counts as
+// tried, as after a connect that had to go past it.
+func (a *Agent) pickOpens(ctx context.Context) bool {
+	a.mu.Lock()
+	picks, doors := a.picks, a.configs.doorsOf(a.memory.Picked)
+	a.mu.Unlock()
+	chosen := -1
+	if !a.attend(ctx, func(ctx context.Context) { chosen, _ = a.search(ctx, doors) }) || ctx.Err() != nil {
+		return false
+	}
+	a.mu.Lock()
+	if chosen >= 0 {
+		// Open now, so the connect tries it first.
+		delete(a.failed, doors[chosen].Key())
+		a.mu.Unlock()
+		return true
+	}
+	if a.picks == picks {
+		a.memory.PickMissed = true
+	}
+	a.mu.Unlock()
+	a.saveMemory()
+	a.o.Logf("[agent] no door of the chosen location opened; the tunnel stays where it is")
+	return false
+}
+
+// attend runs f, and cuts it short when the person asks for something
+// meanwhile (poke), so that does not wait for a call through a tunnel that
+// stalled. It reports whether f ran to its end.
+func (a *Agent) attend(ctx context.Context, f func(context.Context)) bool {
+	if len(a.wake) > 0 {
+		return false
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f(ctx)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-a.wake:
+		cancel()
+		<-done
+		a.poke()
+		return false
+	}
 }
 
 // Refresh asks the agent to fetch its doors again at once, as after a
@@ -258,7 +505,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.status.DeviceID = id
 	a.memory = a.o.Store.LoadMemory()
 	if c, err := a.o.Store.LoadConfigs(); err == nil {
-		a.configs = c
+		a.configs, a.doors = c, c
 	}
 	a.mu.Unlock()
 	if len(a.memory.Relays) > 0 {
@@ -289,7 +536,10 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.sleep(ctx, time.Hour)
 			continue
 		}
-		if !registered {
+		// Someone who just chose a location whose doors are here waits for
+		// no call: the list is fetched once the new tunnel is up (stay).
+		now := a.chosenNow()
+		if !registered && !now {
 			registered = a.register(ctx) == nil
 			a.appConfig(ctx)
 		}
@@ -297,7 +547,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		// Doors from the backend, asked around the tunnel so it orders them
 		// for the router's own network; the saved ones when it cannot be
 		// reached.
-		if a.configsStale(a.o.RefreshEvery) {
+		if !now && a.configsStale(a.o.RefreshEvery) {
 			if err := a.fetch(ctx, true); err != nil {
 				a.o.Logf("[agent] fetch doors: %v", err)
 			}
@@ -340,6 +590,14 @@ func (a *Agent) paused() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.memory.Paused
+}
+
+// chosenNow says whether the person just chose a location that the router can
+// connect through without asking the backend.
+func (a *Agent) chosenNow() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.asked && !a.configs.withoutDoors()
 }
 
 func (a *Agent) currentConfigs() *Configs {
@@ -393,17 +651,33 @@ func (a *Agent) appConfig(ctx context.Context) {
 		a.o.API.SetRelays(relays)
 		a.mu.Lock()
 		a.memory.Relays = relays
-		m := a.memory
 		a.mu.Unlock()
-		_ = a.o.Store.SaveMemory(m)
+		a.saveMemory()
 	}
 }
 
 // fetch asks the backend for the router's doors. aroundTunnel sends the
 // request on the WAN, so the backend orders the doors for that network.
 func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
+	select {
+	case a.fetching <- struct{}{}:
+		defer func() { <-a.fetching }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	a.mu.Lock()
+	picked := a.memory.Picked
+	a.mu.Unlock()
 	var c Configs
-	body := map[string]any{"device_id": a.DeviceID(), "via_tunnel": !aroundTunnel && a.o.Tunnel.Status().State == engine.Connected}
+	body := map[string]any{
+		"device_id":  a.DeviceID(),
+		"via_tunnel": !aroundTunnel && a.o.Tunnel.Status().State == engine.Connected,
+		// This build reads spare, locations and pick.
+		"offers": true,
+	}
+	if picked > 0 {
+		body["picked_server_id"] = picked
+	}
 	if err := a.o.API.Post(ctx, "/api/v1/configs/dedicated", body, &c, aroundTunnel); err != nil {
 		var apiErr *APIError
 		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
@@ -413,9 +687,54 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 		return err
 	}
 	c.FetchedAt = time.Now().UTC()
+	word := c.Pick
+	c.Pick = ""
 	a.mu.Lock()
+	// The person may have chosen another one while the call was under way.
+	// Then this answer says nothing about the choice, whose doors stay.
+	ours := a.memory.Picked == picked
+	refused := 0
+	if now := a.memory.Picked; now > 0 && !c.Has(now) {
+		other := c.inPlace(a.memory.PickedPlace)
+		switch {
+		case !ours, word == pickLater && a.doors.Has(now):
+			c.keep(a.doors, now)
+		case other > 0:
+			// The server is gone, and its place has another one: the choice
+			// is the place, so it moves there.
+			a.memory.Picked, a.memory.PickMissed = other, false
+			a.picks++
+		case word == pickRefused:
+			refused = now
+			a.forgetPick()
+		default:
+			c.keep(a.doors, now)
+		}
+	}
+	if name := c.nameOf(a.memory.Picked); name != "" {
+		a.memory.PickedPlace = name
+	}
+	if ours {
+		// The first answer after the choice can bring other doors than the
+		// saved ones the connect just tried.
+		if a.untold && !sameDoors(c.doorsOf(picked), a.doors.doorsOf(picked)) {
+			a.memory.PickMissed = false
+		}
+		a.untold = false
+	}
+	if !c.withoutDoors() {
+		a.doors = &c
+	} else if len(c.Locations) == 0 {
+		// The list keeps the places, by name, until there is data again.
+		for _, at := range a.configs.Places(Location{}, Location{}) {
+			if at.ServerID != refused {
+				c.Locations = append(c.Locations, at)
+			}
+		}
+	}
 	a.configs = &c
 	a.mu.Unlock()
+	a.saveMemory()
 	if err := a.o.Store.SaveConfigs(&c); err != nil {
 		a.o.Logf("[agent] save doors: %v", err)
 	}
@@ -427,21 +746,16 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 	a.setState(StateSearching, "")
 	a.mu.Lock()
-	ordered := Order(cfg.Usable(), a.memory.LastDoor, a.failed, time.Now(), a.o.ForgetFailed)
+	if cfg == a.configs {
+		// With a newer answer the choice may need its doors (stay).
+		a.asked = false
+	}
+	picks, m := a.picks, a.memory
+	ordered := Order(cfg.Usable(), m, a.failed, time.Now(), a.o.ForgetFailed)
 	a.mu.Unlock()
 	attempt := newAttemptID()
 
-	ping := func(ctx context.Context, link string) int64 {
-		ctx, cancel := context.WithTimeout(ctx, a.o.PingTimeout)
-		defer cancel()
-		return a.o.Tunnel.RealPing(ctx, link)
-	}
-	chosen, results := Search(ctx, ordered, ping, a.o.Parallel, a.o.Stagger)
-	for i, ms := range results {
-		if ms == -1 {
-			a.noteFailed(ordered[i].Key())
-		}
-	}
+	chosen, results := a.search(ctx, ordered)
 	if chosen < 0 {
 		a.event("connect_failed", map[string]any{"error": "no door open", "attempt_id": attempt})
 		return false
@@ -450,7 +764,11 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 	// The chosen door, then the next open ones if it fails to carry.
 	for chosen >= 0 && ctx.Err() == nil && !a.paused() {
 		p := ordered[chosen]
-		req := Request(ordered, chosen, results, a.o.DNS)
+		doors := Held(ordered, chosen, results)
+		req := Request(doors, a.o.DNS)
+		if m.Picked > 0 {
+			preferPick(&req, doors, m)
+		}
 		req.BlockAdult = a.o.BlockAdult
 		req.DirectCountry = a.o.DirectCountry
 		a.o.Logf("[agent] connecting through %s on server %d with %d standby doors", p.Door, p.ServerID, len(req.Alternates))
@@ -462,16 +780,24 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 			a.mu.Lock()
 			k := p.Key()
 			a.memory.LastDoor = &k
+			switch {
+			case a.picks == picks && cfg.Has(m.Picked):
+				a.memory.PickMissed = p.ServerID != m.Picked
+			case m.Picked > 0 && a.memory.Picked == 0 && p.ServerID == m.Picked:
+				// The person went back to automatic meanwhile. SetLocation
+				// woke the agent, and the tunnel moves once it is up (stay).
+				a.asked, a.memory.LastDoor = true, nil
+			}
 			delete(a.failed, k)
-			m := a.memory
 			door := p
 			a.status.Door = &door
+			a.held = doors
 			a.mu.Unlock()
-			_ = a.o.Store.SaveMemory(m)
+			a.saveMemory()
 			a.setState(StateConnected, "")
 			a.o.Hook("up")
 			a.event("connected", map[string]any{"door": p.Door, "server_host": p.Host(), "attempt_id": attempt})
-			a.flush(ctx)
+			a.attend(ctx, a.flush)
 			return true
 		}
 		reason := "connect_failed"
@@ -489,6 +815,22 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 		chosen = nextOpen(results, chosen)
 	}
 	return false
+}
+
+// search checks the doors (Search) and notes the ones it found closed.
+func (a *Agent) search(ctx context.Context, doors []Path) (int, []int64) {
+	ping := func(ctx context.Context, link string) int64 {
+		ctx, cancel := context.WithTimeout(ctx, a.o.PingTimeout)
+		defer cancel()
+		return a.o.Tunnel.RealPing(ctx, link)
+	}
+	chosen, results := Search(ctx, doors, ping, a.o.Parallel, a.o.Stagger)
+	for i, ms := range results {
+		if ms == -1 {
+			a.noteFailed(doors[i].Key())
+		}
+	}
+	return chosen, results
 }
 
 // nextOpen is the next door after i that a check found open.
@@ -516,7 +858,8 @@ func (a *Agent) await(ctx context.Context, after uint64) engine.Status {
 
 // stay keeps the tunnel up: it beats every HeartbeatEach, fetches the doors
 // every RefreshEvery, checks the tunnel carries traffic, and returns when the
-// tunnel went down, the person paused it, or the allowance ran out.
+// tunnel went down, the person paused it or chose another location, or the
+// allowance ran out.
 func (a *Agent) stay(ctx context.Context) {
 	up := time.Now()
 	beat := time.NewTicker(a.o.HeartbeatEach)
@@ -547,11 +890,11 @@ func (a *Agent) stay(ctx context.Context) {
 		}
 	}()
 
-	// end closes the session. The lookups go back to the WAN first. The
+	// closeUp closes the session. The lookups go back to the WAN first. The
 	// last beat goes next, while the core still holds the bytes since the
 	// one before. Then the event, which still names the door, and the door
 	// is cleared so later events do not carry it.
-	end := func(kind string, extra map[string]any, disconnect, failed bool) {
+	closeUp := func(kind string, extra map[string]any, disconnect, failed bool) {
 		a.o.Hook("down")
 		a.heartbeat(up)
 		if disconnect {
@@ -568,19 +911,38 @@ func (a *Agent) stay(ctx context.Context) {
 		}
 		a.status.Door = nil
 		a.mu.Unlock()
+	}
+	end := func(kind string, extra map[string]any, disconnect, failed bool) {
+		closeUp(kind, extra, disconnect, failed)
 		a.flush(ctx)
+	}
+	// move ends the session when the chosen location is another one, and
+	// reports whether it did. When nobody asks for it now, as when an answer
+	// brought the doors of a location chosen before, one of them has to open
+	// first. The next connect starts at once, so the events are sent after
+	// it, not while the network has no tunnel.
+	move := func() bool {
+		must, atOnce := a.mustMove()
+		if !must || !atOnce && !a.pickOpens(ctx) {
+			return false
+		}
+		closeUp("disconnected", nil, true, false)
+		return true
 	}
 	// noData ends the session when a fetch says the allowance is spent or
 	// no door is left, and reports whether it did.
 	noData := func() bool {
-		reason := a.refreshWhileUp(ctx)
-		if reason == "" {
+		var reason string
+		if !a.attend(ctx, func(ctx context.Context) { reason = a.refreshWhileUp(ctx) }) || reason == "" {
 			return false
 		}
 		end("disconnected", map[string]any{"diag": map[string]any{"reason": reason}}, true, false)
 		return true
 	}
 
+	if a.backendUntold() {
+		a.poke()
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -602,23 +964,34 @@ func (a *Agent) stay(ctx context.Context) {
 				end("disconnected", nil, true, false)
 				return
 			}
-			if noData() {
+			// A location chosen now goes first: its doors are here, and a
+			// call through a tunnel that stalled takes many seconds.
+			if move() || noData() || move() {
 				return
 			}
+			// The events a wake kept from being sent (attend).
+			a.attend(ctx, a.flush)
 		case <-beat.C:
 			a.heartbeat(up)
-			a.flush(ctx)
+			a.attend(ctx, a.flush)
 		case <-refresh.C:
-			if noData() {
+			// The answer can bring the doors of a location chosen before.
+			if noData() || move() {
 				return
 			}
 		case <-live.C:
 			if a.o.Liveness == nil {
 				continue
 			}
-			lctx, done := context.WithTimeout(ctx, 15*time.Second)
-			err := a.o.Liveness(lctx)
-			done()
+			var err error
+			checked := a.attend(ctx, func(ctx context.Context) {
+				ctx, done := context.WithTimeout(ctx, 15*time.Second)
+				defer done()
+				err = a.o.Liveness(ctx)
+			})
+			if !checked {
+				continue
+			}
 			if err == nil {
 				misses = 0
 				continue
@@ -651,6 +1024,12 @@ func (a *Agent) refreshWhileUp(ctx context.Context) string {
 		return "no_doors"
 	}
 	return ""
+}
+
+func (a *Agent) backendUntold() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.untold
 }
 
 func (a *Agent) noteFailed(k DoorKey) {

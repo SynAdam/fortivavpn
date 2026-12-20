@@ -51,6 +51,10 @@
       <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
 
+    <!-- The chosen location's proxies did not come: the choice is kept, what
+         works stays on, and the button asks again. -->
+    <p id="placeWaits" class="waits" role="status" hidden><span id="placeWaitsText"></span><button id="placeRetry" type="button"></button></p>
+
     <section class="card quota" id="quota" hidden>
       <div class="line">
         <span id="quotaLine"></span>

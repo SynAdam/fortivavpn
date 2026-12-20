@@ -11,6 +11,7 @@
 			"file": {
 				"/usr/bin/fortiva connect": [ "exec" ],
 				"/usr/bin/fortiva disconnect": [ "exec" ],
+				"/usr/bin/fortiva location *": [ "exec" ],
 				"/usr/bin/fortiva redeem *": [ "exec" ],
 				"/etc/init.d/fortiva restart": [ "exec" ]
 			},

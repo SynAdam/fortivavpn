@@ -42,9 +42,19 @@ cannot run Xray or speak VLESS. So:
    the backend while it connects go direct, never through proxies it used
    before.
 
+   A proxy the answer marks `spare` is checked only after every other one
+   failed, and that check stops at the first spare that passes. The spares
+   not checked stay in the full rules, after the proxies that passed. The
+   chosen server's own proxy is checked first also when it is spare. A spare
+   one of another server in the same place waits with the other spares.
+
    The popup's location row opens "Choose a location": Automatic and each
    location the backend offers (the proxies' `label`), when there are at
-   least two. With one, the row only names it. A label is read as the app
+   least two. With one, the row only names it. The list leaves out the
+   spare proxies (`shownOf` in `src/core.js`), except the chosen one and the
+   one in use, and ends with the places the answer only names (`locations`,
+   which have no proxy in it). When every proxy is spare, all of them show.
+   A label is read as the app
    reads its own links, `Fortiva {flag} {city}`, and shows as the city and
    the country in the person's language, "Helsinki, Finland" (`placeName`
    in `src/view.js`), with the flag where the system draws flags. Windows
@@ -52,8 +62,24 @@ cannot run Xray or speak VLESS. So:
    chosen location's proxies go first and the others stay after them, so a
    chosen location that fails still leaves a way through. Choosing one
    while connected connects again with it first. The choice is kept in
-   storage (`chosenLocation`), and a location no longer offered counts as
-   Automatic.
+   storage (`chosenLocation`, and the server's number in `pickedServerId`),
+   and a location no longer offered counts as Automatic.
+
+   Choosing a place that has no proxy yet asks the backend for it, with
+   `picked_server_id`: through the proxies in use while connected, direct
+   while off. The connection in use stays until that proxy is here. The
+   popup shows a spinner during the call, also one opened again meanwhile
+   (`pickAsking`). When the proxy does not come, the popup says "Could not
+   load this list" with "Try again", the choice stays (`pickWaits`), and the
+   browser moves once a later answer brings the proxy.
+
+   An answer with `pick: "later"` lacks the chosen server because it cannot
+   be had now. Its proxy from the answer before stays, in the list and in the
+   rules, so a browser that is on it stays there, and the popup says nothing
+   failed. When the chosen server is gone and the answer has another one in
+   the same place, the choice moves to that one. Otherwise `pick: "no"` drops
+   the choice. An answer with no `pick` at all is one of a backend that does
+   not know the key: the proxy goes with it, as in the versions before.
 4. While connected, it checks again every two minutes through the full
    rules. When a check fails, or at once when a proxy refuses the
    credentials it was given, it first asks the backend for the proxies,
@@ -295,16 +321,20 @@ npx addons-linter browser/dist/firefox   # Mozilla's checks for the Firefox buil
 ```
 
 The second one runs the built extension in Chromium with Playwright,
-against two test HTTPS proxies and a fake backend. The backend sends first
+against three test HTTPS proxies and a fake backend. The backend sends first
 a proxy that answers 502 to everything, then one that asks for credentials
 and works. The test presses the popup's button while the backend is slow,
 and checks that the popup keeps saying Connecting. It checks that a page
 loaded while one proxy is checked goes direct, that the working proxy
 carries the pages and got its credentials, and that WebRTC is kept to the
-proxies while on and let go when off. Then it checks the amber button
-after every proxy failed, a used-up allowance found as soon as the proxy
-refuses, the note on private windows, that no events are sent, and the
-popup in Persian. While connecting, the button must offer to stop. Last,
+proxies while on and let go when off. It checks that a spare proxy is not
+on the list of locations and not checked while another one works, and that
+choosing a place known by name fetches its proxy and moves the browser to
+it, with the old connection up until then. A popup opened again during that
+call must show that it runs, and not that it failed. Then it checks the
+amber button after every proxy failed, a used-up allowance found as soon as
+the proxy refuses, the note on private windows, that no events are sent, and
+the popup in Persian. While connecting, the button must offer to stop. Last,
 it clears the storage as for a new install and checks that the popup's
 first open shows the allowance and the location, with a placeholder while
 the answer is on its way, and turns nothing on. It needs Playwright and its Chromium (`npx playwright install
@@ -365,9 +395,12 @@ never asks for it and sends no rating asks):
   (`index2.txt`, Ed25519 and ML-DSA-65, both needed) first, version 1 only
   where no version 2 is published. The extension needs the backend direct
   until its first answer.
-- Reporting how connects go. The backend reads `/devices/{id}/events` as a
-  phone's, so browsers need reporting of their own first (see "What the
-  extension sends").
+- Reporting how connects go, and how the checks of its proxies went. The
+  backend reads `/devices/{id}/events` as a phone's, so browsers need
+  reporting of their own first (see "What the extension sends"). Until then
+  the backend orders a browser's servers by what phones on the same network
+  report. The extension can report only on its own proxies, because a
+  browser cannot dial a server's other doors.
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
 - A first-run screen, as the apps have, that says in plain words what the

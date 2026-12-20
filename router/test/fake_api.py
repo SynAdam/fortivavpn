@@ -1,9 +1,11 @@
 """A stand-in for the Fortiva backend, for router/test/e2e.sh.
 
 It answers the calls the router's agent makes, hands out the one door the
-test runs, and keeps every event the router sends in /tmp/events.jsonl so
-the test can read them. Standard library only, so it runs in a bare Python
-image.
+test runs, and keeps every event the router sends in /tmp/events.jsonl and
+every call for doors in /tmp/configs.jsonl so the test can read them. A
+second location is sent by name only, as the backend does for places the
+router may choose, and its door comes once the router picks it. Standard
+library only, so it runs in a bare Python image.
 
     python3 fake_api.py PORT DOOR_LINK
 """
@@ -16,6 +18,11 @@ PORT = int(sys.argv[1])
 LINK = sys.argv[2]
 EVENTS = "/tmp/events.jsonl"
 REGISTERS = "/tmp/registers.jsonl"
+CONFIGS = "/tmp/configs.jsonl"
+
+# The location known by name, and its door: the same one under another name.
+FAR = {"server_id": 2, "country_code": "NL", "city": "Amsterdam", "label": "Fortiva NL Amsterdam"}
+FAR_LINK = LINK.split("#")[0] + "#Fortiva%20NL%20Amsterdam"
 
 QUOTA = {
     "unlimited": False,
@@ -54,6 +61,8 @@ class Handler(BaseHTTPRequestHandler):
                 f.write(json.dumps(body) + "\n")
             return self._send({"ok": True})
         if self.path == "/api/v1/configs/dedicated":
+            with open(CONFIGS, "a") as f:
+                f.write(json.dumps(body) + "\n")
             path = {
                 "server_id": 1,
                 "inbound_id": 1,
@@ -62,7 +71,14 @@ class Handler(BaseHTTPRequestHandler):
                 "uri": LINK,
                 "preferred": True,
             }
-            return self._send({"configs": [LINK], "paths": [path], "quota": QUOTA})
+            answer = {"configs": [LINK], "paths": [path], "quota": QUOTA}
+            if body.get("picked_server_id") == FAR["server_id"]:
+                answer["paths"].append({**path, "server_id": FAR["server_id"], "uri": FAR_LINK, "preferred": False})
+            elif body.get("picked_server_id"):
+                answer["pick"] = "no"
+            if body.get("offers") is True and len(answer["paths"]) == 1:
+                answer["locations"] = [FAR]
+            return self._send(answer)
         if self.path.endswith("/events"):
             with open(EVENTS, "a") as f:
                 for e in body.get("events", []):

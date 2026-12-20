@@ -63,6 +63,24 @@ func (e *Engine) Stats(beat bool) map[string]any {
 	return out
 }
 
+// DoorIndex is the position of the door new connections go through, in the
+// list of the connect request: 0 is its link, 1 its first alternate. The
+// group moves between its doors by itself. It returns false when no tunnel
+// is up or the tunnel holds one door. Unlike Stats it leaves the byte
+// counters alone, so it can be read at any time.
+func (e *Engine) DoorIndex() (int, bool) {
+	run := e.running()
+	if run.inst == nil || len(run.doors) < 2 {
+		return 0, false
+	}
+	for _, group := range autoselect.Statuses() {
+		if group.Tag == config.ProxyTag {
+			return config.MemberIndex(group.Selected)
+		}
+	}
+	return 0, false
+}
+
 // proxyTraffic reads and resets the byte counters of every door, and sums
 // them (doorTraffic).
 func proxyTraffic(feature any, tally *byteTally) (up, down int64, ok bool) {

@@ -103,18 +103,69 @@ export function rotate(list, n) {
 // backend's order when it says the list is ordered for this browser's
 // network (POST /configs/browser, ordered); otherwise the list from this
 // device's own place (spread), so browsers do not all start on the same
-// server. A location the person chose goes first, with the others after
-// it, so a chosen location that fails still leaves a way through.
-export function arrange(list, { id, ordered = false, chosen = '' } = {}) {
+// server. The chosen server goes first, then the others of the location the
+// person chose, then the rest, so a chosen location that fails still leaves
+// a way through.
+export function arrange(list, { id, ordered = false, chosen = '', server = 0 } = {}) {
   const start = ordered ? [...list] : rotate(list, spread(id));
-  if (!chosen) return start;
-  return [...start.filter((p) => p.label === chosen), ...start.filter((p) => p.label !== chosen)];
+  const turn = (p) => (server > 0 && p.server_id === server ? 0 : chosen && p.label === chosen ? 1 : 2);
+  return [0, 1, 2].flatMap((n) => start.filter((p) => turn(p) === n));
+}
+
+// A server's id as the backend writes it: a whole number from 1.
+function serverId(v) {
+  return Number.isInteger(v) && v > 0 ? v : 0;
+}
+
+// isPick says whether p belongs to the location the person chose: the
+// chosen server itself, or another one in the same place.
+function isPick(p, pick) {
+  return !!pick && (serverId(p.server_id) > 0 && p.server_id === pick.serverId || !!p.label && p.label === pick.label);
+}
+
+// pickOf is the location the person chose, from storage, or null for
+// automatic. serverId is 0 until an answer holds a server for the label, as
+// after an update from a version that kept the label alone.
+function pickOf(s) {
+  if (typeof s.chosenLocation !== 'string' || !s.chosenLocation) return null;
+  return { label: s.chosenLocation, serverId: serverId(s.pickedServerId) };
+}
+
+// shownOf leaves out the proxies the backend marks spare, except those of
+// the chosen server and those inUse says carry the browser now. While the
+// chosen server is not known (pickOf), its location counts instead. The
+// spares still work (rank). When every proxy is spare, all of them show.
+export function shownOf(list, pick = null, inUse = () => false) {
+  const chosen = (p) => !!pick && (pick.serverId ? p.server_id === pick.serverId : p.label === pick.label);
+  const shown = usable(list).filter((p) => p.spare !== true || chosen(p) || inUse(p));
+  return shown.length ? shown : usable(list);
+}
+
+// withServer puts the proxies old holds for a server into an answer without
+// them, in their old place. An answer with no proxy at all stays as it is.
+function withServer(proxies, old, server) {
+  const own = old.filter((p) => server > 0 && p.server_id === server);
+  if (!own.length || !proxies.length || proxies.some((p) => p.server_id === server)) return proxies;
+  const at = old.indexOf(own[0]);
+  return [...proxies.slice(0, at), ...own, ...proxies.slice(at)];
 }
 
 // The locations of a list of proxies, each once, in the order given.
-export function locationsOf(list) {
-  return [...new Set(usable(list).map((p) => p.label).filter(Boolean))];
+export function locationsOf(list, pick = null, inUse = undefined) {
+  return [...new Set(shownOf(list, pick, inUse).map((p) => p.label).filter(Boolean))];
 }
+
+// namesOf reads the backend's other locations: places this browser may
+// choose whose proxies come once it does. They are names only. Anything
+// that is not an entry with a server and a label is left out.
+export function namesOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((l) => l && serverId(l.server_id) && typeof l.label === 'string' && l.label)
+    .map((l) => ({ server_id: l.server_id, label: l.label }));
+}
+
+const same = (a, b) => a.host === b.host && a.port === b.port && a.username === b.username && a.password === b.password;
 
 export function outOfData(quota) {
   if (!quota) return false;
@@ -161,7 +212,7 @@ export class Controller {
     return this.env.store.get([
       'deviceId', 'wanted', 'status', 'error', 'proxies', 'route', 'quota', 'fetchedAt',
       'refreshAfterS', 'registeredVersion', 'misses', 'lastTryAt', 'language',
-      'chosenLocation', 'ordered',
+      'chosenLocation', 'ordered', 'pickedServerId', 'pickWaits', 'pickAsking', 'otherPlaces',
     ]);
   }
 
@@ -177,6 +228,20 @@ export class Controller {
   async snapshot() {
     const s = await this.read();
     const first = inUse(s.route)[0];
+    const pick = pickOf(s);
+    const places = locationsOf(s.proxies, pick, (p) => !!first && same(p, first));
+    // The places known by name only, after the ones with a proxy here.
+    const names = namesOf(s.otherPlaces).map((l) => l.label).filter((label) => !places.includes(label));
+    // The last answer lacks the chosen location, or none came yet.
+    const lacks = !!pick && s.pickWaits === true;
+    if (lacks && !places.includes(pick.label) && !names.includes(pick.label)) names.push(pick.label);
+    const asking = lacks && this.now() - (s.pickAsking || 0) < STUCK_MS;
+    // Nothing failed while the browser is on it, or while it is out of data
+    // and gets no proxy of any location. One whose proxy is here from an
+    // earlier answer failed only once the browser is on another one.
+    const on = s.status === Status.ON;
+    const here = lacks && usable(s.proxies).some((p) => isPick(p, pick));
+    const waits = lacks && !asking && !outOfData(s.quota) && (here ? on && !!first && !isPick(first, pick) : true);
     return {
       status: s.status || Status.OFF,
       wanted: s.wanted === true,
@@ -186,8 +251,14 @@ export class Controller {
       language: s.language || '',
       // The locations the person can choose, and the chosen one ('' for
       // automatic, also when the chosen one is no longer offered).
-      locations: locationsOf(s.proxies),
-      chosenLocation: locationsOf(s.proxies).includes(s.chosenLocation) ? s.chosenLocation : '',
+      locations: [...places, ...names],
+      chosenLocation: pick && (lacks || places.includes(pick.label)) ? pick.label : '',
+      // The ones of them whose proxies have to be fetched first, whether
+      // those of the chosen one are asked for now, and whether they could
+      // not be had.
+      names,
+      pickAsking: asking,
+      pickWaits: waits,
     };
   }
 
@@ -212,28 +283,39 @@ export class Controller {
   // rank checks each proxy on its own: only the check goes through it, and
   // every other request goes direct, so a proxy that answers 502 or 407
   // cannot hide behind one that works, and no page waits on a dead one.
-  // The list goes in this browser's order (arrange). It returns the
-  // proxies that passed and those that failed, each in the order checked.
+  // The list goes in this browser's order (arrange). The spare ones are
+  // checked only when none of the others passed, until one does. It returns
+  // the proxies that passed, the spare ones it did not have to check, and
+  // those that failed, each in the order of the list.
   async rank(id, proxies) {
     const passed = [];
     const failed = [];
-    const { ordered, chosenLocation } = await this.env.store.get(['ordered', 'chosenLocation']);
-    for (const p of arrange(proxies, { id, ordered: ordered === true, chosen: chosenLocation || '' })) {
-      if (this.stopping) break;
+    const s = await this.env.store.get(['ordered', 'chosenLocation', 'pickedServerId']);
+    const pick = pickOf(s);
+    const list = arrange(proxies, { id, ordered: s.ordered === true, ...(pick && { chosen: pick.label, server: pick.serverId }) });
+    const shown = shownOf(list, pick);
+    const untried = list.filter((p) => !shown.includes(p));
+    const check = async (p) => {
       await this.useRoute({ mode: 'probe', proxies: [p] });
-      (await this.env.health(this.stop.signal) ? passed : failed).push(p);
+      const ok = await this.env.health(this.stop.signal);
+      (ok ? passed : failed).push(p);
+    };
+    for (const p of shown) {
+      if (this.stopping) break;
+      await check(p);
     }
-    return { passed, failed };
+    while (!passed.length && untried.length && !this.stopping) await check(untried.shift());
+    return { passed, untried, failed };
   }
 
-  // switchTo checks each of candidates and turns on the full rules with
-  // the ones that passed first and the others after them. It reports
+  // switchTo checks candidates (rank) and turns on the full rules with the
+  // ones that passed first and the others after them. It reports
   // whether any passed; when none did, the last check's rules are left on.
   // After a stop it turns nothing on: the stop clears the rules next.
   async switchTo(id, candidates) {
-    const { passed, failed } = await this.rank(id, candidates);
+    const { passed, untried, failed } = await this.rank(id, candidates);
     if (!passed.length || this.stopping) return false;
-    await this.useRoute({ mode: 'full', proxies: [...passed, ...failed] });
+    await this.useRoute({ mode: 'full', proxies: [...passed, ...untried, ...failed] });
     await this.env.store.set({ status: Status.ON, error: '', misses: 0 });
     return true;
   }
@@ -426,9 +508,12 @@ export class Controller {
   }
 
   // refreshWhileOn fetches the proxies again, through the proxies in use.
-  // It reports true when it turned them off, because the allowance ran out
-  // or no server is left.
+  // It reports true when the browser is not on after it, because the
+  // allowance ran out or no server is left. When the answer brings the
+  // proxies of a chosen location that waited for them, or names another
+  // server for one whose server is gone, the browser moves to it (toPick).
   async refreshWhileOn(id) {
+    const { pickWaits: waited } = await this.env.store.get(['pickWaits']);
     let cfg;
     try {
       cfg = await this.fetchConfigs(id);
@@ -442,17 +527,17 @@ export class Controller {
     }
     const { route } = await this.env.store.get(['route']);
     const used = inUse(route);
-    const same = (a, b) => a.host === b.host && a.port === b.port && a.username === b.username && a.password === b.password;
     // The proxies in use that the backend still sends keep their places,
     // so the ones that passed a check stay first. New ones go after them:
     // a browser moves on to them only when the ones before cannot be
     // reached.
     const kept = used.map((u) => fresh.find((f) => same(f, u))).filter(Boolean);
-    const { ordered, chosenLocation } = await this.env.store.get(['ordered', 'chosenLocation']);
-    const added = arrange(fresh, { id, ordered: ordered === true, chosen: chosenLocation || '' }).filter((f) => !kept.includes(f));
+    const s = await this.read();
+    const pick = pickOf(s);
+    const added = arrange(fresh, { id, ordered: s.ordered === true, ...(pick && { chosen: pick.label, server: pick.serverId }) }).filter((f) => !kept.includes(f));
     if (kept.length) {
       await this.useRoute({ mode: 'full', proxies: [...kept, ...added] });
-      return false;
+      return waited && s.pickWaits !== true || cfg.pick === 'no' ? this.toPick(id) : false;
     }
     // None of the proxies in use is left: the new ones are checked first.
     await this.env.store.set({ status: Status.CONNECTING, lastTryAt: this.now() });
@@ -464,33 +549,104 @@ export class Controller {
     return false;
   }
 
+  // toPick moves a browser that is on to the location the person chose,
+  // once its proxies are here: each is checked on its own, and the first
+  // that passes goes in front of the proxies in use. When none does, those
+  // stay as they were. It reports true when the browser is not on after it.
+  async toPick(id) {
+    const s = await this.read();
+    const pick = pickOf(s);
+    const used = inUse(s.route);
+    if (!pick || isPick(used[0], pick)) return false;
+    const picked = arrange(shownOf(used, pick).filter((p) => isPick(p, pick)), { id, ordered: s.ordered === true, server: pick.serverId });
+    if (!picked.length) return false;
+    if (await this.env.proxy.controlledByOther()) {
+      await this.lostControl();
+      return true;
+    }
+    await this.env.store.set({ status: Status.CONNECTING, error: '', lastTryAt: this.now() });
+    let proxies = used;
+    for (const p of picked) {
+      if (this.stopping) return true;
+      await this.useRoute({ mode: 'probe', proxies: [p] });
+      if (await this.env.health(this.stop.signal)) {
+        proxies = [p, ...used.filter((u) => u !== p)];
+        break;
+      }
+    }
+    if (this.stopping) return true;
+    await this.useRoute({ mode: 'full', proxies });
+    await this.env.store.set({ status: Status.ON, misses: 0 });
+    return false;
+  }
+
+  // pickFor is what to keep of the chosen location (s, from storage) once an
+  // answer (cfg) came, as values to store. proxies is what it leaves this
+  // browser with, and kept says that the chosen server's are those of an
+  // earlier answer. The choice is a place: when its server is gone and the
+  // place has another one, it moves there. "no" is the backend's word for a
+  // location this browser can no longer have, and the choice is forgotten.
+  // Otherwise it is kept: "later", or an answer without it and without a
+  // word, can still bring it next time.
+  pickFor(s, cfg, proxies, kept) {
+    const pick = pickOf(s);
+    if (!pick) return {};
+    const place = proxies.filter((p) => isPick(p, pick));
+    const held = place.find((p) => pick.serverId && p.server_id === pick.serverId) || place.find((p) => p.spare !== true) || place[0];
+    if (held) {
+      return { chosenLocation: held.label || pick.label, pickedServerId: serverId(held.server_id) || pick.serverId, pickWaits: kept };
+    }
+    if (pick.serverId && cfg.pick === 'no') return { chosenLocation: '', pickedServerId: 0, pickWaits: false };
+    // A browser out of data gets no proxy at all, and that says nothing
+    // about the location.
+    return cfg.pick === 'later' && proxies.length ? { pickWaits: true } : {};
+  }
+
   // fetchConfigs asks the backend for this browser's proxies and quota,
   // through whatever rules are in effect, and keeps the answer. The proxies
   // of the last answer that had any are kept apart (lastProxies): they are
   // the way to the backend when it cannot be reached direct (connectNow),
-  // also once an answer withheld them because the data ran out.
+  // also once an answer withheld them because the data ran out. The call
+  // names the location the person chose, so the answer holds its proxies.
+  // When it says "later" instead, those of the last answer stay: they still
+  // work, and the browser may be on them. It returns the answer with the
+  // proxies this browser has after it.
   async fetchConfigs(id) {
+    const s = await this.env.store.get(['chosenLocation', 'pickedServerId', 'proxies', 'lastProxies']);
+    const pick = pickOf(s);
+    if (pick && !pick.serverId) {
+      // A choice kept by a version that stored the label alone: its server
+      // is in the answer that version saved.
+      const held = [...usable(s.proxies), ...usable(s.lastProxies)].find((p) => isPick(p, pick));
+      s.pickedServerId = held ? serverId(held.server_id) : 0;
+      if (s.pickedServerId) await this.env.store.set({ pickedServerId: s.pickedServerId });
+    }
+    const picked = pick ? serverId(s.pickedServerId) : 0;
     let cfg;
     try {
-      cfg = await this.env.api.browserConfigs(id);
+      cfg = await this.env.api.browserConfigs(id, picked);
     } catch (e) {
       // An unknown device: the registration was lost or never made. Make
       // it now and ask once more.
       if (!(e instanceof ApiError) || e.status !== 404) throw e;
       await this.env.store.set({ registeredVersion: '' });
       await this.register(id);
-      cfg = await this.env.api.browserConfigs(id);
+      cfg = await this.env.api.browserConfigs(id, picked);
     }
-    const proxies = cfg.proxies.filter(validProxy);
+    const fresh = cfg.proxies.filter(validProxy);
+    const last = usable(s.lastProxies);
+    const proxies = cfg.pick === 'later' ? withServer(fresh, last.length ? last : usable(s.proxies), picked) : fresh;
     await this.env.store.set({
       proxies,
       ...(proxies.length && { lastProxies: proxies }),
+      otherPlaces: namesOf(cfg.locations),
+      ...this.pickFor(s, cfg, proxies, proxies !== fresh),
       quota: cfg.quota,
       fetchedAt: this.now(),
       refreshAfterS: Number.isFinite(cfg.refresh_after_s) && cfg.refresh_after_s >= 60 ? cfg.refresh_after_s : 3600,
       ordered: cfg.ordered === true,
     });
-    return cfg;
+    return { ...cfg, proxies };
   }
 
   // The allowance and the locations for the popup, fresh from the backend
@@ -609,13 +765,63 @@ export class Controller {
   }
 
   // setLocation keeps the location the person chose ('' for automatic) and,
-  // while the browser is on or trying, connects again with it first.
+  // while the browser is on or trying, connects again with it first. The
+  // proxies of a place known by name only are asked for first, and nothing
+  // that works is turned off before they are here.
   setLocation(label) {
     return this.serial(async () => {
-      await this.env.store.set({ chosenLocation: typeof label === 'string' ? label : '' });
-      const s = await this.read();
-      if (s.wanted && s.status !== Status.NO_DATA && s.status !== Status.OTHER) await this.connectNow();
+      const before = await this.read();
+      const pick = this.choice(before, typeof label === 'string' ? label : '');
+      // A popup opened meanwhile reads that they are asked for (snapshot).
+      // It is a time, because the browser may stop the background during
+      // the call.
+      await this.env.store.set({ ...pick, pickAsking: pick.pickWaits ? this.now() : 0 });
+      const trying = before.wanted && before.status !== Status.NO_DATA && before.status !== Status.OTHER;
+      try {
+        if (!pick.pickWaits) {
+          if (trying) await this.connectNow();
+        } else if (before.status === Status.ON) {
+          await this.refreshWhileOn(await this.deviceId());
+        } else if (trying) {
+          await this.connectNow();
+        } else {
+          await this.askForPick();
+        }
+      } finally {
+        await this.env.store.set({ pickAsking: 0 });
+      }
       return this.snapshot();
     });
+  }
+
+  // choice is what to store for a chosen label: its server, and whether its
+  // proxies still have to come (pickWaits).
+  choice(s, label) {
+    if (!label) return { chosenLocation: '', pickedServerId: 0, pickWaits: false };
+    const pick = { label, serverId: 0 };
+    const used = inUse(s.route).find((p) => isPick(p, pick));
+    // Of the servers in that place: the one that comes first in the rules
+    // now, otherwise the first one that is not spare.
+    const here = usable(s.proxies).filter((p) => isPick(p, pick));
+    const proxy = here.find((p) => used && same(p, used)) || here.find((p) => p.spare !== true) || here[0];
+    if (proxy) return { chosenLocation: label, pickedServerId: serverId(proxy.server_id), pickWaits: false };
+    const name = namesOf(s.otherPlaces).find((l) => l.label === label);
+    // Asked again: the place may not be among the names of the last answer.
+    const again = s.chosenLocation === label ? serverId(s.pickedServerId) : 0;
+    const id = name ? name.server_id : again;
+    return { chosenLocation: label, pickedServerId: id, pickWaits: id > 0 };
+  }
+
+  // askForPick asks for the proxies of a chosen location while the browser
+  // is off. Without an answer the choice waits for the next one.
+  async askForPick() {
+    const id = await this.deviceId();
+    try {
+      await this.register(id);
+      await this.fetchConfigs(id);
+    } catch {
+      // The popup says that the location could not be loaded.
+    }
+    await this.resumeIfData();
   }
 }

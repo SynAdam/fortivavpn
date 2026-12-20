@@ -8,8 +8,8 @@
 #
 # The client fetches a page; the test passes when the fetch works, the
 # router reports "connected" and the door counted the client's traffic.
-# Then it checks what happens around that: turning it off and on, a
-# restart, a WAN that loses its default route, IPv6 turned off, a guest
+# Then it checks what happens around that: choosing a location, turning it
+# off and on, a restart, a WAN that loses its default route, IPv6 turned off, a guest
 # zone, and a kill while the tunnel is up.
 #
 # The router never reaches Fortiva's backend: /etc/fortiva/api names the
@@ -196,6 +196,36 @@ docker exec $p-client wget -q -T 20 -O /dev/null https://www.gstatic.com/generat
 after=$(docker exec $p-door sh -c 'wc -l < /tmp/access.log')
 [[ "$after" -gt "$before" ]] || die "the door saw none of the client's traffic"
 docker exec $p-door grep -q "gstatic.com" /tmp/access.log || die "the client's site is not in the door's log"
+
+log "choosing a location"
+picked() { docker exec $p-router fortiva location | sed -n 's/^  "picked": \([0-9]*\).*/\1/p'; }
+out=$(docker exec $p-router fortiva location)
+grep -q "Fortiva NL Amsterdam" <<< "$out" || die "the list lacks the location the backend named: $out"
+grep -q "$uuid" <<< "$out" && die "the list of locations holds a link: $out"
+out=$(docker exec $p-router fortiva location 2)
+grep -q '"ok": true' <<< "$out" || die "the location's door did not come: $out"
+for _ in $(seq 1 30); do
+  at=$(docker exec $p-router fortiva status | sed -n 's/^  "location": "\(.*\)",/\1/p')
+  [[ "$at" == "Fortiva NL Amsterdam" ]] && break
+  sleep 1
+done
+[[ "$at" == "Fortiva NL Amsterdam" ]] || die "the router is at ${at:-no location}, not at the one chosen"
+docker exec $p-client wget -q -T 20 -O /dev/null https://www.gstatic.com/generate_204 || die "the client's fetch failed after choosing a location"
+docker exec $p-api sh -c 'tail -n 1 /tmp/configs.jsonl' | grep -q '"picked_server_id": 2' || die "the backend was not told of the choice"
+# One the backend refuses: the tunnel stays, and nothing is chosen.
+out=$(docker exec $p-router fortiva location 7)
+grep -q '"ok": false' <<< "$out" || die "a refused location was taken: $out"
+[[ "$(picked)" == 0 ]] || die "a refused location is still chosen"
+docker exec $p-client wget -q -T 20 -O /dev/null https://www.gstatic.com/generate_204 || die "the client's fetch failed after a refused location"
+docker exec $p-router fortiva location 2 >/dev/null
+docker exec $p-router fortiva location auto >/dev/null
+[[ "$(picked)" == 0 ]] || die "automatic left a location chosen"
+for _ in $(seq 1 30); do
+  at=$(docker exec $p-router fortiva status | sed -n 's/^  "location": "\(.*\)",/\1/p')
+  [[ "$at" == door ]] && break
+  sleep 1
+done
+[[ "$at" == door ]] || die "on automatic the router is at ${at:-no location}"
 
 log "IPv6 into the tunnel is refused, so the client falls back to IPv4"
 # Refused by the router's routing table, at once. Taken by the core

@@ -37,7 +37,7 @@ export const FROM_APP = [
   'redeemExhausted', 'redeemRateLimited', 'redeemUnavailable',
   'redeemNetwork', 'redeemFailed', 'redeemPromoNoAmount', 'premiumNowOn',
   'redeemSubtitle', 'redeemCancel', 'myServersMoved', 'settings', 'close',
-  'placeCityCountry',
+  'placeCityCountry', 'communityLoadFailed', 'myServersRetry',
 ];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');

@@ -253,6 +253,21 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .chev { flex: none; width: 18px; height: 18px; color: var(--text-3); }
 [dir="rtl"] .chev { transform: scaleX(-1); }
 
+/* While a chosen location's proxies are asked for: a spinner in place of the
+   arrow. */
+.row.asking .chev { display: none; }
+.row.asking::after {
+  content: ""; flex: none; width: 14px; height: 14px; margin: 0 2px;
+  border-radius: 50%; border: 2px solid var(--surface-highest); border-top-color: var(--steel-light);
+  animation: spin 0.8s linear infinite;
+}
+.waits {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px;
+  margin: 0; padding: 0 4px; color: var(--warning); font-size: 12.5px; line-height: 1.4;
+}
+.waits button { padding: 2px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.waits button:focus-visible { outline: 2px solid var(--steel-light); outline-offset: 2px; }
+
 .card { padding: 9px 12px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--surface); }
 /* The reset goes under the amount when both do not fit on one line. */
 .quota .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; }

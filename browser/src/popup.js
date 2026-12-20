@@ -215,11 +215,11 @@ function render(snap) {
   $('note').textContent = t(lang, 'extOnlyBrowser');
   renderLanguages(snap.language);
 
-  if (face === 'connecting' && !polling) {
+  if ((face === 'connecting' || snap.pickAsking) && !polling) {
     polling = setInterval(async () => {
       const next = await send('state');
       show(next);
-      if (!pending && next.status !== 'connecting') {
+      if (!pending && next.status !== 'connecting' && !next.pickAsking) {
         clearInterval(polling);
         polling = null;
       }
@@ -234,7 +234,7 @@ function render(snap) {
 function show(snap) {
   if (!snap || snap.error && !snap.status) return;
   if (pending && last) {
-    snap = { ...snap, status: last.status, wanted: last.wanted, error: last.error, location: last.location, chosenLocation: last.chosenLocation };
+    snap = { ...snap, status: last.status, wanted: last.wanted, error: last.error, location: last.location, chosenLocation: last.chosenLocation, pickAsking: last.pickAsking, pickWaits: last.pickWaits };
   }
   render(snap);
 }
@@ -281,6 +281,17 @@ function renderPlaces(snap, face) {
   const places = Array.isArray(snap.locations) ? snap.locations : [];
   const value = $('placeValue');
   $('placeLabel').textContent = t(lang, 'serverLocation');
+  // The proxies of the chosen location are asked for, by this popup or by
+  // one that was closed since.
+  const asking = snap.pickAsking === true;
+  // The chosen location could not be had: what works stays on, and the
+  // person can ask again.
+  $('placeWaits').hidden = !snap.pickWaits || asking;
+  $('placeWaitsText').textContent = t(lang, 'communityLoadFailed');
+  $('placeRetry').textContent = t(lang, 'myServersRetry');
+  $('placeRetry').disabled = face === 'connecting';
+  row.classList.toggle('asking', asking);
+  row.setAttribute('aria-busy', String(asking));
   if (!places.length) {
     row.hidden = !loading;
     badge($('placeIcon'), '');
@@ -299,7 +310,7 @@ function renderPlaces(snap, face) {
   row.querySelector('.chev').toggleAttribute('hidden', !choosable);
   row.setAttribute('aria-disabled', String(!choosable));
   // No new choice while a connect runs; the choice connects again.
-  row.disabled = choosable && face === 'connecting';
+  row.disabled = choosable && (face === 'connecting' || asking);
 }
 
 function renderLanguages(choice) {
@@ -388,22 +399,43 @@ $('placeRow').addEventListener('click', () => {
   list.querySelector('[aria-current="true"]')?.focus();
 });
 
-$('placeList').addEventListener('click', async (ev) => {
+$('placeList').addEventListener('click', (ev) => {
   const option = ev.target.closest('.place');
   if (!option || !last) return;
   $('placeSheet').close();
   const label = option.dataset.value;
-  if (label === (last.chosenLocation || '')) return;
+  if (label === (last.chosenLocation || '') && !last.pickWaits) return;
+  choosePlace(label);
+});
+
+$('placeRetry').addEventListener('click', () => {
+  if (last && last.chosenLocation && !last.pickAsking) choosePlace(last.chosenLocation);
+});
+
+async function choosePlace(label) {
   // While on or trying, the choice connects again with that location first.
   const again = last.wanted && last.status !== 'out_of_data' && last.status !== 'other_controls';
+  // The proxies of a place known by name only are asked for first. What
+  // works stays on meanwhile, and "Now using" waits for the answer.
+  const ask = !!label && (last.names || []).includes(label);
   const mine = ++clicks;
-  render({ ...last, chosenLocation: label, ...(again && { status: 'connecting', error: '', location: '' }) });
-  if (label) toast(t(lang, 'myServersMoved', { place: placeName(label, lang) }));
+  const restart = again && !(ask && last.status === 'on');
+  render({ ...last, chosenLocation: label, pickAsking: ask, pickWaits: false, ...(restart && { status: 'connecting', error: '', location: '' }) });
+  if (label && !ask) moved(label);
   pending++;
   const res = await send('location', { label });
   pending--;
-  if (mine === clicks) render(res);
-});
+  if (mine !== clicks) return;
+  render(res.status ? res : { ...last, pickAsking: false });
+  if (!ask || !res.status || res.pickWaits) return;
+  const chosen = res.chosenLocation;
+  if (!chosen) toast(t(lang, 'communityLoadFailed'));
+  else if (res.status !== 'on' || res.location === chosen) moved(chosen);
+}
+
+function moved(label) {
+  toast(t(lang, 'myServersMoved', { place: placeName(label, lang) }));
+}
 
 const code = $('code');
 const apply = $('codeApply');

@@ -3,7 +3,7 @@
 Fortiva on an OpenWrt router. Every device behind the router, phones,
 laptops, TVs and game consoles included, connects through Fortiva without
 an app of its own. A page under Services in LuCI turns it on and off, shows
-the allowance and takes a Premium code.
+the allowance, chooses the location and takes a Premium code.
 
 ## What a router needs
 
@@ -52,9 +52,16 @@ LuCI: Services, Fortiva VPN. Or on the command line:
 fortiva status          # what it is doing, as JSON
 fortiva disconnect      # off; the network uses its own connection
 fortiva connect         # on again
+fortiva location        # the locations, as JSON, and the one chosen
+fortiva location ID     # choose one by its number in that list
+fortiva location auto   # no choice: the first one that works
 fortiva redeem CODE     # a Premium key or a gift code
 fortiva uninstall       # take Fortiva off the router
 ```
+
+The LuCI page shows the location in use, and a list to choose another one
+when there are at least two. The choice is the router's, for every device
+behind it, and it survives a restart.
 
 On or off survives a restart. Settings are in `/etc/config/fortiva`:
 `enabled` (start with the router), `dns_through_tunnel` and `dns` (where
@@ -118,6 +125,47 @@ It holds two parts.
   a row. The last doors are saved, so a router that restarts while the
   backend is out of reach still connects. Calls to the backend go direct
   first, then through the API relays, as the app's calls do.
+
+  Choosing a location (`SetLocation` in `internal/agent/agent.go`) saves the
+  server's number with the saved doors. When that server's doors are here,
+  the router connects again at once with those doors first, and asks the
+  backend for the list once the new tunnel is up, with `picked_server_id`.
+  When they are not, it asks the backend first, through the tunnel while one
+  is up, and the tunnel in use stays until the answer holds them. The status
+  says `pick_asking` during that call. When the doors do not come, it says
+  `pick_waits`, the page and the command say "Could not load this list. Try
+  again.", and the choice stays. A choice made while the data is used up is
+  no failure: the doors come after the reset.
+
+  When a later answer brings the doors of a location that waited for them,
+  the router checks them while the tunnel stays up, and moves only once one
+  opens. When the chosen location's doors do not open, the router connects
+  through the next ones, or stays where it is, and at its next connects the
+  door that worked goes first, until a location is chosen again.
+
+  Every later call names the chosen server, so the answers hold its doors.
+  An answer without them, with `pick: "later"` or with no `pick`, does not
+  take them away: the doors of the answer before stay in use and on the
+  flash. When the server is gone and the answer has another one in the same
+  place, the choice moves to that one. Otherwise `pick: "no"` drops the
+  choice and its doors.
+
+  The list holds the servers of the answer, without those marked `spare`,
+  and then the places the answer only names (`locations`). The location in
+  use and the chosen one are always on it. While the data is used up, the
+  answer holds no server and the list keeps the places of the last one that
+  did. A spare server's doors keep their place in the backend's order for
+  connecting and as standby doors, so `spare` changes only what the list
+  shows. An answer without these keys works as before.
+
+  The core moves to a standby door by itself when the one in use fails or
+  another one is much faster, and that door can be on another server. The
+  page and `fortiva status` name the location of the door in use. While a
+  location is chosen, every door outside it gets 30 seconds added to its
+  score in the core's group (`config.OwnFirstPenalty`). So the core leaves
+  the location only when its doors fail, not for a faster door elsewhere. It
+  goes back by itself once they work again, at the earliest 10 minutes after
+  it left. The person can choose the location again to go back at once.
 
 The program's own lines and the core's warnings and errors go to the
 system log (`logread`). The core's line for each connection names the
@@ -199,14 +247,20 @@ directly and through the relays the backend sends.
 
 ```bash
 (cd windows/core && ./stage.sh && go test -race ./...)
+node --test router/test/status_page.test.mjs
 router/build.sh arm64 && router/test/e2e.sh <xray> router/dist/fortiva-router-arm64.tar.gz
 router/test/upgrade.sh
 ```
 
 The Go tests run the agent against real doors in the process and a fake
 backend: the door order, the search, the standby doors, the relays' pins,
-saved doors when the backend is out of reach, a used-up allowance, pausing
-and a Premium code.
+saved doors when the backend is out of reach, a used-up allowance, pausing,
+a Premium code and choosing a location.
+
+`node --test router/test/status_page.test.mjs` runs the LuCI page's script
+with a stand-in for LuCI, and checks the list of locations: what it shows,
+what a choice calls, the text when the location's doors did not come, and a
+page opened while they are asked for. It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend
 (`test/fake_api.py`), a door (an Xray binary for the Docker host's
@@ -215,6 +269,8 @@ processor, built from `android/core/.src/xray-core` with
 is the router. It installs with `install.sh`, waits for the router to
 connect, and checks that the device's page went through the door, that
 the lookups went to the tunnel, that a guest zone may forward to it, that
+choosing a location the backend only named fetches its doors and moves the
+router there, that a refused one leaves the connection alone, that
 turning it off takes the routes and the lookups back, that it reconnects
 after a restart, that it sees the WAN's default route go and come back
 within a second, that an IPv6 connection from the device is refused at
@@ -264,8 +320,9 @@ them.
   measured on a Mac only.
 - Choosing which devices on the network use Fortiva. Today every device
   does.
-- Choosing a location, as the app and the browser extension can. The page
-  shows the door's name where it could show the location.
+- Sending the checks of its doors, as the app on a phone does. The router
+  checks the doors while it searches and keeps the results to itself, so the
+  backend orders its servers by what phones on the same network report.
 - Updating itself. A router keeps its version until `install.sh` runs again.
 - The program is about 30 MB, because the core's configuration loader
   links in every protocol. Building the configuration without it would

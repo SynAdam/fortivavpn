@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xtls/xray-core/proxy/autoselect"
+
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 )
 
@@ -176,5 +178,53 @@ func TestOwnDoorsRankFirstInTheRunningGroup(t *testing.T) {
 	e.Disconnect()
 	if e.running().moveBack != nil {
 		t.Error("the move back outlived the tunnel")
+	}
+}
+
+// The door in use is readable at any time, without taking the bytes the next
+// heartbeat reports.
+func TestDoorIndexIsTheDoorNewConnectionsGoThrough(t *testing.T) {
+	url, addr, _ := web(t)
+	first, closeFirst := door(t, addr)
+	defer closeFirst()
+	second, closeSecond := door(t, addr)
+	defer closeSecond()
+	e := testEngine(url)
+	if i, ok := e.DoorIndex(); ok {
+		t.Fatalf("door %d with no tunnel up", i)
+	}
+
+	connect := func(req config.Request) {
+		t.Helper()
+		st, err := e.Connect(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st = settle(t, e, st.Seq); st.State != Connected {
+			t.Fatalf("state %s (%s: %s), want connected", st.State, st.Reason, st.Error)
+		}
+	}
+	connect(config.Request{Link: first, Alternates: []string{second}})
+	defer e.Disconnect()
+	for want := range 2 {
+		if !autoselect.PinMember(config.ProxyTag, config.MemberTag(want)) {
+			t.Fatalf("the group holds no door %d", want)
+		}
+		if i, ok := e.DoorIndex(); !ok || i != want {
+			t.Errorf("door %d (%v), want %d", i, ok, want)
+		}
+	}
+	if down, _ := e.TunnelStats()["bytes_down"].(int64); down == 0 {
+		t.Error("reading the door took the bytes of the next report")
+	}
+
+	// A tunnel with one door has no group to ask.
+	connect(config.Request{Link: first})
+	if i, ok := e.DoorIndex(); ok {
+		t.Errorf("door %d for a tunnel that holds one", i)
+	}
+	e.Disconnect()
+	if i, ok := e.DoorIndex(); ok {
+		t.Errorf("door %d after the tunnel closed", i)
 	}
 }

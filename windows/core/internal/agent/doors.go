@@ -2,7 +2,9 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -37,6 +39,9 @@ type Path struct {
 	URI       string `json:"uri"`
 	Preferred bool   `json:"preferred,omitempty"`
 	PenaltyMs int64  `json:"penalty_ms,omitempty"`
+	// Spare marks a door of a server the list of locations leaves out. The
+	// router dials it in the backend's order like any other door.
+	Spare flag `json:"spare,omitempty"`
 }
 
 // Key names the door for the memory of what worked and what failed.
@@ -51,12 +56,86 @@ func (p Path) Host() string {
 	return u.Hostname()
 }
 
+// Place is the name of the server the door leaves from, as the backend
+// writes it after the "#" of a link ("Fortiva FI Helsinki"), or the door's
+// own name for a link without one.
+func (p Path) Place() string {
+	if u, err := url.Parse(p.URI); err == nil && u.Fragment != "" {
+		return u.Fragment
+	}
+	return p.Label
+}
+
+// flag is a yes or no of the backend that only a plain true turns on. A
+// value of another type is a no and never fails the whole answer.
+type flag bool
+
+func (f *flag) UnmarshalJSON(data []byte) error {
+	*f = string(data) == "true"
+	return nil
+}
+
+// Location is a place the router can leave from: a server's id and its
+// name, never a link or an address.
+type Location struct {
+	ServerID int    `json:"server_id"`
+	Label    string `json:"label"`
+}
+
+// locations reads the backend's list of places one by one. An entry without
+// an id or a name is skipped, and anything that is not a list is an empty
+// one, so a bad list never costs the router its doors.
+type locations []Location
+
+func (l *locations) UnmarshalJSON(data []byte) error {
+	*l = nil
+	var entries []json.RawMessage
+	if json.Unmarshal(data, &entries) != nil {
+		return nil
+	}
+	for _, raw := range entries {
+		var at Location
+		if json.Unmarshal(raw, &at) == nil && at.ServerID > 0 && at.Label != "" {
+			*l = append(*l, at)
+		}
+	}
+	return nil
+}
+
+// word is a short text of the backend. A value of another type is an empty
+// one.
+type word string
+
+func (w *word) UnmarshalJSON(data []byte) error {
+	var s string
+	_ = json.Unmarshal(data, &s)
+	*w = word(s)
+	return nil
+}
+
+// What the backend says ("pick") when its answer lacks the chosen location:
+// pickRefused when the router can no longer have it, pickLater when a later
+// answer may hold it. No word at all means the same as pickLater.
+const (
+	pickRefused = "no"
+	pickLater   = "later"
+)
+
 // Configs is the part of the backend's /configs/dedicated answer the router
 // uses.
 type Configs struct {
 	Configs []string `json:"configs"`
 	Paths   []Path   `json:"paths"`
 	Quota   Quota    `json:"quota"`
+	// Locations are more places the person can choose, by name. Their doors
+	// come once one is chosen.
+	Locations locations `json:"locations,omitempty"`
+	// Pick says why the chosen server is not in Paths. It is read once, when
+	// the answer comes, and not saved.
+	Pick word `json:"pick,omitempty"`
+	// held is true when the answer lacked the chosen server and its doors
+	// here are those of an earlier answer (keep).
+	held bool
 	// FetchedAt is when the agent got this answer. Not from the backend,
 	// and not saved: an answer that did not change then writes nothing to
 	// the flash, and a router that restarts asks the backend at once.
@@ -84,23 +163,184 @@ func (c *Configs) Usable() []Path {
 	return out
 }
 
-// Order puts the door that last worked first, then the others in the
-// backend's order, and the doors that failed lately last, in the order
-// they failed. The backend orders the doors for the network the request
-// came from, so its order is kept wherever memory says nothing.
-func Order(paths []Path, last *DoorKey, failed map[DoorKey]time.Time, now time.Time, forget time.Duration) []Path {
-	var first, rest, late []Path
+// withoutDoors says whether the answer has nothing to dial, as when the
+// allowance is used up. So does a router that has no answer yet.
+func (c *Configs) withoutDoors() bool {
+	return c == nil || c.Quota.OutOfData() || len(c.Usable()) == 0
+}
+
+// Has says whether a door of the server can be dialled without asking the
+// backend.
+func (c *Configs) Has(server int) bool {
+	return len(c.doorsOf(server)) > 0
+}
+
+// doorsOf is every door of the server that can be dialled.
+func (c *Configs) doorsOf(server int) []Path {
+	if c == nil || server <= 0 {
+		return nil
+	}
+	var out []Path
+	for _, p := range c.Usable() {
+		if p.ServerID == server {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// sameDoors says whether both lists dial the same links in the same order.
+func sameDoors(a, b []Path) bool {
+	return slices.EqualFunc(a, b, func(x, y Path) bool { return x.URI == y.URI })
+}
+
+// keep puts the doors old holds for the server into an answer without them,
+// in their old place, and says whether it did. An answer with no door of a
+// server at all, as when the allowance is used up, stays as it is.
+func (c *Configs) keep(old *Configs, server int) bool {
+	doors := old.doorsOf(server)
+	if len(doors) == 0 || c.Has(server) {
+		return false
+	}
+	if now := c.Usable(); len(now) == 0 || now[0].ServerID <= 0 {
+		return false
+	}
+	at := slices.IndexFunc(old.Paths, func(p Path) bool { return p.ServerID == server })
+	c.Paths = slices.Insert(c.Paths, min(at, len(c.Paths)), doors...)
+	c.held = true
+	return true
+}
+
+// inPlace is a server of the answer with doors in the place of that name,
+// one that is not spare when there is one, or 0.
+func (c *Configs) inPlace(place string) int {
+	found := 0
+	for _, p := range c.Usable() {
+		if place == "" || p.ServerID <= 0 || p.Place() != place {
+			continue
+		}
+		if !p.Spare {
+			return p.ServerID
+		}
+		if found == 0 {
+			found = p.ServerID
+		}
+	}
+	return found
+}
+
+// nameOf is the place of a server in the answer, or "".
+func (c *Configs) nameOf(server int) string {
+	if c == nil || server <= 0 {
+		return ""
+	}
+	for _, p := range c.Usable() {
+		if p.ServerID == server {
+			return p.Place()
+		}
+	}
+	for _, l := range c.Locations {
+		if l.ServerID == server {
+			return l.Label
+		}
+	}
+	return ""
+}
+
+// Places are the locations the person can choose: the servers of the list
+// that are not spare, then the backend's other locations. The picked one and
+// the one in use (each empty when there is none) are always listed, whatever
+// the answer says of them. When every server is spare, all of them are
+// listed. A place with two servers is listed once: as one whose doors are
+// here when there is one, and among those as the picked server, then the one
+// in use, then the first.
+func (c *Configs) Places(picked, inUse Location) []Location {
+	if c == nil {
+		c = &Configs{}
+	}
+	var all, out []Location
+	for _, p := range c.Usable() {
+		// A link without a server's id cannot be chosen by it.
+		if p.ServerID <= 0 {
+			continue
+		}
+		at := Location{ServerID: p.ServerID, Label: p.Place()}
+		all = append(all, at)
+		if !p.Spare || p.ServerID == picked.ServerID || p.ServerID == inUse.ServerID {
+			out = append(out, at)
+		}
+	}
+	if len(out) == 0 {
+		out = all
+	}
+	out = append(out, c.Locations...)
+	for _, at := range []Location{picked, inUse} {
+		listed := at.ServerID <= 0 || at.Label == ""
+		for _, l := range out {
+			listed = listed || l.ServerID == at.ServerID
+		}
+		if !listed {
+			out = append(out, at)
+		}
+	}
+	return onePerPlace(out, func(server int) int {
+		rank := 0
+		switch server {
+		case picked.ServerID:
+			rank = 2
+		case inUse.ServerID:
+			rank = 1
+		}
+		if c.Has(server) {
+			rank += 3
+		}
+		return rank
+	})
+}
+
+// onePerPlace lists each place once, as the server that ranks highest.
+func onePerPlace(list []Location, rank func(server int) int) []Location {
+	at := map[string]int{}
+	var out []Location
+	for _, l := range list {
+		i, seen := at[l.Label]
+		if !seen {
+			at[l.Label] = len(out)
+			out = append(out, l)
+		} else if rank(l.ServerID) > rank(out[i].ServerID) {
+			out[i] = l
+		}
+	}
+	return out
+}
+
+// Order puts the doors of the server the person picked first, then the door
+// that last worked, then the others in the backend's order, and the doors
+// that failed lately last, in the order they failed. Once a connect had to
+// go through another server than the picked one (PickMissed), the door that
+// last worked goes before the picked ones, so a location that is down does
+// not slow every connect. The backend orders the doors for the network the
+// request came from, so its order is kept wherever memory says nothing.
+func Order(paths []Path, m Memory, failed map[DoorKey]time.Time, now time.Time, forget time.Duration) []Path {
+	// before is whether the door that last worked goes ahead of the picked
+	// server's doors. One of that server's own does in any case.
+	last := m.LastDoor
+	before := m.Picked <= 0 || m.PickMissed || last != nil && last.ServerID == m.Picked
+	var worked, picked, rest, late []Path
 	for _, p := range paths {
 		k := p.Key()
 		if at, ok := failed[k]; ok && now.Sub(at) < forget {
 			late = append(late, p)
 			continue
 		}
-		if last != nil && k == *last {
-			first = append(first, p)
-			continue
+		switch {
+		case last != nil && k == *last:
+			worked = append(worked, p)
+		case m.Picked > 0 && p.ServerID == m.Picked:
+			picked = append(picked, p)
+		default:
+			rest = append(rest, p)
 		}
-		rest = append(rest, p)
 	}
 	// Oldest failure first, so the door that failed longest ago is tried
 	// before the one that just did.
@@ -109,8 +349,13 @@ func Order(paths []Path, last *DoorKey, failed map[DoorKey]time.Time, now time.T
 			late[j], late[j-1] = late[j-1], late[j]
 		}
 	}
-	out := append(first, rest...)
-	return append(out, late...)
+	out := make([]Path, 0, len(paths))
+	if before {
+		out = append(append(out, worked...), picked...)
+	} else {
+		out = append(append(out, picked...), worked...)
+	}
+	return append(append(out, rest...), late...)
 }
 
 // Pinger checks one door: the milliseconds a request through it took, or
@@ -192,27 +437,46 @@ func Search(ctx context.Context, paths []Path, ping Pinger, parallel int, stagge
 	return chosen, results
 }
 
-// Request is the connect request for the door at chosen in paths, with up
-// to config.MaxAlternates standby doors: the doors after it in order that
-// a check did not find closed. The core's door group moves a failed
-// connection to one of them by itself.
-func Request(paths []Path, chosen int, results []int64, dns []string) config.Request {
-	p := paths[chosen]
-	req := config.Request{
-		Link:      p.URI,
-		Exits:     []string{exitOf(p)},
-		Penalties: []int64{p.PenaltyMs},
-		DNS:       dns,
-	}
-	for i := chosen + 1; i < len(paths) && len(req.Alternates) < config.MaxAlternates; i++ {
+// Held is the doors of the tunnel for the door at chosen in paths, in the
+// order the core numbers them: that door, then up to config.MaxAlternates
+// standby doors, which are the doors after it in order that a check did not
+// find closed. The core's door group moves a failed connection to one of
+// them by itself.
+func Held(paths []Path, chosen int, results []int64) []Path {
+	doors := []Path{paths[chosen]}
+	for i := chosen + 1; i < len(paths) && len(doors) <= config.MaxAlternates; i++ {
 		if i < len(results) && results[i] == -1 {
 			continue
 		}
-		req.Alternates = append(req.Alternates, paths[i].URI)
-		req.Exits = append(req.Exits, exitOf(paths[i]))
-		req.Penalties = append(req.Penalties, paths[i].PenaltyMs)
+		doors = append(doors, paths[i])
+	}
+	return doors
+}
+
+// Request is the connect request for the doors Held returned.
+func Request(doors []Path, dns []string) config.Request {
+	req := config.Request{Link: doors[0].URI, DNS: dns}
+	for i, p := range doors {
+		if i > 0 {
+			req.Alternates = append(req.Alternates, p.URI)
+		}
+		req.Exits = append(req.Exits, exitOf(p))
+		req.Penalties = append(req.Penalties, p.PenaltyMs)
 	}
 	return req
+}
+
+// preferPick keeps the core's group on the chosen location while one of its
+// doors works. The group goes to the door that measures best, and a standby
+// door of a server nearer by would win from the location the person chose. A
+// penalty only orders the doors that work, so when those of the location
+// fail, the others still carry the tunnel.
+func preferPick(req *config.Request, doors []Path, m Memory) {
+	for i := range doors {
+		if !m.at(&doors[i]) {
+			req.Penalties[i] += config.OwnFirstPenalty
+		}
+	}
 }
 
 // exitOf names the server a door leaves from. The core only compares them,
