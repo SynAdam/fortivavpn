@@ -18,9 +18,11 @@ import '../core/state/server_state.dart';
 import '../core/store_rules.dart';
 import '../data/models/billing.dart';
 import '../data/models/server.dart';
+import '../data/models/server_location.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/connect_trace.dart';
 import '../services/vpn_service.dart';
+import '../utils/places.dart';
 import '../utils/vless_link.dart';
 import '../widgets/premium_offers.dart';
 import '../widgets/quota_card.dart';
@@ -86,28 +88,99 @@ class _MyServersScreenState extends State<MyServersScreen> {
   /// The screen then goes back to the home screen (see [returnHome]), and
   /// the toast is shown there.
   void _select(Server server) {
-    final l10n = S.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final dedicated = context.read<DedicatedState>();
-    final servers = context.read<ServerState>();
-    final vpn = context.read<VpnService>();
-    final flow = context.read<ConnectFlow>();
+    _use(server, _App.of(context));
+    returnHome(context);
+  }
 
-    servers.clearChoice();
+  /// A tap on the server that is picked and in use: it is not the pick any
+  /// more, and the next tap on Connect starts where the backend's order
+  /// does. Nothing else changes, so the screen stays.
+  void _unpick(DedicatedState state) {
+    AppHaptics.selection();
+    state.clearPick();
+  }
+
+  /// Ask for the link of [place] and move onto its server. The tile shows
+  /// that it is on its way, or that it could not be loaded.
+  ///
+  /// The tunnel and the selection stay as they are until the link is here.
+  /// It can take a while, so the user may have left this screen by then. The
+  /// pick still counts, unless they have picked something else.
+  Future<void> _pickPlace(ServerLocation place) async {
+    final app = _App.of(context);
+    final server = await _load(place, app);
+    if (server == null) return;
+    _use(server, app);
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      returnHome(context);
+    }
+  }
+
+  /// The server of [place] once its link is here. Null when it did not come,
+  /// or when the user picked something else meanwhile.
+  ///
+  /// The tile says when a link did not come, and asks again on a tap. A
+  /// message does both where no tile can: once this screen is closed, and
+  /// for a place that is not on the list any more.
+  Future<Server?> _load(ServerLocation place, _App app) async {
+    final before = app.sharedPick;
+    final pick = await app.dedicated.pickLocation(place);
+    // A shared link picked meanwhile is the newer pick. One that was given up
+    // meanwhile, because a search landed on one of our servers, is none.
+    final shared = app.sharedPick;
+    final replaced = shared != null && shared != before;
+    if (pick.replaced || replaced) return null;
+    if (pick.server case final server?) return server;
+    if (mounted && app.dedicated.couldNotLoad(place)) return null;
+    if (!app.messenger.mounted) return null;
+    app.messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(app.l10n.communityLoadFailed),
+          duration: const Duration(seconds: 6),
+          // A snack bar with an action stays until it is used, unless told
+          // otherwise.
+          persist: false,
+          action: pick.refused
+              ? null
+              : SnackBarAction(
+                  label: app.l10n.myServersRetry,
+                  onPressed: () async {
+                    final server = await _load(place, app);
+                    if (server != null) _use(server, app);
+                  },
+                ),
+        ),
+      );
+    return null;
+  }
+
+  /// Make [server] the pick, and move a live tunnel onto it.
+  static void _use(Server server, _App app) {
+    app.servers.clearChoice();
     // A pick: its doors go first on later taps too, until a tap lands on
     // another server (DedicatedState.selectedByUser).
-    dedicated.select(server);
+    app.dedicated.select(server);
     // A live tunnel, or a connect checklist still running, moves onto the new
     // server through the flow, so the move gets this server's other doors and
     // the fallback the connect button has. See dialServer.
-    if (vpn.isConnected || vpn.isConnecting || flow.isBusy) {
-      unawaited(
-        _moveOnto(server, vpn, flow, dedicated, servers, l10n, messenger),
-      );
+    if (app.vpn.isConnected || app.vpn.isConnecting || app.flow.isBusy) {
+      unawaited(_moveOnto(server, app));
     } else {
-      _showToast(messenger, l10n.myServersMoved(serverTitle(context, server)));
+      _nowUsing(server, app);
     }
-    returnHome(context);
+  }
+
+  /// Say which server is in use now. The messenger sits under the app's
+  /// localizations, so its context names the server in the phone's language
+  /// whether or not this screen is still there.
+  static void _nowUsing(Server server, _App app) {
+    if (!app.messenger.mounted) return;
+    _showToast(
+      app.messenger,
+      app.l10n.myServersMoved(serverTitle(app.messenger.context, server)),
+    );
   }
 
   /// Move onto [picked] through the flow, then name the server that actually
@@ -116,28 +189,21 @@ class _MyServersScreenState extends State<MyServersScreen> {
   /// promise the pick when it fell back to a different one.
   ///
   /// This screen has closed by the time the move ends, so the toast goes
-  /// through [messenger], which sits above every route, and shows on the
-  /// home screen. It is left out when the tunnel is neither up nor coming
+  /// through the app's messenger, which sits above every route, and shows on
+  /// the home screen. It is left out when the tunnel is neither up nor coming
   /// up: the move failed and the home screen's error bar says why, or the
   /// user stopped it there.
-  Future<void> _moveOnto(
-    Server picked,
-    VpnService vpn,
-    ConnectFlow flow,
-    DedicatedState dedicated,
-    ServerState servers,
-    S l10n,
-    ScaffoldMessengerState messenger,
-  ) async {
+  static Future<void> _moveOnto(Server picked, _App app) async {
+    final vpn = app.vpn;
+    final servers = app.servers;
     await dialServer(
       picked,
       vpn: vpn,
-      flow: flow,
-      dedicated: dedicated,
+      flow: app.flow,
+      dedicated: app.dedicated,
       servers: servers,
       trigger: TraceTrigger.pick,
     );
-    if (!messenger.mounted) return;
     if (!vpn.isConnected && !vpn.isConnecting) return;
     // The backup network carried it when nothing else would. It never
     // moves the selection, so the selection would name the pick. Or a
@@ -147,14 +213,8 @@ class _MyServersScreenState extends State<MyServersScreen> {
         ? Server.psiphon
         : servers.isChosen
         ? servers.selectedServer
-        : dedicated.selectedServer;
-    // The screen has closed by now; the messenger sits under the app's
-    // localizations, so its context still names the server in the
-    // phone's language.
-    _showToast(
-      messenger,
-      l10n.myServersMoved(serverTitle(messenger.context, landed ?? picked)),
-    );
+        : app.dedicated.selectedServer;
+    _nowUsing(landed ?? picked, app);
   }
 
   /// Whether invites can add no more daily data on this device: the config
@@ -309,7 +369,7 @@ class _MyServersScreenState extends State<MyServersScreen> {
                 else if (!state.hasServers)
                   _EmptyNotice(onRetry: state.refresh)
                 else ...[
-                  ...state.servers.map(
+                  ...state.shownServers.map(
                     // Keyed on the outer widget, the one the list keys
                     // its children by, so a row that moves keeps its
                     // element and a TV remote's focus.
@@ -321,7 +381,11 @@ class _MyServersScreenState extends State<MyServersScreen> {
                         isSelected: server.id == selectedId,
                         latencyMs: state.pingFor(server.id),
                         isPinging: state.isPinging(server.id),
-                        onSelect: () => _select(server),
+                        isPicked: state.isPicked(server),
+                        onSelect: () =>
+                            server.id == selectedId && state.isPicked(server)
+                            ? _unpick(state)
+                            : _select(server),
                         onCopy: () => _copy(server),
                       ),
                     ),
@@ -342,6 +406,20 @@ class _MyServersScreenState extends State<MyServersScreen> {
                       ),
                     ),
                 ],
+                // The other places this device may pick. The link of one
+                // comes once it is picked (_pickPlace).
+                if (!state.isBlocked)
+                  for (final place in state.locations)
+                    Padding(
+                      key: ValueKey('place-${place.serverId}'),
+                      padding: const EdgeInsets.only(bottom: _rowGap),
+                      child: _LocationTile(
+                        place: place,
+                        isLoading: state.isAskingFor(place),
+                        failed: state.couldNotLoad(place),
+                        onSelect: () => unawaited(_pickPlace(place)),
+                      ),
+                    ),
                 // Set apart from the rows above it, so the way out does
                 // not read as one more server to pick. Not where the app
                 // uses no community links (StoreRules.usesCommunityLinks).
@@ -356,6 +434,30 @@ class _MyServersScreenState extends State<MyServersScreen> {
       ),
     );
   }
+}
+
+/// What a pick acts on. Read while the screen is there, because a pick that
+/// waits for a link can end after the screen has closed.
+class _App {
+  _App.of(BuildContext context)
+    : l10n = S.of(context)!,
+      messenger = ScaffoldMessenger.of(context),
+      dedicated = context.read<DedicatedState>(),
+      servers = context.read<ServerState>(),
+      vpn = context.read<VpnService>(),
+      flow = context.read<ConnectFlow>();
+
+  final S l10n;
+  final ScaffoldMessengerState messenger;
+  final DedicatedState dedicated;
+  final ServerState servers;
+  final VpnService vpn;
+  final ConnectFlow flow;
+
+  /// The shared link the user picked by hand, by its id. Null without one.
+  String? get sharedPick => servers.isChosen && !servers.chosenByFallback
+      ? servers.selectedServer?.id
+      : null;
 }
 
 /// Says what makes this list different from the public one.
@@ -511,6 +613,9 @@ class _ServerTile extends StatelessWidget {
   final bool isSelected;
   final int? latencyMs;
   final bool isPinging;
+
+  /// Marked with a pin ([DedicatedState.isPicked]).
+  final bool isPicked;
   final VoidCallback onSelect;
   final VoidCallback onCopy;
 
@@ -519,6 +624,7 @@ class _ServerTile extends StatelessWidget {
     required this.isSelected,
     required this.latencyMs,
     required this.isPinging,
+    required this.isPicked,
     required this.onSelect,
     required this.onCopy,
   });
@@ -552,14 +658,16 @@ class _ServerTile extends StatelessWidget {
       // the row keeps ServerRow's own end space.
       endPadding: copies ? AppDesign.space4 : AppDesign.space12,
       trailing: [
+        if (isPicked) ...[
+          const Icon(
+            Icons.push_pin_rounded,
+            color: AppDesign.textSecondary,
+            size: 16,
+          ),
+          const SizedBox(width: AppDesign.space8),
+        ],
         if (isPinging)
-          const SizedBox.square(
-            dimension: 16,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppDesign.steelLight,
-            ),
-          )
+          const _RowProgress()
         else if (ms != null)
           LatencyChip(ms: ms, timeoutLabel: l10n.timeout),
         if (copies)
@@ -573,6 +681,74 @@ class _ServerTile extends StatelessWidget {
             tooltip: l10n.copyLink,
           ),
       ],
+    );
+  }
+}
+
+/// That something a row asked for is on its way, at the row's end.
+class _RowProgress extends StatelessWidget {
+  const _RowProgress();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 16,
+    child: CircularProgressIndicator(
+      strokeWidth: 2,
+      color: AppDesign.steelLight,
+    ),
+  );
+}
+
+/// A place this device may pick whose link the phone does not have yet. The
+/// same row as this device's own servers, with the country where they show
+/// their address.
+///
+/// The tap stays on while the link loads, because a row that takes none
+/// loses a TV remote's focus.
+class _LocationTile extends StatelessWidget {
+  const _LocationTile({
+    required this.place,
+    required this.isLoading,
+    required this.failed,
+    required this.onSelect,
+  });
+
+  final ServerLocation place;
+  final bool isLoading;
+
+  /// The place is the user's pick and its link did not come. A tap asks
+  /// again.
+  final bool failed;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = S.of(context)!;
+    final language = appLanguage(context);
+    final city = PlaceNames.cityIn(place.city, language);
+    final country = Server.countryName(place.countryCode, language: language);
+    return ServerRow(
+      flag: Server.flagFor(place.countryCode),
+      title: city,
+      // A city that only repeats the country is not said twice.
+      subtitle: failed
+          ? l10n.communityLoadFailed
+          : country == city
+          ? null
+          : country,
+      // Under the name and as long as it needs: beside it, a 360dp phone
+      // cut the message in ten languages.
+      subtitleLines: failed ? null : 1,
+      below: failed
+          ? Text(
+              l10n.myServersRetry,
+              style: AppDesign.textTheme.labelLarge?.copyWith(
+                color: AppDesign.steelLight,
+              ),
+            )
+          : null,
+      onTap: onSelect,
+      trailing: [if (isLoading) const _RowProgress()],
     );
   }
 }

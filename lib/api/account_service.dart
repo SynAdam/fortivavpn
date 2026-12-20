@@ -44,6 +44,11 @@ class AccountService {
     'fortiva_dedicated_server_id',
     // And whether the user picked it or the connect flow moved there.
     'fortiva_dedicated_server_by_user',
+    // The backend's id of the server the user picked by hand, which every
+    // call for the servers names.
+    'fortiva_dedicated_picked_id',
+    // And whether that server is still to come.
+    'fortiva_dedicated_pick_waits',
     // The device's own servers and allowance as the backend last sent them,
     // kept for a launch that cannot reach it. They are this account's
     // credentials, and the deletion removes them from the panels.

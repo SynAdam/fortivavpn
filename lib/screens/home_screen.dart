@@ -1658,9 +1658,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// A server to offer instead of the one that just failed.
   ///
   /// This device's own first, because they are the ones the allowance
-  /// covers and the ones least likely to be blocked. Null when there is
-  /// nothing else to offer, and the bar then names the problem without
-  /// promising a fix.
+  /// covers and the ones least likely to be blocked: the ones Your servers
+  /// lists, then its others. Null when there is nothing else to offer, and
+  /// the bar then names the problem without promising a fix.
   ///
   /// Never one whose paths the last search found closed
   /// ([ConnectFlow.foundClosed]). Until clients #342 the bar offered
@@ -1674,7 +1674,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final current = activeServer(dedicated, servers);
     bool other(Server s) => s.id != current?.id && !flow.foundClosed(s);
     if (!dedicated.isBlocked) {
-      final own = dedicated.servers.where(other).firstOrNull;
+      final own =
+          dedicated.shownServers.where(other).firstOrNull ??
+          dedicated.servers.where(other).firstOrNull;
       if (own != null) return own;
     }
     return servers.officialServers.where(other).firstOrNull ??

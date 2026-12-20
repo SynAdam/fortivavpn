@@ -247,6 +247,9 @@ class ConnectFlow extends ChangeNotifier {
           reporter: _reporter,
         );
     _pairs = pairs ?? DoorPairRunner(sweep: _sweep, reporter: _reporter);
+    // Every door check says which server the tunnel was on while it ran.
+    _sweep.tunnelServerId ??= () => _vpn.tunnelServerId;
+    _finder.tunnelServerId ??= () => _vpn.tunnelServerId;
     _finder.answered = () => _answeredThisTap;
     _finder.addListener(notifyListeners);
     _vpn.addListener(_followCore);
@@ -4582,6 +4585,7 @@ class ConnectFlow extends ChangeNotifier {
           phase: c.phase,
           timeline: c.timeline,
           doorKey: ConnectTrace.doorKey(c.path),
+          tunnelServerId: c.tunnelServerId,
           // What the check dialled with: the probe applies the same split.
           strategy: VlessLink.strategy(TlsFragment.apply(c.path.connectionUri)),
         ),

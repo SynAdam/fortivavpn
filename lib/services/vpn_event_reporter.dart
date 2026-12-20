@@ -12,6 +12,7 @@ import '../api/device_service.dart';
 import 'device_place.dart';
 import 'link_facts.dart';
 import '../data/models/connection_data.dart';
+import '../data/models/server.dart';
 import 'log_privacy.dart';
 import 'network_history.dart';
 import 'network_keys.dart';
@@ -119,6 +120,7 @@ class ProbeResult {
     this.phase,
     this.timeline,
     this.doorKey,
+    this.tunnelServerId,
   });
 
   final String door;
@@ -145,6 +147,12 @@ class ProbeResult {
   /// every Cloudflare door is dialled at one shared address, so the address
   /// would mix the doors of different servers. Never sent.
   final String? doorKey;
+
+  /// The backend's id of the server the tunnel was on when this check began
+  /// (VpnService.tunnelServerId). Null when there was no tunnel, and on one
+  /// that is not through a server of this device's own. With it, a check of
+  /// the server in use can be told from a check of any other.
+  final int? tunnelServerId;
 
   /// The settings the check dialled with, the same shape a connect event's
   /// strategy has (see [VlessLink.strategy]), split ClientHello included.
@@ -604,6 +612,7 @@ class VpnEventReporter {
             // slow or silent server without reading the error text.
             'tcp_ms': ?r.tcpMs,
             'phase': ?r.phase,
+            'tunnel_server_id': ?Server.backendId(r.tunnelServerId),
             ...timelineKeys(r.timeline, at),
             // link_mtu, private_dns and transport, when Android gave them.
             ...link,

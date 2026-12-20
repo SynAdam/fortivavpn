@@ -51,9 +51,12 @@ QuotaStatus _quota() => QuotaStatus(
 );
 
 class _FakeDedicated extends DedicatedState {
-  _FakeDedicated({this.own = const [_first, _second]});
+  _FakeDedicated({this.own = const [_first, _second], this.shown});
 
   final List<Server> own;
+
+  /// The ones Your servers lists. Null is all of [own].
+  final List<Server>? shown;
   Server? _selected = _first;
 
   @override
@@ -70,6 +73,9 @@ class _FakeDedicated extends DedicatedState {
 
   @override
   List<Server> get servers => List.unmodifiable(own);
+
+  @override
+  List<Server> get shownServers => List.unmodifiable(shown ?? own);
 
   @override
   List<Server> get paths => List.unmodifiable(own);
@@ -230,9 +236,10 @@ void main() {
     _FailedVpn vpn, {
     ServerState? servers,
     List<Server> own = const [_first, _second],
+    List<Server>? shown,
     Locale locale = const Locale('en'),
   }) async {
-    final dedicated = _FakeDedicated(own: own);
+    final dedicated = _FakeDedicated(own: own, shown: shown);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -304,6 +311,45 @@ void main() {
     expect(dedicated.selectedServer, _second);
     // The user tapped an offer that names it, so it is a pick.
     expect(dedicated.selectedByUser, isTrue);
+  });
+
+  testWidgets('offers the servers Your servers lists first, then the others, '
+      'then a shared one', (tester) async {
+    const third = Server(
+      id: 'dedicated-2',
+      name: 'Fortiva NL',
+      country: 'Netherlands',
+      city: 'Amsterdam',
+      connectionUri: 'vless://u@198.51.100.203:443?security=reality#NL',
+      flagEmoji: '',
+      isDedicated: true,
+    );
+    _FailedVpn failed() => _FailedVpn(
+      diag: const {
+        'control': 'ok',
+        'dns': 'ok',
+        'tcp': 'timeout',
+        'tls': 'skipped',
+      },
+      reason: 'Server not working, try another',
+    );
+
+    await pumpHome(
+      tester,
+      failed(),
+      servers: _Servers(shared: const [_shared]),
+      own: const [_first, _second, third],
+      shown: const [_first, third],
+    );
+    expect(find.text('Start a new search on Fortiva NL'), findsOneWidget);
+
+    await pumpHome(
+      tester,
+      failed(),
+      servers: _Servers(shared: const [_shared]),
+      shown: const [_first],
+    );
+    expect(find.text('Start a new search on Fortiva FI'), findsOneWidget);
   });
 
   testWidgets('a shared server offered instead is dialled on the tap', (

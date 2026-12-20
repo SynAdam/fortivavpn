@@ -6,6 +6,7 @@ import '../core/store_rules.dart';
 import '../data/models/door_outbound.dart';
 import '../data/models/probe_candidate.dart';
 import '../data/models/server.dart';
+import '../data/models/server_location.dart';
 import '../data/models/variant_test.dart';
 
 /// The slice of [ConfigService] that [ServerRepository] depends on.
@@ -222,6 +223,12 @@ class DedicatedPath {
   /// is not busy.
   final bool busy;
 
+  /// Whether the backend marks this door's server a spare: Your servers
+  /// does not list it (DedicatedState.shownServers), and the app dials it
+  /// like any other door. The same on every door of a server. Only a `true`
+  /// counts, as for [busy].
+  final bool spare;
+
   /// The backend's own outbound for this door, when it sent one
   /// ([DoorOutbound]). Null for every door from a backend that sends none,
   /// and the door is then dialled from [uri] alone.
@@ -236,8 +243,24 @@ class DedicatedPath {
     this.preferred = false,
     this.penaltyMs = 0,
     this.busy = false,
+    this.spare = false,
     this.outbound,
   });
+
+  /// This door, not marked [busy].
+  DedicatedPath get notBusy => !busy
+      ? this
+      : DedicatedPath(
+          serverId: serverId,
+          inboundId: inboundId,
+          door: door,
+          label: label,
+          uri: uri,
+          preferred: preferred,
+          penaltyMs: penaltyMs,
+          spare: spare,
+          outbound: outbound,
+        );
 
   factory DedicatedPath.fromJson(Map<String, dynamic> json) => DedicatedPath(
     serverId: (json['server_id'] as num?)?.toInt() ?? 0,
@@ -248,6 +271,7 @@ class DedicatedPath {
     preferred: json['preferred'] as bool? ?? false,
     penaltyMs: penaltyOf(json['penalty_ms']),
     busy: json['busy'] == true,
+    spare: json['spare'] == true,
     outbound: DoorOutbound.fromPath(json),
   );
 
@@ -360,6 +384,24 @@ class DoorPairCheck {
   }
 }
 
+/// What an answer without the server the user picked says about that pick.
+enum PickAnswer {
+  /// Not now. The pick stays, and a later answer can bring the server.
+  later,
+
+  /// The server is gone, or this device may not have it. The app forgets
+  /// the pick.
+  no;
+
+  /// Null for anything else. The app then reads a missing server as
+  /// [later], the same as an answer with no word on it.
+  static PickAnswer? fromJson(Object? json) => switch (json) {
+    'later' => later,
+    'no' => no,
+    _ => null,
+  };
+}
+
 /// The device's own configs plus where it stands against its quota.
 class DedicatedConfigs {
   /// One URI per reachable server, already ordered by the backend. The app
@@ -392,6 +434,14 @@ class DedicatedConfigs {
   /// usable, which runs none. See [VariantTestParams].
   final VariantTestParams? variantTestParams;
 
+  /// Other places this device may pick. None of them is in [paths]. Empty
+  /// when the answer names none, and from a backend older than the field.
+  final List<ServerLocation> locations;
+
+  /// What the answer says about the picked server this call named. Null when
+  /// it says nothing.
+  final PickAnswer? pick;
+
   /// The backend's answer as it came, so the phone can keep it for a launch
   /// that cannot reach the backend. Null when built in code.
   final Map<String, dynamic>? raw;
@@ -405,8 +455,15 @@ class DedicatedConfigs {
     this.psiphon,
     this.variantTests = const [],
     this.variantTestParams,
+    this.locations = const [],
+    this.pick,
     this.raw,
   });
+
+  /// Whether the answer uses any of the fields a build that sends `offers`
+  /// is given: [DedicatedPath.spare], [locations] or [pick].
+  bool get hasOffer =>
+      pick != null || locations.isNotEmpty || paths.any((p) => p.spare);
 
   factory DedicatedConfigs.fromJson(Map<String, dynamic> json) {
     return DedicatedConfigs(
@@ -429,8 +486,77 @@ class DedicatedConfigs {
       variantTestParams: VariantTestParams.fromJson(
         json['variant_test_params'],
       ),
+      locations: ServerLocation.listFromJson(json['locations']),
+      pick: PickAnswer.fromJson(json['pick']),
     );
   }
+
+  /// This answer with the servers [ids] as [before], an earlier answer,
+  /// held them, after its own. This answer when [before] had none of them.
+  /// [raw] gets them too, so an answer kept on the phone has them as well.
+  /// None of them is busy: which server was busy is a reading of the moment
+  /// [before] came.
+  DedicatedConfigs withServersOf(DedicatedConfigs before, Set<int> ids) {
+    final kept = [
+      for (final p in before.paths)
+        if (ids.contains(p.serverId)) p,
+    ];
+    if (kept.isEmpty) return this;
+    final uris = {for (final p in kept) p.uri};
+    final links = [
+      for (final c in before.configs)
+        if (uris.contains(c)) c,
+    ];
+    List<dynamic> listIn(Map<String, dynamic>? raw, String key) =>
+        raw?[key] is List ? raw![key] as List : const [];
+    return _with(
+      configs: [...configs, ...links],
+      paths: [...paths, for (final p in kept) p.notBusy],
+      changed: {
+        'configs': [...listIn(raw, 'configs'), ...links],
+        'paths': [
+          ...listIn(raw, 'paths'),
+          for (final p in listIn(before.raw, 'paths'))
+            if (p is Map && ids.contains(p['server_id']))
+              {...p}..remove('busy'),
+        ],
+      },
+    );
+  }
+
+  /// This answer with [place] among its [locations], where the backend's
+  /// order has it. [raw] gets it too.
+  DedicatedConfigs withPlace(ServerLocation place) {
+    final after = locations.indexWhere((l) => l.isAfter(place));
+    final places = [...locations]
+      ..insert(after < 0 ? locations.length : after, place);
+    return _with(
+      locations: places,
+      changed: {
+        'locations': [for (final l in places) l.toJson()],
+      },
+    );
+  }
+
+  /// This answer with other lists, and [changed] in its [raw].
+  DedicatedConfigs _with({
+    List<String>? configs,
+    List<DedicatedPath>? paths,
+    List<ServerLocation>? locations,
+    required Map<String, dynamic> changed,
+  }) => DedicatedConfigs(
+    configs: configs ?? this.configs,
+    quota: quota,
+    paths: paths ?? this.paths,
+    testPoint: testPoint,
+    doorPair: doorPair,
+    psiphon: psiphon,
+    variantTests: variantTests,
+    variantTestParams: variantTestParams,
+    locations: locations ?? this.locations,
+    pick: pick,
+    raw: raw == null ? null : {...?raw, ...changed},
+  );
 }
 
 extension DedicatedConfigApi on ConfigService {
@@ -446,17 +572,25 @@ extension DedicatedConfigApi on ConfigService {
   /// backend orders the doors for the network the request came from, and
   /// can only tell which that is when the request went around the tunnel.
   /// Null when the app does not know, which the backend treats as through.
+  ///
+  /// [pickedServerId] is the server the user picked by hand
+  /// (DedicatedState.pickedServerId), or null without a pick.
   Future<DedicatedConfigs> getDedicatedConfigs(
     String deviceId, {
     bool? viaTunnel,
+    int? pickedServerId,
   }) async {
-    final response = await ApiClient().post(
+    final response = await _client.post(
       '/api/v1/configs/dedicated',
       // door_pairs: this build runs paired door checks (DoorPairRunner).
+      // offers: it reads a path's spare mark, locations and pick, and dials
+      // the servers Your servers does not list.
       body: {
         'device_id': deviceId,
         'via_tunnel': ?viaTunnel,
         'door_pairs': true,
+        'offers': true,
+        'picked_server_id': ?Server.backendId(pickedServerId),
       },
     );
 

@@ -133,6 +133,8 @@ class ServerRow extends StatelessWidget {
     required this.onTap,
     this.heading,
     this.subtitle,
+    this.subtitleLines = 1,
+    this.below,
     this.badge,
     this.trailing = const [],
     this.isSelected = false,
@@ -150,6 +152,12 @@ class ServerRow extends StatelessWidget {
 
   /// The second line, kept as its caller wrote it.
   final String? subtitle;
+
+  /// How many lines [subtitle] may take. Null for as many as it needs.
+  final int? subtitleLines;
+
+  /// Under [subtitle], such as the offer to try again.
+  final Widget? below;
 
   /// Beside the title, such as the "In use" pill.
   final Widget? badge;
@@ -176,6 +184,7 @@ class ServerRow extends StatelessWidget {
     final text = AppDesign.textTheme;
     final subtitle = this.subtitle;
     final heading = this.heading;
+    final below = this.below;
     final badge = this.badge;
     // Only the chosen row says it is selected. Saying "not selected" on
     // every other row would only add noise for a screen reader.
@@ -235,12 +244,18 @@ class ServerRow extends StatelessWidget {
                       const SizedBox(height: AppDesign.space2),
                       Text(
                         subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: subtitleLines,
+                        overflow: subtitleLines == null
+                            ? null
+                            : TextOverflow.ellipsis,
                         style: text.bodySmall?.copyWith(
                           color: AppDesign.textTertiary,
                         ),
                       ),
+                    ],
+                    if (below != null) ...[
+                      const SizedBox(height: AppDesign.space4),
+                      below,
                     ],
                   ],
                 ),

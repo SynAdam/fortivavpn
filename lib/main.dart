@@ -39,6 +39,7 @@ import 'api/size_cut.dart';
 import 'services/community_checks.dart';
 import 'services/delivery_log.dart';
 import 'services/door_refresh.dart';
+import 'services/door_sweep.dart';
 import 'services/log_privacy.dart';
 import 'services/play_signature.dart';
 import 'services/report_schedule.dart';
@@ -139,6 +140,27 @@ Future<void> _setWindow() async {
   );
 }
 
+/// The app's tunnel. [dedicated] is told which server it is on, because the
+/// servers screen always lists that one and no answer takes it away.
+VpnService vpnFor(DedicatedState dedicated) {
+  final vpn = VpnService();
+  dedicated.tunnelServerId = () => vpn.tunnelServerId;
+  return vpn;
+}
+
+/// The checks of a phone that is a test point. Each says which server [vpn]
+/// was on while it ran.
+TestPointRunner testPointFor(
+  DedicatedState dedicated,
+  VpnService vpn, {
+  @visibleForTesting DoorSweep? sweep,
+}) => TestPointRunner(
+  dedicated,
+  sweep: sweep,
+  otherVpnUp: vpn.otherVpnUp,
+  tunnelServerId: () => vpn.tunnelServerId,
+);
+
 class FortivaVpnApp extends StatelessWidget {
   final LocaleState localeState;
 
@@ -172,7 +194,9 @@ class FortivaVpnApp extends StatelessWidget {
           lazy: false,
           create: (ctx) => PremiumPrompt(billing: ctx.read<BillingState>()),
         ),
-        ChangeNotifierProvider(create: (_) => VpnService()),
+        ChangeNotifierProvider(
+          create: (ctx) => vpnFor(ctx.read<DedicatedState>()),
+        ),
         // Reports the app's checks of community links. It asks the VPN
         // whether the app's requests go through the tunnel, so it is listed
         // after the VPN. The server list and the connect flow use it, so
@@ -213,10 +237,8 @@ class FortivaVpnApp extends StatelessWidget {
         // Does nothing unless the backend says this phone is a test point.
         ChangeNotifierProvider(
           lazy: false,
-          create: (ctx) => TestPointRunner(
-            ctx.read<DedicatedState>(),
-            otherVpnUp: ctx.read<VpnService>().otherVpnUp,
-          ),
+          create: (ctx) =>
+              testPointFor(ctx.read<DedicatedState>(), ctx.read<VpnService>()),
         ),
         // A tunnel that stops carrying data gets the connect button's search
         // without a tap (VpnService.stalled).

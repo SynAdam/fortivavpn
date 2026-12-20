@@ -100,7 +100,11 @@ void main() {
   }
 
   /// The backend's server list call: 404 until it has the device.
-  Future<DedicatedConfigs> provision(String _, {bool? viaTunnel}) async {
+  Future<DedicatedConfigs> provision(
+    String _, {
+    bool? viaTunnel,
+    int? pickedServerId,
+  }) async {
     calls.add('configs');
     if (!known) {
       throw ApiException(statusCode: 404, message: 'Device not found');

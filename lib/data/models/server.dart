@@ -98,6 +98,14 @@ class Server {
   /// The server's own id on the backend, when it is one of ours.
   final int? serverId;
 
+  /// The largest id the backend's column for a server holds.
+  static const maxBackendId = 0x7fffffff;
+
+  /// [value] as a server's id on the backend, or null for anything that is
+  /// not a whole number from 1 to [maxBackendId].
+  static int? backendId(Object? value) =>
+      value is int && value >= 1 && value <= maxBackendId ? value : null;
+
   /// Milliseconds the core's door group adds to this door's score, from
   /// the backend ([DedicatedPath.penaltyMs]). 0 for none, and for every
   /// link that is not one of our doors.

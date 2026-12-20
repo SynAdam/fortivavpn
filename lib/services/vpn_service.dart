@@ -951,6 +951,9 @@ class VpnService extends ChangeNotifier {
   /// doors again, or knows the core left that door ([_followDoor]).
   String? _restoredDoorKey;
 
+  /// The server of that door ([tunnelServerId]), kept and put back with it.
+  int? _restoredServerId;
+
   /// The time, in the core's milliseconds, of the newest door move already
   /// handled. The core keeps its last moves and hands them all over on
   /// every read, so this is what tells a new move from one already seen.
@@ -1003,6 +1006,15 @@ class VpnService extends ChangeNotifier {
   /// Until 2.2.0 it read [activeDoor], which a reopened app does not have,
   /// so the search after a dead tunnel dialled the dead door first again.
   String? get activeDoorKey => activeDoor?.pathKey ?? _restoredDoorKey;
+
+  /// The backend's id of the server the tunnel is on now. Null while no
+  /// tunnel is up, and on one that is not through a server of this device's
+  /// own: a shared link or the backup network.
+  int? get tunnelServerId => isConnected && !onPsiphon ? _doorServerId : null;
+
+  /// The server of the door the tunnel is on: [activeDoor]'s, or, in an app
+  /// reopened over a running tunnel, the one the attempt kept.
+  int? get _doorServerId => activeDoor?.serverId ?? _restoredServerId;
 
   /// Why the core left the previous door for [activeDoor]. A move for
   /// speed is not a failure of the door it left; every other move is.
@@ -2060,6 +2072,7 @@ class VpnService extends ChangeNotifier {
       _currentServerHost = null;
       _currentUri = null;
       _restoredDoorKey = null;
+      _restoredServerId = null;
       forgot = true;
     }
     if (group != null) {
@@ -3198,6 +3211,7 @@ class VpnService extends ChangeNotifier {
     _doors = [server, ...standby];
     _doorIndex = 0;
     _restoredDoorKey = null;
+    _restoredServerId = null;
     _movesSeenUntil = 0;
     _switchReason = null;
     _groupState = null;
@@ -3656,6 +3670,7 @@ class VpnService extends ChangeNotifier {
     'attempt_id': ?_currentAttemptId,
     'door': ?_currentDoor,
     'door_key': ?activeDoorKey,
+    'server_id': ?_doorServerId,
     'door_index': _doorIndex,
     'strategy': ?_currentStrategy,
     'server_host': ?_currentServerHost,
@@ -3743,6 +3758,7 @@ class VpnService extends ChangeNotifier {
     _currentAttemptId = text('attempt_id');
     _currentDoor = text('door');
     _restoredDoorKey = text('door_key');
+    _restoredServerId = Server.backendId(facts['server_id']);
     _doorIndex = whole('door_index');
     _currentStrategy = strategy is Map<String, dynamic> ? strategy : null;
     _currentServerHost = text('server_host');

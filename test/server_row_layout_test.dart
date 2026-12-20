@@ -9,6 +9,7 @@ import 'package:fortiva_vpn/core/design_system.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/server_state.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
+import 'package:fortiva_vpn/data/models/server_location.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/my_servers_screen.dart';
 import 'package:fortiva_vpn/screens/server_list_screen.dart';
@@ -47,6 +48,24 @@ const _helsinki = Server(
   flagEmoji: '\u{1F1EB}\u{1F1EE}',
   isDedicated: true,
 );
+
+/// With a place the user picked whose link did not come.
+class _NotLoaded extends _FakeDedicated {
+  static const place = ServerLocation(
+    serverId: 9,
+    countryCode: 'NL',
+    city: 'Amsterdam',
+  );
+
+  @override
+  List<ServerLocation> get locations => const [place];
+
+  @override
+  bool isAskingFor(ServerLocation place) => false;
+
+  @override
+  bool couldNotLoad(ServerLocation place) => true;
+}
 
 class _FakeDedicated extends DedicatedState {
   @override
@@ -93,12 +112,19 @@ class _FakeServers extends ServerState {
 
 /// Inter under "Inter" and Vazirmatn under "Vazirmatn", as the app
 /// declares them, so Latin names in a Persian row fall back as they do on
-/// a phone.
+/// a phone. Noto Sans Devanagari for Hindi. Chinese, Japanese and Korean
+/// are in the phone's own fonts, and the test draws each of their letters
+/// as a full square, which is about their size.
 Future<void> _loadFonts() async {
-  for (final family in ['Inter', 'Vazirmatn']) {
+  const weights = ['Regular', 'Medium', 'SemiBold', 'Bold'];
+  for (final (family, styles) in [
+    ('Inter', weights),
+    ('Vazirmatn', weights),
+    ('NotoSansDevanagari', ['Variable']),
+  ]) {
     final loader = FontLoader(family);
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      final file = File('assets/fonts/$family/$family-$weight.ttf');
+    for (final style in styles) {
+      final file = File('assets/fonts/$family/$family-$style.ttf');
       loader.addFont(
         file.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
       );
@@ -207,6 +233,89 @@ void main() {
       expect(chevron.dx, moreOrLessEquals(copy.dx, epsilon: 0.5));
       await _done(tester);
     });
+  }
+
+  // "Try again" stood beside the two lines at first. A 360dp phone then cut
+  // the message in ten languages, and large text left no room for the city.
+  for (final width in [320.0, 360.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a place that did not load is whole at ${width.round()}dp '
+          'and text size $scale, in every language', (tester) async {
+        tester.view.physicalSize = Size(width, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final problems = <String>[];
+        for (final locale in S.supportedLocales) {
+          await tester.pumpWidget(
+            MultiProvider(
+              key: ValueKey(locale),
+              providers: [
+                ChangeNotifierProvider<DedicatedState>.value(
+                  value: _NotLoaded(),
+                ),
+                ChangeNotifierProvider<ServerState>.value(
+                  value: _FakeServers(),
+                ),
+                ChangeNotifierProvider<VpnService>.value(
+                  value: FakeVpn(VpnStatus.disconnected),
+                ),
+              ],
+              child: MaterialApp(
+                locale: locale,
+                theme: appThemeFor(locale),
+                localizationsDelegates: S.localizationsDelegates,
+                supportedLocales: S.supportedLocales,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: const MyServersScreen(),
+              ),
+            ),
+          );
+          await tester.pump();
+          // The rest of the screen has its own tests.
+          while (tester.takeException() != null) {}
+          final tile = find.byKey(const ValueKey('place-9'));
+          await tester.scrollUntilVisible(
+            tile,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          while (tester.takeException() != null) {}
+
+          final l10n = lookupS(locale);
+          final row = tester.getRect(
+            find.descendant(of: tile, matching: find.byType(ServerRow)),
+          );
+          final city = PlaceNames.cityIn('Amsterdam', locale.languageCode);
+          for (final text in [
+            city,
+            l10n.communityLoadFailed,
+            l10n.myServersRetry,
+          ]) {
+            final found = find.descendant(of: tile, matching: find.text(text));
+            final paragraph = tester.renderObject<RenderParagraph>(found);
+            final rect = tester.getRect(found);
+            // A city longer than a whole row is cut like any other server's
+            // name. It has the width from the flag to the row's end.
+            final cut = text == city
+                ? paragraph.constraints.maxWidth < row.width - 12 - 40 - 12 - 12
+                : paragraph.didExceedMaxLines;
+            if (cut ||
+                rect.left < row.left ||
+                rect.right > row.right ||
+                rect.bottom > row.bottom) {
+              problems.add('$locale: $text');
+            }
+          }
+        }
+        expect(problems, isEmpty);
+        await _done(tester);
+      });
+    }
   }
 
   testWidgets('the community list puts Test all on the same line', (

@@ -578,7 +578,7 @@ void main() {
         var provisions = 0;
         final state = DedicatedState(
           deviceService: devices,
-          provision: (_, {bool? viaTunnel}) async {
+          provision: (_, {bool? viaTunnel, int? pickedServerId}) async {
             provisions++;
             if (provisions == 1) {
               throw ApiException(statusCode: 404, message: 'unknown device');

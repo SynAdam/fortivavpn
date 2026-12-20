@@ -42,6 +42,7 @@ class TestPointRunner extends ChangeNotifier {
     DateTime Function()? now,
     bool? android,
     Future<bool> Function()? otherVpnUp,
+    int? Function()? tunnelServerId,
   }) : _reporter = reporter ?? VpnEventReporter(),
        _otherVpnUp = otherVpnUp ?? (() async => false),
        _internet = internet ?? _defaultInternet,
@@ -50,6 +51,7 @@ class TestPointRunner extends ChangeNotifier {
        _now = now ?? DateTime.now,
        _android = android ?? Platform.isAndroid {
     _sweep = sweep ?? DoorSweep(read: _defaultRead, reporter: _reporter);
+    _sweep.tunnelServerId ??= tunnelServerId;
     _dedicated.addListener(_follow);
     _follow();
   }

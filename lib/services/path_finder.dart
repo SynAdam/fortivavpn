@@ -143,6 +143,10 @@ class PathCheck {
   /// it (TraceStep.at).
   DateTime? startedAt;
 
+  /// The server the tunnel was on when this row's check started
+  /// ([PathFinder.tunnelServerId]). Null while no check has reached it.
+  int? tunnelServerId;
+
   /// See [DoorOutcome.tcpMs], [DoorOutcome.phase] and
   /// [DoorOutcome.timeline].
   int? tcpMs;
@@ -169,6 +173,7 @@ class PathCheck {
     ms = null;
     error = null;
     startedAt = null;
+    tunnelServerId = null;
     tcpMs = null;
     phase = null;
     timeline = null;
@@ -325,6 +330,11 @@ class PathFinder extends ChangeNotifier {
   bool Function() answered = _never;
 
   static bool _never() => false;
+
+  /// The backend's id of the server the tunnel is on now, or null
+  /// (VpnService.tunnelServerId). Read as each check begins, for its report
+  /// ([PathCheck.tunnelServerId]). ConnectFlow sets it.
+  int? Function()? tunnelServerId;
 
   /// [answered], or false when it throws.
   bool _answeredNow() {
@@ -630,7 +640,9 @@ class PathFinder extends ChangeNotifier {
           if (check.state == PathCheckState.skipped) continue;
           if (!mayStart()) break;
 
-          check.state = PathCheckState.running;
+          check
+            ..state = PathCheckState.running
+            ..tunnelServerId = tunnelServerId?.call();
           notifyListeners();
 
           int ms;
@@ -791,7 +803,9 @@ class PathFinder extends ChangeNotifier {
 
     void start(PathCheck check) {
       inFlight += 1;
-      check.state = PathCheckState.running;
+      check
+        ..state = PathCheckState.running
+        ..tunnelServerId = tunnelServerId?.call();
       final checkStarted = check.startedAt = DateTime.now();
       unawaited(() async {
         DoorOutcome reading;
@@ -888,6 +902,7 @@ class PathFinder extends ChangeNotifier {
             ..ms = null
             ..error = null
             ..startedAt = null
+            ..tunnelServerId = null
             ..tcpMs = null
             ..phase = null
             ..timeline = null;
@@ -1009,8 +1024,9 @@ class PathFinder extends ChangeNotifier {
 
     Future<void> worker() async {
       while (!_cancelled && !found && !spent() && next < queue.length) {
-        final check = queue[next++];
-        check.state = PathCheckState.running;
+        final check = queue[next++]
+          ..state = PathCheckState.running
+          ..tunnelServerId = tunnelServerId?.call();
         notifyListeners();
         int ms;
         String? error;

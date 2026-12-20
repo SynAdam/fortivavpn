@@ -11,6 +11,7 @@ import '../../api/server_clock.dart';
 import '../../data/models/door_outbound.dart';
 import '../../data/models/psiphon_settings.dart';
 import '../../data/models/server.dart';
+import '../../data/models/server_location.dart';
 import '../../data/models/variant_test.dart';
 import '../../services/ping_service.dart';
 import '../../utils/tls_fragment.dart';
@@ -26,6 +27,10 @@ import '../../utils/vless_link.dart';
 /// allowance: the shared links are unmetered, so the home screen withholds
 /// them while [isBlocked] is set.
 ///
+/// The whole list is dialled: the connect flow, the standby doors and the
+/// door checks read [servers] and [paths]. Your servers shows
+/// [shownServers], which leaves out the ones the backend marks spare.
+///
 /// Nothing here needs an account. Provisioning is keyed on the device id,
 /// so a fresh install has its own servers before it has a user.
 class DedicatedState extends ChangeNotifier {
@@ -35,7 +40,11 @@ class DedicatedState extends ChangeNotifier {
     @visibleForTesting
     Future<DedicatedConfigs> Function({bool? viaTunnel})? fetch,
     @visibleForTesting
-    Future<DedicatedConfigs> Function(String deviceId, {bool? viaTunnel})?
+    Future<DedicatedConfigs> Function(
+      String deviceId, {
+      bool? viaTunnel,
+      int? pickedServerId,
+    })?
     provision,
     @visibleForTesting DeviceService? deviceService,
     @visibleForTesting Duration registerWait = DedicatedState.registerWait,
@@ -60,8 +69,16 @@ class DedicatedState extends ChangeNotifier {
   final Future<SharedPreferences> Function() _prefs;
   final DateTime Function() _now;
   final Future<DedicatedConfigs> Function({bool? viaTunnel})? _fetch;
-  final Future<DedicatedConfigs> Function(String deviceId, {bool? viaTunnel})?
+  final Future<DedicatedConfigs> Function(
+    String deviceId, {
+    bool? viaTunnel,
+    int? pickedServerId,
+  })?
   _provision;
+
+  /// The server the tunnel is on now (VpnService.tunnelServerId), or null
+  /// without one. Set at launch (main.dart).
+  int? Function()? tunnelServerId;
 
   /// The backend's last answer, and when it came, kept for a launch that
   /// cannot reach the backend.
@@ -87,11 +104,26 @@ class DedicatedState extends ChangeNotifier {
   /// See [selectedByUser].
   static const _prefSelectedByUser = 'fortiva_dedicated_server_by_user';
 
+  /// The backend's id of the server the user picked by hand
+  /// ([pickedServerId]).
+  static const prefPickedId = 'fortiva_dedicated_picked_id';
+
+  /// Whether that server is selected once an answer brings it
+  /// ([_pickWaits]).
+  static const prefPickWaits = 'fortiva_dedicated_pick_waits';
+
   List<String> _configs = [];
   List<Server> _servers = [];
   List<Server> _paths = [];
   Server? _selectedServer;
   bool _byUser = false;
+  Set<int> _spares = const {};
+  List<ServerLocation> _locations = const [];
+
+  /// Whether an answer had a field of an offer
+  /// ([DedicatedConfigs.hasOffer]), in this run or in the one that kept the
+  /// servers this one started with.
+  bool _offered = false;
   QuotaStatus? _quota;
   bool _isLoading = false;
   String? _errorMessage;
@@ -109,6 +141,31 @@ class DedicatedState extends ChangeNotifier {
 
   /// This device's servers, in the order the backend returned them.
   List<Server> get servers => List.unmodifiable(_servers);
+
+  /// The servers the screens list, in the order of [servers]: every one the
+  /// backend does not mark spare ([DedicatedPath.spare]). The selected
+  /// server, the picked one and the one the tunnel is on are always listed,
+  /// whether or not the tunnel is up. All of [servers] when that leaves
+  /// none.
+  ///
+  /// For the screens only. What is dialled and checked is [paths].
+  List<Server> get shownServers {
+    final all = servers;
+    if (_spares.isEmpty) return all;
+    final selected = selectedServer;
+    final tunnel = tunnelServerId?.call();
+    bool shown(Server s) =>
+        !_spares.contains(s.serverId) ||
+        s.id == selected?.id ||
+        s.serverId == _pickedId ||
+        s.serverId == tunnel;
+    final some = all.where(shown).toList();
+    return some.isEmpty ? all : List.unmodifiable(some);
+  }
+
+  /// Other places this device may pick, none of them in [servers]. A pick
+  /// of one goes through [pickLocation].
+  List<ServerLocation> get locations => List.unmodifiable(_locations);
 
   /// Every door of every server, in the order the backend says to try
   /// them for the network the last refresh came from. This is what the
@@ -133,6 +190,39 @@ class DedicatedState extends ChangeNotifier {
   /// rarely passed on the phone's carrier and another server's mostly did.
   /// Some of those taps failed.
   bool get selectedByUser => _byUser && _selectedServer != null;
+
+  /// The backend's id of the server the user picked by hand last, or null
+  /// without a pick. Every call for the servers names it
+  /// (ConfigService.getDedicatedConfigs), so that the answer holds it.
+  ///
+  /// Not the same as [selectedByUser]: a tap that lands on another server
+  /// moves the selection there and leaves the pick, and so does an answer
+  /// without the picked server. Only another pick, [clearPick], an answer
+  /// that says the device cannot have it ([PickAnswer.no]) or an account
+  /// deletion ends it.
+  int? get pickedServerId => _pickedId;
+  int? _pickedId;
+
+  /// Where the pick is, when it was one of [locations]. The place stays on
+  /// the list until its link is here ([_keepingPicked]).
+  ServerLocation? _pickedPlace;
+
+  /// Whether the pick is not the selection only because no answer has
+  /// brought its server yet, so another server stands in for it. The answer
+  /// that brings it selects it ([_adoptConfigs]), unless the user or a
+  /// connect has moved the selection since ([select]).
+  bool _pickWaits = false;
+
+  /// Whether this run knows the pick: read from the phone, or changed by
+  /// the user since. What is read later then changes nothing.
+  bool _pickKnown = false;
+
+  /// Whether [server] is the user's pick ([pickedServerId]), as the servers
+  /// screen marks it. Never before an answer had a field of an offer
+  /// ([_offered]): until then the screen works as it did before there were
+  /// any.
+  bool isPicked(Server server) =>
+      _offered && server.serverId != null && server.serverId == _pickedId;
 
   /// A spent allowance that has refilled by its reset time while the
   /// backend could not be asked reads as refilled: nothing used, nothing
@@ -222,6 +312,20 @@ class DedicatedState extends ChangeNotifier {
   /// (DeviceService.registerFirst). Cleared by [reset].
   bool _answered = false;
 
+  /// The last answer taken up, so the next one can keep a server of it
+  /// ([_keepingPicked]). With the servers it was given that way.
+  DedicatedConfigs? _answer;
+
+  /// The last run of [pickLocation], until it ends, and the one whose place
+  /// the backend said no to ([PickAnswer.no]). A run counts only while its
+  /// place is the pick, so any newer pick ends it.
+  Object? _asking;
+  Object? _refused;
+
+  /// The pick the call for the servers named that is on its way, or that
+  /// ended last.
+  int? _named;
+
   /// Bumped by [reset]. An answer that arrives for an earlier generation
   /// belongs to an account that was deleted meanwhile, and is dropped.
   int _generation = 0;
@@ -281,6 +385,7 @@ class DedicatedState extends ChangeNotifier {
   Future<void>? _refreshing;
 
   Future<void> _refresh(bool? viaTunnel) async {
+    _named = null;
     // While an account deletion runs, no request goes out: one for the old
     // device id would get a 404, register it again and provision servers
     // for it that this phone could never name or delete.
@@ -305,15 +410,25 @@ class DedicatedState extends ChangeNotifier {
         // An account deletion started meanwhile: no call for the old id.
         if (generation != _generation || _forgetting) return;
       }
-      final result = fetch != null
+      final deviceId = fetch != null ? '' : await _deviceService.getDeviceId();
+      // Read last, so the call names the pick as it is when it leaves.
+      final asked = _named = _pickedId;
+      // The tile of a place that did not load says it is being asked for.
+      if (asked != null && _byId(asked) == null) notifyListeners();
+      final answer = fetch != null
           ? await fetch(viaTunnel: viaTunnel)
           : await _fetchProvisioning(
-              await _deviceService.getDeviceId(),
+              deviceId,
               viaTunnel: viaTunnel,
+              pickedServerId: asked,
             );
       // The account was deleted while this was on its way.
       if (generation != _generation || _forgetting) return;
       _answered = true;
+      _offered |= answer.hasOffer;
+      final wanted = _asking == null ? null : _pickedId;
+      _hearPick(answer, asked);
+      final result = _keepingPicked(answer, asked, wanted);
       _quota = result.quota;
       _testPoint = result.testPoint;
       _doorPair = result.doorPair;
@@ -326,9 +441,10 @@ class DedicatedState extends ChangeNotifier {
       // allowance refills. The block keeps the network off meanwhile
       // (isBlocked).
       if (!result.quota.blocked) _psiphon = result.psiphon ?? _psiphon;
-      await _adoptConfigs(result.configs, result.paths);
+      await _adoptConfigs(result.configs, result.paths, fresh: true);
       if (generation != _generation) return;
       _adoptPaths(result.paths);
+      _adoptOffer(result);
       _fromSaved = false;
       _lastRefreshFailed = false;
       _lastRefreshErred = false;
@@ -354,7 +470,11 @@ class DedicatedState extends ChangeNotifier {
 
   /// Show the servers an earlier run kept, while none are in memory. Once
   /// per run; [refresh] runs it first.
-  Future<void> restoreSaved() => _restoring ??= _restoreSaved();
+  ///
+  /// The pick is read before them, so the first call for the servers names
+  /// it even when no servers were kept.
+  Future<void> restoreSaved() =>
+      _restoring ??= _readPick().then((_) => _restoreSaved());
 
   Future<void> _restoreSaved() async {
     if (_servers.isNotEmpty || _quota != null) return;
@@ -368,6 +488,9 @@ class DedicatedState extends ChangeNotifier {
       if (generation == _generation) _answered = true;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
+      if (generation == _generation && decoded['offered'] == true) {
+        _offered = true;
+      }
       final at = DateTime.tryParse('${decoded['at']}');
       final body = decoded['body'];
       if (at == null || body is! Map) return;
@@ -393,6 +516,7 @@ class DedicatedState extends ChangeNotifier {
       await _adoptConfigs(saved.configs, saved.paths);
       if (generation != _generation) return;
       _adoptPaths(saved.paths, kept: true);
+      _adoptOffer(saved);
       _fromSaved = true;
       _watchRefill();
       notifyListeners();
@@ -414,9 +538,11 @@ class DedicatedState extends ChangeNotifier {
     // Variant tests are not kept: each is checked once, from the answer
     // that handed it out. The doors' own outbounds are kept with the doors.
     // The google block is not kept either. The backend still sends it for
-    // old builds, and this build reads nothing from it.
+    // old builds, and this build reads nothing from it. Nor is what the
+    // answer said about the pick, which was about that one call.
     final body = {...raw}
       ..remove('psiphon')
+      ..remove('pick')
       ..remove('variant_tests')
       ..remove('variant_test_params')
       ..remove('google');
@@ -427,7 +553,12 @@ class DedicatedState extends ChangeNotifier {
       if (generation != _generation || _forgetting) return;
       await prefs.setString(
         prefSaved,
-        jsonEncode({'at': _now().toUtc().toIso8601String(), 'body': body}),
+        jsonEncode({
+          'at': _now().toUtc().toIso8601String(),
+          // For a launch whose answers have no field of an offer.
+          if (_offered) 'offered': true,
+          'body': body,
+        }),
       );
     } catch (e) {
       debugPrint('DedicatedState: could not keep the servers ($e)');
@@ -448,11 +579,16 @@ class DedicatedState extends ChangeNotifier {
   Future<DedicatedConfigs> _fetchProvisioning(
     String deviceId, {
     bool? viaTunnel,
+    int? pickedServerId,
   }) async {
     final generation = _generation;
     final provision = _provision ?? ConfigService().getDedicatedConfigs;
     try {
-      return await provision(deviceId, viaTunnel: viaTunnel);
+      return await provision(
+        deviceId,
+        viaTunnel: viaTunnel,
+        pickedServerId: pickedServerId,
+      );
     } on ApiException catch (e) {
       if (!e.isNotFound) rethrow;
       // The 404 may be the account deletion that started meanwhile: never
@@ -462,8 +598,116 @@ class DedicatedState extends ChangeNotifier {
       // The connect button can be waiting on this, so it does not wait for
       // the install source too.
       await _deviceService.registerDevice(waitForSource: false);
-      return provision(deviceId, viaTunnel: viaTunnel);
+      return provision(
+        deviceId,
+        viaTunnel: viaTunnel,
+        pickedServerId: pickedServerId,
+      );
     }
+  }
+
+  /// Read the pick an earlier run saved. A pick made meanwhile wins.
+  Future<void> _readPick() async {
+    if (_pickKnown) return;
+    final generation = _generation;
+    try {
+      final prefs = await _prefs();
+      if (_pickKnown || generation != _generation) return;
+      _pickedId = Server.backendId(prefs.get(prefPickedId));
+      _pickWaits = _pickedId != null && prefs.get(prefPickWaits) == true;
+      _pickKnown = true;
+    } catch (e) {
+      debugPrint('DedicatedState: could not read the pick ($e)');
+    }
+  }
+
+  /// Forget the pick when [answer], to a call that named [asked], says this
+  /// device cannot have it. A pick made since the call went out stays.
+  ///
+  /// The server before it that the user had picked too, and that is still
+  /// selected, is the pick again: the one refused never took its place.
+  void _hearPick(DedicatedConfigs answer, int? asked) {
+    if (answer.pick != PickAnswer.no || asked == null) return;
+    if (_pickedId != asked) return;
+    _refused = _asking;
+    final before = _byUser ? _selectedServer?.serverId : null;
+    if (before == null || before == asked) {
+      _forgetPick();
+    } else {
+      _setPick(before);
+    }
+  }
+
+  /// [answer], to a call that named [asked], with the servers the user would
+  /// miss kept as the last answer held them, when it has none of them:
+  ///
+  /// * the pick, unless the answer says no to it. The answer then says
+  ///   later, or nothing, and the links the phone has are still good;
+  /// * the server the tunnel is on, also one the answer says no to;
+  /// * the selected server, when [wanted], the place [pickLocation] is
+  ///   asking for, did not come. So a place that does not load never takes
+  ///   away the one that works. The answers after it can.
+  ///
+  /// The place the user picked stays among the other places for as long as
+  /// its link is not here, so its tile can say so and ask again. Not when
+  /// the answer names that city with another server.
+  ///
+  /// Before an answer had a field of an offer nothing is kept: each answer
+  /// is the whole list. No server is when the allowance is spent, because no
+  /// link may outlast it.
+  DedicatedConfigs _keepingPicked(
+    DedicatedConfigs answer,
+    int? asked,
+    int? wanted,
+  ) {
+    final before = _answer;
+    if (before == null || !_offered) return answer;
+    var result = answer;
+    if (!answer.quota.blocked) {
+      final given = {for (final p in answer.paths) p.serverId};
+      final tunnel = tunnelServerId?.call();
+      final keep = <int>{
+        ?_pickedId,
+        if (wanted != null && !given.contains(wanted))
+          ?_selectedServer?.serverId,
+      };
+      if (answer.pick == PickAnswer.no) keep.remove(asked);
+      if (tunnel != null) keep.add(tunnel);
+      keep.removeAll(given);
+      if (keep.isNotEmpty) result = answer.withServersOf(before, keep);
+    }
+    final place = _pickedPlace;
+    if (place == null ||
+        result.paths.any((p) => p.serverId == place.serverId) ||
+        result.locations.any(place.isSamePlace)) {
+      return result;
+    }
+    return result.withPlace(place);
+  }
+
+  /// Take up which servers of [answer] are spare and which other places it
+  /// names. A server is spare only when every door of it says so. A place
+  /// that has a server in the list is not another place.
+  void _adoptOffer(DedicatedConfigs answer) {
+    _answer = answer;
+    final spare = {
+      for (final p in answer.paths)
+        if (p.spare) p.serverId,
+    };
+    for (final p in answer.paths) {
+      if (!p.spare) spare.remove(p.serverId);
+    }
+    _spares = spare;
+    bool listed(ServerLocation place) =>
+        _servers.any((s) => s.serverId == place.serverId || place.isPlaceOf(s));
+    _locations = [
+      for (final place in answer.locations)
+        if (!listed(place)) place,
+    ];
+    // Picked in an earlier run.
+    _pickedPlace ??= answer.locations
+        .where((l) => l.serverId == _pickedId)
+        .firstOrNull;
   }
 
   /// What a refresh does with the backend's answer, for tests that have
@@ -527,10 +771,15 @@ class DedicatedState extends ChangeNotifier {
   /// door's link, so the path with the same link is that server. With the
   /// id, the server the user chose is known to be the same server as any
   /// of its doors, whatever address each one is dialled at.
+  ///
+  /// [fresh] is true for an answer of this run ([_refresh]). Only one of
+  /// those selects a pick that waits: at a launch the app does not know yet
+  /// which server the tunnel is on.
   Future<void> _adoptConfigs(
-    List<String> configs, [
-    List<DedicatedPath> paths = const [],
-  ]) async {
+    List<String> configs,
+    List<DedicatedPath> paths, {
+    bool fresh = false,
+  }) async {
     _configs = configs;
     final ids = {
       for (final p in paths)
@@ -560,11 +809,45 @@ class DedicatedState extends ChangeNotifier {
     final current = _selectedServer;
     if (current == null) _byUser = _storedIsPick(stored);
     final wanted = current?.id ?? stored?.id;
-    final kept = _servers.where((s) => s.id == wanted).firstOrNull;
-    // A picked server the backend no longer lists is not a pick any more.
-    if (kept == null) _byUser = false;
+    // A picked server is also known by its id on the backend: the id above
+    // is the address its first door reaches, which a later answer can give
+    // another of.
+    final came = fresh ? _pickThatCame() : null;
+    final kept =
+        came ??
+        _servers.where((s) => s.id == wanted).firstOrNull ??
+        (_byUser ? _byId(current?.serverId) ?? _byId(_pickedId) : null);
     _selectedServer = kept ?? _servers.first;
+    if (came != null) {
+      _byUser = true;
+      _persistSelection(came.id, byUser: true);
+      _setPick(_pickedId);
+    } else if (kept == null) {
+      // A picked server that is not listed is not the selection any more. It
+      // stays the pick (pickedServerId), and the stored selection stays too.
+      // The first server stands in for it.
+      if (_byUser && _offered && _pickedId != null) {
+        _setPick(_pickedId, place: _pickedPlace, waits: true);
+      }
+      _byUser = false;
+    }
+    // A pick saved by a build that kept no id for it.
+    final id = kept?.serverId;
+    if (_byUser && _pickedId == null && id != null) _setPick(id);
   }
+
+  /// The pick, when it was not in the list before and is now ([_pickWaits]).
+  /// Null while the tunnel is on another server, because the home card names
+  /// the selection, and while [pickLocation] runs, whose caller selects it.
+  Server? _pickThatCame() {
+    if (!_pickWaits || _asking != null) return null;
+    final tunnel = tunnelServerId?.call();
+    return tunnel == null || tunnel == _pickedId ? _byId(_pickedId) : null;
+  }
+
+  /// The entry of [servers] with the backend's [id]. Null without one.
+  Server? _byId(int? id) =>
+      id == null ? null : _servers.where((s) => s.serverId == id).firstOrNull;
 
   /// The selection an earlier run saved. Its by-user flag is null when the
   /// run was 1.7.0 or older, which saved no flag.
@@ -619,10 +902,110 @@ class DedicatedState extends ChangeNotifier {
     if (!server.isDedicated) return;
     final entry =
         _servers.where((s) => s.sameServerAs(server)).firstOrNull ?? server;
+    // A connect can land on the pick before an answer has selected it
+    // ([_pickWaits]). It is the user's pick all the same.
+    final picked = byUser || (_pickWaits && entry.serverId == _pickedId);
     _selectedServer = entry;
-    _byUser = byUser;
+    _byUser = picked;
+    if (picked) {
+      _setPick(entry.serverId);
+    } else if (_pickWaits) {
+      _setPick(_pickedId, place: _pickedPlace);
+    }
     notifyListeners();
-    _persistSelection(entry.id, byUser: byUser);
+    _persistSelection(entry.id, byUser: picked);
+  }
+
+  /// Give up the user's pick: the next tap keeps the backend's door order,
+  /// and the next call for the servers names no pick. The selection stays
+  /// where it is, and so does a tunnel that is up.
+  void clearPick() {
+    if (_pickedId == null && !_byUser) return;
+    _forgetPick();
+    notifyListeners();
+  }
+
+  /// Make [id] the pick, or with null leave none, and save it. [place] is
+  /// where it is, when its link has not come. [waits] is [_pickWaits].
+  void _setPick(int? id, {ServerLocation? place, bool waits = false}) {
+    _pickedId = id;
+    _pickedPlace = place;
+    _pickWaits = waits;
+    _pickKnown = true;
+    _write((prefs) async {
+      if (id == null) {
+        await prefs.remove(prefPickedId);
+      } else {
+        await prefs.setInt(prefPickedId, id);
+      }
+      if (waits) {
+        await prefs.setBool(prefPickWaits, true);
+      } else {
+        await prefs.remove(prefPickWaits);
+      }
+    });
+  }
+
+  void _forgetPick() {
+    _byUser = false;
+    _setPick(null);
+    // Or the next launch would take the stored selection for a pick.
+    _write((prefs) => prefs.setBool(_prefSelectedByUser, false));
+  }
+
+  /// Whether [place] is the one the user picked. The list can name it with
+  /// another server than the pick by now.
+  bool _isPickedPlace(ServerLocation place) =>
+      place.serverId == _pickedId ||
+      (_pickedPlace?.isSamePlace(place) ?? false);
+
+  /// Whether the link of [place], the user's pick, is being asked for now:
+  /// by [pickLocation], or by any other call that names the pick.
+  bool isAskingFor(ServerLocation place) =>
+      _isPickedPlace(place) &&
+      (_asking != null || (_isLoading && _named == _pickedId));
+
+  /// Whether [place] is on the list of [locations] as the user's pick whose
+  /// link has not come. The pick stays, and [pickLocation] asks again.
+  bool couldNotLoad(ServerLocation place) =>
+      _locations.any(place.isSamePlace) &&
+      _isPickedPlace(place) &&
+      !isAskingFor(place) &&
+      _byId(_pickedId) == null;
+
+  /// Pick [place], one of [locations], and ask for the servers again: the
+  /// answer brings its link. Nothing is selected and no tunnel is touched
+  /// here. The caller moves onto the server this returns.
+  ///
+  /// A call that is already on its way is waited for. The servers are asked
+  /// for again unless that call named this pick too. A pick of another
+  /// server or place meanwhile replaces this one, and so does a second pick
+  /// of the same place.
+  Future<LocationPick> pickLocation(ServerLocation place) async {
+    // The list can name another server for the place by now.
+    final now = _locations.where(place.isSamePlace).firstOrNull ?? place;
+    final id = now.serverId;
+    final asking = _asking = Object();
+    _setPick(id, place: now, waits: true);
+    notifyListeners();
+    bool stands() => identical(_asking, asking) && _pickedId == id;
+    var asked = false;
+    while (_refreshing != null) {
+      await _refreshing;
+      asked = _named == id;
+    }
+    if (stands() && !asked && _byId(id) == null) await refresh();
+    final wanted = stands();
+    if (identical(_asking, asking)) {
+      _asking = null;
+      notifyListeners();
+    }
+    if (identical(_refused, asking)) return const LocationPick.refused();
+    if (!wanted) return const LocationPick.replaced();
+    final server = _byId(id);
+    return server == null
+        ? const LocationPick.notLoaded()
+        : LocationPick.ready(server);
   }
 
   /// The chain of writes of the selection, so that two quick moves land in
@@ -634,14 +1017,18 @@ class DedicatedState extends ChangeNotifier {
   /// Not awaited by the caller: failing to persist the choice costs the
   /// next launch its starting server, which is not worth blocking the move
   /// on.
-  void _persistSelection(String id, {required bool byUser}) {
-    selectionWritten = selectionWritten.then((_) async {
-      try {
-        final prefs = await _prefs();
+  void _persistSelection(String id, {required bool byUser}) =>
+      _write((prefs) async {
         await prefs.setString(_prefSelectedId, id);
         await prefs.setBool(_prefSelectedByUser, byUser);
+      });
+
+  void _write(Future<void> Function(SharedPreferences prefs) body) {
+    selectionWritten = selectionWritten.then((_) async {
+      try {
+        await body(await _prefs());
       } catch (_) {
-        // The selection still holds for this run.
+        // The choice still holds for this run.
       }
     });
   }
@@ -659,7 +1046,7 @@ class DedicatedState extends ChangeNotifier {
     }
   }
 
-  /// Measure every one of this device's servers, one at a time.
+  /// Measure every server the screen lists ([shownServers]), one at a time.
   ///
   /// One at a time. [PingService.pingAllServers] says why.
   Future<void> pingAll() async {
@@ -668,7 +1055,7 @@ class DedicatedState extends ChangeNotifier {
     notifyListeners();
     try {
       await _pingService.pingAllServers(
-        _servers,
+        shownServers,
         onBeforePing: (id) {
           _pinging.add(id);
           notifyListeners();
@@ -776,6 +1163,14 @@ class DedicatedState extends ChangeNotifier {
     DoorOutbounds.adopt(const {});
     _selectedServer = null;
     _byUser = false;
+    _pickedId = null;
+    _pickedPlace = null;
+    _pickWaits = false;
+    _pickKnown = true;
+    _answer = null;
+    _spares = const {};
+    _locations = const [];
+    _offered = false;
     _quota = null;
     _doorPair = null;
     _variantTests = const [];
@@ -793,4 +1188,35 @@ class DedicatedState extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
   }
+}
+
+/// How a pick of a place that was not in the list ended
+/// ([DedicatedState.pickLocation]).
+class LocationPick {
+  /// The answer brought the server.
+  const LocationPick.ready(Server this.server)
+    : replaced = false,
+      refused = false;
+
+  /// No answer, or one without the server. The pick stays.
+  const LocationPick.notLoaded()
+    : server = null,
+      replaced = false,
+      refused = false;
+
+  /// This device cannot have the server, and it is not the pick any more.
+  const LocationPick.refused()
+    : server = null,
+      replaced = false,
+      refused = true;
+
+  /// The user picked again meanwhile.
+  const LocationPick.replaced()
+    : server = null,
+      replaced = true,
+      refused = false;
+
+  final Server? server;
+  final bool replaced;
+  final bool refused;
 }

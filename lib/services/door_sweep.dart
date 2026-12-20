@@ -98,6 +98,11 @@ class DoorSweep {
         (platform == TargetPlatform.iOS && iosChecksAroundTunnel);
   }
 
+  /// The backend's id of the server the tunnel is on now, or null
+  /// (VpnService.tunnelServerId). Read as each check begins, for its report
+  /// ([ProbeResult.tunnelServerId]). Whoever makes the sweep sets it.
+  int? Function()? tunnelServerId;
+
   final DoorReader _read;
   final InternetCheck _internet;
   final VpnEventReporter _reporter;
@@ -185,6 +190,7 @@ class DoorSweep {
 
   Future<ProbeResult> _one(Server path, {Duration? timeout}) async {
     final started = DateTime.now();
+    final tunnel = tunnelServerId?.call();
     DoorOutcome reading;
     try {
       reading = await _read(path).timeout(timeout ?? probeTimeout);
@@ -202,6 +208,7 @@ class DoorSweep {
       phase: reading.phase,
       timeline: reading.timeline ?? CheckTimeline(began: started),
       doorKey: ConnectTrace.doorKey(path),
+      tunnelServerId: tunnel,
       // What the check dialled with: the probe applies the same split.
       strategy: VlessLink.strategy(TlsFragment.apply(path.connectionUri)),
     );
