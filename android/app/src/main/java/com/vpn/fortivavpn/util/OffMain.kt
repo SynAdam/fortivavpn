@@ -64,7 +64,8 @@ class OffMain(
     companion object {
         private val main by lazy { Handler(Looper.getMainLooper()) }
 
-        private fun thread(name: String) = OffMain(
+        /** An instance with a thread of its own, named [name]. */
+        internal fun thread(name: String) = OffMain(
             Executors.newSingleThreadExecutor { task -> Thread(task, name).apply { isDaemon = true } },
             { main.post(it) },
         )

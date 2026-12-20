@@ -2,7 +2,8 @@ import 'dart:io' show Platform;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter/services.dart'
+    show EventChannel, MissingPluginException;
 
 import 'tunnel_channels.dart';
 
@@ -16,19 +17,18 @@ import 'tunnel_channels.dart';
 /// "networkTypes" reads the same values off the main thread
 /// (MainActivity.networkTypes). Every other platform asks connectivity_plus.
 ///
-/// connectivity_plus's onConnectivityChanged is still used. Its network
-/// callbacks run off the main thread, but the plugin reads the network on
-/// the main thread when Dart starts listening, and again 500 ms after a
-/// network is lost (ConnectivityBroadcastReceiver in connectivity_plus
-/// 7.3.1).
+/// The same goes for the changes ([changes]): connectivity_plus's
+/// onConnectivityChanged reads the network on the main thread when Dart
+/// starts listening, and again 500 ms after a network is lost
+/// (ConnectivityBroadcastReceiver in connectivity_plus 7.3.1).
 abstract final class NetworkTypes {
   /// What checkConnectivity would answer. Throws when the read fails, as
   /// checkConnectivity does.
   ///
-  /// Only the app's own engine (MainActivity) answers the tunnel channel.
-  /// The background engines of the keeper and the message checks do not,
-  /// so there the call finds no handler, and connectivity_plus answers as it
-  /// did before.
+  /// The app's own engine (MainActivity) answers it, and so do the
+  /// background engines of the keeper and the message checks, which answer
+  /// nothing else on the tunnel channel (NetworkTypes.onlyNetworkTypes).
+  /// Where nothing answers, connectivity_plus does.
   static Future<List<ConnectivityResult>> check({
     @visibleForTesting bool? android,
   }) async {
@@ -44,6 +44,26 @@ abstract final class NetworkTypes {
       return Connectivity().checkConnectivity();
     }
   }
+
+  /// What onConnectivityChanged would send: the network types now, then
+  /// again on each change.
+  ///
+  /// On Android only the app's own engine has the stream
+  /// (NetworkWatch.kt). Listened to in another engine, it sends nothing.
+  static Stream<List<ConnectivityResult>> changes({
+    @visibleForTesting bool? android,
+  }) {
+    if (!(android ?? Platform.isAndroid)) {
+      return Connectivity().onConnectivityChanged;
+    }
+    return changesChannel.receiveBroadcastStream().map(
+      (names) => fromNames([for (final name in names as List) '$name']),
+    );
+  }
+
+  /// Shared with NetworkWatch.kt.
+  @visibleForTesting
+  static const changesChannel = EventChannel('fortiva/network/changes');
 
   /// The plugin's own reading of the names (parseConnectivityResults):
   /// a name it does not know is `none`.

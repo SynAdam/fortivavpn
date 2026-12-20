@@ -72,7 +72,7 @@ import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     private val TAG = "FortivaVPN"
-    private val CHANNEL = "fortiva/tunnel"
+    private val CHANNEL = NetworkTypes.TUNNEL_CHANNEL
 
     // Pending connection state for permission flow
     private var pendingConnectLink: String? = null
@@ -2287,21 +2287,7 @@ class MainActivity : FlutterActivity() {
      * network: "none" without one or without internet, else its
      * transports. See NetworkTypes.
      */
-    private fun networkTypes(): List<String> {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        fun has(transport: Int) = caps?.hasTransport(transport) == true
-        return NetworkTypes.names(
-            internet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
-            wifi = has(NetworkCapabilities.TRANSPORT_WIFI) || has(NetworkCapabilities.TRANSPORT_WIFI_AWARE),
-            ethernet = has(NetworkCapabilities.TRANSPORT_ETHERNET),
-            vpn = has(NetworkCapabilities.TRANSPORT_VPN),
-            cellular = has(NetworkCapabilities.TRANSPORT_CELLULAR),
-            bluetooth = has(NetworkCapabilities.TRANSPORT_BLUETOOTH),
-            satellite = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
-                has(NetworkCapabilities.TRANSPORT_SATELLITE),
-        )
-    }
+    private fun networkTypes(): List<String> = NetworkTypes.read(this)
 
     private fun isVpnActive(): Boolean = AppEngine.vpnActive(this)
 }

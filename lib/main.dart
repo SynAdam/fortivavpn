@@ -4,7 +4,6 @@
 
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -41,6 +40,7 @@ import 'services/delivery_log.dart';
 import 'services/door_refresh.dart';
 import 'services/door_sweep.dart';
 import 'services/log_privacy.dart';
+import 'services/network_types.dart';
 import 'services/play_signature.dart';
 import 'services/report_schedule.dart';
 import 'services/size_probe.dart';
@@ -225,7 +225,7 @@ class FortivaVpnApp extends StatelessWidget {
             communityChecks: ctx.read<CommunityChecks>(),
             // A tap that waits to try again tries at once when the phone
             // moves to another network, or gets one back.
-            networkChanges: () => Connectivity().onConnectivityChanged.asyncMap(
+            networkChanges: () => NetworkTypes.changes().asyncMap(
               (_) => ConnectFlow.currentNetworkKey(),
             ),
             doorPair: () => ctx.read<DedicatedState>().doorPair,

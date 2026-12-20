@@ -82,4 +82,53 @@ void main() {
       throwsA(isA<PlatformException>()),
     );
   });
+
+  test('on Android the changes come from the app\'s own stream, not connectivity_plus', () async {
+    const plugin = EventChannel(
+      'dev.fluttercommunity.plus/connectivity_status',
+    );
+    var pluginListens = 0;
+    messenger.setMockStreamHandler(
+      plugin,
+      MockStreamHandler.inline(onListen: (_, events) => pluginListens++),
+    );
+    addTearDown(() => messenger.setMockStreamHandler(plugin, null));
+    messenger.setMockStreamHandler(
+      NetworkTypes.changesChannel,
+      MockStreamHandler.inline(
+        onListen: (_, events) {
+          // The network now, then a change, as the plugin sends them.
+          events.success(['wifi']);
+          events.success(['mobile', 'vpn']);
+          events.endOfStream();
+        },
+      ),
+    );
+    addTearDown(
+      () => messenger.setMockStreamHandler(NetworkTypes.changesChannel, null),
+    );
+    expect(await NetworkTypes.changes(android: true).toList(), [
+      [ConnectivityResult.wifi],
+      [ConnectivityResult.mobile, ConnectivityResult.vpn],
+    ]);
+    expect(pluginListens, 0);
+  });
+
+  test('the changes stream reads names it does not know as none', () async {
+    messenger.setMockStreamHandler(
+      NetworkTypes.changesChannel,
+      MockStreamHandler.inline(
+        onListen: (_, events) {
+          events.success(['lora']);
+          events.endOfStream();
+        },
+      ),
+    );
+    addTearDown(
+      () => messenger.setMockStreamHandler(NetworkTypes.changesChannel, null),
+    );
+    expect(await NetworkTypes.changes(android: true).toList(), [
+      [ConnectivityResult.none],
+    ]);
+  });
 }

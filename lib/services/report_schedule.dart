@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+
+import 'network_types.dart';
 
 /// When the reports waiting on the phone get another try, besides the
 /// moments that already send them: a cold start, a new event, a late
@@ -57,7 +58,7 @@ class ReportSchedule {
 
   static Stream<Object?> _connectivityChanges() {
     try {
-      return Connectivity().onConnectivityChanged;
+      return NetworkTypes.changes();
     } catch (e) {
       debugPrint('ReportSchedule: cannot watch the network: $e');
       return const Stream.empty();

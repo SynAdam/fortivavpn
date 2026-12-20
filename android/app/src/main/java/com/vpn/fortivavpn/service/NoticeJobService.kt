@@ -8,7 +8,9 @@ import android.os.Looper
 import android.util.Log
 import com.vpn.fortivavpn.MainActivity
 import com.vpn.fortivavpn.handler.LocalSocks
+import com.vpn.fortivavpn.handler.NetworkTypes
 import com.vpn.fortivavpn.handler.SettingsManager
+import com.vpn.fortivavpn.util.FlutterFonts
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -56,7 +58,9 @@ class NoticeJobService : JobService() {
             val loader = FlutterInjector.instance().flutterLoader()
             loader.startInitialization(applicationContext)
             loader.ensureInitializationCompleteAsync(applicationContext, null, main) {
-                start(loader.findAppBundlePath())
+                // Off the main thread until Dart can run without waiting
+                // there for the fonts (FlutterFonts).
+                FlutterFonts.ready { start(loader.findAppBundlePath()) }
             }
         } catch (e: Exception) {
             Log.e(TAG, "could not load Flutter", e)
@@ -74,6 +78,10 @@ class NoticeJobService : JobService() {
             engine = started
             MethodChannel(started.dartExecutor.binaryMessenger, CHANNEL)
                 .setMethodCallHandler(::handle)
+            // The network type its events are reported with, read off the
+            // main thread (NetworkTypes.onlyNetworkTypes).
+            MethodChannel(started.dartExecutor.binaryMessenger, NetworkTypes.TUNNEL_CHANNEL)
+                .setMethodCallHandler(NetworkTypes.onlyNetworkTypes(applicationContext))
             started.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(bundlePath, ENTRY_LIBRARY, ENTRY_FUNCTION),
             )

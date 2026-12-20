@@ -88,12 +88,28 @@ object NoticeJobs {
      */
     fun ensureScheduled(context: Context) {
         val app = context.applicationContext ?: context
+        inBackground {
+            schedulePeriodic(app)
+            if (NoticeNotifier.allowed(app)) armAlarm(app, replace = false)
+        }
+    }
+
+    /**
+     * Runs [work] on the thread of [ensureScheduled], then [done], on that
+     * thread too, whether [work] threw or not. For the callers on a main
+     * thread: everything here is binder calls. The wake-up alarm's receiver
+     * (NoticeWakeReceiver) read the VPN networks (VpnSlot) and the jobs on
+     * its main thread, and Google Play's ANR reports for 2.4.2 show a
+     * broadcast of that alarm timing out.
+     */
+    fun inBackground(done: () -> Unit = {}, work: () -> Unit) {
         scheduling.execute {
             try {
-                schedulePeriodic(app)
-                if (NoticeNotifier.allowed(app)) armAlarm(app, replace = false)
+                work()
             } catch (e: Exception) {
                 Log.e(TAG, "could not set the checks", e)
+            } finally {
+                done()
             }
         }
     }
@@ -290,8 +306,11 @@ object NoticeJobs {
     private val tick = object : Runnable {
         override fun run() {
             // No check whose notification nobody would see; the app checks
-            // for itself when it is opened.
-            tickContext?.let { if (NoticeNotifier.allowed(it)) runSoon(it) }
+            // for itself when it is opened. Binder calls, so not on the
+            // tunnel's main thread.
+            tickContext?.let { context ->
+                inBackground { if (NoticeNotifier.allowed(context)) runSoon(context) }
+            }
             ticker.postDelayed(this, TICK_MS)
         }
     }

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.vpn.fortivavpn.handler.NetworkWatch
 import com.vpn.fortivavpn.handler.TunnelProbe
 import com.vpn.fortivavpn.service.StatsPayload
 import com.vpn.fortivavpn.service.VpnSlot
@@ -186,6 +187,10 @@ object AppEngine {
             override fun onEngineWillDestroy() = ended()
         })
         EventChannel(started.dartExecutor.binaryMessenger, EVENT_CHANNEL).setStreamHandler(statusStream)
+        // In place of connectivity_plus's onConnectivityChanged, which reads
+        // on the main thread (NetworkWatch).
+        EventChannel(started.dartExecutor.binaryMessenger, NetworkWatch.CHANNEL)
+            .setStreamHandler(NetworkWatch(appContext))
         engine = started
         return started
     }
