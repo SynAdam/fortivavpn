@@ -189,8 +189,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Before Flutter can ask for a door check: see DoorChecks.
-        DoorChecks.prepare(applicationContext)
+        // Loads nothing: the door checks are prepared after the first frame
+        // (onFlutterUiDisplayed), or at the first check. See DoorChecks.
+        DoorChecks.know(applicationContext)
         // Read before super.onCreate, which can set it from a saved state
         // that never holds it, and which can evict an older activity.
         val handlesBack = AppEngine.frameworkHandlesBack
@@ -204,6 +205,17 @@ class MainActivity : FlutterActivity() {
         // Not when the system brings the activity back from its saved state:
         // the notification was tapped before, and its message was opened then.
         if (savedInstanceState == null) noteOpenedNotice(intent)
+    }
+
+    /**
+     * Flutter's frame is on screen, so the start Android measures is over.
+     * Now the door checks may load the core (DoorChecks.prepare). Runs for
+     * every activity that shows the engine; only the first call in a
+     * process does anything.
+     */
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        DoorChecks.prepare()
     }
 
     override fun onNewIntent(intent: Intent) {

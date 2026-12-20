@@ -17,17 +17,28 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
  *
  * The core sees those sockets through a system dialer it swaps in once, and
  * that swap is not safe while another check is dialling. So it is done on
- * a background thread when the activity starts, before Flutter can ask for
- * any check, and every core call in this process waits for it
- * ([awaitReady]). It is done only when the backend's last connection data
- * settings, saved by the Flutter side, turned timed checks on: otherwise the
- * core is not loaded early and every check runs as before.
+ * a background thread once the app's first frame is on screen, or at the
+ * first core call if that comes sooner, and every core call in this process
+ * waits for it ([awaitReady]). It is done only when the backend's last
+ * connection data settings, saved by the Flutter side, turned timed checks
+ * on: otherwise the core is not loaded early and every check runs as before.
+ *
+ * Not in the activity's onCreate, where it was up to 2.5.0. The swap loads
+ * the 47 MB core and starts the Go runtime, and the backend turns timed
+ * checks on for every phone, so every launch did that while Flutter
+ * started. On a TV box or a phone with four slow cores the two fought for
+ * the CPU, and Android counts a start as slow until the first frame: in
+ * Google Play's numbers for 2.4.2, 31% of TV users a day had a slow cold
+ * start, against 7% on phones. Go threads of this preparation are in 24 of
+ * the 36 user-perceived 2.3.0 TV ANRs (#485). Nothing on screen can ask
+ * for a check before the first frame anyway.
  *
  * A run that started with no such setting, as a fresh install's first run
  * does, turns the timed check on as soon as Flutter adopts settings that ask
  * for it ([prepareLater]). Every core call holds [gate] for reading
- * ([usingCore]) and the late swap holds it for writing, so it waits for the
- * checks already dialling and holds back new ones until it is done.
+ * ([usingCore]) and the swap holds it for writing, so it waits for the
+ * checks already dialling and holds back new ones until it is done. The
+ * dialer is swapped at most once per run, whichever asks first.
  *
  * Nothing here runs in the tunnel's process.
  */
@@ -43,15 +54,19 @@ object DoorChecks {
      * under a second; this only keeps a stuck one from holding checks. */
     private const val READY_WAIT_MS = 5_000L
 
+    /** The app's context, from the activity ([know]). Null in a process that
+     * never showed the activity, where nothing is prepared. */
+    @Volatile private var app: Context? = null
+
     @Volatile private var started = false
-    private val ready = CountDownLatch(1)
+    @Volatile private var ready = CountDownLatch(1)
 
     /** Whether the timed check can run in this process. */
     @Volatile var timed = false
         private set
 
     /** Held for reading by every core call in this process, for writing by
-     * the late swap. Fair, so new checks do not pass a waiting swap. */
+     * the swap. Fair, so new checks do not pass a waiting swap. */
     private val gate = ReentrantReadWriteLock(true)
 
     /** Whether a late swap was asked for in this run. */
@@ -60,57 +75,82 @@ object DoorChecks {
     /** The swap itself. Tests put something else here. */
     internal var swapDialer: () -> Unit = { Fortivacore.prepareDoorChecks() }
 
-    /** Starts the preparation when the saved settings ask for timed checks.
-     * Call from the activity's onCreate. Later calls do nothing. The saved
-     * settings are read on the preparation's own thread: the first read of
-     * Flutter's preferences file parses all of it, and the main thread must
-     * not wait for that. */
+    /** The saved `connection_data` block. Tests put something else here. */
+    internal var savedSetting: (Context) -> String? = { context ->
+        context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            .getString(SETTINGS_KEY, null)
+    }
+
+    /** Remembers the app, so [prepare] and the first core call can start the
+     * preparation. Call from the activity's onCreate. Loads nothing. */
+    fun know(context: Context) {
+        if (app == null) app = context.applicationContext
+    }
+
+    /**
+     * Starts the preparation when the saved settings, or Flutter in this run
+     * ([prepareLater]), ask for timed checks. Called once the app's first
+     * frame is on screen (MainActivity.onFlutterUiDisplayed), and by the
+     * first core call ([awaitReady]) if that comes sooner. Later calls do
+     * nothing, and so does a call before [know]. The saved settings are read
+     * on the preparation's own thread: the first read of Flutter's
+     * preferences file parses all of it, and the main thread must not wait
+     * for that.
+     */
     @Synchronized
-    fun prepare(context: Context) {
+    fun prepare() {
         if (started) return
+        val context = app ?: return
         started = true
-        val app = context.applicationContext
+        val done = ready
         Thread({
             try {
-                val wanted = savedSettingWantsTimed(
-                    app.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-                        .getString(SETTINGS_KEY, null)
-                )
-                if (wanted) {
-                    Fortivacore.prepareDoorChecks()
-                    timed = true
-                }
+                if (later || savedSettingWantsTimed(savedSetting(context))) swapOnce()
             } catch (t: Throwable) {
                 Log.w(TAG, "[doors] the timed check could not be prepared", t)
             } finally {
-                ready.countDown()
+                done.countDown()
             }
         }, "door-checks-prepare").start()
     }
 
     /**
-     * Turn the timed check on now, in a run that started without it. Flutter
+     * Turn the timed check on in a run that started without it. Flutter
      * calls this when it adopts the backend's connection data settings with
-     * timed checks on (prepareTimedChecks). The swap waits on its own thread
-     * for the checks already dialling and holds back new ones while it runs,
-     * so no check dials while the dialer changes. Asked once per run; a run
-     * that has the timed check already does nothing.
+     * timed checks on (prepareTimedChecks), which it does at every start once
+     * it has read the saved settings, often before the first frame. Before
+     * the preparation has started, it is left to [prepare], so the core is
+     * still not loaded while the app starts. After, the swap waits on its own
+     * thread for the checks already dialling and holds back new ones while it
+     * runs, so no check dials while the dialer changes. Asked once per run; a
+     * run that has the timed check already does nothing.
      */
     @Synchronized
     fun prepareLater() {
         if (timed || later) return
         later = true
+        if (!started && app != null) return
         Thread({
-            gate.writeLock().lock()
             try {
-                swapDialer()
-                timed = true
+                swapOnce()
             } catch (t: Throwable) {
                 Log.w(TAG, "[doors] the timed check could not be prepared later", t)
-            } finally {
-                gate.writeLock().unlock()
             }
         }, "door-checks-prepare-later").start()
+    }
+
+    /** Swaps the dialer, unless it already is. Both ways in can run at once:
+     * the write lock puts them one after the other, and the second finds
+     * [timed] set. */
+    private fun swapOnce() {
+        gate.writeLock().lock()
+        try {
+            if (timed) return
+            swapDialer()
+            timed = true
+        } finally {
+            gate.writeLock().unlock()
+        }
     }
 
     /** Run [block], a call into the core, once the preparation is done and
@@ -129,7 +169,14 @@ object DoorChecks {
     internal fun forgetForTests() {
         timed = false
         later = false
+        started = false
+        app = null
+        ready = CountDownLatch(1)
         swapDialer = { Fortivacore.prepareDoorChecks() }
+        savedSetting = { context ->
+            context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+                .getString(SETTINGS_KEY, null)
+        }
     }
 
     /** The reading of a timed check that gave no answer within the wait:
@@ -137,9 +184,11 @@ object DoorChecks {
     fun noAnswer(timeoutMs: Long): Map<String, Any?> =
         mapOf("timed" to true, "ms" to -1L, "error" to "no answer in $timeoutMs ms")
 
-    /** Waits until the preparation is done, when one was started. Every
-     * core call in this process goes through here first. */
+    /** Waits until the preparation is done, and starts it if the first frame
+     * has not come yet. Every core call in this process goes through here
+     * first. Returns at once in a process that never showed the activity. */
     fun awaitReady() {
+        if (!started) prepare()
         if (!started) return
         try {
             ready.await(READY_WAIT_MS, TimeUnit.MILLISECONDS)

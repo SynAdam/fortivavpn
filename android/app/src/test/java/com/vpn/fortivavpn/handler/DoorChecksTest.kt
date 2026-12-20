@@ -1,11 +1,14 @@
 package com.vpn.fortivavpn.handler
 
+import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Test
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -159,5 +162,120 @@ class DoorChecksTest {
         val began = System.nanoTime()
         DoorChecks.awaitReady()
         assertTrue(System.nanoTime() - began < 1_000_000_000L)
+    }
+
+    /** A context that only hands itself back, as the activity's would. */
+    private fun context(): Context {
+        val context = mock<Context>()
+        whenever(context.applicationContext).thenReturn(context)
+        return context
+    }
+
+    /** Settings saved with timed checks on, and a swap that counts. */
+    private fun timedSaved(swaps: AtomicInteger, swapped: CountDownLatch) {
+        DoorChecks.savedSetting = { """{"timed_checks":true}""" }
+        DoorChecks.swapDialer = {
+            swaps.incrementAndGet()
+            swapped.countDown()
+        }
+    }
+
+    @Test
+    fun `the activity's start loads nothing, the first frame prepares`() {
+        val swaps = AtomicInteger()
+        val swapped = CountDownLatch(1)
+        timedSaved(swaps, swapped)
+
+        DoorChecks.know(context())
+        // Nothing is loaded while the app starts.
+        assertFalse(swapped.await(200, TimeUnit.MILLISECONDS))
+
+        DoorChecks.prepare()
+        assertTrue(swapped.await(2, TimeUnit.SECONDS))
+        DoorChecks.awaitReady()
+        assertTrue(DoorChecks.timed)
+
+        // A later activity's first frame changes nothing.
+        DoorChecks.prepare()
+        Thread.sleep(100)
+        assertEquals(1, swaps.get())
+    }
+
+    @Test
+    fun `a check before the first frame starts the preparation and waits for it`() {
+        val swaps = AtomicInteger()
+        val swapped = CountDownLatch(1)
+        timedSaved(swaps, swapped)
+        DoorChecks.know(context())
+
+        val sawTimed = DoorChecks.usingCore { DoorChecks.timed }
+        assertTrue(sawTimed)
+        assertEquals(1, swaps.get())
+    }
+
+    @Test
+    fun `flutter asking before the first frame does not load the core early`() {
+        val swaps = AtomicInteger()
+        val swapped = CountDownLatch(1)
+        // A fresh install: nothing saved yet, Flutter asks in this run.
+        DoorChecks.savedSetting = { null }
+        DoorChecks.swapDialer = {
+            swaps.incrementAndGet()
+            swapped.countDown()
+        }
+        DoorChecks.know(context())
+
+        DoorChecks.prepareLater()
+        assertFalse(swapped.await(200, TimeUnit.MILLISECONDS))
+        assertFalse(DoorChecks.timed)
+
+        // The first frame does the swap Flutter asked for.
+        DoorChecks.prepare()
+        assertTrue(swapped.await(2, TimeUnit.SECONDS))
+        DoorChecks.awaitReady()
+        assertTrue(DoorChecks.timed)
+        assertEquals(1, swaps.get())
+    }
+
+    @Test
+    fun `the saved settings and flutter asking at once swap the dialer once`() {
+        val swaps = AtomicInteger()
+        val swapped = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        DoorChecks.savedSetting = { """{"timed_checks":true}""" }
+        DoorChecks.swapDialer = {
+            swaps.incrementAndGet()
+            swapped.countDown()
+            release.await(2, TimeUnit.SECONDS)
+        }
+        DoorChecks.know(context())
+
+        DoorChecks.prepare()
+        assertTrue(swapped.await(2, TimeUnit.SECONDS))
+        // Flutter asks while the first swap is still running.
+        DoorChecks.prepareLater()
+        release.countDown()
+        DoorChecks.awaitReady()
+        Thread.sleep(200)
+        assertTrue(DoorChecks.timed)
+        assertEquals(1, swaps.get())
+    }
+
+    @Test
+    fun `without saved settings the first frame loads nothing`() {
+        val swaps = AtomicInteger()
+        val swapped = CountDownLatch(1)
+        DoorChecks.savedSetting = { """{"network_keys":true}""" }
+        DoorChecks.swapDialer = {
+            swaps.incrementAndGet()
+            swapped.countDown()
+        }
+        DoorChecks.know(context())
+
+        DoorChecks.prepare()
+        DoorChecks.awaitReady()
+        assertFalse(swapped.await(100, TimeUnit.MILLISECONDS))
+        assertFalse(DoorChecks.timed)
+        assertEquals(7, DoorChecks.usingCore { 7 })
     }
 }
