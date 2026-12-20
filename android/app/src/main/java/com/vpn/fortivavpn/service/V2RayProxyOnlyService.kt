@@ -21,6 +21,12 @@ class V2RayProxyOnlyService : Service(), ServiceControl {
      */
     override fun onCreate() {
         super.onCreate()
+        // The notification before the core loads, as in V2RayVpnService.
+        try {
+            NotificationService.showStartingNotification(this)
+        } catch (e: Exception) {
+            // onStartCommand shows it again, as it did before.
+        }
         V2RayServiceManager.serviceControl = SoftReference(this)
     }
 

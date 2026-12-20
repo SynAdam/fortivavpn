@@ -106,6 +106,14 @@ class V2RayVpnService : VpnService(), ServiceControl {
     private lateinit var process: Process
 
     /**
+     * The newest start Android has handed this service (onStartCommand's
+     * startId). A stop that is not one start's own stops the service only
+     * while no newer start waits (see [stopV2Ray]).
+     */
+    @Volatile
+    private var lastStartId = 0
+
+    /**
      * The step the running start has reached (StartFailure.STEP_*), for a
      * start that throws ([crashed]). Only the start holding startLock
      * writes it.
@@ -173,6 +181,20 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
     override fun onCreate() {
         super.onCreate()
+        // The notification first. The last line here is the first use of
+        // V2RayServiceManager in this process, which loads the 47 MB Go
+        // core, starts the Go runtime and stages the geo databases. Up to
+        // 2.5.0 the notification waited for all of that, in onStartCommand,
+        // and on slow phones and TVs that took longer than Android allows a
+        // service started with startForegroundService(): Google Play's ANR
+        // reports for 2.4.2 show the main thread in V2RayServiceManager's
+        // class initializer and in Utils.userAssetPath.
+        try {
+            NotificationService.showStartingNotification(this)
+        } catch (e: Exception) {
+            // onStartCommand shows it again, as it did before.
+            Log.w(AppConfig.TAG, "[VpnService] no notification in onCreate: ${e.javaClass.simpleName}")
+        }
         val policy = StrictMode.ThreadPolicy.Builder().permitAll().build()
         StrictMode.setThreadPolicy(policy)
         V2RayServiceManager.serviceControl = SoftReference(this)
@@ -236,7 +258,9 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(AppConfig.TAG, "[VpnService] onStartCommand called")
+        lastStartId = startId
         // Must call startForeground() quickly after startForegroundService().
+        // A start of a service that already runs gets no onCreate.
         NotificationService.showStartingNotification(this)
 
         // Only a start the user tapped for may take the slot, because
@@ -252,7 +276,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
                 AppConfig.MSG_STATE_START_FAILURE,
                 StartFailure.message(StartFailure.STEP_CONSENT, StartFailure.NOT_PREPARED),
             )
-            stopSelf()
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         Log.d(AppConfig.TAG, "[VpnService] VPN permission OK (tap: $takeSlot)")
@@ -321,7 +345,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             PsiphonSession.forgetOrphan(orphan)
             if (stoppedOrReplaced(gen)) return
             failed(StartFailure.STEP_SESSION, StartFailure.ORPHAN_PROFILE)
-            stopSelf()
+            stopSelfResult(startId)
             return
         }
 
@@ -342,7 +366,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
                 if (stoppedOrReplaced(gen)) return
                 PsiphonSession.forget(active.guid)
                 failed(StartFailure.STEP_SESSION, StartFailure.SESSION_ERROR)
-                stopSelf()
+                stopSelfResult(startId)
                 return
             }
             prepared
@@ -357,7 +381,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             if (stoppedOrReplaced(gen)) return
             psiphon?.let { PsiphonSession.forget(it.guid) }
             failed(StartFailure.STEP_CORE, coreFailure)
-            stopSelf()
+            stopSelfResult(startId)
             return
         }
         Log.d(AppConfig.TAG, "[VpnService] Step 1 OK: core started")
@@ -796,15 +820,23 @@ class V2RayVpnService : VpnService(), ServiceControl {
         try {
             val proBuilder = ProcessBuilder(cmd)
             proBuilder.redirectErrorStream(true)
-            process = proBuilder
+            val started = proBuilder
                 .directory(applicationContext.filesDir)
                 .start()
-            
-            // Log tun2socks output in a separate thread
+            process = started
+
+            // Log tun2socks output in a separate thread. It watches the
+            // process it was started for, never the field: a new start
+            // replaces the field while this one is still draining the old
+            // process. Up to 2.5.0 it read the field, so after the old
+            // process ended it could ask the new one, still running, for its
+            // exit code: IllegalThreadStateException on this thread, which
+            // ended the tunnel's process. Google Play shows it for 2.4.2. It
+            // also started a third tun2socks beside the new one.
             Thread {
                 Log.i(AppConfig.TAG, "📡 TUN2SOCKS output monitor started")
                 try {
-                    process.inputStream.bufferedReader().useLines { lines ->
+                    started.inputStream.bufferedReader().useLines { lines ->
                         lines.forEach { line ->
                             // Log all tun2socks output with UDP marker if relevant
                             if (line.contains("udp", ignoreCase = true)) {
@@ -817,14 +849,16 @@ class V2RayVpnService : VpnService(), ServiceControl {
                 } catch (e: Exception) {
                     Log.e(AppConfig.TAG, "TUN2SOCKS output read error: ${e.message}")
                 }
-                
-                process.waitFor()
-                val exitCode = process.exitValue()
-                Log.i(AppConfig.TAG, "🛑 TUN2SOCKS exited with code: $exitCode")
-                
-                if (isRunning) {
-                    Log.i(AppConfig.TAG, "🔄 TUN2SOCKS restart triggered")
-                    runTun2socks()
+
+                try {
+                    val exitCode = started.waitFor()
+                    Log.i(AppConfig.TAG, "🛑 TUN2SOCKS exited with code: $exitCode")
+                    if (Tun2socksWatch.restart(tunnelUp = isRunning, ended = started, current = process)) {
+                        Log.i(AppConfig.TAG, "🔄 TUN2SOCKS restart triggered")
+                        runTun2socks()
+                    }
+                } catch (e: Exception) {
+                    Log.e(AppConfig.TAG, "TUN2SOCKS monitor failed: ${e.javaClass.simpleName}")
                 }
             }.start()
             
@@ -903,7 +937,20 @@ class V2RayVpnService : VpnService(), ServiceControl {
      * Stops the V2Ray service.
      * @param isForced Whether to force stop the service.
      * @param startId When set, the service stops only if this is still its
-     *   newest start. See [abandoned].
+     *   newest start. See [abandoned]. When not, the newest start this
+     *   service has had takes its place, for the same reason: Android
+     *   ends the app when a service it was asked to start in the
+     *   foreground is stopped before it calls startForeground()
+     *   (RemoteServiceException, "did not then call
+     *   Service.startForeground()", and from Android 12
+     *   ForegroundServiceDidNotStartInTimeException). That happened when a
+     *   stop arrived after the next start was asked for and before that
+     *   start reached onStartCommand. The app's connect asks for a stop,
+     *   waits 500 ms and starts (V2RayServiceManager.startContextService),
+     *   and on a slow phone the stop can come later than that. Up to 2.5.0
+     *   stopSelf() stopped the service whatever waited. Google Play shows
+     *   the crash for 2.4.2, mostly on Android 8.1. Now the start that
+     *   waits keeps the service, and runs.
      */
     private fun stopV2Ray(isForced: Boolean = true, startId: Int? = null) {
 //        val configName = defaultDPreference.getPrefString(PREF_CURR_CONFIG_GUID, "")
@@ -942,7 +989,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             //This can be verified by putting stopself() behind and call stopLoop and startLoop
             //in a row for several times. You will find that later created v2ray core report port in use
             //which means the first v2ray core somehow failed to stop and release the port.
-            if (startId == null) stopSelf() else stopSelfResult(startId)
+            stopSelfResult(startId ?: lastStartId)
 
             try {
                 if (::mInterface.isInitialized) {

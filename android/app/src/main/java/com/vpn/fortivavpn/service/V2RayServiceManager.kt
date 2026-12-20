@@ -93,8 +93,36 @@ object V2RayServiceManager {
             return false
         }
         // The tile and the widget start only on a tap.
-        startContextService(context, takeSlot = true)
-        return true
+        return startUnheard(context, takeSlot = true)
+    }
+
+    /**
+     * [startContextService] for a start that nobody hears an exception from:
+     * the tile, the widget and the notification's restart. True when the
+     * start was asked for.
+     *
+     * Android can refuse the start: a SecurityException on some phones, an
+     * IllegalStateException when the app may not start a service from the
+     * background. Google Play shows the SecurityException for 2.4.2, from
+     * the connect button on a Xiaomi phone on Android 16. The app's own
+     * connect now hears it (MainActivity.startOffMain, since 2.5.0). Here
+     * it ended the tunnel's process, because nothing caught it. Now the
+     * start fails as a start does, so the tile and the widget show off.
+     */
+    private fun startUnheard(context: Context, takeSlot: Boolean): Boolean =
+        try {
+            startContextService(context, takeSlot)
+            true
+        } catch (e: SecurityException) {
+            refused(context, e)
+        } catch (e: IllegalStateException) {
+            refused(context, e)
+        }
+
+    private fun refused(context: Context, e: RuntimeException): Boolean {
+        Log.e(AppConfig.TAG, "[service] Android refused the start: ${e.javaClass.simpleName}")
+        MessageUtil.sendMsg2UI(context, AppConfig.MSG_STATE_START_FAILURE, "")
+        return false
     }
 
     /**
@@ -787,7 +815,7 @@ object V2RayServiceManager {
                     Log.i(AppConfig.TAG, "Restart Service")
                     serviceControl.stopService()
                     Thread.sleep(500L)
-                    startVService(serviceControl.getService())
+                    startUnheard(serviceControl.getService(), takeSlot = false)
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {
