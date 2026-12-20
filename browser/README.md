@@ -234,6 +234,9 @@ To Fortiva's backend:
   `Chrome 131`), the system (`Windows`, `macOS` and so on) and the
   language. Firefox sends these only with the person's leave (below).
 - A Premium key or gift code, when the person types one.
+- The server of the location the person chose, with every call for the
+  proxies while one is chosen (`picked_server_id`), so the backend keeps
+  that location in the list. It is sent with or without the leave below.
 
 Through Fortiva's proxies: every request of the browser that does not go
 direct. The proxies carry the requests and do not store them.
