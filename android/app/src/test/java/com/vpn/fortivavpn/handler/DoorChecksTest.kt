@@ -190,13 +190,13 @@ class DoorChecksTest {
         // Nothing is loaded while the app starts.
         assertFalse(swapped.await(200, TimeUnit.MILLISECONDS))
 
-        DoorChecks.prepare()
+        DoorChecks.startPreparing()
         assertTrue(swapped.await(2, TimeUnit.SECONDS))
         DoorChecks.awaitReady()
         assertTrue(DoorChecks.timed)
 
         // A later activity's first frame changes nothing.
-        DoorChecks.prepare()
+        DoorChecks.startPreparing()
         Thread.sleep(100)
         assertEquals(1, swaps.get())
     }
@@ -230,7 +230,7 @@ class DoorChecksTest {
         assertFalse(DoorChecks.timed)
 
         // The first frame does the swap Flutter asked for.
-        DoorChecks.prepare()
+        DoorChecks.startPreparing()
         assertTrue(swapped.await(2, TimeUnit.SECONDS))
         DoorChecks.awaitReady()
         assertTrue(DoorChecks.timed)
@@ -250,7 +250,7 @@ class DoorChecksTest {
         }
         DoorChecks.know(context())
 
-        DoorChecks.prepare()
+        DoorChecks.startPreparing()
         assertTrue(swapped.await(2, TimeUnit.SECONDS))
         // Flutter asks while the first swap is still running.
         DoorChecks.prepareLater()
@@ -272,7 +272,7 @@ class DoorChecksTest {
         }
         DoorChecks.know(context())
 
-        DoorChecks.prepare()
+        DoorChecks.startPreparing()
         DoorChecks.awaitReady()
         assertFalse(swapped.await(100, TimeUnit.MILLISECONDS))
         assertFalse(DoorChecks.timed)

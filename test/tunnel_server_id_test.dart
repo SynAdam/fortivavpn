@@ -85,6 +85,12 @@ class _Up extends VpnService {
   Server? active;
   VpnStatus now = VpnStatus.connected;
 
+  /// The tunnel is up and carries nothing.
+  bool dead = false;
+
+  @override
+  bool get stalled => dead && isConnected;
+
   @override
   VpnStatus get status => now;
 
@@ -244,10 +250,10 @@ void main() {
     });
   });
 
-  test('a search beside a tunnel, and the sweep after it, each name the '
-      'server the tunnel was on then', () async {
+  /// The `tunnel_server_id` of each reported check by where it was made, of
+  /// a connect beside the tunnel [vpn].
+  Future<List<Object?> Function(String source)> search(_Up vpn) async {
     final rows = <Map<String, dynamic>>[];
-    final vpn = _Up(_a);
     addTearDown(vpn.dispose);
     final events = reporter(rows);
     final flow = ConnectFlow(
@@ -276,12 +282,23 @@ void main() {
     expect(flow.stage, ConnectStage.done);
     await pumpEventQueue(times: 200);
 
-    List<Object?> of(String source) => [
+    return (source) => [
       for (final r in rows)
         if (r['source'] == source) r['tunnel_server_id'],
     ];
+  }
+
+  test('a search beside a tunnel, and the sweep after it, each name the '
+      'server the tunnel was on then', () async {
+    final of = await search(_Up(_a));
     expect(of('diagnosis'), [7, 7]);
     expect(of('sweep'), [8, 8]);
+  });
+
+  test('a search while the tunnel is dead names no server, so the backend '
+      'counts its checks of the server that failed', () async {
+    final of = await search(_Up(_a)..dead = true);
+    expect(of('diagnosis'), [null, null]);
   });
 
   group('the service', () {

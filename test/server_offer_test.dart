@@ -587,24 +587,6 @@ void main() {
       expect(s.selectedServer?.serverId, _nuremberg);
     });
 
-    test('ends when the user gives it up, for the next launch too', () async {
-      final backend = _Backend([_answer(two)]);
-      final s = await after(backend);
-      s.select(row(s, _helsinki));
-      s.clearPick();
-      expect(s.pickedServerId, isNull);
-      expect(s.selectedByUser, isFalse);
-      // Where the next tap goes, or the tunnel is, does not change.
-      expect(s.selectedServer?.serverId, _helsinki);
-      await written(s);
-
-      final next = _Backend([_answer(two)]);
-      final again = await after(next);
-      expect(next.asked, [null]);
-      expect(again.selectedServer?.serverId, _helsinki);
-      expect(again.selectedByUser, isFalse);
-    });
-
     test('is marked only once an answer had something of an offer', () async {
       final s = await after(
         _Backend([
@@ -935,8 +917,9 @@ void main() {
           _answer(two, locations: _places),
         ]),
       );
-      s.select(row(s, _amsterdam));
-      s.clearPick();
+      // Where a tap landed, and no pick of the user's.
+      s.select(row(s, _amsterdam), byUser: false);
+      expect(s.pickedServerId, isNull);
       int? tunnel = _amsterdam;
       s.tunnelServerId = () => tunnel;
       await s.refresh();
@@ -1535,23 +1518,6 @@ void main() {
       expect(s.pickedServerId, _amsterdam);
       // The call on its way named the place already.
       expect(backend.asked, [null, _amsterdam]);
-    });
-
-    test('giving the pick up ends the wait', () async {
-      final backend = _Backend([
-        _answer(two, locations: _places),
-        _answer([..._twoAnd(_amsterdam)], locations: [_places.first]),
-      ]);
-      final s = await after(backend);
-      final amsterdam = place(s, _amsterdam);
-      backend.hold = Completer<void>();
-      final running = s.pickLocation(amsterdam);
-      await pumpEventQueue();
-      s.clearPick();
-      backend.hold!.complete();
-      expect((await running).replaced, isTrue);
-      expect(s.isAskingFor(amsterdam), isFalse);
-      expect(s.pickedServerId, isNull);
     });
 
     test('of two places picked in a row the last one is asked for', () async {

@@ -209,13 +209,13 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Flutter's frame is on screen, so the start Android measures is over.
-     * Now the door checks may load the core (DoorChecks.prepare). Runs for
+     * Now the door checks may load the core (DoorChecks.startPreparing). Runs for
      * every activity that shows the engine; only the first call in a
      * process does anything.
      */
     override fun onFlutterUiDisplayed() {
         super.onFlutterUiDisplayed()
-        DoorChecks.prepare()
+        DoorChecks.startPreparing()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1913,9 +1913,11 @@ class MainActivity : FlutterActivity() {
         // as the plain check is: a blocking core call ignores cancellation,
         // so a timeout around its start would wait for it to the end. Its
         // wait starts here too, so time spent queued counts against it as it
-        // does against the plain check.
+        // does against the plain check. Not only when DoorChecks.timed is set
+        // already: the core loads after the first frame, and the check waits
+        // for that and says itself when it could not run.
         var started = true
-        val timedCheck = if (timed && DoorChecks.timed) {
+        val timedCheck = if (timed) {
             val ends = deadline ?: (SystemClock.elapsedRealtime() + timeoutMs)
             async(Dispatchers.IO) {
                 DoorChecks.check(config, url, timeoutMs, ends)

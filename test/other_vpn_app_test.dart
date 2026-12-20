@@ -881,8 +881,11 @@ void main() {
       ],
       'V2RayServiceManager.kt': [
         'intent.putExtra(VpnSlot.EXTRA_TAKE_SLOT, takeSlot)',
-        // The tile and the widget start only on a tap.
-        'startContextService(context, takeSlot = true)',
+        // The tile and the widget start only on a tap. The notification's
+        // restart is not one.
+        'return startUnheard(context, takeSlot = true)',
+        'startUnheard(serviceControl.getService(), takeSlot = false)',
+        'startContextService(context, takeSlot)',
       ],
       'V2RayVpnService.kt': [
         'val takeSlot = intent?.getBooleanExtra(VpnSlot.EXTRA_TAKE_SLOT, false) == true',

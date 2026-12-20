@@ -92,14 +92,6 @@ class _MyServersScreenState extends State<MyServersScreen> {
     returnHome(context);
   }
 
-  /// A tap on the server that is picked and in use: it is not the pick any
-  /// more, and the next tap on Connect starts where the backend's order
-  /// does. Nothing else changes, so the screen stays.
-  void _unpick(DedicatedState state) {
-    AppHaptics.selection();
-    state.clearPick();
-  }
-
   /// Ask for the link of [place] and move onto its server. The tile shows
   /// that it is on its way, or that it could not be loaded.
   ///
@@ -137,7 +129,7 @@ class _MyServersScreenState extends State<MyServersScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(app.l10n.communityLoadFailed),
+          content: Text(app.l10n.errorConnectionFailed),
           duration: const Duration(seconds: 6),
           // A snack bar with an action stays until it is used, unless told
           // otherwise.
@@ -382,10 +374,7 @@ class _MyServersScreenState extends State<MyServersScreen> {
                         latencyMs: state.pingFor(server.id),
                         isPinging: state.isPinging(server.id),
                         isPicked: state.isPicked(server),
-                        onSelect: () =>
-                            server.id == selectedId && state.isPicked(server)
-                            ? _unpick(state)
-                            : _select(server),
+                        onSelect: () => _select(server),
                         onCopy: () => _copy(server),
                       ),
                     ),
@@ -732,7 +721,7 @@ class _LocationTile extends StatelessWidget {
       title: city,
       // A city that only repeats the country is not said twice.
       subtitle: failed
-          ? l10n.communityLoadFailed
+          ? l10n.errorConnectionFailed
           : country == city
           ? null
           : country,

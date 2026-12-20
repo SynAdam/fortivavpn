@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/services/network_types.dart';
 import 'package:fortiva_vpn/services/tunnel_channels.dart';
 
 /// The platform channels the Dart side calls are the ones the native code
@@ -18,8 +19,27 @@ void main() {
       .toSet();
 
   test('Android registers the tunnel channels the app calls', () {
-    expect(namesIn('$android/MainActivity.kt'), {TunnelChannels.methodName});
+    // NetworkTypes holds the method channel's name, because the keeper's and
+    // the message checks' engines answer one call on it too.
+    expect(namesIn('$android/handler/NetworkTypes.kt'), {
+      TunnelChannels.methodName,
+    });
+    expect(namesIn('$android/MainActivity.kt'), isEmpty);
+    expect(
+      File('$android/MainActivity.kt').readAsStringSync(),
+      contains('private val CHANNEL = NetworkTypes.TUNNEL_CHANNEL'),
+    );
     expect(namesIn('$android/AppEngine.kt'), {TunnelChannels.statusName});
+  });
+
+  test('Android registers the channel of the network changes', () {
+    final changes = NetworkTypes.changesChannel.name;
+    expect(namesIn('lib/services/network_types.dart'), {changes});
+    expect(namesIn('$android/handler/NetworkWatch.kt'), {changes});
+    expect(
+      File('$android/AppEngine.kt').readAsStringSync(),
+      contains('NetworkWatch.CHANNEL)'),
+    );
   });
 
   test('iOS registers the tunnel channels the app calls', () {
@@ -51,6 +71,7 @@ void main() {
     final own = {
       TunnelChannels.methodName,
       TunnelChannels.statusName,
+      NetworkTypes.changesChannel.name,
       ...namesIn('lib/services/keeper.dart'),
       ...namesIn('lib/services/notice_channel.dart'),
       ...namesIn('lib/services/mac_daemon.dart'),

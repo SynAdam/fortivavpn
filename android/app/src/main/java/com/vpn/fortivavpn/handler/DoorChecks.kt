@@ -81,7 +81,7 @@ object DoorChecks {
             .getString(SETTINGS_KEY, null)
     }
 
-    /** Remembers the app, so [prepare] and the first core call can start the
+    /** Remembers the app, so [startPreparing] and the first core call can start the
      * preparation. Call from the activity's onCreate. Loads nothing. */
     fun know(context: Context) {
         if (app == null) app = context.applicationContext
@@ -98,7 +98,7 @@ object DoorChecks {
      * for that.
      */
     @Synchronized
-    fun prepare() {
+    fun startPreparing() {
         if (started) return
         val context = app ?: return
         started = true
@@ -119,7 +119,7 @@ object DoorChecks {
      * calls this when it adopts the backend's connection data settings with
      * timed checks on (prepareTimedChecks), which it does at every start once
      * it has read the saved settings, often before the first frame. Before
-     * the preparation has started, it is left to [prepare], so the core is
+     * the preparation has started, it is left to [startPreparing], so the core is
      * still not loaded while the app starts. After, the swap waits on its own
      * thread for the checks already dialling and holds back new ones while it
      * runs, so no check dials while the dialer changes. Asked once per run; a
@@ -188,7 +188,7 @@ object DoorChecks {
      * has not come yet. Every core call in this process goes through here
      * first. Returns at once in a process that never showed the activity. */
     fun awaitReady() {
-        if (!started) prepare()
+        if (!started) startPreparing()
         if (!started) return
         try {
             ready.await(READY_WAIT_MS, TimeUnit.MILLISECONDS)

@@ -336,7 +336,7 @@ void main() {
   final amsterdam = find.byKey(const ValueKey('place-$_amsterdam'));
   final pin = find.byIcon(Icons.push_pin_rounded);
   final two = [_nuremberg, _helsinki];
-  final notLoaded = find.text('Could not load this list');
+  final notLoaded = find.text('Could not connect');
   final tryAgain = find.text('Try again');
   Finder inPlace(Finder what, {Finder? place}) =>
       find.descendant(of: place ?? amsterdam, matching: what);
@@ -389,41 +389,9 @@ void main() {
   });
 
   group('a second tap on the picked server', () {
-    testWidgets('gives the pick up, and nothing moves', (tester) async {
-      final vpn = _Vpn();
-      final backend = _Backend(_answer(two, places: true));
-      final s = await open(
-        tester,
-        backend,
-        vpn,
-        before: (s) {
-          s.select(row(s, _helsinki));
-          vpn.up(row(s, _helsinki));
-        },
-      );
-      expect(pin, findsOneWidget);
-      expect(s.pickedServerId, _helsinki);
-
-      await tester.tap(helsinki);
-      await settle(tester);
-      expect(screen, findsOneWidget);
-      expect(pin, findsNothing);
-      expect(s.pickedServerId, isNull);
-      expect(s.selectedByUser, isFalse);
-      expect(s.selectedServer?.serverId, _helsinki);
-      expect(vpn.connects, isEmpty);
-      expect(vpn.isConnected, isTrue);
-
-      // It is a row like any other again: a tap picks it.
-      await tester.tap(helsinki);
-      await settle(tester);
-      expect(screen, findsNothing);
-      expect(s.pickedServerId, _helsinki);
-      await end(tester, vpn);
-    });
-
-    testWidgets('gives it up also when a connect was the last to move '
-        'there', (tester) async {
+    testWidgets('keeps the pick and goes home, as on any server', (
+      tester,
+    ) async {
       final vpn = _Vpn();
       final s = await open(
         tester,
@@ -431,20 +399,20 @@ void main() {
         vpn,
         before: (s) {
           s.select(row(s, _helsinki));
-          s.select(row(s, _nuremberg), byUser: false);
-          s.select(row(s, _helsinki), byUser: false);
           vpn.up(row(s, _helsinki));
         },
       );
       expect(pin, findsOneWidget);
-      expect(s.selectedByUser, isFalse);
 
       await tester.tap(helsinki);
       await settle(tester);
-      expect(screen, findsOneWidget);
-      expect(pin, findsNothing);
-      expect(s.pickedServerId, isNull);
-      expect(vpn.connects, isEmpty);
+      expect(screen, findsNothing);
+      expect(find.text('Now using Helsinki'), findsOneWidget);
+      expect(s.pickedServerId, _helsinki);
+      expect(s.selectedByUser, isTrue);
+      expect(s.selectedServer?.serverId, _helsinki);
+      // A tap on the server in use builds the tunnel again, as on any other.
+      expect(vpn.connects, [_helsinki]);
       expect(vpn.isConnected, isTrue);
       await end(tester, vpn);
     });
@@ -584,7 +552,7 @@ void main() {
       expect(screen, findsOneWidget);
       Finder on(String text) =>
           find.descendant(of: amsterdam, matching: find.text(text));
-      expect(on('Could not load this list'), findsOneWidget);
+      expect(on('Could not connect'), findsOneWidget);
       expect(on('Try again'), findsOneWidget);
       expect(vpn.connects, isEmpty);
       expect(vpn.stops, 0);
@@ -716,7 +684,7 @@ void main() {
       await settle(tester);
       expect(screen, findsOneWidget);
       expect(amsterdam, findsNothing);
-      expect(find.text('Could not load this list'), findsOneWidget);
+      expect(find.text('Could not connect'), findsOneWidget);
       expect(find.text('Try again'), findsNothing);
       expect(s.pickedServerId, isNull);
       await end(tester, vpn);
@@ -764,7 +732,7 @@ void main() {
       backend.hold!.complete();
       backend.hold = null;
       await settle(tester);
-      expect(find.text('Could not load this list'), findsOneWidget);
+      expect(find.text('Could not connect'), findsOneWidget);
 
       backend.answer = withAmsterdam;
       await tester.tap(find.text('Try again'));
@@ -814,7 +782,7 @@ void main() {
       await settle(tester);
       expect(s.selectedServer?.serverId, _helsinki);
       expect(s.pickedServerId, _helsinki);
-      expect(find.text('Could not load this list'), findsNothing);
+      expect(find.text('Could not connect'), findsNothing);
       await end(tester, vpn);
     });
 

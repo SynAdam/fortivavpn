@@ -108,10 +108,13 @@ class V2RayVpnService : VpnService(), ServiceControl {
     /**
      * The newest start Android has handed this service (onStartCommand's
      * startId). A stop that is not one start's own stops the service only
-     * while no newer start waits (see [stopV2Ray]).
+     * while no newer start waits (see [stopV2Ray]). Written together with
+     * the count of that start, under [startIds] (see [stopCounted]).
      */
     @Volatile
     private var lastStartId = 0
+
+    private val startIds = Any()
 
     /**
      * The step the running start has reached (StartFailure.STEP_*), for a
@@ -209,8 +212,19 @@ class V2RayVpnService : VpnService(), ServiceControl {
         // it, and then we stopped too, leaving no VPN at all (VpnSlot). The
         // app now tells them apart by whether another VPN comes up.
         stopReason = REASON_REVOKED
+        stopV2Ray(true, stopCounted())
+    }
+
+    /**
+     * Marks every start counted so far as stopped, and returns the startId of
+     * the newest of them for [stopV2Ray]. The two are read together because
+     * Android calls [onRevoke] on another thread than [onStartCommand]: a
+     * start that arrives between two reads would be marked and keep the
+     * service, or run on in a service that was stopped.
+     */
+    private fun stopCounted(): Int = synchronized(startIds) {
         stoppedGen = startGen.get()
-        stopV2Ray()
+        lastStartId
     }
 
     /**
@@ -258,7 +272,6 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(AppConfig.TAG, "[VpnService] onStartCommand called")
-        lastStartId = startId
         // Must call startForeground() quickly after startForegroundService().
         // A start of a service that already runs gets no onCreate.
         NotificationService.showStartingNotification(this)
@@ -281,7 +294,10 @@ class V2RayVpnService : VpnService(), ServiceControl {
         }
         Log.d(AppConfig.TAG, "[VpnService] VPN permission OK (tap: $takeSlot)")
 
-        val gen = startGen.incrementAndGet()
+        val gen = synchronized(startIds) {
+            lastStartId = startId
+            startGen.incrementAndGet()
+        }
         CoroutineScope(Dispatchers.Default).launch {
             startLock.withLock {
                 try {
@@ -320,7 +336,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
         )
         if (abandoned(gen, startId)) return
         failed(startStep, StartFailure.CRASHED)
-        stopV2Ray(true)
+        stopV2Ray(true, startId)
     }
 
     /**
@@ -400,7 +416,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
         Log.d(AppConfig.TAG, "[VpnService] Step 2: Setting up VPN...")
         startStep = StartFailure.STEP_INTERFACE
-        val setup = setupVpnService()
+        val setup = setupVpnService(startId)
         if (setup == Setup.SLOT_TAKEN) {
             // Another app has the slot, and nobody tapped to take it back.
             // Not a failure of the door: the app ends its search there.
@@ -408,7 +424,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             if (abandoned(gen, startId)) return
             psiphon?.let { PsiphonSession.forget(it.guid) }
             MessageUtil.sendMsg2UI(this@V2RayVpnService, AppConfig.MSG_STATE_START_FAILURE, VpnSlot.SLOT_TAKEN)
-            stopV2Ray(true)
+            stopV2Ray(true, startId)
             return
         }
         if (setup != Setup.OK) {
@@ -416,7 +432,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             if (abandoned(gen, startId)) return
             psiphon?.let { PsiphonSession.forget(it.guid) }
             failed(StartFailure.STEP_INTERFACE, StartFailure.ESTABLISH_ERROR)
-            stopV2Ray(true)
+            stopV2Ray(true, startId)
             return
         }
         Log.d(AppConfig.TAG, "[VpnService] Step 2 OK: VPN interface established")
@@ -430,7 +446,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             if (abandoned(gen, startId)) return
             psiphon?.let { PsiphonSession.forget(it.guid) }
             failed(StartFailure.STEP_TUN2SOCKS, tunFailure)
-            stopV2Ray(true)
+            stopV2Ray(true, startId)
             return
         }
         Log.d(AppConfig.TAG, "[VpnService] Step 3 OK: tun2socks running")
@@ -440,7 +456,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
         startStep = StartFailure.STEP_FINISH
         if (psiphon != null) {
             PsiphonCore.failure()?.let { failure ->
-                psiphonFailed(psiphon, failure.word, StartFailure.STEP_FINISH)
+                psiphonFailed(psiphon, failure.word, startId, StartFailure.STEP_FINISH)
                 return
             }
         }
@@ -481,8 +497,8 @@ class V2RayVpnService : VpnService(), ServiceControl {
         if (abandoned(gen, startId)) return false
         when (outcome) {
             PsiphonWait.Connected -> return true
-            PsiphonWait.TimedOut -> psiphonFailed(session, PsiphonFailure.TIMEOUT.word)
-            is PsiphonWait.Failed -> psiphonFailed(session, outcome.failure.word)
+            PsiphonWait.TimedOut -> psiphonFailed(session, PsiphonFailure.TIMEOUT.word, startId)
+            is PsiphonWait.Failed -> psiphonFailed(session, outcome.failure.word, startId)
             // Covered by abandoned() above.
             PsiphonWait.Cancelled -> Unit
         }
@@ -499,12 +515,13 @@ class V2RayVpnService : VpnService(), ServiceControl {
     private fun psiphonFailed(
         session: PsiphonSession,
         why: String,
+        startId: Int,
         step: String = StartFailure.STEP_PSIPHON,
     ) {
         Log.e(AppConfig.TAG, "[VpnService] FAILED: the backup network did not connect ($why)")
         PsiphonSession.forget(session.guid)
         failed(step, why)
-        stopV2Ray(true)
+        stopV2Ray(true, startId)
     }
 
     /**
@@ -555,8 +572,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
     }
 
     override fun stopService() {
-        stoppedGen = startGen.get()
-        stopV2Ray(true)
+        stopV2Ray(true, stopCounted())
     }
 
     /**
@@ -612,7 +628,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
      * Configures the VPN service.
      * @return [Setup.OK] once the interface is up.
      */
-    private fun setupVpnService(): Setup {
+    private fun setupVpnService(startId: Int? = null): Setup {
         // If the old interface has exactly the same parameters, use it!
         // Configure a builder while parsing the parameters.
         val builder = Builder()
@@ -686,7 +702,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             builder.establish()
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to establish VPN interface", e)
-            stopV2Ray()
+            stopV2Ray(true, startId)
             return Setup.FAILED
         }
         // Null when this app is not the one Android has prepared: another app

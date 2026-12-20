@@ -9,7 +9,10 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  tearDown(() => messenger.setMockMethodCallHandler(tunnel, null));
+  tearDown(() {
+    messenger.setMockMethodCallHandler(tunnel, null);
+    NetworkTypes.forgetChanges();
+  });
 
   test('the names read as connectivity_plus reads them', () {
     expect(
@@ -83,35 +86,83 @@ void main() {
     );
   });
 
-  test('on Android the changes come from the app\'s own stream, not connectivity_plus', () async {
-    const plugin = EventChannel(
-      'dev.fluttercommunity.plus/connectivity_status',
-    );
-    var pluginListens = 0;
-    messenger.setMockStreamHandler(
-      plugin,
-      MockStreamHandler.inline(onListen: (_, events) => pluginListens++),
-    );
-    addTearDown(() => messenger.setMockStreamHandler(plugin, null));
+  test(
+    'on Android the changes come from the app\'s own stream, not connectivity_plus',
+    () async {
+      const plugin = EventChannel(
+        'dev.fluttercommunity.plus/connectivity_status',
+      );
+      var pluginListens = 0;
+      messenger.setMockStreamHandler(
+        plugin,
+        MockStreamHandler.inline(onListen: (_, events) => pluginListens++),
+      );
+      addTearDown(() => messenger.setMockStreamHandler(plugin, null));
+      messenger.setMockStreamHandler(
+        NetworkTypes.changesChannel,
+        MockStreamHandler.inline(
+          onListen: (_, events) {
+            // The network now, then a change, as the plugin sends them.
+            events.success(['wifi']);
+            events.success(['mobile', 'vpn']);
+            events.endOfStream();
+          },
+        ),
+      );
+      addTearDown(
+        () => messenger.setMockStreamHandler(NetworkTypes.changesChannel, null),
+      );
+      expect(await NetworkTypes.changes(android: true).toList(), [
+        [ConnectivityResult.wifi],
+        [ConnectivityResult.mobile, ConnectivityResult.vpn],
+      ]);
+      expect(pluginListens, 0);
+    },
+  );
+
+  // The reports listen for as long as the app runs, and a tap that waits to
+  // try again listens beside them and then stops. Flutter keeps one listener
+  // for each channel name, so a stream of its own for each would leave the
+  // reports deaf after the first such tap.
+  test('one listener that stops leaves the others listening', () async {
+    MockStreamHandlerEventSink? sink;
+    var listens = 0, cancels = 0;
     messenger.setMockStreamHandler(
       NetworkTypes.changesChannel,
       MockStreamHandler.inline(
         onListen: (_, events) {
-          // The network now, then a change, as the plugin sends them.
-          events.success(['wifi']);
-          events.success(['mobile', 'vpn']);
-          events.endOfStream();
+          listens++;
+          sink = events;
         },
+        onCancel: (_) => cancels++,
       ),
     );
     addTearDown(
       () => messenger.setMockStreamHandler(NetworkTypes.changesChannel, null),
     );
-    expect(await NetworkTypes.changes(android: true).toList(), [
+    final reports = <List<ConnectivityResult>>[];
+    final tap = <List<ConnectivityResult>>[];
+    final first = NetworkTypes.changes(android: true).listen(reports.add);
+    await pumpEventQueue();
+    final second = NetworkTypes.changes(android: true).listen(tap.add);
+    await pumpEventQueue();
+    sink!.success(['wifi']);
+    await pumpEventQueue();
+    await second.cancel();
+    await pumpEventQueue();
+    sink!.success(['mobile']);
+    await pumpEventQueue();
+    expect(tap, [
       [ConnectivityResult.wifi],
-      [ConnectivityResult.mobile, ConnectivityResult.vpn],
     ]);
-    expect(pluginListens, 0);
+    expect(reports, [
+      [ConnectivityResult.wifi],
+      [ConnectivityResult.mobile],
+    ]);
+    expect((listens, cancels), (1, 0));
+    await first.cancel();
+    await pumpEventQueue();
+    expect((listens, cancels), (1, 1));
   });
 
   test('the changes stream reads names it does not know as none', () async {

@@ -50,16 +50,28 @@ abstract final class NetworkTypes {
   ///
   /// On Android only the app's own engine has the stream
   /// (NetworkWatch.kt). Listened to in another engine, it sends nothing.
+  ///
+  /// One stream for everyone who listens, as the plugin has. Flutter keeps
+  /// one listener for each channel name, so a second stream would take the
+  /// events from the first, and cancelling it would leave the first with
+  /// none. A listener that joins later gets the changes from then on, not
+  /// the network types now.
   static Stream<List<ConnectivityResult>> changes({
     @visibleForTesting bool? android,
   }) {
     if (!(android ?? Platform.isAndroid)) {
       return Connectivity().onConnectivityChanged;
     }
-    return changesChannel.receiveBroadcastStream().map(
+    return _changes ??= changesChannel.receiveBroadcastStream().map(
       (names) => fromNames([for (final name in names as List) '$name']),
     );
   }
+
+  /// For tests, where a stream ends.
+  @visibleForTesting
+  static void forgetChanges() => _changes = null;
+
+  static Stream<List<ConnectivityResult>>? _changes;
 
   /// Shared with NetworkWatch.kt.
   @visibleForTesting

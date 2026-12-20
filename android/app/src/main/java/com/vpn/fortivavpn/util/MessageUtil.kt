@@ -67,6 +67,14 @@ object MessageUtil {
             intent.`package` = AppConfig.ANG_PACKAGE
             intent.putExtra("key", what)
             intent.putExtra("content", content)
+            // From Android 14 a broadcast to an app that is not on screen
+            // waits 500 ms, unless it is marked like this. A connect starts
+            // the service 500 ms after its stop
+            // (V2RayServiceManager.startContextService), so the two arrived
+            // together: the start found the old core still closing, or the
+            // stop ended the start. Measured on Android 16: 503 ms, and none
+            // with the mark.
+            if (what == AppConfig.MSG_STATE_STOP) intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             ctx.sendBroadcast(intent)
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to send message with action: $action", e)

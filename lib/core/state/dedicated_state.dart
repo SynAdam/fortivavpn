@@ -197,9 +197,8 @@ class DedicatedState extends ChangeNotifier {
   ///
   /// Not the same as [selectedByUser]: a tap that lands on another server
   /// moves the selection there and leaves the pick, and so does an answer
-  /// without the picked server. Only another pick, [clearPick], an answer
-  /// that says the device cannot have it ([PickAnswer.no]) or an account
-  /// deletion ends it.
+  /// without the picked server. Only another pick, an answer that says the
+  /// device cannot have it ([PickAnswer.no]) or an account deletion ends it.
   int? get pickedServerId => _pickedId;
   int? _pickedId;
 
@@ -914,15 +913,6 @@ class DedicatedState extends ChangeNotifier {
     }
     notifyListeners();
     _persistSelection(entry.id, byUser: picked);
-  }
-
-  /// Give up the user's pick: the next tap keeps the backend's door order,
-  /// and the next call for the servers names no pick. The selection stays
-  /// where it is, and so does a tunnel that is up.
-  void clearPick() {
-    if (_pickedId == null && !_byUser) return;
-    _forgetPick();
-    notifyListeners();
   }
 
   /// Make [id] the pick, or with null leave none, and save it. [place] is

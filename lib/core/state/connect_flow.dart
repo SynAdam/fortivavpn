@@ -249,7 +249,11 @@ class ConnectFlow extends ChangeNotifier {
     _pairs = pairs ?? DoorPairRunner(sweep: _sweep, reporter: _reporter);
     // Every door check says which server the tunnel was on while it ran.
     _sweep.tunnelServerId ??= () => _vpn.tunnelServerId;
-    _finder.tunnelServerId ??= () => _vpn.tunnelServerId;
+    // A search while the tunnel is dead checks the server that just failed,
+    // to find out what is wrong with it. The backend leaves out checks of the
+    // server the tunnel is on, because they go around a working tunnel, so
+    // these name none.
+    _finder.tunnelServerId ??= () => _vpn.stalled ? null : _vpn.tunnelServerId;
     _finder.answered = () => _answeredThisTap;
     _finder.addListener(notifyListeners);
     _vpn.addListener(_followCore);
