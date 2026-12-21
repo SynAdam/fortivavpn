@@ -20,10 +20,11 @@ interface ServiceControl {
     fun stopService()
 
     /**
-     * A stop the app asked for at [at] (StopTimes), or with no time (0).
-     * Unless a service says otherwise, this is [stopService].
+     * A stop the app asked for at [at] (StopTimes), or with no time (0), and
+     * why when the broadcast says ([StopTimes.reason]). Unless a service says
+     * otherwise, this is [stopService].
      */
-    fun stopAsked(at: Long) = stopService()
+    fun stopAsked(at: Long, reason: String = "") = stopService()
 
     /**
      * The core reported that it stopped. It does so only from its stop

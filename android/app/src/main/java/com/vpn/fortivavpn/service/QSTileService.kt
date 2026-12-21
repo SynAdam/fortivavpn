@@ -84,7 +84,7 @@ class QSTileService : TileService() {
             }
 
             Tile.STATE_ACTIVE -> {
-                V2RayServiceManager.stopVService(this)
+                V2RayServiceManager.stopVService(this, V2RayVpnService.REASON_USER_STOP)
             }
         }
     }

@@ -36,6 +36,7 @@ import 'psiphon_entries.dart';
 import 'stall_watch.dart';
 import 'stored_from_background.dart';
 import 'tunnel_channels.dart';
+import 'tunnel_ends.dart';
 export 'tunnel_channels.dart' show TunnelStop;
 import 'vpn_event_reporter.dart';
 
@@ -449,6 +450,7 @@ class VpnService extends ChangeNotifier {
     bool? ios,
     @visibleForTesting bool? serviceEndsStarts,
     @visibleForTesting Future<bool> Function()? trafficCheck,
+    @visibleForTesting TunnelEndStore? tunnelEnds,
   }) : _android = android ?? Platform.isAndroid,
        _ios = ios ?? Platform.isIOS,
        _serviceEndsStarts = serviceEndsStarts ?? DesktopCore.active,
@@ -457,7 +459,12 @@ class VpnService extends ChangeNotifier {
            diagnostics ?? ConnectDiagnostics(channel: _methodChannel),
        _psiphon = psiphon ?? _currentPsiphon,
        _psiphonEntries = psiphonEntries ?? PsiphonEntries.instance.fileFor,
-       _trafficCheck = trafficCheck {
+       _trafficCheck = trafficCheck,
+       _tunnelEnds =
+           tunnelEnds ??
+           ((android ?? Platform.isAndroid)
+               ? ChannelTunnelEndStore(_methodChannel)
+               : null) {
     // The reporter needs to say whether a batch left through the tunnel,
     // because the backend reads the carrier from the address the request
     // arrived on and that address is our own exit server when it did.
@@ -489,9 +496,13 @@ class VpnService extends ChangeNotifier {
     addListener(_syncThroughput);
     addListener(_syncStallWatch);
     addListener(_syncChecksAround);
+    _listeningSince = DateTime.now();
     _listenToStatusUpdates();
     // A tunnel iOS ended while the app was closed or suspended.
     if (_readsTunnelEnds) unawaited(_reportEndAtLaunch());
+    // A tunnel Android ended, or the person stopped outside the app, while
+    // the app's process was gone.
+    if (_tunnelEnds != null) unawaited(_fileEndsAtLaunch());
     // Anything queued while the phone was offline goes out at startup.
     unawaited(_events.flush());
   }
@@ -602,6 +613,85 @@ class VpnService extends ChangeNotifier {
 
   static Duration? _secondsOf(Object? seconds) =>
       seconds is num ? Duration(milliseconds: (seconds * 1000).round()) : null;
+
+  /// Where the platform keeps how each tunnel ended until the app has filed
+  /// it, or null where it keeps none. On Android the tunnel runs in its own
+  /// process, which keeps them (TunnelEnds.kt).
+  final TunnelEndStore? _tunnelEnds;
+
+  /// When this run began to listen to the tunnel's status. An end before it
+  /// is one no run saw, and the launch files it ([_fileEndsAtLaunch]). An
+  /// end after it is this run's, which [_updateStatus] files when its
+  /// status comes ([_sawTunnelEnds]).
+  late final DateTime _listeningSince;
+
+  /// Files the end of each tunnel that ended while no run of the app was
+  /// there to see it, oldest first, at when it ended: on Android, a tunnel
+  /// stopped from the notification, the quick settings tile or the widget,
+  /// from Android's VPN settings or by Android, while the app's process was
+  /// gone, or by a restart of the phone or an update of the app. Before
+  /// 2.9.0 these sessions got no end row and read 0 s online.
+  ///
+  /// A stop the person made ([stopReasonUser]), a restart and an update
+  /// ([endsNotDrops]) are filed as disconnected, because no failure ended
+  /// them. Any other end is a drop for the platform's reason, or
+  /// [dropReasonUnknown]. The rows carry `found_at_launch`, as those of
+  /// [_reportOneEndAtLaunch] do, and nothing of this launch: no server,
+  /// door, attempt or network. Not an outcome for [onOutcome]: the app did
+  /// not see it.
+  ///
+  /// Each end is marked filed once its row is queued. A launch that ends
+  /// before then files it again at the next one, at the same time, and the
+  /// backend keeps one row of a type and time.
+  Future<void> _fileEndsAtLaunch() async {
+    final store = _tunnelEnds;
+    if (store == null) return;
+    final ends = await store.unfiled();
+    if (ends == null) return;
+    for (final end in ends) {
+      if (!end.endedAt.isBefore(_listeningSince)) continue;
+      if (!await _fileFoundEnd(end)) return;
+      if (!await store.filed([end.id])) return;
+    }
+  }
+
+  /// Queues the row of [end] ([_fileEndsAtLaunch]). Answers whether it is
+  /// settled ([VpnEventReporter.recordFound]).
+  Future<bool> _fileFoundEnd(TunnelEnd end) {
+    if (endsNotDrops.contains(end.reason)) {
+      return _events.recordFound(
+        VpnEventType.disconnected,
+        at: end.endedAt,
+        duration: end.ran,
+        diag: const {'found_at_launch': true},
+      );
+    }
+    final why = end.reason.isEmpty ? dropReasonUnknown : end.reason;
+    return _events.recordFound(
+      VpnEventType.dropped,
+      at: end.endedAt,
+      duration: end.ran,
+      error: why,
+      diag: {'drop_reason': why, 'found_at_launch': true},
+    );
+  }
+
+  /// The platform says the tunnel is down. Every end since this run began
+  /// to listen is one this run saw: [_updateStatus] filed it, or chose not
+  /// to, as for a start the person stopped before it was verified. It is
+  /// marked filed, so no later launch files it ([_fileEndsAtLaunch]).
+  void _sawTunnelEnds() {
+    final store = _tunnelEnds;
+    if (store == null) return;
+    unawaited(() async {
+      final ends = await store.unfiled();
+      if (ends == null) return;
+      await store.filed([
+        for (final end in ends)
+          if (!end.endedAt.isBefore(_listeningSince)) end.id,
+      ]);
+    }());
+  }
 
   /// Reports transitions to the backend; see VpnEventReporter for why every
   /// call is fire-and-forget.
@@ -1125,6 +1215,7 @@ class VpnService extends ChangeNotifier {
   @visibleForTesting
   void applyNativeStatus(String raw) {
     final line = splitNativeStatus(raw);
+    if (line.status == 'disconnected') _sawTunnelEnds();
     if (_lateAfterStop(line.status)) return;
     if (line.status == 'awaiting_permission') {
       // Not a tunnel state: the attempt stays "connecting" while the user
@@ -1406,12 +1497,17 @@ class VpnService extends ChangeNotifier {
         final host = _currentServerHost;
         final uri = _currentUri;
         final duration = _currentConnection?.duration;
-        if (_userDisconnecting) {
-          // An attempt the user stopped before it was verified has no
-          // connected row to close, like one replaced in [connect].
+        // The person stopped it: in the app, or from the notification, the
+        // quick settings tile or the widget, which Android says with
+        // [stopReasonUser]. Before 2.9.0 those three were filed as drops of
+        // no known cause, with the probes of a drop.
+        if (_userDisconnecting || dropReason == stopReasonUser) {
+          // An attempt the user stopped in the app before it was verified
+          // has no connected row to close, like one replaced in [connect].
           // Nor one already reported as dropped because it carried
           // nothing ([_reportStall]).
-          if (!_stoppedBeforeVerified && _stall == null) {
+          final unverified = _userDisconnecting && _stoppedBeforeVerified;
+          if (!unverified && _stall == null) {
             unawaited(
               _events.record(
                 VpnEventType.disconnected,

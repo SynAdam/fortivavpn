@@ -89,6 +89,15 @@ object AppConfig {
     const val PREF_STOPPED_AT = "pref_stopped_at"
 
     /**
+     * The tunnel that is up, the ends of tunnels the app has not filed,
+     * and the ends it has filed (service/TunnelEnds.kt). The tunnel's
+     * process writes the first two, the app's process the third.
+     */
+    const val PREF_TUNNEL_RUN = "pref_tunnel_run"
+    const val PREF_TUNNEL_ENDS = "pref_tunnel_ends"
+    const val PREF_TUNNEL_ENDS_FILED = "pref_tunnel_ends_filed"
+
+    /**
      * The SOCKS port and the local DNS port the core listens on, chosen
      * by the tunnel's process before each try of the core
      * (handler/LocalPorts.kt). PREF_SOCKS_PORT and PREF_LOCAL_DNS_PORT

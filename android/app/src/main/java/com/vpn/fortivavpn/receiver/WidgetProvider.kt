@@ -12,6 +12,7 @@ import com.vpn.fortivavpn.AppConfig
 import com.vpn.fortivavpn.R
 import com.vpn.fortivavpn.service.NoticeJobs
 import com.vpn.fortivavpn.service.V2RayServiceManager
+import com.vpn.fortivavpn.service.V2RayVpnService
 
 class WidgetProvider : AppWidgetProvider() {
     /**
@@ -70,7 +71,7 @@ class WidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (AppConfig.BROADCAST_ACTION_WIDGET_CLICK == intent.action) {
             if (V2RayServiceManager.isRunning()) {
-                V2RayServiceManager.stopVService(context)
+                V2RayServiceManager.stopVService(context, V2RayVpnService.REASON_USER_STOP)
             } else {
                 V2RayServiceManager.startVServiceFromToggle(context)
             }

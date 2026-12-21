@@ -64,6 +64,12 @@ class V2RayVpnService : VpnService(), ServiceControl {
         const val REASON_KILLED = "killed"        // the service died while it still meant to run
         const val REASON_NETWORK_LOST = "network_lost"  // the network underneath went away
 
+        // The person stopped it from the notification, the quick settings
+        // tile or the widget. The app's own Disconnect needs no word: the
+        // app knows it asked. Before 2.9.0 these stops said nothing, and
+        // the app filed each as a drop with no known cause (#581).
+        const val REASON_USER_STOP = "user_stop"
+
         /**
          * How long after the underlying network goes away its loss still
          * explains a tunnel dying. A wifi-to-mobile handoff also loses a
@@ -106,6 +112,17 @@ class V2RayVpnService : VpnService(), ServiceControl {
          * for its newest start.
          */
         private const val NO_START = 0
+
+        /**
+         * [teardownReason] from what the service knows: the reason a stop
+         * set, when the network was last lost (0 for not), and the time now,
+         * both on the clock that counts from boot.
+         */
+        fun teardownReason(stopReason: String?, networkLostAt: Long, now: Long): String {
+            stopReason?.let { return it }
+            if (networkLostAt != 0L && now - networkLostAt <= NETWORK_LOSS_WINDOW_MS) return REASON_NETWORK_LOST
+            return ""
+        }
     }
 
     private lateinit var mInterface: ParcelFileDescriptor
@@ -260,16 +277,12 @@ class V2RayVpnService : VpnService(), ServiceControl {
     /**
      * The reason to file this teardown under, best first.
      *
-     * A revocation is the platform saying so outright, so it wins. Failing
-     * that, a network that went away and never came back explains it. Failing
-     * both, we do not know, and saying so is better than guessing.
+     * A revocation is the platform saying so outright, so it wins, and so
+     * does the person's stop from the notification, the tile or the widget.
+     * Failing that, a network that went away and never came back explains
+     * it. Failing all, we do not know, and saying so is better than guessing.
      */
-    private fun teardownReason(): String {
-        stopReason?.let { return it }
-        val lostAgo = SystemClock.elapsedRealtime() - networkLostAt
-        if (networkLostAt != 0L && lostAgo <= NETWORK_LOSS_WINDOW_MS) return REASON_NETWORK_LOST
-        return ""
-    }
+    private fun teardownReason(): String = teardownReason(stopReason, networkLostAt, SystemClock.elapsedRealtime())
 
 //    override fun onLowMemory() {
 //        stopV2Ray()
@@ -285,6 +298,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
         // killed outright never runs this at all.
         if (isRunning) {
             isRunning = false
+            TunnelEnds.ended(REASON_KILLED)
             MessageUtil.sendMsg2UI(this, AppConfig.MSG_STATE_STOP_SUCCESS, REASON_KILLED)
         }
         // No tunnel, so no backup network either. Android makes the next
@@ -517,6 +531,10 @@ class V2RayVpnService : VpnService(), ServiceControl {
         }
 
         Log.d(AppConfig.TAG, "[VpnService] SUCCESS: sending MSG_STATE_START_SUCCESS")
+        // Kept until it ends, for an app that is not there to see the end.
+        // Not when a stop has already taken it down (stopV2Ray clears
+        // isRunning before it ends the run).
+        TunnelEnds.began(this@V2RayVpnService) { isRunning }
         MessageUtil.sendMsg2UI(this@V2RayVpnService, AppConfig.MSG_STATE_START_SUCCESS, "")
     }
 
@@ -654,12 +672,14 @@ class V2RayVpnService : VpnService(), ServiceControl {
         stopV2Ray(true, stopCounted())
     }
 
-    override fun stopAsked(at: Long) {
+    override fun stopAsked(at: Long, reason: String) {
         val startId = stopCountedBefore(at)
         if (startId == null) {
             Log.i(AppConfig.TAG, "[VpnService] a stop asked before the newest start came late; that start stays")
             return
         }
+        // Only the one word: the broadcast is the only thing that says it.
+        if (reason == REASON_USER_STOP) stopReason = REASON_USER_STOP
         stopV2Ray(true, startId)
     }
 
@@ -1083,7 +1103,11 @@ class V2RayVpnService : VpnService(), ServiceControl {
         } catch (_: Exception) {
         }
 
-        V2RayServiceManager.stopCoreLoop(teardownReason())
+        val reason = teardownReason()
+        // Kept before the app is told, so an app that is not there files
+        // it at its next launch (TunnelEnds).
+        TunnelEnds.ended(reason)
+        V2RayServiceManager.stopCoreLoop(reason)
         stopReason = null
         networkLostAt = 0L
 

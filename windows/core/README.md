@@ -633,5 +633,11 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   after sleep, still up. A hosted runner cannot shut down or sleep.
 - Closing the window leaves the tunnel up, with no tray icon, and a second
   copy of the app can start.
+- A tunnel that ends while the app is closed gets no session end row. On
+  Android the tunnel's process keeps each end (`TunnelEnds.kt`), and the
+  app files the ones it did not see at its next launch with
+  `found_at_launch`. The service would keep them the same way and answer
+  `tunnelEnds` and `tunnelEndsFiled`; the app then reads them with
+  `ChannelTunnelEndStore` (`lib/services/tunnel_ends.dart`).
 - The service's stop closes the pipe before the tunnel reports `killed`, so
   the app files a stop as a plain disconnect.

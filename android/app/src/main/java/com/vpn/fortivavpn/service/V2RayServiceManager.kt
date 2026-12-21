@@ -142,12 +142,15 @@ object V2RayServiceManager {
     /**
      * Stops the V2Ray service.
      * @param context The context from which the service is stopped.
+     * @param reason V2RayVpnService.REASON_USER_STOP for a stop from the
+     *   tile or the widget, which the app files as the person's own; empty
+     *   for the app's stops, which the app files itself.
      */
-    fun stopVService(context: Context) {
+    fun stopVService(context: Context, reason: String = "") {
        // context.toast(R.string.toast_services_stop)
         // The time goes where the tunnel's process reads it too, for a
         // start that never hears this broadcast (StopTimes).
-        MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, StopTimes.record().toString())
+        MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, StopTimes.content(StopTimes.record(), reason))
     }
 
     /**
@@ -813,7 +816,8 @@ object V2RayServiceManager {
 
                 AppConfig.MSG_STATE_STOP -> {
                     Log.i(AppConfig.TAG, "Stop Service")
-                    serviceControl.stopAsked(StopTimes.parse(intent.getStringExtra("content")))
+                    val content = intent.getStringExtra("content")
+                    serviceControl.stopAsked(StopTimes.parse(content), StopTimes.reason(content))
                 }
 
                 AppConfig.MSG_STATE_RESTART -> {

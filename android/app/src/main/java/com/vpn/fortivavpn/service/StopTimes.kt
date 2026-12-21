@@ -63,6 +63,17 @@ object StopTimes {
     fun endsNewest(at: Long, askedAt: Long): Boolean =
         at <= 0 || askedAt <= 0 || at > askedAt
 
+    /**
+     * A stop's broadcast: the time it was asked at, and after a colon why,
+     * when the person stopped the tunnel outside the app (the notification,
+     * the tile, the widget: V2RayVpnService.REASON_USER_STOP).
+     */
+    fun content(at: Long, reason: String = ""): String = if (reason.isEmpty()) "$at" else "$at:$reason"
+
     /** The time in a stop's broadcast, or 0 when it has none (the notification's Stop). */
-    fun parse(content: String?): Long = content?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
+    fun parse(content: String?): Long =
+        content?.substringBefore(':')?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
+
+    /** Why, in a stop's broadcast ([content]), or empty when it does not say. */
+    fun reason(content: String?): String = content?.substringAfter(':', "")?.trim().orEmpty()
 }

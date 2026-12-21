@@ -54,6 +54,7 @@ import com.vpn.fortivavpn.service.NoticeJobs
 import com.vpn.fortivavpn.service.NoticeNotifier
 import com.vpn.fortivavpn.service.PsiphonSession
 import com.vpn.fortivavpn.service.SessionSettings
+import com.vpn.fortivavpn.service.TunnelEnds
 import com.vpn.fortivavpn.service.V2RayServiceManager
 import com.vpn.fortivavpn.service.VpnSlot
 import com.vpn.fortivavpn.util.MessageUtil
@@ -523,6 +524,21 @@ class MainActivity : FlutterActivity() {
                 }
                 "testConnection" -> {
                     testConnectionViaSocks(result)
+                }
+                "tunnelEnds" -> {
+                    // The ends of tunnels the app has not filed, oldest
+                    // first (TunnelEnds). Reading which processes run is a
+                    // binder call, so off the main thread, on the same
+                    // thread as the marks below, one at a time.
+                    OffMain.reads.answer(result) { TunnelEnds.unfiled(this).map(TunnelEnds::endToMap) }
+                }
+                "tunnelEndsFiled" -> {
+                    // The app has filed, or seen, these ends.
+                    val ids = call.argument<List<String>>("ids").orEmpty().mapNotNull { it.toLongOrNull() }
+                    OffMain.reads.answer(result) {
+                        TunnelEnds.filed(ids)
+                        null
+                    }
                 }
                 "localSocks" -> {
                     // Where the core's SOCKS inbound listens while a tunnel
