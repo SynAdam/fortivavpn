@@ -23,7 +23,8 @@ let loaded = 0;
 async function firefox(data, { alive = [NEW.host], answer = { proxies: [NEW], quota: QUOTA, refresh_after_s: 3600 }, dataCollection = [] } = {}) {
   // webrtc is the WebRTC policy the extension set, or null. registered
   // holds the bodies of the register calls.
-  const ff = { data, log: [], on: { changed: [] }, webrtc: null, registered: [] };
+  // events holds the session events the backend took.
+  const ff = { data, log: [], on: { changed: [] }, webrtc: null, registered: [], events: [] };
   globalThis.browser = {
     runtime: {
       id: 'fortiva',
@@ -79,6 +80,7 @@ async function firefox(data, { alive = [NEW.host], answer = { proxies: [NEW], qu
   globalThis.fetch = async (url, init) => {
     const way = await ff.way(url);
     if (url.endsWith('/devices/register')) ff.registered.push(JSON.parse(init.body));
+    if (url.endsWith('/events')) ff.events.push(...JSON.parse(init.body).events);
     ff.log.push(`${new URL(url).pathname} via ${way}`);
     if (url === PROBE) ff.log.push(`a page meanwhile via ${await ff.way(PAGE)}`);
     if (way !== 'direct' && !alive.includes(way.split(',')[0])) throw new TypeError('NetworkError when attempting to fetch resource.');
@@ -245,4 +247,24 @@ test('Firefox: a request a proxy of ours refused with 403 checks the connection 
   for (let i = 0; i < 50; i++) await turn();
   assert.equal(up.data.status, 'on');
   assert.deepEqual(up.log, ['/generate_204 via new.example.com', 'a page meanwhile via new.example.com']);
+});
+
+test('Firefox: session events go only with the person\'s leave, through the proxies in use', async () => {
+  const answer = { proxies: [NEW], quota: QUOTA, refresh_after_s: 3600, session_events: true };
+  const state = () => ({ deviceId: '11111111-2222-4333-8444-555555555555', registeredVersion: '2.3.0' });
+  const no = await firefox(state(), { answer });
+  await no.send({ type: 'connect' });
+  await no.send({ type: 'disconnect' });
+  for (let i = 0; i < 50; i++) await turn();
+  assert.deepEqual(no.events, [], no.log.join('\n'));
+
+  const yes = await firefox(state(), { answer, dataCollection: ['technicalAndInteraction'] });
+  const snap = await yes.send({ type: 'connect' });
+  assert.equal(snap.status, 'on');
+  await yes.until(() => yes.events.length > 0);
+  assert.deepEqual(yes.events.map((e) => [e.type, e.platform]), [['connected', 'browser']]);
+  assert.ok(yes.log.includes('/api/v1/devices/11111111-2222-4333-8444-555555555555/events via new.example.com'), yes.log.join('\n'));
+  await yes.send({ type: 'disconnect' });
+  await yes.until(() => yes.events.length > 1);
+  assert.deepEqual(yes.events.map((e) => e.type), ['connected', 'disconnected']);
 });

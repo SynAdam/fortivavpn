@@ -1,6 +1,7 @@
 // Calls to the Fortiva backend, the ones the app makes, as the browser
-// extension makes them. The extension sends no events: the backend reads
-// /devices/{id}/events as phone events, for its alerts and dashboards.
+// extension makes them. Of the app's events it sends only the session's
+// start, beats and end, and only while the backend's answer turns them on
+// (core.js, session_events).
 
 export const API_BASE = 'https://api.fortivavpn.com';
 
@@ -87,5 +88,18 @@ export class Api {
 
   redeem(deviceId, code) {
     return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/billing/redeem`, { code });
+  }
+
+  // A batch of session events, as the app sends its own. via_tunnel is
+  // always true, also for a batch that goes direct: the backend then files
+  // no carrier and no country from the address the batch came from.
+  // sent_at lets the backend correct each client_ts by this computer's
+  // clock.
+  events(deviceId, events, sentAt) {
+    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/events`, {
+      events,
+      via_tunnel: true,
+      sent_at: new Date(sentAt).toISOString(),
+    });
   }
 }

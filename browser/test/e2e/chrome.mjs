@@ -133,7 +133,11 @@ const backend = {
   outOfData: false,
   // Milliseconds the next configs/browser answer waits.
   delay: 0,
+  // Whether its answers turn the session events on.
+  sessionEvents: false,
 };
+// The session events it took.
+const events = [];
 const api = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
@@ -148,6 +152,10 @@ const api = http.createServer((req, res) => {
     if (req.url === '/api/v1/devices/register') {
       registers.push(data);
       return send({});
+    }
+    if (req.url === `/api/v1/devices/${DEVICE}/events`) {
+      events.push(...data.events);
+      return send({ accepted: data.events.length });
     }
     if (req.url === '/api/v1/configs/browser') {
       const wait = backend.delay;
@@ -164,6 +172,7 @@ const api = http.createServer((req, res) => {
         proxies: backend.proxies(),
         quota: { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false },
         refresh_after_s: 3600,
+        ...(backend.sessionEvents && { session_events: true }),
         ...backend.more(data),
       });
     }
@@ -277,7 +286,7 @@ const settings = await worker.evaluate(() => chrome.proxy.settings.get({}));
 if (settings.value.mode === 'pac_script') fail('the proxy stayed set after turning off');
 rtc = await webrtc();
 if (rtc.levelOfControl === 'controlled_by_this_extension') fail(`WebRTC stayed set after turning off: ${JSON.stringify(rtc)}`);
-// The extension sends no events: the backend reads them as a phone's.
+// The backend did not turn the session events on, so none were sent.
 if (calls.some((u) => u.endsWith('/events'))) fail(`the extension sent events: ${calls}`);
 if (registers[0]?.platform !== 'browser' || !/^Chrome \d+/.test(registers[0]?.device_model || '')) fail(`registered as ${JSON.stringify(registers[0])}`);
 
@@ -377,6 +386,30 @@ if (!(await text('#message')).startsWith('Daily data used up')) fail(`out of dat
 await popup.click('#power');
 await statusIs('Not connected', 10000);
 
+// The backend turns the session events on: a connect sends the session's
+// start and turning it off its end, with its length, and no event names a
+// server.
+backend.outOfData = false;
+backend.sessionEvents = true;
+const proxiesBefore = backend.proxies;
+backend.proxies = () => [{ server_id: 3, host: 'localhost', port: far.port, label: FAR, username: 'fortiva', password: PASSWORD }];
+const eventsCame = async (n) => {
+  for (let i = 0; i < 100 && events.length < n; i++) await new Promise((r) => setTimeout(r, 100));
+  if (events.length < n) fail(`the backend got ${events.length} session events, not ${n}: ${JSON.stringify(events)}`);
+};
+await popup.click('#power');
+await statusIs('Connected', 30000);
+await eventsCame(1);
+await new Promise((r) => setTimeout(r, 2000));
+await popup.click('#power');
+await statusIs('Not connected', 10000);
+await eventsCame(2);
+if (events.map((e) => e.type).join() !== 'connected,disconnected') fail(`session events: ${JSON.stringify(events)}`);
+if (events.some((e) => e.platform !== 'browser' || 'server_host' in e || 'door' in e)) fail(`session events: ${JSON.stringify(events)}`);
+if (!(events[1].duration_seconds >= 2) || 'diag' in events[1]) fail(`the session's end: ${JSON.stringify(events[1])}`);
+backend.sessionEvents = false;
+backend.proxies = proxiesBefore;
+
 // The popup in Persian: right to left, the app's words.
 await worker.evaluate(() => chrome.storage.local.set({ language: 'fa' }));
 await popup.reload();
@@ -413,5 +446,5 @@ good.server.close();
 bad.server.close();
 far.server.close();
 api.close();
-console.log(`passed: good proxy challenged ${good.challenged}, tunnels ${[...new Set(good.tunnels)].join(', ')}; 502 proxy saw ${bad.tunnels.join(', ')}; calls ${[...new Set(calls)].join(', ')}`);
+console.log(`passed: good proxy challenged ${good.challenged}, tunnels ${[...new Set(good.tunnels)].join(', ')}; 502 proxy saw ${bad.tunnels.join(', ')}; calls ${[...new Set(calls)].join(', ')}; session events ${events.map((e) => `${e.type}${e.duration_seconds === undefined ? '' : ` ${e.duration_seconds} s`}`).join(', ')}`);
 process.exit(0);

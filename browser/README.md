@@ -130,9 +130,63 @@ every request from it, so a background that the browser stopped and
 started again takes up the same rules.
 
 The extension makes three calls: `devices/register`, `configs/browser` and
-`devices/{id}/billing/redeem`. It sends no events to `devices/{id}/events`,
-because the backend's alerts and dashboards read those rows as a phone's.
-Browsers will get their own reporting later.
+`devices/{id}/billing/redeem`. It makes a fourth, `devices/{id}/events`,
+only while the backend turns the session events on (below). It sends no
+other event, because the backend's alerts and dashboards read those rows as
+a phone's.
+
+## Session events
+
+Every other platform tells the backend when a session starts, that it goes
+on, and when it ends. The backend counts time online and Activation from
+these rows, so without them a browser's time online is always 0. The
+extension sends them too, but only while the backend's answer to
+`configs/browser` says `session_events: true`. No backend says so yet, so
+they are off (`sessionEvents` in storage, `sessions` in `src/core.js`).
+
+While they are on:
+
+- `connected` when the browser is on, once a proxy carried the check.
+- `heartbeat`, with the seconds since then (`duration_seconds`), with the
+  first check at least 5 minutes after the beat before. The checks run
+  every two minutes, so the beats come 5 to 7 minutes apart, never sooner,
+  because the backend counts each beat as the 5 minutes before it online.
+- `disconnected`, with the session's length, and why in `diag.reason`
+  unless the person turned it off: `stopped` (no proxy carried the check),
+  `out_of_data`, `no_servers`, `other_controls`, `closed` (the browser was
+  closed; sent when it starts again) or `asleep` (not seen for 10 minutes,
+  as when the computer slept). The last two end the session when it was
+  last seen. A browser that is on again after them is in a new session.
+
+A check, or a move to another proxy, while on is part of the session.
+
+The rows name no server, door, network or carrier. A beat carries no bytes,
+because an extension cannot count what its proxies carry. A session whose
+proxies stopped carrying ends as `disconnected` with its reason, not as
+`dropped`, because the backend reads a drop as a failure of the server it
+names, and these rows name none. Each call says `via_tunnel: true`, also
+when it goes direct, so the backend files no carrier and no country from
+the address it came from.
+
+The events wait in storage (`eventQueue`, at most 200, the oldest dropped
+first) and go 50 to a call after each change and each check. An answer that
+could change later (none, 404, 408, 429 or 5xx) keeps them for the next
+try; any other refusal drops that call's events, as the app does. When the
+backend turns the events off, or Firefox has no leave for technical data,
+the session and the waiting events are dropped.
+
+Before the backend turns them on, three things have to change:
+
+- The backend has to read a browser's beat as one without a byte count,
+  not as a session that moves nothing.
+- The privacy policy (<https://fortivavpn.com/privacy>, the backend's
+  `src/locales/`, in every language of the site) has to say that the
+  extension sends these events. Its section 1.6 says that the extension
+  does not send the connection reports of section 1.2, and the first of
+  those is when a person connects and disconnects and how long each
+  connection lasts.
+- The Chrome Web Store privacy form and the Firefox Add-ons listing have
+  to say it too.
 
 Iranian sites, every name under `.ir`, and local and private addresses go
 direct. The list is `src/direct-domains.js`, made from the same routing
@@ -238,6 +292,10 @@ To Fortiva's backend:
 - The server of the location the person chose, with every call for the
   proxies while one is chosen (`picked_server_id`), so the backend keeps
   that location in the list. It is sent with or without the leave below.
+- Only while the backend turns them on, which no backend does yet: when a
+  session starts and ends, how long it lasted, and a beat about every 5
+  minutes while it lasts ("Session events" above). Firefox sends them only
+  with the person's leave (below).
 
 Through Fortiva's proxies: every request of the browser that does not go
 direct. The proxies carry the requests and do not store them.
@@ -246,9 +304,9 @@ Firefox shows a list of what an extension collects at install
 (`browser_specific_settings.gecko.data_collection_permissions` in
 `build.mjs`). This one declares `browsingActivity`, `websiteContent` and
 `locationInfo` as required, and `technicalAndInteraction` as optional: the
-browser, its version, the system and the language at registration, which
-Firefox sends only with the person's leave (`shareTechnical` in
-`src/background.js`).
+browser, its version, the system and the language at registration, and the
+session events, which Firefox sends only with the person's leave
+(`shareTechnical` in `src/background.js`).
 
 The extension needs Firefox 140 or later, or Firefox for Android 142 or
 later. Mozilla's add-on policies make an extension that installs on an
@@ -337,8 +395,9 @@ choosing a place known by name fetches its proxy and moves the browser to
 it, with the old connection up until then. A popup opened again during that
 call must show that it runs, and not that it failed. Then it checks the
 amber button after every proxy failed, a used-up allowance found as soon as
-the proxy refuses, the note on private windows, that no events are sent, and
-the popup in Persian. While connecting, the button must offer to stop. Last,
+the proxy refuses, the note on private windows, that no events are sent
+while the backend has not turned them on, that with them on a connect and a
+stop send the session's start and end, and the popup in Persian. While connecting, the button must offer to stop. Last,
 it clears the storage as for a new install and checks that the popup's
 first open shows the allowance and the location, with a placeholder while
 the answer is on its way, and turns nothing on. It needs Playwright and its Chromium (`npx playwright install
@@ -399,12 +458,19 @@ never asks for it and sends no rating asks):
   (`index2.txt`, Ed25519 and ML-DSA-65, both needed) first, version 1 only
   where no version 2 is published. The extension needs the backend direct
   until its first answer.
-- Reporting how connects go, and how the checks of its proxies went. The
-  backend reads `/devices/{id}/events` as a phone's, so browsers need
-  reporting of their own first (see "What the extension sends"). Until then
-  the backend orders a browser's servers by what phones on the same network
-  report. The extension can report only on its own proxies, because a
-  browser cannot dial a server's other doors.
+- Session events in use. They are built and stay off until the backend
+  sends `session_events` ("Session events"). That waits for a decision,
+  for the backend to read a browser's beat as one without a byte count,
+  and for the privacy policy and both store listings to say that the
+  extension sends them.
+- A switch for the person to stop the reports, as the app's Settings has.
+  Firefox asks at install (technical data); Chrome does not ask.
+- Reporting connects that fail, and how the checks of its proxies went. The
+  backend reads `/devices/{id}/events` as a phone's, and a failure there is
+  one of the server it names (see "Session events").
+  Until then the backend orders a browser's servers by what phones on the
+  same network report. The extension can report only on its own proxies,
+  because a browser cannot dial a server's other doors.
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
 - A first-run screen, as the apps have, that says in plain words what the

@@ -37,6 +37,37 @@ const RETRY_MS = 5 * 60 * 1000;
 // browser may have stopped the background in the middle of it.
 const STUCK_MS = 2 * 60 * 1000;
 
+// Session events (sessions, below). The app beats every 5 minutes while
+// connected. Here a beat comes with the first check at least that long
+// after the one before, so 5 to 7 minutes apart, never sooner: the backend
+// counts each beat as the 5 minutes before it online.
+const BEAT_MS = 5 * 60 * 1000;
+// A session not seen for this long ended when it was last seen: the
+// computer slept, or the background could not run. Five checks missed.
+const GAP_MS = 10 * 60 * 1000;
+// At most this many events wait, the oldest dropped first, and one call
+// carries at most this many (the backend's limit), as in the app.
+const EVENTS_KEPT = 200;
+const EVENTS_PER_CALL = 50;
+
+// Whether the backend would refuse the same events again, as the app's
+// VpnEventReporter.refusedForGood says: any 4xx but 404 (not registered
+// yet), 408 and 429. Those, a 5xx and no answer keep the events.
+function refusedForGood(e) {
+  const s = e instanceof ApiError ? e.status : 0;
+  return s >= 400 && s < 500 && s !== 404 && s !== 408 && s !== 429;
+}
+
+// Why a session ended, as diag.reason: none when the person turned it off,
+// as the app sends none then.
+function endReason(s) {
+  if (s.status === Status.OFF) return '';
+  if (s.status === Status.NO_DATA) return 'out_of_data';
+  return s.error || s.status || '';
+}
+
+const seconds = (ms) => Math.max(0, Math.floor(ms / 1000));
+
 // retryWait is how long a failed connect waits before a check tries again.
 // When the backend answered but sent no proxy, its refresh_after_s says when
 // asking again can change that: 5 minutes while a server's panel did not
@@ -195,15 +226,27 @@ export class Controller {
     // for is cut short (health's signal), so a stop lands in a moment, not
     // after every proxy's check. disconnect makes a new one once it runs.
     this.stop = new AbortController();
+    // The sending of events under way (send), and the changes of the
+    // waiting events, one at a time (withQueue).
+    this.sending = null;
+    this.queueLock = Promise.resolve();
   }
 
   get stopping() {
     return this.stop.signal.aborted;
   }
 
-  // One change at a time: a click and an alarm can arrive together.
+  // One change at a time: a click and an alarm can arrive together. After
+  // each one the session events follow the status it left (sessions).
   serial(fn) {
-    const run = (this.busy || Promise.resolve()).then(fn, fn);
+    const step = async (arg) => {
+      try {
+        return await fn(arg);
+      } finally {
+        await this.sessions().catch(() => {});
+      }
+    };
+    const run = (this.busy || Promise.resolve()).then(step, step);
     this.busy = run.catch(() => {});
     return run;
   }
@@ -645,6 +688,9 @@ export class Controller {
       fetchedAt: this.now(),
       refreshAfterS: Number.isFinite(cfg.refresh_after_s) && cfg.refresh_after_s >= 60 ? cfg.refresh_after_s : 3600,
       ordered: cfg.ordered === true,
+      // The switch for the session events: off unless the answer turns
+      // them on, as no backend did when this was written (sessions).
+      sessionEvents: cfg.session_events === true,
     });
     return { ...cfg, proxies };
   }
@@ -823,5 +869,139 @@ export class Controller {
       // The popup says that the location could not be loaded.
     }
     await this.resumeIfData();
+  }
+
+  // --- session events ------------------------------------------------------
+
+  // sessions sends what the app and the Windows app send about a session:
+  // "connected" once the browser is on, a "heartbeat" with the time since
+  // then at least BEAT_MS after the one before while it stays on, and
+  // "disconnected" with the session's length once it is not. A connect or
+  // a recovery under way ("connecting") is part of the session it runs in.
+  // The session is kept in storage, because the browser stops the
+  // background whenever it is idle. Nothing is kept or sent unless the
+  // backend's last answer turned the events on (sessionEvents) and the
+  // person allowed technical data where the browser asks (shareTechnical);
+  // when either says no, what waits is dropped.
+  async sessions() {
+    const s = await this.env.store.get(['status', 'error', 'session', 'sessionEvents', 'eventQueue']);
+    const open = s.session && Number.isFinite(s.session.startedAt) ? s.session : null;
+    if (s.sessionEvents !== true || !(await this.sharing())) {
+      if (open || (Array.isArray(s.eventQueue) && s.eventQueue.length)) {
+        await this.withQueue(() => ({ session: null, eventQueue: [] }));
+      }
+      return;
+    }
+    const now = this.now();
+    const on = s.status === Status.ON;
+    const rows = [];
+    let session = open;
+    // Not seen for GAP_MS: the session ended when it was last seen, and
+    // the browser on now is on in a new one.
+    if (session && now - session.aliveAt > GAP_MS) {
+      rows.push(this.ended(session, session.aliveAt, 'asleep'));
+      session = null;
+    }
+    if (!session && on) {
+      rows.push(this.row('connected', now));
+      session = { startedAt: now, beatAt: now };
+    } else if (session && !on && s.status !== Status.CONNECTING) {
+      rows.push(this.ended(session, now, endReason(s)));
+      session = null;
+    } else if (session && on && now - session.beatAt >= BEAT_MS) {
+      rows.push(this.row('heartbeat', now, { duration_seconds: seconds(now - session.startedAt) }));
+      session = { ...session, beatAt: now };
+    }
+    if (session) session = { ...session, aliveAt: now };
+    if (session || open) {
+      await this.withQueue((queue) => ({ session, eventQueue: [...queue, ...rows].slice(-EVENTS_KEPT) }));
+    }
+    this.send();
+  }
+
+  // started runs when the browser starts. A session still open is one that
+  // ended when the browser closed: it ends when it was last seen. The proxy
+  // setting outlives the browser, so a browser that was on is on again, in
+  // a new session.
+  started() {
+    return this.serial(async () => {
+      const { session } = await this.env.store.get(['session']);
+      if (!session || !Number.isFinite(session.startedAt)) return;
+      await this.withQueue((queue) => ({
+        session: null,
+        eventQueue: [...queue, this.ended(session, session.aliveAt, 'closed')].slice(-EVENTS_KEPT),
+      }));
+    });
+  }
+
+  // Whether the person lets the extension send technical data, where the
+  // browser asks (background.js, shareTechnical). Not when it cannot say.
+  async sharing() {
+    return this.env.info.shareTechnical ? (await this.env.info.shareTechnical()) === true : true;
+  }
+
+  // One event as the app writes it (VpnEventReporter), without a server, a
+  // door or a network: the backend reads a row that names a server as one
+  // about that server's doors, which these proxies are not. A beat carries
+  // no bytes, because an extension cannot count what its proxies carry.
+  row(type, at, extra = {}) {
+    return { type, app_version: this.env.info.version, platform: 'browser', client_ts: new Date(at).toISOString(), ...extra };
+  }
+
+  // The end of session at a time, and why (endReason). It is "disconnected"
+  // whatever the reason, also when the proxies stopped carrying: the
+  // backend reads a drop as a failure of the server it names, and these
+  // rows name none.
+  ended(session, at, reason) {
+    return this.row('disconnected', at, {
+      duration_seconds: seconds(at - session.startedAt),
+      ...(reason && { diag: { reason } }),
+    });
+  }
+
+  // Every change of the waiting events goes through this, one at a time,
+  // because the sending runs beside the other work and changes them too. fn
+  // gets the waiting events and returns the values to store.
+  withQueue(fn) {
+    const run = this.queueLock.then(async () => {
+      const { eventQueue } = await this.env.store.get(['eventQueue']);
+      await this.env.store.set(fn(Array.isArray(eventQueue) ? eventQueue : []));
+    });
+    this.queueLock = run.catch(() => {});
+    return run;
+  }
+
+  // send sends the waiting events, EVENTS_PER_CALL in a call, oldest first,
+  // through the rules in effect. One run at a time, beside the other work,
+  // so a backend that is slow to answer holds nothing up. An answer the
+  // same events could get later (refusedForGood) keeps them for the next
+  // try, after the next check.
+  send() {
+    if (!this.sending) {
+      this.sending = this.sendWaiting()
+        .catch(() => {})
+        .finally(() => {
+          this.sending = null;
+        });
+    }
+    return this.sending;
+  }
+
+  async sendWaiting() {
+    const { deviceId, sessionEvents } = await this.env.store.get(['deviceId', 'sessionEvents']);
+    if (sessionEvents !== true || typeof deviceId !== 'string' || !UUID_RE.test(deviceId)) return;
+    for (let round = 0; round <= EVENTS_KEPT / EVENTS_PER_CALL; round++) {
+      // Read again each round: events kept meanwhile are in storage.
+      const { eventQueue } = await this.env.store.get(['eventQueue']);
+      const batch = (Array.isArray(eventQueue) ? eventQueue : []).slice(0, EVENTS_PER_CALL);
+      if (!batch.length || !(await this.sharing())) return;
+      try {
+        await this.env.api.events(deviceId, batch, this.now());
+      } catch (e) {
+        if (!refusedForGood(e)) return;
+      }
+      const sent = new Set(batch.map((e) => JSON.stringify(e)));
+      await this.withQueue((queue) => ({ eventQueue: queue.filter((e) => !sent.has(JSON.stringify(e))) }));
+    }
   }
 }

@@ -14,7 +14,7 @@ const EVEN_ID = '00000000-0000-4000-8000-000000000000';
 
 // A browser and a backend that do what the test says, and remember what
 // they were asked.
-function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false } = {}) {
+function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false, sessionEvents = false } = {}) {
   const data = {};
   const w = {
     clock: 1_800_000_000_000,
@@ -39,7 +39,11 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     picks: [],
     healthy,
     other,
-    answer: () => ({ proxies, quota, refresh_after_s: 3600 }),
+    answer: () => ({ proxies, quota, refresh_after_s: 3600, ...(sessionEvents && { session_events: true }) }),
+    // The session events the backend took, each call's batch, and the
+    // answer the next calls get: an error to throw, or null to take them.
+    batches: [],
+    eventsAnswer: null,
   };
   w.env = {
     now: () => w.clock,
@@ -79,6 +83,11 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
         const a = w.answer();
         if (a instanceof Error) throw a;
         return a;
+      },
+      async events(id, events, sentAt) {
+        w.calls.push('events');
+        if (w.eventsAnswer) throw w.eventsAnswer;
+        w.batches.push({ id, events: structuredClone(events), sentAt });
       },
       async redeem(id, code) {
         w.calls.push('redeem');
@@ -1391,4 +1400,265 @@ test('the allowance found used up while a name is fetched turns the proxies off'
   const snap = await w.controller.setLocation('Netherlands');
   assert.equal(snap.status, Status.NO_DATA);
   assert.equal(w.applied, null);
+});
+
+// --- session events ----------------------------------------------------------
+
+const MIN = 60 * 1000;
+const iso = (t) => new Date(t).toISOString();
+// The session events the backend took, in order.
+const sentEvents = (w) => w.batches.flatMap((b) => b.events);
+// What a test reads of each event.
+const brief = (e) => [e.type, e.client_ts, e.duration_seconds, e.diag];
+
+test('session events stay off while the backend does not turn them on', async () => {
+  const w = world();
+  await w.controller.connect();
+  for (let i = 0; i < 4; i++) {
+    w.clock += 2 * MIN;
+    await w.controller.tick();
+  }
+  await w.controller.disconnect();
+  await w.controller.send();
+  assert.equal(w.calls.includes('events'), false);
+  assert.equal(w.data.sessionEvents, false);
+  assert.equal('session' in w.data, false);
+  assert.equal('eventQueue' in w.data, false);
+});
+
+test('a session sends its start, a beat once five minutes have passed, and its end with its length', async () => {
+  const w = world({ sessionEvents: true });
+  const t0 = w.clock;
+  await w.controller.connect();
+  // The checks come every two minutes, and a beat with the first one at
+  // least five minutes after the start.
+  for (let i = 0; i < 3; i++) {
+    w.clock += 2 * MIN;
+    await w.controller.tick();
+  }
+  w.clock += MIN;
+  await w.controller.disconnect();
+  await w.controller.send();
+  const events = sentEvents(w);
+  // The person turned it off: no reason, as the app sends none.
+  assert.deepEqual(events.map(brief), [
+    ['connected', iso(t0), undefined, undefined],
+    ['heartbeat', iso(t0 + 6 * MIN), 360, undefined],
+    ['disconnected', iso(t0 + 7 * MIN), 420, undefined],
+  ]);
+  for (const e of events) {
+    assert.equal(e.platform, 'browser');
+    assert.equal(e.app_version, '2.3.0');
+    for (const key of ['server_host', 'door', 'network_type', 'carrier', 'os_version', 'bytes_up', 'bytes_down']) {
+      assert.equal(key in e, false, key);
+    }
+  }
+  assert.equal(w.batches[0].id, w.data.deviceId);
+  assert.equal(w.data.session, null);
+  assert.deepEqual(w.data.eventQueue, []);
+});
+
+test('a session that stops says why it ended', async () => {
+  // The proxies stopped carrying, and none passed its own check.
+  const stopped = world({ sessionEvents: true });
+  await stopped.controller.connect();
+  stopped.clock += 2 * MIN;
+  stopped.healthy = false;
+  await stopped.controller.tick();
+  await stopped.controller.send();
+  assert.equal(stopped.data.status, Status.FAILED);
+  assert.deepEqual(sentEvents(stopped).map(brief).slice(1), [['disconnected', iso(stopped.clock), 120, { reason: 'stopped' }]]);
+
+  // The allowance ran out, found when the popup opened.
+  const used = world({ sessionEvents: true });
+  await used.controller.connect();
+  used.clock += 3 * MIN;
+  const resets = iso(used.clock + 60 * MIN);
+  used.answer = () => ({ proxies: [], quota: { ...QUOTA, remaining_bytes: 0, blocked: true, resets_at: resets }, refresh_after_s: 3600, session_events: true });
+  await used.controller.refreshQuota();
+  await used.controller.send();
+  assert.equal(used.data.status, Status.NO_DATA);
+  assert.deepEqual(sentEvents(used).map(brief).slice(1), [['disconnected', iso(used.clock), 180, { reason: 'out_of_data' }]]);
+
+  // Another extension took the proxy setting.
+  const other = world({ sessionEvents: true });
+  await other.controller.connect();
+  other.clock += 2 * MIN;
+  other.other = true;
+  await other.controller.verify();
+  await other.controller.send();
+  assert.deepEqual(sentEvents(other).map(brief).slice(1), [['disconnected', iso(other.clock), 120, { reason: 'other_controls' }]]);
+});
+
+test('a recovery onto another proxy is part of the session', async () => {
+  const w = world({ proxies: [A, B], sessionEvents: true });
+  w.data.deviceId = EVEN_ID;
+  await w.controller.connect();
+  assert.equal(w.applied[0].host, A.host);
+  w.broken.add(A.host);
+  w.clock += 2 * MIN;
+  await w.controller.tick();
+  assert.equal(w.data.status, Status.ON);
+  assert.equal(w.applied[0].host, B.host);
+  w.clock += 4 * MIN;
+  await w.controller.tick();
+  await w.controller.send();
+  assert.deepEqual(sentEvents(w).map((e) => [e.type, e.duration_seconds]), [['connected', undefined], ['heartbeat', 360]]);
+});
+
+test('a session not seen for ten minutes ended when it was last seen, and the browser on after it is in a new one', async () => {
+  const w = world({ sessionEvents: true });
+  const t0 = w.clock;
+  await w.controller.connect();
+  w.clock += 2 * MIN;
+  await w.controller.tick();
+  // The computer slept for an hour.
+  w.clock += 60 * MIN;
+  await w.controller.tick();
+  await w.controller.send();
+  assert.equal(w.data.status, Status.ON);
+  assert.deepEqual(sentEvents(w).map(brief), [
+    ['connected', iso(t0), undefined, undefined],
+    ['disconnected', iso(t0 + 2 * MIN), 120, { reason: 'asleep' }],
+    ['connected', iso(t0 + 62 * MIN), undefined, undefined],
+  ]);
+});
+
+test('a session open when the browser closed ended when it was last seen', async () => {
+  const w = world({ sessionEvents: true });
+  const t0 = w.clock;
+  await w.controller.connect();
+  w.clock += 2 * MIN;
+  await w.controller.tick();
+  // The browser closes and starts again three minutes later, with a new
+  // background. Its proxy setting stays, so it is on again at once.
+  w.clock += 3 * MIN;
+  const again = new Controller(w.env);
+  await again.started();
+  await again.tick();
+  await again.send();
+  assert.deepEqual(sentEvents(w).map(brief), [
+    ['connected', iso(t0), undefined, undefined],
+    ['disconnected', iso(t0 + 2 * MIN), 120, { reason: 'closed' }],
+    ['connected', iso(t0 + 5 * MIN), undefined, undefined],
+  ]);
+});
+
+test('where the browser asks, session events go only with the person\'s leave for technical data', async () => {
+  for (const leave of [false, null]) {
+    const w = world({ sessionEvents: true });
+    w.env.info = { ...w.env.info, shareTechnical: async () => leave };
+    await w.controller.connect();
+    w.clock += 6 * MIN;
+    await w.controller.tick();
+    await w.controller.disconnect();
+    await w.controller.send();
+    assert.equal(w.calls.includes('events'), false, String(leave));
+    assert.equal('session' in w.data, false);
+  }
+
+  // A leave taken back drops what waits.
+  let leave = true;
+  const w = world({ sessionEvents: true });
+  w.env.info = { ...w.env.info, shareTechnical: async () => leave };
+  w.eventsAnswer = new ApiError(0, 'network');
+  await w.controller.connect();
+  await w.controller.send();
+  assert.equal(w.data.eventQueue.length, 1);
+  leave = false;
+  w.eventsAnswer = null;
+  w.clock += 2 * MIN;
+  await w.controller.tick();
+  await w.controller.send();
+  assert.deepEqual(w.batches, []);
+  assert.deepEqual(w.data.eventQueue, []);
+  assert.equal(w.data.session, null);
+});
+
+test('events the backend did not take wait for the next try, and ones it refuses for good are dropped', async () => {
+  const w = world({ sessionEvents: true });
+  w.eventsAnswer = new ApiError(0, 'network');
+  await w.controller.connect();
+  await w.controller.send();
+  assert.equal(w.data.eventQueue.length, 1);
+  for (const status of [404, 408, 429, 503]) {
+    w.eventsAnswer = new ApiError(status);
+    w.clock += MIN / 2;
+    await w.controller.tick();
+    await w.controller.send();
+    assert.equal(w.data.eventQueue.length, 1, String(status));
+  }
+  // The next check sends them.
+  w.eventsAnswer = null;
+  w.clock += MIN / 2;
+  await w.controller.tick();
+  await w.controller.send();
+  assert.deepEqual(sentEvents(w).map((e) => e.type), ['connected']);
+  assert.deepEqual(w.data.eventQueue, []);
+  // A batch the backend refuses as it is would stay at the head for good.
+  w.eventsAnswer = new ApiError(422);
+  w.clock += 5 * MIN;
+  await w.controller.tick();
+  await w.controller.send();
+  assert.deepEqual(w.data.eventQueue, []);
+  assert.equal(sentEvents(w).length, 1);
+});
+
+test('the backend turning the events off drops the session and what waits', async () => {
+  const w = world({ sessionEvents: true });
+  w.eventsAnswer = new ApiError(0, 'network');
+  await w.controller.connect();
+  await w.controller.send();
+  assert.equal(w.data.eventQueue.length, 1);
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600 });
+  await w.controller.refreshQuota();
+  assert.equal(w.data.sessionEvents, false);
+  assert.equal(w.data.session, null);
+  assert.deepEqual(w.data.eventQueue, []);
+  w.eventsAnswer = null;
+  w.clock += 6 * MIN;
+  await w.controller.tick();
+  await w.controller.disconnect();
+  await w.controller.send();
+  assert.deepEqual(w.batches, []);
+});
+
+test('at most 200 events wait, the oldest dropped first, and a call carries at most 50', async () => {
+  const w = world({ sessionEvents: true });
+  const t0 = w.clock;
+  w.eventsAnswer = new ApiError(503);
+  // 130 sessions of a minute: 260 events.
+  for (let i = 0; i < 130; i++) {
+    w.clock += MIN;
+    await w.controller.connect();
+    w.clock += MIN;
+    await w.controller.disconnect();
+  }
+  await w.controller.send();
+  assert.equal(w.data.eventQueue.length, 200);
+  w.eventsAnswer = null;
+  await w.controller.send();
+  assert.deepEqual(w.batches.map((b) => b.events.length), [50, 50, 50, 50]);
+  // The first 30 sessions are gone; the 31st started at minute 61.
+  assert.deepEqual(brief(sentEvents(w)[0]), ['connected', iso(t0 + 61 * MIN), undefined, undefined]);
+  assert.deepEqual(w.data.eventQueue, []);
+});
+
+test('a recovery the browser stopped in the middle is still part of the session', async () => {
+  const w = world({ sessionEvents: true });
+  await w.controller.connect();
+  // The background was stopped while it checked the proxies again, and
+  // starts again for the next check, a minute later.
+  w.clock += MIN;
+  await w.env.store.set({ status: Status.CONNECTING, lastTryAt: w.clock });
+  const again = new Controller(w.env);
+  w.clock += MIN;
+  await again.tick();
+  // The check after that starts the connect again, which lands.
+  w.clock += 2 * MIN;
+  await again.tick();
+  await again.send();
+  await w.controller.send();
+  assert.equal(w.data.status, Status.ON);
+  assert.deepEqual(sentEvents(w).map((e) => e.type), ['connected']);
 });

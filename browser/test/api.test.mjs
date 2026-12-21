@@ -34,3 +34,14 @@ test('new keys of the wrong type do not cost the browser its proxies', async () 
   const { a } = api({ proxies: [], quota: {}, locations: 7, pick: [] });
   assert.deepEqual((await a.browserConfigs('made-up-id')).proxies, []);
 });
+
+test('session events go to the device\'s events, as sent through the proxies, with the time they left', async () => {
+  const { a, sent } = api({ accepted: 1 });
+  await a.events('made-up-id', [{ type: 'connected' }], Date.UTC(2026, 11, 21, 8, 0, 0));
+  assert.deepEqual(sent, [
+    {
+      path: '/api/v1/devices/made-up-id/events',
+      body: { events: [{ type: 'connected' }], via_tunnel: true, sent_at: '2026-12-21T08:00:00.000Z' },
+    },
+  ]);
+});

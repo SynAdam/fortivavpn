@@ -352,6 +352,8 @@ ext.runtime.onInstalled.addListener(() => {
 ext.runtime.onStartup.addListener(() => {
   startChecks();
   paintIcon();
+  // A session open when the browser closed ended then.
+  controller.started();
   controller.tick();
 });
 
