@@ -618,6 +618,10 @@ class SAr extends S {
   String get myServersRetry => 'أعد المحاولة';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'هذا الموقع غير متاح الآن. حاول مرة أخرى لاحقًا.';
+
+  @override
   String get myServersBlockedTitle => 'لقد استهلكت بيانات اليوم';
 
   @override

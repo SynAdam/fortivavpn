@@ -38,6 +38,11 @@ const _amsterdam = 9;
 /// Another server in the same city.
 const _amsterdam2 = 10;
 
+/// What a place whose link did not come says, on its tile and in a message.
+/// Words of its own, not the tunnel's "Could not connect".
+const _placeUnavailable =
+    'This location is not available right now. Try again later.';
+
 const _cities = {
   _nuremberg: ('DE', 'Nuremberg'),
   _helsinki: ('FI', 'Helsinki'),
@@ -336,7 +341,7 @@ void main() {
   final amsterdam = find.byKey(const ValueKey('place-$_amsterdam'));
   final pin = find.byIcon(Icons.push_pin_rounded);
   final two = [_nuremberg, _helsinki];
-  final notLoaded = find.text('Could not connect');
+  final notLoaded = find.text(_placeUnavailable);
   final tryAgain = find.text('Try again');
   Finder inPlace(Finder what, {Finder? place}) =>
       find.descendant(of: place ?? amsterdam, matching: what);
@@ -552,7 +557,7 @@ void main() {
       expect(screen, findsOneWidget);
       Finder on(String text) =>
           find.descendant(of: amsterdam, matching: find.text(text));
-      expect(on('Could not connect'), findsOneWidget);
+      expect(on(_placeUnavailable), findsOneWidget);
       expect(on('Try again'), findsOneWidget);
       expect(vpn.connects, isEmpty);
       expect(vpn.stops, 0);
@@ -684,7 +689,7 @@ void main() {
       await settle(tester);
       expect(screen, findsOneWidget);
       expect(amsterdam, findsNothing);
-      expect(find.text('Could not connect'), findsOneWidget);
+      expect(find.text(_placeUnavailable), findsOneWidget);
       expect(find.text('Try again'), findsNothing);
       expect(s.pickedServerId, isNull);
       await end(tester, vpn);
@@ -732,7 +737,7 @@ void main() {
       backend.hold!.complete();
       backend.hold = null;
       await settle(tester);
-      expect(find.text('Could not connect'), findsOneWidget);
+      expect(find.text(_placeUnavailable), findsOneWidget);
 
       backend.answer = withAmsterdam;
       await tester.tap(find.text('Try again'));
@@ -782,7 +787,7 @@ void main() {
       await settle(tester);
       expect(s.selectedServer?.serverId, _helsinki);
       expect(s.pickedServerId, _helsinki);
-      expect(find.text('Could not connect'), findsNothing);
+      expect(find.text(_placeUnavailable), findsNothing);
       await end(tester, vpn);
     });
 

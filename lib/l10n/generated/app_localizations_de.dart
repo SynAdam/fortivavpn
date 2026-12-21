@@ -621,6 +621,10 @@ class SDe extends S {
   String get myServersRetry => 'Erneut versuchen';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Dieser Standort ist gerade nicht verfügbar. Versuche es später noch einmal.';
+
+  @override
   String get myServersBlockedTitle =>
       'Du hast das heutige Datenvolumen aufgebraucht';
 

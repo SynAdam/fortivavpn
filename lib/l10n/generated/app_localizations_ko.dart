@@ -598,6 +598,9 @@ class SKo extends S {
   String get myServersRetry => '다시 시도';
 
   @override
+  String get myServersPlaceUnavailable => '이 위치는 지금 사용할 수 없습니다. 나중에 다시 시도하세요.';
+
+  @override
   String get myServersBlockedTitle => '오늘의 데이터를 모두 사용했습니다';
 
   @override

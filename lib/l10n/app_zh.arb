@@ -184,6 +184,7 @@
   "myServersInUse": "使用中",
   "myServersEmpty": "尚未分配服务器",
   "myServersRetry": "重试",
+  "myServersPlaceUnavailable": "此位置目前不可用。请稍后再试。",
   "myServersBlockedTitle": "您已用完今天的流量",
   "myServersBlockedWait": "您的流量额度会自动重置。请稍后再来查看。",
   "myServersMoved": "现在使用 {place}",

@@ -184,6 +184,7 @@
   "myServersInUse": "使用中",
   "myServersEmpty": "まだサーバーが割り当てられていません",
   "myServersRetry": "再試行",
+  "myServersPlaceUnavailable": "この接続先は現在ご利用いただけません。後でもう一度お試しください。",
   "myServersBlockedTitle": "本日のデータを使い切りました",
   "myServersBlockedWait": "割り当ては自動的にリセットされます。しばらくしてからご確認ください。",
   "myServersMoved": "{place} を使用しています",

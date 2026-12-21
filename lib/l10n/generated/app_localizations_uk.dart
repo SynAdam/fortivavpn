@@ -622,6 +622,10 @@ class SUk extends S {
   String get myServersRetry => 'Спробувати ще раз';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Ця локація зараз недоступна. Спробуйте пізніше.';
+
+  @override
   String get myServersBlockedTitle => 'Ви використали денний трафік';
 
   @override

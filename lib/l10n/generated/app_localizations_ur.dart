@@ -613,6 +613,10 @@ class SUr extends S {
   String get myServersRetry => 'دوبارہ کوشش کریں';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'یہ مقام ابھی دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
   String get myServersBlockedTitle => 'آپ آج کا ڈیٹا استعمال کر چکے ہیں';
 
   @override

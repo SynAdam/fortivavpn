@@ -614,6 +614,10 @@ class SFa extends S {
   String get myServersRetry => 'دوباره تلاش کنید';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'این موقعیت الان در دسترس نیست. بعداً دوباره امتحان کنید.';
+
+  @override
   String get myServersBlockedTitle => 'حجم امروز شما تمام شده است';
 
   @override

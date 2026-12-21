@@ -69,9 +69,10 @@ cannot run Xray or speak VLESS. So:
    `picked_server_id`: through the proxies in use while connected, direct
    while off. The connection in use stays until that proxy is here. The
    popup shows a spinner during the call, also one opened again meanwhile
-   (`pickAsking`). When the proxy does not come, the popup says "Could not
-   load this list" with "Try again", the choice stays (`pickWaits`), and the
-   browser moves once a later answer brings the proxy.
+   (`pickAsking`). When the proxy does not come, the popup says "This
+   location is not available right now. Try again later." with "Try
+   again", the choice stays (`pickWaits`), and the browser moves once a
+   later answer brings the proxy.
 
    An answer with `pick: "later"` lacks the chosen server because it cannot
    be had now. Its proxy from the answer before stays, in the list and in the

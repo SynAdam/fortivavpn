@@ -621,6 +621,10 @@ class SRu extends S {
   String get myServersRetry => 'Повторить';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Эта локация сейчас недоступна. Попробуйте позже.';
+
+  @override
   String get myServersBlockedTitle => 'Дневной объём данных израсходован';
 
   @override

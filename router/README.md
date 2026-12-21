@@ -133,9 +133,10 @@ It holds two parts.
   When they are not, it asks the backend first, through the tunnel while one
   is up, and the tunnel in use stays until the answer holds them. The status
   says `pick_asking` during that call. When the doors do not come, it says
-  `pick_waits`, the page and the command say "Could not load this list. Try
-  again.", and the choice stays. A choice made while the data is used up is
-  no failure: the doors come after the reset.
+  `pick_waits`, the page and the command say "This location is not
+  available right now. Try again later." (the app's
+  `myServersPlaceUnavailable`), and the choice stays. A choice made while
+  the data is used up is no failure: the doors come after the reset.
 
   When a later answer brings the doors of a location that waited for them,
   the router checks them while the tunnel stays up, and moves only once one

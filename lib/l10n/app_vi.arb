@@ -184,6 +184,7 @@
   "myServersInUse": "Đang dùng",
   "myServersEmpty": "Chưa có máy chủ nào được cấp",
   "myServersRetry": "Thử lại",
+  "myServersPlaceUnavailable": "Vị trí này hiện không khả dụng. Hãy thử lại sau.",
   "myServersBlockedTitle": "Bạn đã dùng hết dữ liệu hôm nay",
   "myServersBlockedWait": "Hạn mức hằng ngày của bạn sẽ tự động được đặt lại. Hãy quay lại sau.",
   "myServersMoved": "Đang dùng {place}",

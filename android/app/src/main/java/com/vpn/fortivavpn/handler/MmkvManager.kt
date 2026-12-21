@@ -505,6 +505,17 @@ object MmkvManager {
      * @param value The settings value.
      * @return Whether the encoding was successful.
      */
+    fun encodeSettings(key: String, value: Long): Boolean {
+        return settingsStorage.encode(key, value)
+    }
+
+    /**
+     * Encodes the settings.
+     *
+     * @param key The settings key.
+     * @param value The settings value.
+     * @return Whether the encoding was successful.
+     */
     fun encodeSettings(key: String, value: MutableSet<String>): Boolean {
         return settingsStorage.encode(key, value)
     }
@@ -549,6 +560,16 @@ object MmkvManager {
      */
     fun decodeSettingsBool(key: String, defaultValue: Boolean): Boolean {
         return settingsStorage.decodeBool(key, defaultValue)
+    }
+
+    /**
+     * Decodes the settings long.
+     *
+     * @param key The settings key.
+     * @return The settings value, or 0 when there is none.
+     */
+    fun decodeSettingsLong(key: String): Long {
+        return settingsStorage.decodeLong(key, 0L)
     }
 
     /**

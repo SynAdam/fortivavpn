@@ -201,6 +201,7 @@
   "myServersInUse": "در حال استفاده",
   "myServersEmpty": "هنوز سروری اختصاص داده نشده است",
   "myServersRetry": "دوباره تلاش کنید",
+  "myServersPlaceUnavailable": "این موقعیت الان در دسترس نیست. بعداً دوباره امتحان کنید.",
   "myServersBlockedTitle": "حجم امروز شما تمام شده است",
   "myServersBlockedWait": "سهمیه شما به‌طور خودکار ریست می‌شود. کمی بعد دوباره سر بزنید.",
   "myServersMoved": "اکنون از {place} استفاده می‌شود",

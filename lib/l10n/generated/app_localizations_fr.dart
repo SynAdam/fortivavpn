@@ -626,6 +626,10 @@ class SFr extends S {
   String get myServersRetry => 'Réessayer';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Cet emplacement n\'est pas disponible pour le moment. Réessayez plus tard.';
+
+  @override
   String get myServersBlockedTitle => 'Vous avez épuisé les données du jour';
 
   @override

@@ -184,6 +184,7 @@
   "myServersInUse": "Utilisé",
   "myServersEmpty": "Aucun serveur attribué pour l'instant",
   "myServersRetry": "Réessayer",
+  "myServersPlaceUnavailable": "Cet emplacement n'est pas disponible pour le moment. Réessayez plus tard.",
   "myServersBlockedTitle": "Vous avez épuisé les données du jour",
   "myServersBlockedWait": "Votre quota se réinitialise automatiquement. Revenez bientôt.",
   "myServersMoved": "Utilise maintenant {place}",

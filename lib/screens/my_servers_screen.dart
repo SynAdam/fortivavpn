@@ -129,7 +129,7 @@ class _MyServersScreenState extends State<MyServersScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(app.l10n.errorConnectionFailed),
+          content: Text(app.l10n.myServersPlaceUnavailable),
           duration: const Duration(seconds: 6),
           // A snack bar with an action stays until it is used, unless told
           // otherwise.
@@ -721,7 +721,7 @@ class _LocationTile extends StatelessWidget {
       title: city,
       // A city that only repeats the country is not said twice.
       subtitle: failed
-          ? l10n.errorConnectionFailed
+          ? l10n.myServersPlaceUnavailable
           : country == city
           ? null
           : country,

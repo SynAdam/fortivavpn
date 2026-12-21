@@ -346,8 +346,9 @@ function locationChoices(st) {
 }
 
 // What the person reads when the doors of the location they chose did not
-// come. The words are the app's own, and the program says the same.
-var LOCATION_FAILED = _('Could not load this list. Try again.');
+// come. The words are the app's own (myServersPlaceUnavailable), and the
+// program says the same.
+var LOCATION_FAILED = _('This location is not available right now. Try again later.');
 
 function statusRows(st) {
 	if (!st)

@@ -184,6 +184,7 @@
   "myServersInUse": "قيد الاستخدام",
   "myServersEmpty": "لم يتم تخصيص خوادم بعد",
   "myServersRetry": "أعد المحاولة",
+  "myServersPlaceUnavailable": "هذا الموقع غير متاح الآن. حاول مرة أخرى لاحقًا.",
   "myServersBlockedTitle": "لقد استهلكت بيانات اليوم",
   "myServersBlockedWait": "تتجدد حصتك تلقائيًا. تحقق مرة أخرى قريبًا.",
   "myServersMoved": "يتم الآن استخدام {place}",

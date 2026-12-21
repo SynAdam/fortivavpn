@@ -184,6 +184,7 @@
   "myServersInUse": "사용 중",
   "myServersEmpty": "아직 배정된 서버가 없습니다",
   "myServersRetry": "다시 시도",
+  "myServersPlaceUnavailable": "이 위치는 지금 사용할 수 없습니다. 나중에 다시 시도하세요.",
   "myServersBlockedTitle": "오늘의 데이터를 모두 사용했습니다",
   "myServersBlockedWait": "할당량은 자동으로 초기화됩니다. 잠시 후 확인해 주세요.",
   "myServersMoved": "이제 {place}을(를) 사용합니다",

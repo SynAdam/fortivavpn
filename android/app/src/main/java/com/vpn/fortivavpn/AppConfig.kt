@@ -82,6 +82,13 @@ object AppConfig {
     const val PREF_LOCAL_SOCKS_AUTH = "pref_local_socks_auth"
 
     /**
+     * When the tunnel was last asked to stop, in the clock of
+     * service/StopTimes.kt. Written by whichever process asks, and read by
+     * the tunnel's process, which may never hear that stop's broadcast.
+     */
+    const val PREF_STOPPED_AT = "pref_stopped_at"
+
+    /**
      * The SOCKS port and the local DNS port the core listens on, chosen
      * by the tunnel's process before each try of the core
      * (handler/LocalPorts.kt). PREF_SOCKS_PORT and PREF_LOCAL_DNS_PORT

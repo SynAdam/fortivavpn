@@ -20,6 +20,12 @@ interface ServiceControl {
     fun stopService()
 
     /**
+     * A stop the app asked for at [at] (StopTimes), or with no time (0).
+     * Unless a service says otherwise, this is [stopService].
+     */
+    fun stopAsked(at: Long) = stopService()
+
+    /**
      * The core reported that it stopped. It does so only from its stop
      * call, which runs inside a stop this service already asked for.
      * Unless a service says otherwise, this stops it again.

@@ -145,7 +145,9 @@ object V2RayServiceManager {
      */
     fun stopVService(context: Context) {
        // context.toast(R.string.toast_services_stop)
-        MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
+        // The time goes where the tunnel's process reads it too, for a
+        // start that never hears this broadcast (StopTimes).
+        MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, StopTimes.record().toString())
     }
 
     /**
@@ -188,6 +190,9 @@ object V2RayServiceManager {
             Intent(context.applicationContext, V2RayProxyOnlyService::class.java)
         }
         intent.putExtra(VpnSlot.EXTRA_TAKE_SLOT, takeSlot)
+        // Read after the stop above, so only a stop asked after this start
+        // ends it (StopTimes).
+        intent.putExtra(StopTimes.EXTRA_ASKED_AT, StopTimes.now())
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1) {
             context.startForegroundService(intent)
         } else {
@@ -808,7 +813,7 @@ object V2RayServiceManager {
 
                 AppConfig.MSG_STATE_STOP -> {
                     Log.i(AppConfig.TAG, "Stop Service")
-                    serviceControl.stopService()
+                    serviceControl.stopAsked(StopTimes.parse(intent.getStringExtra("content")))
                 }
 
                 AppConfig.MSG_STATE_RESTART -> {

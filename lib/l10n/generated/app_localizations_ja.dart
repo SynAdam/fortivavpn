@@ -598,6 +598,9 @@ class SJa extends S {
   String get myServersRetry => '再試行';
 
   @override
+  String get myServersPlaceUnavailable => 'この接続先は現在ご利用いただけません。後でもう一度お試しください。';
+
+  @override
   String get myServersBlockedTitle => '本日のデータを使い切りました';
 
   @override

@@ -184,6 +184,7 @@
   "myServersInUse": "Ishlatilmoqda",
   "myServersEmpty": "Hali server biriktirilmagan",
   "myServersRetry": "Qayta urinish",
+  "myServersPlaceUnavailable": "Bu joylashuv hozir mavjud emas. Keyinroq qayta urinib koʻring.",
   "myServersBlockedTitle": "Bugungi trafikni sarfladingiz",
   "myServersBlockedWait": "Kunlik limitingiz avtomatik yangilanadi. Birozdan keyin qayta tekshiring.",
   "myServersMoved": "Endi {place} ishlatilmoqda",

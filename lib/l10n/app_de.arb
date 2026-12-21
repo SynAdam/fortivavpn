@@ -184,6 +184,7 @@
   "myServersInUse": "In Verwendung",
   "myServersEmpty": "Noch keine Server zugewiesen",
   "myServersRetry": "Erneut versuchen",
+  "myServersPlaceUnavailable": "Dieser Standort ist gerade nicht verfügbar. Versuche es später noch einmal.",
   "myServersBlockedTitle": "Du hast das heutige Datenvolumen aufgebraucht",
   "myServersBlockedWait": "Dein Volumen wird automatisch zurückgesetzt. Schau bald wieder vorbei.",
   "myServersMoved": "Jetzt wird {place} verwendet",

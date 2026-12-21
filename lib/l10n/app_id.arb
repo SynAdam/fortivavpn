@@ -184,6 +184,7 @@
   "myServersInUse": "Sedang dipakai",
   "myServersEmpty": "Belum ada server yang ditetapkan",
   "myServersRetry": "Coba lagi",
+  "myServersPlaceUnavailable": "Lokasi ini sedang tidak tersedia. Coba lagi nanti.",
   "myServersBlockedTitle": "Anda sudah memakai data hari ini",
   "myServersBlockedWait": "Kuota harian Anda direset secara otomatis. Cek lagi nanti.",
   "myServersMoved": "Sekarang memakai {place}",

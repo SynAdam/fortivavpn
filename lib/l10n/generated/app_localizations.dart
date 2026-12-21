@@ -1233,6 +1233,12 @@ abstract class S {
   /// **'Try again'**
   String get myServersRetry;
 
+  /// Under a location on Your servers that did not load, and in the message shown when it did not.
+  ///
+  /// In en, this message translates to:
+  /// **'This location is not available right now. Try again later.'**
+  String get myServersPlaceUnavailable;
+
   /// No description provided for @myServersBlockedTitle.
   ///
   /// In en, this message translates to:

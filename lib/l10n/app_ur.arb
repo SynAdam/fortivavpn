@@ -184,6 +184,7 @@
   "myServersInUse": "زیرِ استعمال",
   "myServersEmpty": "ابھی تک کوئی سرور تفویض نہیں ہوا",
   "myServersRetry": "دوبارہ کوشش کریں",
+  "myServersPlaceUnavailable": "یہ مقام ابھی دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔",
   "myServersBlockedTitle": "آپ آج کا ڈیٹا استعمال کر چکے ہیں",
   "myServersBlockedWait": "آپ کا کوٹا خودبخود ری سیٹ ہو جاتا ہے۔ کچھ دیر بعد دوبارہ دیکھیں۔",
   "myServersMoved": "اب {place} استعمال ہو رہا ہے",

@@ -184,6 +184,7 @@
   "myServersInUse": "Используется",
   "myServersEmpty": "Серверы ещё не назначены",
   "myServersRetry": "Повторить",
+  "myServersPlaceUnavailable": "Эта локация сейчас недоступна. Попробуйте позже.",
   "myServersBlockedTitle": "Дневной объём данных израсходован",
   "myServersBlockedWait": "Лимит обновляется автоматически. Загляните позже.",
   "myServersMoved": "Теперь используется {place}",

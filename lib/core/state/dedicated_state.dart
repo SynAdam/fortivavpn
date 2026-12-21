@@ -679,23 +679,25 @@ class DedicatedState extends ChangeNotifier {
   /// its link is not here, so its tile can say so and ask again. Not when
   /// the answer names that city with another server.
   ///
-  /// Before an answer had a field of an offer nothing is kept: each answer
-  /// is the whole list. No server is when the allowance is spent, because no
-  /// link may outlast it.
+  /// Before an answer had a field of an offer only the server the tunnel is
+  /// on is kept: the rest of each answer is the whole list. A server lent to
+  /// a phone can leave its list while the phone is connected to it, and the
+  /// home card then named another server than the one in use. No server is
+  /// kept when the allowance is spent, because no link may outlast it.
   DedicatedConfigs _keepingPicked(
     DedicatedConfigs answer,
     int? asked,
     int? wanted,
   ) {
     final before = _answer;
-    if (before == null || !_offered) return answer;
+    if (before == null) return answer;
     var result = answer;
     if (!answer.quota.blocked) {
       final given = {for (final p in answer.paths) p.serverId};
       final tunnel = tunnelServerId?.call();
       final keep = <int>{
-        ?_pickedId,
-        if (wanted != null && !given.contains(wanted))
+        if (_offered) ?_pickedId,
+        if (_offered && wanted != null && !given.contains(wanted))
           ?_selectedServer?.serverId,
       };
       if (answer.pick == PickAnswer.no) keep.remove(asked);
@@ -703,6 +705,7 @@ class DedicatedState extends ChangeNotifier {
       keep.removeAll(given);
       if (keep.isNotEmpty) result = answer.withServersOf(before, keep);
     }
+    if (!_offered) return result;
     final place = _pickedPlace;
     if (place == null ||
         result.paths.any((p) => p.serverId == place.serverId) ||

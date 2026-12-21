@@ -293,7 +293,7 @@ void main() {
           final city = PlaceNames.cityIn('Amsterdam', locale.languageCode);
           for (final text in [
             city,
-            l10n.errorConnectionFailed,
+            l10n.myServersPlaceUnavailable,
             l10n.myServersRetry,
           ]) {
             final found = find.descendant(of: tile, matching: find.text(text));

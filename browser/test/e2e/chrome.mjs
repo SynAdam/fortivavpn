@@ -337,7 +337,7 @@ await reopened.waitForSelector('#placeWaits:not([hidden])', { timeout: 15000 });
 if (await reopened.$('#placeRow.asking')) fail('the popup opened again still waits after the answer');
 await reopened.close();
 await popup.waitForSelector('#placeWaits:not([hidden])', { timeout: 15000 });
-if ((await text('#placeWaitsText')) !== 'Could not load this list' || (await text('#placeRetry')) !== 'Try again') fail(`a location that did not come says ${await text('#placeWaits')}`);
+if ((await text('#placeWaitsText')) !== 'This location is not available right now. Try again later.' || (await text('#placeRetry')) !== 'Try again') fail(`a location that did not come says ${await text('#placeWaits')}`);
 if ((await text('#status')) !== 'Connected' || (await text('#location')) !== 'Location: Test server') fail('asking for a location touched the connection');
 if (shots) await popup.screenshot({ path: join(shots, 'popup-location-waits-en.png'), fullPage: true });
 farReady = true;

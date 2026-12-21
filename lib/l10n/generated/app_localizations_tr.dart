@@ -612,6 +612,10 @@ class STr extends S {
   String get myServersRetry => 'Yeniden dene';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Bu konum şu anda kullanılamıyor. Daha sonra tekrar deneyin.';
+
+  @override
   String get myServersBlockedTitle => 'Bugünkü verinizi kullandınız';
 
   @override

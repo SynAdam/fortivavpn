@@ -619,6 +619,10 @@ class SEn extends S {
   String get myServersRetry => 'Try again';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'This location is not available right now. Try again later.';
+
+  @override
   String get myServersBlockedTitle => 'You have used today\'s data';
 
   @override

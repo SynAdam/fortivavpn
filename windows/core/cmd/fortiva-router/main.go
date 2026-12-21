@@ -289,8 +289,9 @@ func handler(eng *engine.Engine, ag *agent.Agent, logs *engine.LogSink) control.
 }
 
 // locationFailed is what the person reads when the backend did not send the
-// doors of the location they chose. The words are the app's own.
-const locationFailed = "Could not load this list. Try again."
+// doors of the location they chose. The words are the app's own
+// (myServersPlaceUnavailable in lib/l10n/app_en.arb).
+const locationFailed = "This location is not available right now. Try again later."
 
 // location answers the control call of that name. Without a server_id it
 // lists the places the router can go through, 0 is automatic, and any other

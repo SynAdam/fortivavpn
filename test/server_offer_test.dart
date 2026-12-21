@@ -932,6 +932,47 @@ void main() {
       expect([for (final l in s.locations) l.serverId], [_paris, _amsterdam]);
     });
 
+    test('from a backend that knows no offers keeps the server the tunnel '
+        'is on, and nothing else', () async {
+      // A server lent to the phone leaves its list while the tunnel is on
+      // it. The home card names the selection, so it must stay.
+      final s = await after(
+        _Backend([
+          _answer([..._twoAnd(_amsterdam)]),
+          _answer(two),
+        ]),
+      );
+      s.select(row(s, _amsterdam), byUser: false);
+      int? tunnel = _amsterdam;
+      s.tunnelServerId = () => tunnel;
+      await s.refresh();
+      expect(ids(s.servers), [..._twoAnd(_amsterdam)]);
+      expect(s.paths.where((p) => p.serverId == _amsterdam), hasLength(2));
+      expect(s.selectedServer?.serverId, _amsterdam);
+      expect(s.shownServers.map((e) => e.serverId), contains(_amsterdam));
+
+      // Once the tunnel is off it, the answer is the list again.
+      tunnel = null;
+      await s.refresh();
+      expect(ids(s.servers), two);
+      expect(s.selectedServer?.serverId, _nuremberg);
+    });
+
+    test('from a backend that knows no offers keeps nothing once the '
+        'allowance is spent', () async {
+      final s = await after(
+        _Backend([
+          _answer([..._twoAnd(_amsterdam)]),
+          _answer(const [], blocked: true),
+        ]),
+      );
+      s.select(row(s, _amsterdam));
+      s.tunnelServerId = () => _amsterdam;
+      await s.refresh();
+      expect(s.servers, isEmpty);
+      expect(s.paths, isEmpty);
+    });
+
     test('keeps nothing once the allowance is spent', () async {
       final s = await after(
         _Backend([

@@ -184,6 +184,7 @@
   "myServersInUse": "Em uso",
   "myServersEmpty": "Nenhum servidor atribuído ainda",
   "myServersRetry": "Tentar de novo",
+  "myServersPlaceUnavailable": "Esta localização não está disponível agora. Tente de novo mais tarde.",
   "myServersBlockedTitle": "Você usou os dados de hoje",
   "myServersBlockedWait": "A sua franquia renova sozinha. Volte em breve.",
   "myServersMoved": "Agora usando {place}",

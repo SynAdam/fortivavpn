@@ -184,6 +184,7 @@
   "myServersInUse": "Kullanımda",
   "myServersEmpty": "Henüz sunucu atanmadı",
   "myServersRetry": "Yeniden dene",
+  "myServersPlaceUnavailable": "Bu konum şu anda kullanılamıyor. Daha sonra tekrar deneyin.",
   "myServersBlockedTitle": "Bugünkü verinizi kullandınız",
   "myServersBlockedWait": "Kotanız otomatik olarak yenilenir. Birazdan tekrar bakın.",
   "myServersMoved": "Şimdi {place} kullanılıyor",

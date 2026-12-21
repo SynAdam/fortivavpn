@@ -621,6 +621,10 @@ class SEs extends S {
   String get myServersRetry => 'Intentar de nuevo';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Esta ubicación no está disponible en este momento. Intenta de nuevo más tarde.';
+
+  @override
   String get myServersBlockedTitle => 'Ya usaste los datos de hoy';
 
   @override

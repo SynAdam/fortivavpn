@@ -618,6 +618,10 @@ class SHi extends S {
   String get myServersRetry => 'फिर से कोशिश करें';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'यह स्थान अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।';
+
+  @override
   String get myServersBlockedTitle => 'आपने आज का डेटा इस्तेमाल कर लिया है';
 
   @override

@@ -621,6 +621,10 @@ class SId extends S {
   String get myServersRetry => 'Coba lagi';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Lokasi ini sedang tidak tersedia. Coba lagi nanti.';
+
+  @override
   String get myServersBlockedTitle => 'Anda sudah memakai data hari ini';
 
   @override

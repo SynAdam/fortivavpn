@@ -621,6 +621,10 @@ class SPt extends S {
   String get myServersRetry => 'Tentar de novo';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Esta localização não está disponível agora. Tente de novo mais tarde.';
+
+  @override
   String get myServersBlockedTitle => 'Você usou os dados de hoje';
 
   @override

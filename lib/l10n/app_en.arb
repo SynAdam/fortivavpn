@@ -364,6 +364,10 @@
   "myServersInUse": "In use",
   "myServersEmpty": "No servers assigned yet",
   "myServersRetry": "Try again",
+  "myServersPlaceUnavailable": "This location is not available right now. Try again later.",
+  "@myServersPlaceUnavailable": {
+    "description": "Under a location on Your servers that did not load, and in the message shown when it did not."
+  },
   "myServersBlockedTitle": "You have used today's data",
   "myServersBlockedWait": "Your allowance resets automatically. Check back soon.",
   "myServersMoved": "Now using {place}",

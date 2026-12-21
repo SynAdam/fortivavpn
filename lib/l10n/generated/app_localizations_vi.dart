@@ -619,6 +619,10 @@ class SVi extends S {
   String get myServersRetry => 'Thử lại';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Vị trí này hiện không khả dụng. Hãy thử lại sau.';
+
+  @override
   String get myServersBlockedTitle => 'Bạn đã dùng hết dữ liệu hôm nay';
 
   @override

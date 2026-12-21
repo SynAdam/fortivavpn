@@ -184,6 +184,7 @@
   "myServersInUse": "Використовується",
   "myServersEmpty": "Сервери ще не призначено",
   "myServersRetry": "Спробувати ще раз",
+  "myServersPlaceUnavailable": "Ця локація зараз недоступна. Спробуйте пізніше.",
   "myServersBlockedTitle": "Ви використали денний трафік",
   "myServersBlockedWait": "Ваш денний ліміт оновлюється автоматично. Загляньте пізніше.",
   "myServersMoved": "Тепер використовується {place}",

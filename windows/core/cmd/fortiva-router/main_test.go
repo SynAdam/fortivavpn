@@ -170,6 +170,21 @@ func TestWhatIsTypedAfterLocation(t *testing.T) {
 	}
 }
 
+// The command says what the app says for a location that does not load.
+func TestTheLocationCallSaysTheAppsWords(t *testing.T) {
+	data, err := os.ReadFile(filepath.FromSlash("../../../../lib/l10n/app_en.arb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app map[string]any
+	if err := json.Unmarshal(data, &app); err != nil {
+		t.Fatal(err)
+	}
+	if want := app["myServersPlaceUnavailable"]; locationFailed != want {
+		t.Fatalf("the command says %q, the app says %q", locationFailed, want)
+	}
+}
+
 // The control call "location" lists the places, chooses one, says so when
 // its doors did not come, and goes back to automatic. It never holds a link.
 func TestTheLocationCall(t *testing.T) {
@@ -210,7 +225,7 @@ func TestTheLocationCall(t *testing.T) {
 	if got := ask(""); got != `{"locations":[],"ok":true,"picked":0}` {
 		t.Fatalf("before the first answer: %s", got)
 	}
-	if got := ask(`{"server_id":9}`); got != `{"locations":[{"server_id":1,"label":"Fortiva DE Nuremberg"}],"message":"Could not load this list. Try again.","ok":false,"picked":9}` {
+	if got := ask(`{"server_id":9}`); got != `{"locations":[{"server_id":1,"label":"Fortiva DE Nuremberg"}],"message":"This location is not available right now. Try again later.","ok":false,"picked":9}` {
 		t.Fatalf("a location whose doors did not come: %s", got)
 	}
 	ready = true

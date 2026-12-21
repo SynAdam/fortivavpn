@@ -598,6 +598,9 @@ class SZh extends S {
   String get myServersRetry => '重试';
 
   @override
+  String get myServersPlaceUnavailable => '此位置目前不可用。请稍后再试。';
+
+  @override
   String get myServersBlockedTitle => '您已用完今天的流量';
 
   @override

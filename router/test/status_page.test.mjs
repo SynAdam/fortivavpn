@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const source = readFileSync(new URL('../files/www/luci-static/resources/view/fortiva/status.js', import.meta.url), 'utf8');
+// What the app says for a location that does not load, which the page says too.
+const PLACE_UNAVAILABLE = JSON.parse(readFileSync(new URL('../../lib/l10n/app_en.arb', import.meta.url), 'utf8')).myServersPlaceUnavailable;
 
 class Node {
   constructor(tag, attrs = {}, children = []) {
@@ -159,9 +161,10 @@ test('a location whose doors did not come says so, and can be tried again', asyn
     p.status = { ...CONNECTED, picked: 9, pick_waits: true };
   };
   await p.button.on.click();
-  assert.deepEqual(p.said, ['Could not load this list. Try again.']);
+  assert.deepEqual(p.said, [PLACE_UNAVAILABLE]);
   assert.equal(p.select.value, '9');
   assert.equal(p.waits.style.display, '');
+  assert.equal(p.waits.textContent, PLACE_UNAVAILABLE);
   // The same button asks again.
   p.answer = new Error('no answer');
   await p.button.on.click();

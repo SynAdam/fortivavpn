@@ -184,6 +184,7 @@
   "myServersInUse": "उपयोग में",
   "myServersEmpty": "अभी तक कोई सर्वर असाइन नहीं हुआ",
   "myServersRetry": "फिर से कोशिश करें",
+  "myServersPlaceUnavailable": "यह स्थान अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।",
   "myServersBlockedTitle": "आपने आज का डेटा इस्तेमाल कर लिया है",
   "myServersBlockedWait": "आपका कोटा अपने आप रीसेट हो जाता है। थोड़ी देर बाद देखें।",
   "myServersMoved": "अब {place} का उपयोग हो रहा है",

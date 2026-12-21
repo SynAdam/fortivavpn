@@ -99,6 +99,13 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
         /** The most an abandoned start waits for its core to stop. */
         private const val CORE_STOP_WAIT_MS = 2_000L
+
+        /**
+         * A startId for [stopV2Ray] that never stops the service. Android
+         * numbers starts from 1, and stopSelfResult stops the service only
+         * for its newest start.
+         */
+        private const val NO_START = 0
     }
 
     private lateinit var mInterface: ParcelFileDescriptor
@@ -113,6 +120,13 @@ class V2RayVpnService : VpnService(), ServiceControl {
      */
     @Volatile
     private var lastStartId = 0
+
+    /**
+     * When the app asked for the newest start (StopTimes), or 0 for a start
+     * from Android. Written with [lastStartId].
+     */
+    @Volatile
+    private var lastAskedAt = 0L
 
     private val startIds = Any()
 
@@ -228,6 +242,22 @@ class V2RayVpnService : VpnService(), ServiceControl {
     }
 
     /**
+     * [stopCounted] for a stop the app asked for at [at], unless the newest
+     * start was asked after it (StopTimes.endsNewest). Null then: the stop
+     * reached this process after the next start, which it must not end.
+     * The starts before that one are replaced already, and it takes down
+     * what they left up ([start]).
+     */
+    private fun stopCountedBefore(at: Long): Int? = synchronized(startIds) {
+        if (StopTimes.endsNewest(at, lastAskedAt)) {
+            stoppedGen = startGen.get()
+            lastStartId
+        } else {
+            null
+        }
+    }
+
+    /**
      * The reason to file this teardown under, best first.
      *
      * A revocation is the platform saying so outright, so it wins. Failing
@@ -294,8 +324,10 @@ class V2RayVpnService : VpnService(), ServiceControl {
         }
         Log.d(AppConfig.TAG, "[VpnService] VPN permission OK (tap: $takeSlot)")
 
+        val askedAt = intent?.getLongExtra(StopTimes.EXTRA_ASKED_AT, 0L) ?: 0L
         val gen = synchronized(startIds) {
             lastStartId = startId
+            lastAskedAt = askedAt
             startGen.incrementAndGet()
         }
         CoroutineScope(Dispatchers.Default).launch {
@@ -347,8 +379,31 @@ class V2RayVpnService : VpnService(), ServiceControl {
      */
     private suspend fun start(gen: Int, startId: Int) {
         // Stopped or replaced while it waited for the start before it. It
-        // has brought nothing up, so there is nothing to take down.
-        if (stoppedOrReplaced(gen)) return
+        // has brought nothing up, so there is nothing to take down. A stop
+        // this process heard has told the app and stopped the service. One
+        // it never heard (StopTimes) has done neither, so this start does
+        // both, or the service and its Connecting notification stay up.
+        if (stoppedOrReplaced(gen)) {
+            if (stoppedUnheard(gen)) {
+                Log.i(AppConfig.TAG, "[VpnService] start $gen was stopped before its receiver was up")
+                MessageUtil.sendMsg2UI(this, AppConfig.MSG_STATE_STOP_SUCCESS, "")
+            }
+            stopSelfResult(startId)
+            return
+        }
+
+        // A tunnel of an earlier start is still up. The app asks for a start
+        // only after its stop (V2RayServiceManager.startContextService), so
+        // that stop has not reached this process yet. When it comes it is
+        // for the starts before this one and does nothing (stopAsked), so
+        // its work is done here, or this start's core would find the old
+        // one running.
+        if (askedByApp(gen) && (isRunning || V2RayServiceManager.isRunning())) {
+            Log.i(AppConfig.TAG, "[VpnService] start $gen: an earlier tunnel is still up; taking it down first")
+            stopV2Ray(true, NO_START)
+            awaitCoreStopped()
+            if (abandoned(gen, startId)) return
+        }
         startStep = StartFailure.STEP_SESSION
 
         // A backup network proxy whose session is gone: a normal connect
@@ -539,10 +594,28 @@ class V2RayVpnService : VpnService(), ServiceControl {
     /**
      * Whether start [gen] was stopped, or replaced by a newer start. Either
      * way it reports nothing: the app has already shown the user the stop,
-     * and a newer start reports for itself.
+     * and a newer start reports for itself. Stopped also by a stop the app
+     * asked for after it that this process never heard (StopTimes).
      */
     private fun stoppedOrReplaced(gen: Int): Boolean =
-        stoppedGen >= gen || startGen.get() != gen
+        stoppedGen >= gen || startGen.get() != gen || StopTimes.stoppedSince(askedAt(gen))
+
+    /**
+     * When the app asked for start [gen], or 0 when Android started it or a
+     * newer start has replaced it.
+     */
+    private fun askedAt(gen: Int): Long = synchronized(startIds) {
+        if (startGen.get() == gen) lastAskedAt else 0L
+    }
+
+    private fun askedByApp(gen: Int): Boolean = askedAt(gen) > 0
+
+    /**
+     * Start [gen] is stopped only by a stop this process has not heard: the
+     * app asked for it before the receiver was up (StopTimes).
+     */
+    private fun stoppedUnheard(gen: Int): Boolean =
+        stoppedGen < gen && StopTimes.stoppedSince(askedAt(gen))
 
     /**
      * [stoppedOrReplaced], and if so, what start [gen] brought up is taken
@@ -554,13 +627,19 @@ class V2RayVpnService : VpnService(), ServiceControl {
         if (!stoppedOrReplaced(gen)) return false
         Log.i(AppConfig.TAG, "[VpnService] start $gen stopped or replaced; taking down what it brought up")
         stopV2Ray(true, startId)
-        // The core stops on another thread. The next start finds it still
-        // running and fails unless this waits for it.
+        awaitCoreStopped()
+        return true
+    }
+
+    /**
+     * The core stops on another thread. The next start finds it still
+     * running and fails unless this waits for it, up to [CORE_STOP_WAIT_MS].
+     */
+    private suspend fun awaitCoreStopped() {
         val until = SystemClock.elapsedRealtime() + CORE_STOP_WAIT_MS
         while (V2RayServiceManager.isRunning() && SystemClock.elapsedRealtime() < until) {
             delay(50)
         }
-        return true
     }
 
     override fun getService(): Service {
@@ -573,6 +652,15 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
     override fun stopService() {
         stopV2Ray(true, stopCounted())
+    }
+
+    override fun stopAsked(at: Long) {
+        val startId = stopCountedBefore(at)
+        if (startId == null) {
+            Log.i(AppConfig.TAG, "[VpnService] a stop asked before the newest start came late; that start stays")
+            return
+        }
+        stopV2Ray(true, startId)
     }
 
     /**

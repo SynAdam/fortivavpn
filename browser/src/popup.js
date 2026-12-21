@@ -287,7 +287,7 @@ function renderPlaces(snap, face) {
   // The chosen location could not be had: what works stays on, and the
   // person can ask again.
   $('placeWaits').hidden = !snap.pickWaits || asking;
-  $('placeWaitsText').textContent = t(lang, 'communityLoadFailed');
+  $('placeWaitsText').textContent = t(lang, 'myServersPlaceUnavailable');
   $('placeRetry').textContent = t(lang, 'myServersRetry');
   $('placeRetry').disabled = face === 'connecting';
   row.classList.toggle('asking', asking);
@@ -429,7 +429,7 @@ async function choosePlace(label) {
   render(res.status ? res : { ...last, pickAsking: false });
   if (!ask || !res.status || res.pickWaits) return;
   const chosen = res.chosenLocation;
-  if (!chosen) toast(t(lang, 'communityLoadFailed'));
+  if (!chosen) toast(t(lang, 'myServersPlaceUnavailable'));
   else if (res.status !== 'on' || res.location === chosen) moved(chosen);
 }
 

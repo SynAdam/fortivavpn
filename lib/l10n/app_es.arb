@@ -184,6 +184,7 @@
   "myServersInUse": "En uso",
   "myServersEmpty": "Aún no hay servidores asignados",
   "myServersRetry": "Intentar de nuevo",
+  "myServersPlaceUnavailable": "Esta ubicación no está disponible en este momento. Intenta de nuevo más tarde.",
   "myServersBlockedTitle": "Ya usaste los datos de hoy",
   "myServersBlockedWait": "Tus datos diarios se reinician automáticamente. Vuelve pronto.",
   "myServersMoved": "Ahora usando {place}",

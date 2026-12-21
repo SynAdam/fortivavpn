@@ -620,6 +620,10 @@ class SUz extends S {
   String get myServersRetry => 'Qayta urinish';
 
   @override
+  String get myServersPlaceUnavailable =>
+      'Bu joylashuv hozir mavjud emas. Keyinroq qayta urinib koʻring.';
+
+  @override
   String get myServersBlockedTitle => 'Bugungi trafikni sarfladingiz';
 
   @override
