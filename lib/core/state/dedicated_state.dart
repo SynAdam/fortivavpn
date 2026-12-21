@@ -444,7 +444,6 @@ class DedicatedState extends ChangeNotifier {
       final result = _keepingPicked(answer, asked, wanted);
       _quota = result.quota;
       _testPoint = result.testPoint;
-      _doorPair = result.doorPair;
       _variantTests = result.variantTests;
       _variantTestParams = result.variantTestParams;
       // An answer from a backend older than the field keeps what an
@@ -457,6 +456,10 @@ class DedicatedState extends ChangeNotifier {
       await _adoptConfigs(result.configs, result.paths, fresh: true);
       if (generation != _generation) return;
       _adoptPaths(result.paths);
+      // Set with the doors, never before them: the pair names one of
+      // them, and the await above would leave a reader the new pair with
+      // the old doors (ConnectFlow._sweepAfter).
+      _doorPair = result.doorPair;
       _adoptOffer(result);
       _fromSaved = false;
       _lastRefreshFailed = false;

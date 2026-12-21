@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -215,6 +216,68 @@ void main() {
     );
     expect(state.paths.map((p) => p.door), ['tcp-reality', 'ws-tls']);
     expect(state.paths.map((p) => p.penaltyMs), [0, 1200]);
+  });
+
+  test('a refresh never shows the new pair with the old doors', () async {
+    SharedPreferences.setMockInitialValues({});
+    // The backend moved the door the pair names.
+    const moved =
+        'vless://u@hel-moved.example.com:443?type=tcp&security=reality#Moved';
+    Map<String, dynamic> answer(String link, {bool pair = false}) => {
+      'configs': [link],
+      'paths': [
+        {
+          'server_id': 7,
+          'inbound_id': 1,
+          'door': 'tcp-reality',
+          'label': 'Reality',
+          'uri': link,
+          'preferred': true,
+        },
+      ],
+      'quota': {},
+      if (pair)
+        'door_pair': {
+          'experiment_id': 44,
+          'server_id': 7,
+          'door': 'tcp-reality',
+          'test_uri':
+              'vless://u@hel-moved.example.com:443?type=tcp'
+              '&security=reality&fragment=off#Moved',
+          'interval_seconds': 1800,
+          'gap_ms': 0,
+          'timeout_ms': 1000,
+        },
+    };
+
+    // What a reader such as ConnectFlow._sweepAfter sees, once a microtask
+    // while the second refresh adopts its answer.
+    final seen = <({bool pair, String? door})>[];
+    late final DedicatedState state;
+    void sample(int left) {
+      seen.add((
+        pair: state.doorPair != null,
+        door: state.paths.firstOrNull?.connectionUri,
+      ));
+      if (left > 0) scheduleMicrotask(() => sample(left - 1));
+    }
+
+    var second = false;
+    state = DedicatedState(
+      fetch: ({bool? viaTunnel}) async {
+        if (!second) return DedicatedConfigs.fromJson(answer(uri));
+        sample(100);
+        return DedicatedConfigs.fromJson(answer(moved, pair: true));
+      },
+    );
+    await state.refresh();
+    second = true;
+    await state.refresh();
+    await pumpEventQueue();
+
+    expect(seen.first, (pair: false, door: uri));
+    expect(seen.last, (pair: true, door: moved));
+    expect(seen.where((s) => s.pair && s.door == uri), isEmpty);
   });
 
   // The backend marks the doors of a server that holds far more than an

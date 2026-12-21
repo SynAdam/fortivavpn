@@ -300,6 +300,11 @@ class ConnectFlow extends ChangeNotifier {
   /// holds first. Null when they picked none.
   Server? _poolPreferred;
 
+  /// Gives the device's doors as they stand now: [connect]'s `latest`, or
+  /// [connectShared]'s `own`. Null when the tap was given none. The checks
+  /// after a connect read it ([_sweepAfter]). The standby doors do not.
+  List<Server> Function()? _latestDoors;
+
   /// Whether the standby doors of this connect may include doors dialled
   /// at an IPv6 address. Read once per connect, see [Ipv6Reach].
   bool _standbyIpv6 = true;
@@ -993,6 +998,7 @@ class ConnectFlow extends ChangeNotifier {
     picked = _usable(picked);
     _retries = 0;
     _afterStall = afterStall;
+    _latestDoors = latest;
     final armed = _armTapDial(afterStall);
     // A tap is someone asking now, often because the internet is back. A
     // search after a dead tunnel keeps what StallRecovery found
@@ -1449,6 +1455,7 @@ class ConnectFlow extends ChangeNotifier {
     picked = _usable(picked);
     _retries = 0;
     _afterStall = afterStall;
+    _latestDoors = own;
     final armed = _armTapDial(afterStall);
     // As in [connect].
     if (!afterStall) _noWayAbroad = false;
@@ -4058,15 +4065,35 @@ class ConnectFlow extends ChangeNotifier {
   /// Not awaited and never blocking: the user is already connected and
   /// this must not delay anything they can see. The sweep decides for
   /// itself whether it is due, so calling it on every connect is cheap.
+  ///
+  /// It checks the device's doors as they stand when it starts
+  /// ([_latestDoors]), and [paths], the try's own, only when there are
+  /// none. A try keeps the doors it started with, and a tap made at launch
+  /// can start on the kept answer while the fetch is on its way. On
+  /// 2026-10-20 the backend moved a door, and three phones dialled its old
+  /// path 10 to 27 seconds after the new answer had arrived. A sweep of the
+  /// old list reports a moved door as closed, and the door rankings read
+  /// sweeps. On one of the phones the pair below took its door from the old
+  /// list and its test link from the new answer, which read as a win for
+  /// the test link. The pair's doors are now read at the same moment as
+  /// the pair.
   void _sweepAfter(List<Server> paths, String network) {
+    // This tap's, even when another tap starts while the checks run.
+    final latest = _latestDoors;
+    List<Server> doors() {
+      final now = latest?.call();
+      return now == null || now.isEmpty ? paths : now;
+    }
+
     unawaited(() async {
       try {
         // Read the carrier here rather than letting the reporter resolve
         // it from the source address: the tunnel is up, so that address is
         // ours and would attribute the whole sweep to the wrong network.
         final carrier = await _carrier();
+        final now = doors();
         final results = await _sweep.run(
-          paths,
+          now,
           network: network,
           connected: true,
           carrier: carrier,
@@ -4074,7 +4101,7 @@ class ConnectFlow extends ChangeNotifier {
         // The doors found open go first in a last pass on this network.
         // The results are in the order of the doors the sweep took.
         if (results.isNotEmpty) {
-          final swept = paths.take(DoorSweep.maxDoors).toList();
+          final swept = now.take(DoorSweep.maxDoors).toList();
           await _memory.markSwept(network, [
             for (final (i, r) in results.indexed)
               if (r.ok && i < swept.length) swept[i].pathKey,
@@ -4087,9 +4114,12 @@ class ConnectFlow extends ChangeNotifier {
         // After the sweep, never beside it: its checks run side by side,
         // and a pair's two checks must each run alone (DoorPairRunner).
         // Only where a check taken now reads the carrier, not the tunnel.
+        // The doors are read with the pair, so its door and its test link
+        // come from the same answer.
         final pair = _doorPair();
+        final paired = doors();
         if (pair != null && _sweep.measuresRealNetwork(connected: true)) {
-          await _pairs.run(pair, paths, network: network, carrier: carrier);
+          await _pairs.run(pair, paired, network: network, carrier: carrier);
         }
       } catch (e) {
         debugPrint('ConnectFlow: sweep failed: $e');

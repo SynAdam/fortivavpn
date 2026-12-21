@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/api/config_service.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/data/models/checklist_settings.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
+import 'package:fortiva_vpn/services/door_sweep.dart';
 import 'package:fortiva_vpn/services/failure_verdict.dart';
 import 'package:fortiva_vpn/services/path_finder.dart';
 import 'package:fortiva_vpn/services/path_memory.dart';
@@ -119,6 +123,23 @@ class _FakeVpn extends VpnService {
 
   @override
   bool get failedOnPermission => refusePermission;
+}
+
+/// Notes the source of each report of door checks, so a test can wait for
+/// the pair's report after a connect.
+class _Reports extends VpnEventReporter {
+  _Reports() : super(send: (_, _, _) async {}, sendProbes: (_, _, _) async {});
+
+  final sources = <ProbeSource>[];
+
+  @override
+  Future<void> recordProbes(
+    List<ProbeResult> results, {
+    String? carrier,
+    String? attemptId,
+    ProbeSource source = ProbeSource.diagnosis,
+    String? network,
+  }) async => sources.add(source);
 }
 
 void main() {
@@ -1410,5 +1431,220 @@ void main() {
         );
       },
     );
+  });
+
+  /// The sweep and the pair check after a connect, when the backend's
+  /// answer changed while the tap ran. On 2026-10-20 a tap started at
+  /// launch ran on the kept answer, the launch fetch brought a moved door,
+  /// and the checks after the connect still read the kept one.
+  group('the checks after a connect', () {
+    // fsn's door, moved by the backend to another address.
+    final moved = door('fsn-moved', 'tcp-reality', serverId: 8);
+    final kept = [hel1, hel2, fsn1];
+    final fresh = [hel1, hel2, moved];
+    const movedTest = 'vless://u@fsn-moved:443?type=tcp&fragment=off#fsn-moved';
+    const keptTest = 'vless://u@fsn:443?type=tcp&fragment=off#fsn';
+
+    DoorPairCheck pairOn(String testUri) => DoorPairCheck(
+      experimentId: 44,
+      serverId: 8,
+      door: 'tcp-reality',
+      testUri: testUri,
+      interval: const Duration(minutes: 30),
+      gap: Duration.zero,
+      timeout: const Duration(seconds: 1),
+    );
+
+    List<String> links(List<Server> doors) => [
+      for (final d in doors) d.connectionUri,
+    ];
+
+    // The links the sweep's probe dialled, in order: the sweep's checks,
+    // then the pair's two.
+    late List<String> checked;
+    late _Reports reports;
+    void Function()? duringCheck;
+    // Each check waits for it, when it is set.
+    Future<void> Function()? hold;
+
+    setUp(() {
+      checked = [];
+      reports = _Reports();
+      duringCheck = null;
+      hold = null;
+    });
+
+    ConnectFlow checking(_FakeVpn vpn, DoorPairCheck? Function() pair) =>
+        ConnectFlow(
+          vpn: vpn,
+          memory: PathMemory(),
+          finder: PathFinder(
+            probe: (p) async => 100,
+            internet: () async => true,
+          ),
+          reporter: reports,
+          sweep: DoorSweep(
+            probe: (p) async {
+              checked.add(p.connectionUri);
+              duringCheck?.call();
+              await hold?.call();
+              return 120;
+            },
+            internet: () async => true,
+            reporter: reports,
+            appBypassesTunnel: true,
+          ),
+          doorPair: pair,
+          networkKey: () async => 'mobile:Irancell',
+          carrier: () async => 'Irancell',
+          attemptTimeout: const Duration(seconds: 2),
+        );
+
+    // Both run after the connect, which does not wait for them.
+    Future<void> checksDone() async {
+      for (var i = 0; i < 200; i++) {
+        if (reports.sources.contains(ProbeSource.experiment)) break;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await pumpEventQueue();
+    }
+
+    test(
+      'a tap that started on the kept doors checks the fresh ones',
+      () async {
+        var current = kept;
+        final vpn = _FakeVpn({hel1.pathKey});
+        final f = checking(vpn, () => pairOn(movedTest));
+
+        final tap = f.connect(kept, latest: () => current);
+        // The launch fetch answers while the tap runs on the kept answer.
+        current = fresh;
+        await tap;
+        await checksDone();
+
+        expect(f.stage, ConnectStage.done);
+        expect(vpn.dialled, [hel1.pathKey]);
+        expect(checked.take(3), unorderedEquals(links(fresh)));
+        expect(
+          await PathMemory().sweptOpen(
+            'mobile:Irancell',
+            const Duration(minutes: 1),
+          ),
+          {for (final d in fresh) d.pathKey},
+        );
+        expect(
+          checked.skip(3),
+          unorderedEquals([moved.connectionUri, movedTest]),
+        );
+      },
+    );
+
+    test('the pair takes its door from the answer it came with, also one '
+        'that arrives during the sweep', () async {
+      var current = kept;
+      DoorPairCheck? pair;
+      // The answer arrives while the sweep runs: the moved door, and a pair
+      // for it.
+      duringCheck = () {
+        current = fresh;
+        pair = pairOn(movedTest);
+      };
+      final f = checking(_FakeVpn({hel1.pathKey}), () => pair);
+
+      await f.connect(kept, latest: () => current);
+      await checksDone();
+
+      // The sweep took the doors that stood when it started.
+      expect(checked.take(3), unorderedEquals(links(kept)));
+      // Both halves of the pair come from the new answer.
+      expect(
+        checked.skip(3),
+        unorderedEquals([moved.connectionUri, movedTest]),
+      );
+    });
+
+    test('a tap given no doors that stand now checks its own', () async {
+      final f = checking(_FakeVpn({hel1.pathKey}), () => pairOn(keptTest));
+
+      await f.connect(kept);
+      await checksDone();
+
+      expect(checked.take(3), unorderedEquals(links(kept)));
+      expect(checked.skip(3), unorderedEquals([fsn1.connectionUri, keptTest]));
+    });
+
+    test('doors that stand now but are none, as with a spent allowance, '
+        'leave the tap\'s own', () async {
+      final f = checking(_FakeVpn({hel1.pathKey}), () => pairOn(keptTest));
+
+      await f.connect(kept, latest: () => const []);
+      await checksDone();
+
+      expect(checked.take(3), unorderedEquals(links(kept)));
+      expect(checked.skip(3), unorderedEquals([fsn1.connectionUri, keptTest]));
+    });
+
+    test('a tap that started on a shared link checks its own doors as they '
+        'stand', () async {
+      var current = kept;
+      final vpn = _FakeVpn({hel1.pathKey});
+      final f = checking(vpn, () => pairOn(movedTest));
+      const public = Server(
+        id: 'public-1',
+        name: 'public',
+        country: '',
+        city: '',
+        connectionUri: 'vless://u@public:443?type=tcp#public',
+        flagEmoji: '🌍',
+      );
+
+      final tap = f.connectShared(
+        public,
+        shared: () async => const [],
+        own: () => current,
+      );
+      current = fresh;
+      await tap;
+      await checksDone();
+
+      expect(f.stage, ConnectStage.done);
+      expect(vpn.dialled, [hel1.pathKey]);
+      expect(checked.take(3), unorderedEquals(links(fresh)));
+      expect(
+        checked.skip(3),
+        unorderedEquals([moved.connectionUri, movedTest]),
+      );
+    });
+
+    test('the pair reads the doors of the tap it follows, also when another '
+        'tap starts while the sweep runs', () async {
+      final release = Completer<void>();
+      hold = () => release.future;
+      // The other tap's doors: fsn's door at yet another address. Its
+      // tunnel fails, so that tap starts no checks of its own.
+      final other = door('fsn-other', 'tcp-reality', serverId: 8);
+      final vpn = _FakeVpn({hel1.pathKey});
+      final f = checking(vpn, () => pairOn(movedTest));
+
+      await f.connect(fresh, latest: () => fresh);
+      expect(f.stage, ConnectStage.done);
+      // The first tap's sweep has started its checks, and they wait.
+      for (var i = 0; i < 200 && checked.length < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(checked, hasLength(3));
+
+      f.cancel();
+      await f.connect([other], latest: () => [other]);
+      expect(f.stage, isNot(ConnectStage.done));
+      release.complete();
+      await checksDone();
+
+      expect(checked.take(3), unorderedEquals(links(fresh)));
+      expect(
+        checked.skip(3),
+        unorderedEquals([moved.connectionUri, movedTest]),
+      );
+    });
   });
 }
