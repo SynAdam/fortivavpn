@@ -10,7 +10,7 @@ class SEn extends S {
   SEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Not connected';
@@ -570,7 +570,7 @@ class SEn extends S {
 
   @override
   String get killSwitchSteps =>
-      'In Android\'s VPN settings, tap the gear next to FortivaVPN. Turn on \"Always-on VPN\", then \"Block connections without VPN\".';
+      'In Android\'s VPN settings, tap the gear next to Fortiva VPN. Turn on \"Always-on VPN\", then \"Block connections without VPN\".';
 
   @override
   String get killSwitchUndo =>

@@ -1,6 +1,6 @@
 {
   "@@locale": "hi",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "कनेक्ट नहीं है",
   "statusConnecting": "कनेक्ट हो रहा है",
   "statusConnected": "कनेक्ट है",
@@ -170,7 +170,7 @@
   "openVpnSettings": "VPN सेटिंग खोलें",
   "killSwitchTitle": "बिना VPN के इंटरनेट ब्लॉक करें",
   "killSwitchSubtitle": "जब तक Fortiva कनेक्ट नहीं है, Android इस फ़ोन पर पूरा इंटरनेट ब्लॉक कर सकता है।",
-  "killSwitchSteps": "Android की VPN सेटिंग में, FortivaVPN के बगल वाले गियर पर टैप करें। \"वीपीएन हमेशा चालू रखें\" चालू करें, फिर \"बिना वीपीएन वाले कनेक्शन ब्लॉक करें\"।",
+  "killSwitchSteps": "Android की VPN सेटिंग में, Fortiva VPN के बगल वाले गियर पर टैप करें। \"वीपीएन हमेशा चालू रखें\" चालू करें, फिर \"बिना वीपीएन वाले कनेक्शन ब्लॉक करें\"।",
   "killSwitchUndo": "जब तक यह चालू है, Fortiva के कनेक्ट होने तक दूसरे ऐप्स के पास इंटरनेट नहीं होगा। इसे वापस करने के लिए, वहीं \"बिना वीपीएन वाले कनेक्शन ब्लॉक करें\" बंद करें।",
   "yourServer": "आपका सर्वर",
   "yourServerCaption": "Fortiva द्वारा संचालित, क्रेडेंशियल सिर्फ़ इसी डिवाइस के लिए।",

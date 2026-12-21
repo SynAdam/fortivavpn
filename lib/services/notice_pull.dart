@@ -391,7 +391,9 @@ class NoticePull {
     }
     return NoticeChannel.show(
       id: message.id,
-      title: message.title.isNotEmpty ? message.title : 'Fortiva',
+      title: message.title.isNotEmpty
+          ? message.title
+          : (s?.appTitle ?? 'Fortiva VPN'),
       body: message.body,
       channelName: s?.noticeChannelName ?? 'Messages from Fortiva',
       channelDescription:

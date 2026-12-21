@@ -10,7 +10,7 @@ class SUk extends S {
   SUk([String locale = 'uk']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Не підключено';
@@ -573,7 +573,7 @@ class SUk extends S {
 
   @override
   String get killSwitchSteps =>
-      'У налаштуваннях VPN Android натисніть на шестерню поруч із FortivaVPN. Увімкніть «Постійна мережа VPN», а потім «Блокувати підключення не через VPN».';
+      'У налаштуваннях VPN Android натисніть на шестерню поруч із Fortiva VPN. Увімкніть «Постійна мережа VPN», а потім «Блокувати підключення не через VPN».';
 
   @override
   String get killSwitchUndo =>

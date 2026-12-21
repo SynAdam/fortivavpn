@@ -10,7 +10,7 @@ class SHi extends S {
   SHi([String locale = 'hi']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'कनेक्ट नहीं है';
@@ -569,7 +569,7 @@ class SHi extends S {
 
   @override
   String get killSwitchSteps =>
-      'Android की VPN सेटिंग में, FortivaVPN के बगल वाले गियर पर टैप करें। \"वीपीएन हमेशा चालू रखें\" चालू करें, फिर \"बिना वीपीएन वाले कनेक्शन ब्लॉक करें\"।';
+      'Android की VPN सेटिंग में, Fortiva VPN के बगल वाले गियर पर टैप करें। \"वीपीएन हमेशा चालू रखें\" चालू करें, फिर \"बिना वीपीएन वाले कनेक्शन ब्लॉक करें\"।';
 
   @override
   String get killSwitchUndo =>

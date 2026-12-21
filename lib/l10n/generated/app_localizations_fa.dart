@@ -10,7 +10,7 @@ class SFa extends S {
   SFa([String locale = 'fa']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'وصل نیست';
@@ -565,7 +565,7 @@ class SFa extends S {
 
   @override
   String get killSwitchSteps =>
-      'در تنظیمات VPN اندروید، روی چرخ‌دندهٔ کنار FortivaVPN بزنید. «VPN همیشه روشن» و بعد «اتصالات مسدود‌شده بدون VPN» را روشن کنید.';
+      'در تنظیمات VPN اندروید، روی چرخ‌دندهٔ کنار Fortiva VPN بزنید. «VPN همیشه روشن» و بعد «اتصالات مسدود‌شده بدون VPN» را روشن کنید.';
 
   @override
   String get killSwitchUndo =>

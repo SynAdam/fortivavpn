@@ -1,6 +1,6 @@
 {
-    "name": "FortivaVPN",
-    "short_name": "FortivaVPN",
+    "name": "Fortiva VPN",
+    "short_name": "Fortiva VPN",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

@@ -10,7 +10,7 @@ class SRu extends S {
   SRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Отключено';
@@ -572,7 +572,7 @@ class SRu extends S {
 
   @override
   String get killSwitchSteps =>
-      'В настройках VPN Android нажмите на шестерёнку рядом с FortivaVPN. Включите «Постоянная VPN», а затем «Блокировать соединения без VPN».';
+      'В настройках VPN Android нажмите на шестерёнку рядом с Fortiva VPN. Включите «Постоянная VPN», а затем «Блокировать соединения без VPN».';
 
   @override
   String get killSwitchUndo =>

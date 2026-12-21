@@ -541,7 +541,7 @@ class Keeper {
       s = null;
     }
     await KeeperChannel.showStalled(
-      title: s?.appTitle ?? 'Fortiva',
+      title: s?.appTitle ?? 'Fortiva VPN',
       body: s?.homeStalled ?? 'Connected, but no data is getting through',
       channelName: s?.noticeChannelName ?? 'Messages from Fortiva',
       channelDescription:

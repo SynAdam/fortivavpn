@@ -363,7 +363,9 @@ class FortivaVpnApp extends StatelessWidget {
               );
           AppDesign.activeLocale = shown;
           return MaterialApp(
-            title: 'Fortiva',
+            // Android's recent apps screen shows this. The same name as the
+            // launcher label (app_name) and appTitle.
+            title: 'Fortiva VPN',
             debugShowCheckedModeBanner: false,
             navigatorKey: appNavigatorKey,
             // The bar style is set once before runApp, but nothing re-applied

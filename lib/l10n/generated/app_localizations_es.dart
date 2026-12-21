@@ -10,7 +10,7 @@ class SEs extends S {
   SEs([String locale = 'es']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'No conectado';
@@ -572,7 +572,7 @@ class SEs extends S {
 
   @override
   String get killSwitchSteps =>
-      'En la configuración de VPN de Android, toca el engranaje junto a FortivaVPN. Activa «VPN siempre activada» y después «Bloquear conexiones sin VPN».';
+      'En la configuración de VPN de Android, toca el engranaje junto a Fortiva VPN. Activa «VPN siempre activada» y después «Bloquear conexiones sin VPN».';
 
   @override
   String get killSwitchUndo =>

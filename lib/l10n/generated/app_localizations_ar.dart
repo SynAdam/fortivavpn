@@ -10,7 +10,7 @@ class SAr extends S {
   SAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'غير متصل';
@@ -569,7 +569,7 @@ class SAr extends S {
 
   @override
   String get killSwitchSteps =>
-      'في إعدادات VPN في أندرويد، انقر على رمز الترس بجانب FortivaVPN. فعّل «شبكة VPN قيد التشغيل دائمًا»، ثم «حظر أي اتصالات بدون شبكة VPN».';
+      'في إعدادات VPN في أندرويد، انقر على رمز الترس بجانب Fortiva VPN. فعّل «شبكة VPN قيد التشغيل دائمًا»، ثم «حظر أي اتصالات بدون شبكة VPN».';
 
   @override
   String get killSwitchUndo =>

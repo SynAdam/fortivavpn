@@ -1,6 +1,6 @@
 {
   "@@locale": "vi",
-  "appTitle": "Fortiva",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "Chưa kết nối",
   "statusConnecting": "Đang kết nối",
   "statusConnected": "Đã kết nối",
@@ -170,7 +170,7 @@
   "openVpnSettings": "Mở cài đặt VPN",
   "killSwitchTitle": "Chặn internet khi không có VPN",
   "killSwitchSubtitle": "Android có thể chặn mọi kết nối internet trên điện thoại này khi Fortiva chưa kết nối.",
-  "killSwitchSteps": "Trong cài đặt VPN của Android, nhấn vào biểu tượng bánh răng bên cạnh FortivaVPN. Bật \"VPN luôn bật\", sau đó bật \"Chặn các đường kết nối không qua VPN\".",
+  "killSwitchSteps": "Trong cài đặt VPN của Android, nhấn vào biểu tượng bánh răng bên cạnh Fortiva VPN. Bật \"VPN luôn bật\", sau đó bật \"Chặn các đường kết nối không qua VPN\".",
   "killSwitchUndo": "Khi tùy chọn này bật, các ứng dụng khác sẽ không có internet cho đến khi Fortiva kết nối. Để hoàn tác, hãy tắt \"Chặn các đường kết nối không qua VPN\" ở đó.",
   "yourServer": "MÁY CHỦ CỦA BẠN",
   "yourServerCaption": "Do Fortiva vận hành, với thông tin đăng nhập chỉ dành cho thiết bị này.",

@@ -1,6 +1,6 @@
 {
   "@@locale": "ur",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "منقطع",
   "statusConnecting": "رابطہ ہو رہا ہے",
   "statusConnected": "متصل",
@@ -170,7 +170,7 @@
   "openVpnSettings": "VPN سیٹنگز کھولیں",
   "killSwitchTitle": "VPN کے بغیر انٹرنیٹ بلاک کریں",
   "killSwitchSubtitle": "جب تک Fortiva متصل نہیں ہے، اینڈرائیڈ اس فون پر سارا انٹرنیٹ بلاک کر سکتا ہے۔",
-  "killSwitchSteps": "اینڈرائیڈ کی VPN سیٹنگز میں FortivaVPN کے ساتھ والے گیئر پر ٹیپ کریں۔ \"ہمیشہ آن VPN\" آن کریں، پھر \"بنا VPN والے کنکشنز کو مسدود کریں\"۔",
+  "killSwitchSteps": "اینڈرائیڈ کی VPN سیٹنگز میں Fortiva VPN کے ساتھ والے گیئر پر ٹیپ کریں۔ \"ہمیشہ آن VPN\" آن کریں، پھر \"بنا VPN والے کنکشنز کو مسدود کریں\"۔",
   "killSwitchUndo": "جب تک یہ آن ہے، Fortiva کے متصل ہونے تک دوسری ایپس کے پاس انٹرنیٹ نہیں ہوگا۔ اسے واپس کرنے کے لیے وہیں \"بنا VPN والے کنکشنز کو مسدود کریں\" بند کریں۔",
   "yourServer": "آپ کا سرور",
   "yourServerCaption": "Fortiva اسے چلاتا ہے، اسناد صرف اسی ڈیوائس کے لیے ہیں۔",

@@ -10,7 +10,7 @@ class SVi extends S {
   SVi([String locale = 'vi']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Chưa kết nối';
@@ -570,7 +570,7 @@ class SVi extends S {
 
   @override
   String get killSwitchSteps =>
-      'Trong cài đặt VPN của Android, nhấn vào biểu tượng bánh răng bên cạnh FortivaVPN. Bật \"VPN luôn bật\", sau đó bật \"Chặn các đường kết nối không qua VPN\".';
+      'Trong cài đặt VPN của Android, nhấn vào biểu tượng bánh răng bên cạnh Fortiva VPN. Bật \"VPN luôn bật\", sau đó bật \"Chặn các đường kết nối không qua VPN\".';
 
   @override
   String get killSwitchUndo =>

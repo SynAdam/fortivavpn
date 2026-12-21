@@ -1,6 +1,6 @@
 {
   "@@locale": "ko",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "연결 해제됨",
   "statusConnecting": "연결 중",
   "statusConnected": "연결됨",
@@ -170,7 +170,7 @@
   "openVpnSettings": "VPN 설정 열기",
   "killSwitchTitle": "VPN 없이 인터넷 차단",
   "killSwitchSubtitle": "Fortiva가 연결되지 않은 동안 Android에서 이 휴대폰의 모든 인터넷을 차단할 수 있습니다.",
-  "killSwitchSteps": "Android VPN 설정에서 FortivaVPN 옆의 톱니바퀴를 탭하세요. \"연결 유지 VPN\"을 켠 다음 \"VPN 없는 연결 차단\"을 켜세요.",
+  "killSwitchSteps": "Android VPN 설정에서 Fortiva VPN 옆의 톱니바퀴를 탭하세요. \"연결 유지 VPN\"을 켠 다음 \"VPN 없는 연결 차단\"을 켜세요.",
   "killSwitchUndo": "켜져 있는 동안에는 Fortiva가 연결될 때까지 다른 앱에서 인터넷을 사용할 수 없습니다. 되돌리려면 그곳에서 \"VPN 없는 연결 차단\"을 끄세요.",
   "yourServer": "내 서버",
   "yourServerCaption": "Fortiva가 운영하며, 인증 정보는 이 기기 전용입니다.",

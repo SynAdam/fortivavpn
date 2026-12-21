@@ -10,7 +10,7 @@ class SJa extends S {
   SJa([String locale = 'ja']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => '切断済み';
@@ -551,7 +551,7 @@ class SJa extends S {
 
   @override
   String get killSwitchSteps =>
-      'Android の VPN 設定で、FortivaVPN の横にある歯車をタップします。「常時接続 VPN」をオンにしてから、「VPN 以外の接続のブロック」をオンにします。';
+      'Android の VPN 設定で、Fortiva VPN の横にある歯車をタップします。「常時接続 VPN」をオンにしてから、「VPN 以外の接続のブロック」をオンにします。';
 
   @override
   String get killSwitchUndo =>

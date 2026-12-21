@@ -10,7 +10,7 @@ class SDe extends S {
   SDe([String locale = 'de']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Getrennt';
@@ -572,7 +572,7 @@ class SDe extends S {
 
   @override
   String get killSwitchSteps =>
-      'Tippe in den VPN-Einstellungen von Android auf das Zahnrad neben FortivaVPN. Schalte \"Durchgehend aktives VPN\" ein, dann \"Verbindungen ohne VPN blockieren\".';
+      'Tippe in den VPN-Einstellungen von Android auf das Zahnrad neben Fortiva VPN. Schalte \"Durchgehend aktives VPN\" ein, dann \"Verbindungen ohne VPN blockieren\".';
 
   @override
   String get killSwitchUndo =>

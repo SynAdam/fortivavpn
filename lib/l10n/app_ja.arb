@@ -1,6 +1,6 @@
 {
   "@@locale": "ja",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "切断済み",
   "statusConnecting": "接続中",
   "statusConnected": "接続済み",
@@ -170,7 +170,7 @@
   "openVpnSettings": "VPN設定を開く",
   "killSwitchTitle": "VPN なしのインターネットをブロック",
   "killSwitchSubtitle": "Fortiva が接続していない間、Android はこのスマートフォンのインターネットをすべてブロックできます。",
-  "killSwitchSteps": "Android の VPN 設定で、FortivaVPN の横にある歯車をタップします。「常時接続 VPN」をオンにしてから、「VPN 以外の接続のブロック」をオンにします。",
+  "killSwitchSteps": "Android の VPN 設定で、Fortiva VPN の横にある歯車をタップします。「常時接続 VPN」をオンにしてから、「VPN 以外の接続のブロック」をオンにします。",
   "killSwitchUndo": "オンの間は、Fortiva が接続するまでほかのアプリはインターネットを使えません。元に戻すには、そこで「VPN 以外の接続のブロック」をオフにします。",
   "yourServer": "あなたのサーバー",
   "yourServerCaption": "Fortiva が運営し、認証情報はこの端末専用です。",

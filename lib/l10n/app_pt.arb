@@ -1,6 +1,6 @@
 {
   "@@locale": "pt",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "Desconectado",
   "statusConnecting": "Conectando",
   "statusConnected": "Conectado",
@@ -170,7 +170,7 @@
   "openVpnSettings": "Abrir configurações de VPN",
   "killSwitchTitle": "Bloquear internet sem VPN",
   "killSwitchSubtitle": "O Android pode bloquear toda a internet deste celular enquanto a Fortiva não estiver conectada.",
-  "killSwitchSteps": "Nas configurações de VPN do Android, toque na engrenagem ao lado de FortivaVPN. Ative \"VPN sempre ativa\" e depois \"Bloquear conexões sem VPN\".",
+  "killSwitchSteps": "Nas configurações de VPN do Android, toque na engrenagem ao lado de Fortiva VPN. Ative \"VPN sempre ativa\" e depois \"Bloquear conexões sem VPN\".",
   "killSwitchUndo": "Enquanto estiver ativado, os outros apps ficam sem internet até a Fortiva se conectar. Para desfazer, desative \"Bloquear conexões sem VPN\" lá.",
   "yourServer": "SEU SERVIDOR",
   "yourServerCaption": "Mantido pela Fortiva, com credenciais só para este aparelho.",

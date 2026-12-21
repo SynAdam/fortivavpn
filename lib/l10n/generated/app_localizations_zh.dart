@@ -10,7 +10,7 @@ class SZh extends S {
   SZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => '未连接';
@@ -552,7 +552,7 @@ class SZh extends S {
 
   @override
   String get killSwitchSteps =>
-      '在 Android 的 VPN 设置中，点按 FortivaVPN 旁边的齿轮图标。开启「始终开启的 VPN」，然后开启「屏蔽未使用 VPN 的所有连接」。';
+      '在 Android 的 VPN 设置中，点按 Fortiva VPN 旁边的齿轮图标。开启「始终开启的 VPN」，然后开启「屏蔽未使用 VPN 的所有连接」。';
 
   @override
   String get killSwitchUndo =>

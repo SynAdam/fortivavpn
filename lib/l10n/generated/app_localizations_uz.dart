@@ -10,7 +10,7 @@ class SUz extends S {
   SUz([String locale = 'uz']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Ulanmagan';
@@ -571,7 +571,7 @@ class SUz extends S {
 
   @override
   String get killSwitchSteps =>
-      'Android VPN sozlamalarida FortivaVPN yonidagi tishli gʻildirakka bosing. \"Doimiy VPN\"ni, keyin \"VPN tarmoqsiz ulanishlarni bloklash\"ni yoqing.';
+      'Android VPN sozlamalarida Fortiva VPN yonidagi tishli gʻildirakka bosing. \"Doimiy VPN\"ni, keyin \"VPN tarmoqsiz ulanishlarni bloklash\"ni yoqing.';
 
   @override
   String get killSwitchUndo =>

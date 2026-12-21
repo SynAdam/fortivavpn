@@ -1,6 +1,6 @@
 {
   "@@locale": "id",
-  "appTitle": "Fortiva",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "Tidak terhubung",
   "statusConnecting": "Menghubungkan",
   "statusConnected": "Terhubung",
@@ -170,7 +170,7 @@
   "openVpnSettings": "Buka pengaturan VPN",
   "killSwitchTitle": "Blokir internet tanpa VPN",
   "killSwitchSubtitle": "Android dapat memblokir semua internet di ponsel ini selama Fortiva tidak terhubung.",
-  "killSwitchSteps": "Di pengaturan VPN Android, ketuk ikon roda gigi di samping FortivaVPN. Aktifkan \"VPN selalu aktif\", lalu \"Memblokir koneksi tanpa VPN\".",
+  "killSwitchSteps": "Di pengaturan VPN Android, ketuk ikon roda gigi di samping Fortiva VPN. Aktifkan \"VPN selalu aktif\", lalu \"Memblokir koneksi tanpa VPN\".",
   "killSwitchUndo": "Selama ini aktif, aplikasi lain tidak punya internet sampai Fortiva terhubung. Untuk membatalkannya, nonaktifkan \"Memblokir koneksi tanpa VPN\" di sana.",
   "yourServer": "SERVER ANDA",
   "yourServerCaption": "Dijalankan oleh Fortiva, dengan kredensial khusus untuk perangkat ini.",

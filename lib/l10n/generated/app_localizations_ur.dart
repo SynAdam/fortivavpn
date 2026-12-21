@@ -10,7 +10,7 @@ class SUr extends S {
   SUr([String locale = 'ur']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'منقطع';
@@ -564,7 +564,7 @@ class SUr extends S {
 
   @override
   String get killSwitchSteps =>
-      'اینڈرائیڈ کی VPN سیٹنگز میں FortivaVPN کے ساتھ والے گیئر پر ٹیپ کریں۔ \"ہمیشہ آن VPN\" آن کریں، پھر \"بنا VPN والے کنکشنز کو مسدود کریں\"۔';
+      'اینڈرائیڈ کی VPN سیٹنگز میں Fortiva VPN کے ساتھ والے گیئر پر ٹیپ کریں۔ \"ہمیشہ آن VPN\" آن کریں، پھر \"بنا VPN والے کنکشنز کو مسدود کریں\"۔';
 
   @override
   String get killSwitchUndo =>

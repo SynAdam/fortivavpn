@@ -1,6 +1,6 @@
 {
   "@@locale": "ar",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "غير متصل",
   "statusConnecting": "جارٍ الاتصال",
   "statusConnected": "متصل",
@@ -170,7 +170,7 @@
   "openVpnSettings": "فتح إعدادات VPN",
   "killSwitchTitle": "حظر الإنترنت بدون VPN",
   "killSwitchSubtitle": "يمكن لأندرويد حظر كل الإنترنت على هذا الهاتف ما دامت Fortiva غير متصلة.",
-  "killSwitchSteps": "في إعدادات VPN في أندرويد، انقر على رمز الترس بجانب FortivaVPN. فعّل «شبكة VPN قيد التشغيل دائمًا»، ثم «حظر أي اتصالات بدون شبكة VPN».",
+  "killSwitchSteps": "في إعدادات VPN في أندرويد، انقر على رمز الترس بجانب Fortiva VPN. فعّل «شبكة VPN قيد التشغيل دائمًا»، ثم «حظر أي اتصالات بدون شبكة VPN».",
   "killSwitchUndo": "ما دام مفعّلًا، لا يتوفر الإنترنت للتطبيقات الأخرى حتى تتصل Fortiva. للتراجع عنه، أوقف «حظر أي اتصالات بدون شبكة VPN» من هناك.",
   "yourServer": "خادمك",
   "yourServerCaption": "تديره Fortiva، ببيانات اعتماد لهذا الجهاز وحده.",

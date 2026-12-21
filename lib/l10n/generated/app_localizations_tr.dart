@@ -10,7 +10,7 @@ class STr extends S {
   STr([String locale = 'tr']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Bağlantı kesildi';
@@ -563,7 +563,7 @@ class STr extends S {
 
   @override
   String get killSwitchSteps =>
-      'Android\'in VPN ayarlarında FortivaVPN uygulamasının yanındaki dişli simgesine dokunun. \"Her zaman açık VPN\" seçeneğini, ardından \"VPN\'si olmayan bağlantıları engelle\" seçeneğini açın.';
+      'Android\'in VPN ayarlarında Fortiva VPN uygulamasının yanındaki dişli simgesine dokunun. \"Her zaman açık VPN\" seçeneğini, ardından \"VPN\'si olmayan bağlantıları engelle\" seçeneğini açın.';
 
   @override
   String get killSwitchUndo =>

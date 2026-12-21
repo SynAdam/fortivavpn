@@ -1,6 +1,6 @@
 {
   "@@locale": "tr",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "Bağlantı kesildi",
   "statusConnecting": "Bağlanıyor",
   "statusConnected": "Bağlandı",
@@ -170,7 +170,7 @@
   "openVpnSettings": "VPN ayarlarını aç",
   "killSwitchTitle": "VPN olmadan interneti engelle",
   "killSwitchSubtitle": "Fortiva bağlı değilken Android bu telefondaki tüm interneti engelleyebilir.",
-  "killSwitchSteps": "Android'in VPN ayarlarında FortivaVPN uygulamasının yanındaki dişli simgesine dokunun. \"Her zaman açık VPN\" seçeneğini, ardından \"VPN'si olmayan bağlantıları engelle\" seçeneğini açın.",
+  "killSwitchSteps": "Android'in VPN ayarlarında Fortiva VPN uygulamasının yanındaki dişli simgesine dokunun. \"Her zaman açık VPN\" seçeneğini, ardından \"VPN'si olmayan bağlantıları engelle\" seçeneğini açın.",
   "killSwitchUndo": "Bu açıkken Fortiva bağlanana kadar diğer uygulamaların interneti olmaz. Geri almak için oradaki \"VPN'si olmayan bağlantıları engelle\" seçeneğini kapatın.",
   "yourServer": "SUNUCUNUZ",
   "yourServerCaption": "Fortiva tarafından işletilir, kimlik bilgileri yalnızca bu cihaza aittir.",

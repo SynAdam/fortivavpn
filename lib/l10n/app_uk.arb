@@ -1,6 +1,6 @@
 {
   "@@locale": "uk",
-  "appTitle": "Fortiva",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "Не підключено",
   "statusConnecting": "Підключення",
   "statusConnected": "Підключено",
@@ -170,7 +170,7 @@
   "openVpnSettings": "Відкрити налаштування VPN",
   "killSwitchTitle": "Блокувати інтернет без VPN",
   "killSwitchSubtitle": "Android може блокувати весь інтернет на цьому телефоні, доки немає підключення через Fortiva.",
-  "killSwitchSteps": "У налаштуваннях VPN Android натисніть на шестерню поруч із FortivaVPN. Увімкніть «Постійна мережа VPN», а потім «Блокувати підключення не через VPN».",
+  "killSwitchSteps": "У налаштуваннях VPN Android натисніть на шестерню поруч із Fortiva VPN. Увімкніть «Постійна мережа VPN», а потім «Блокувати підключення не через VPN».",
   "killSwitchUndo": "Коли це ввімкнено, інші застосунки не мають інтернету до підключення через Fortiva. Щоб скасувати, вимкніть там «Блокувати підключення не через VPN».",
   "yourServer": "ВАШ СЕРВЕР",
   "yourServerCaption": "Ним керує Fortiva, дані доступу лише для цього пристрою.",

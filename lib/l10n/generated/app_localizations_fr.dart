@@ -10,7 +10,7 @@ class SFr extends S {
   SFr([String locale = 'fr']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Déconnecté';
@@ -577,7 +577,7 @@ class SFr extends S {
 
   @override
   String get killSwitchSteps =>
-      'Dans les réglages VPN d\'Android, touchez la roue dentée à côté de FortivaVPN. Activez « VPN permanent », puis « Bloquer les connexions sans VPN ».';
+      'Dans les réglages VPN d\'Android, touchez la roue dentée à côté de Fortiva VPN. Activez « VPN permanent », puis « Bloquer les connexions sans VPN ».';
 
   @override
   String get killSwitchUndo =>

@@ -1,6 +1,6 @@
 {
   "@@locale": "fa",
-  "appTitle": "FortivaVPN",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "وصل نیست",
   "statusConnecting": "در حال اتصال",
   "statusConnected": "وصل شد",
@@ -187,7 +187,7 @@
   "openVpnSettings": "باز کردن تنظیمات VPN",
   "killSwitchTitle": "مسدود کردن اینترنت بدون VPN",
   "killSwitchSubtitle": "اندروید می‌تواند تا وقتی فورتیوا وصل نیست، همهٔ اینترنت این گوشی را مسدود کند.",
-  "killSwitchSteps": "در تنظیمات VPN اندروید، روی چرخ‌دندهٔ کنار FortivaVPN بزنید. «VPN همیشه روشن» و بعد «اتصالات مسدود‌شده بدون VPN» را روشن کنید.",
+  "killSwitchSteps": "در تنظیمات VPN اندروید، روی چرخ‌دندهٔ کنار Fortiva VPN بزنید. «VPN همیشه روشن» و بعد «اتصالات مسدود‌شده بدون VPN» را روشن کنید.",
   "killSwitchUndo": "تا وقتی روشن است، برنامه‌های دیگر تا وصل شدن فورتیوا اینترنت ندارند. برای برگرداندنش، همان‌جا «اتصالات مسدود‌شده بدون VPN» را خاموش کنید.",
   "yourServer": "سرور شما",
   "yourServerCaption": "توسط Fortiva اداره می‌شود، با اطلاعات ورودی فقط برای همین دستگاه.",

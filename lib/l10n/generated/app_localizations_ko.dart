@@ -10,7 +10,7 @@ class SKo extends S {
   SKo([String locale = 'ko']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => '연결 해제됨';
@@ -550,7 +550,7 @@ class SKo extends S {
 
   @override
   String get killSwitchSteps =>
-      'Android VPN 설정에서 FortivaVPN 옆의 톱니바퀴를 탭하세요. \"연결 유지 VPN\"을 켠 다음 \"VPN 없는 연결 차단\"을 켜세요.';
+      'Android VPN 설정에서 Fortiva VPN 옆의 톱니바퀴를 탭하세요. \"연결 유지 VPN\"을 켠 다음 \"VPN 없는 연결 차단\"을 켜세요.';
 
   @override
   String get killSwitchUndo =>

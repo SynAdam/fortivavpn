@@ -155,7 +155,7 @@ void main() {
     final label = RegExp(
       r'<string name="app_name"[^>]*>([^<]+)</string>',
     ).firstMatch(strings)!.group(1)!;
-    expect(label, 'FortivaVPN');
+    expect(label, 'Fortiva VPN');
     for (final lang in langs) {
       expect(read(lang)['killSwitchSteps'], contains(label), reason: lang);
     }

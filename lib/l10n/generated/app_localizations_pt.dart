@@ -10,7 +10,7 @@ class SPt extends S {
   SPt([String locale = 'pt']) : super(locale);
 
   @override
-  String get appTitle => 'FortivaVPN';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Desconectado';
@@ -572,7 +572,7 @@ class SPt extends S {
 
   @override
   String get killSwitchSteps =>
-      'Nas configurações de VPN do Android, toque na engrenagem ao lado de FortivaVPN. Ative \"VPN sempre ativa\" e depois \"Bloquear conexões sem VPN\".';
+      'Nas configurações de VPN do Android, toque na engrenagem ao lado de Fortiva VPN. Ative \"VPN sempre ativa\" e depois \"Bloquear conexões sem VPN\".';
 
   @override
   String get killSwitchUndo =>

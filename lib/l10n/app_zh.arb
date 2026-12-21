@@ -1,6 +1,6 @@
 {
   "@@locale": "zh",
-  "appTitle": "Fortiva",
+  "appTitle": "Fortiva VPN",
   "statusDisconnected": "未连接",
   "statusConnecting": "正在连接",
   "statusConnected": "已连接",
@@ -170,7 +170,7 @@
   "openVpnSettings": "打开 VPN 设置",
   "killSwitchTitle": "无 VPN 时屏蔽网络",
   "killSwitchSubtitle": "Fortiva 未连接时，Android 可以屏蔽这部手机上的所有网络连接。",
-  "killSwitchSteps": "在 Android 的 VPN 设置中，点按 FortivaVPN 旁边的齿轮图标。开启「始终开启的 VPN」，然后开启「屏蔽未使用 VPN 的所有连接」。",
+  "killSwitchSteps": "在 Android 的 VPN 设置中，点按 Fortiva VPN 旁边的齿轮图标。开启「始终开启的 VPN」，然后开启「屏蔽未使用 VPN 的所有连接」。",
   "killSwitchUndo": "开启后，在 Fortiva 连接之前，其他应用将无法上网。如需撤消，请在那里关闭「屏蔽未使用 VPN 的所有连接」。",
   "yourServer": "您的服务器",
   "yourServerCaption": "由 Fortiva 运营，凭据仅供本设备使用。",

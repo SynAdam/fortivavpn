@@ -10,7 +10,7 @@ class SId extends S {
   SId([String locale = 'id']) : super(locale);
 
   @override
-  String get appTitle => 'Fortiva';
+  String get appTitle => 'Fortiva VPN';
 
   @override
   String get statusDisconnected => 'Tidak terhubung';
@@ -572,7 +572,7 @@ class SId extends S {
 
   @override
   String get killSwitchSteps =>
-      'Di pengaturan VPN Android, ketuk ikon roda gigi di samping FortivaVPN. Aktifkan \"VPN selalu aktif\", lalu \"Memblokir koneksi tanpa VPN\".';
+      'Di pengaturan VPN Android, ketuk ikon roda gigi di samping Fortiva VPN. Aktifkan \"VPN selalu aktif\", lalu \"Memblokir koneksi tanpa VPN\".';
 
   @override
   String get killSwitchUndo =>

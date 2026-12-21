@@ -129,10 +129,10 @@ abstract class S {
     Locale('zh'),
   ];
 
-  /// No description provided for @appTitle.
+  /// The app's name, the same as the name under the launcher icon (app_name in android/app/src/main/res/values/strings.xml) and the start of the Google Play title. Keep it exactly so, in Latin letters, in every language.
   ///
   /// In en, this message translates to:
-  /// **'Fortiva'**
+  /// **'Fortiva VPN'**
   String get appTitle;
 
   /// No description provided for @statusDisconnected.
@@ -1149,10 +1149,10 @@ abstract class S {
   /// **'Android can block all internet on this phone while Fortiva is not connected.'**
   String get killSwitchSubtitle;
 
-  /// The steps in the sheet that killSwitchTitle opens. FortivaVPN is the app's name as Android's VPN list shows it (app_name in android/app/src/main/res/values/strings.xml): keep it exactly so, in Latin letters, in every language. The two quoted names are Android's own switch labels in Settings > Network > VPN: use the label Android shows in this language (AOSP Settings strings vpn_menu_lockdown and vpn_require_connection), quoted the way this language quotes system labels elsewhere in the app.
+  /// The steps in the sheet that killSwitchTitle opens. Fortiva VPN is the app's name as Android's VPN list shows it (app_name in android/app/src/main/res/values/strings.xml): keep it exactly so, in Latin letters, in every language. The two quoted names are Android's own switch labels in Settings > Network > VPN: use the label Android shows in this language (AOSP Settings strings vpn_menu_lockdown and vpn_require_connection), quoted the way this language quotes system labels elsewhere in the app.
   ///
   /// In en, this message translates to:
-  /// **'In Android\'s VPN settings, tap the gear next to FortivaVPN. Turn on \"Always-on VPN\", then \"Block connections without VPN\".'**
+  /// **'In Android\'s VPN settings, tap the gear next to Fortiva VPN. Turn on \"Always-on VPN\", then \"Block connections without VPN\".'**
   String get killSwitchSteps;
 
   /// Under killSwitchSteps. Says what happens while the setting is on (other apps have no internet until Fortiva connects) and how to undo it. Use the same Android label as killSwitchSteps.
