@@ -414,6 +414,13 @@ type backend struct {
 	// holdEvents keeps every events call waiting until release is closed.
 	holdEvents atomic.Bool
 	release    chan struct{}
+	// held counts the events calls that arrived while holdEvents was set.
+	held atomic.Int32
+	// eventAnswers is the status each events call answers with, in turn;
+	// the calls after the list are taken. batches is how many events each
+	// call carried.
+	eventAnswers []int
+	batches      []int
 }
 
 func (b *backend) handler(t *testing.T) http.Handler {
@@ -429,6 +436,7 @@ func (b *backend) handler(t *testing.T) http.Handler {
 			// body is read.
 			raw, _ := io.ReadAll(r.Body)
 			r.Body = io.NopCloser(bytes.NewReader(raw))
+			b.held.Add(1)
 			select {
 			case <-b.release:
 			case <-r.Context().Done():
@@ -469,7 +477,17 @@ func (b *backend) handler(t *testing.T) http.Handler {
 			}
 			_ = json.NewEncoder(w).Encode(answer)
 		case strings.HasSuffix(r.URL.Path, "/events"):
-			for _, e := range body["events"].([]any) {
+			sent := body["events"].([]any)
+			b.batches = append(b.batches, len(sent))
+			if len(b.eventAnswers) > 0 {
+				status := b.eventAnswers[0]
+				b.eventAnswers = b.eventAnswers[1:]
+				if status != http.StatusOK {
+					http.Error(w, `{"detail":"no"}`, status)
+					return
+				}
+			}
+			for _, e := range sent {
 				b.events = append(b.events, e.(map[string]any))
 			}
 			_, _ = io.WriteString(w, `{"accepted":1}`)
@@ -502,6 +520,12 @@ func (b *backend) eventList() []map[string]any {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return append([]map[string]any(nil), b.events...)
+}
+
+func (b *backend) batchSizes() []int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]int(nil), b.batches...)
 }
 
 func (b *backend) eventTypes() []string {
@@ -947,6 +971,120 @@ func TestEveryDoorClosedIsReported(t *testing.T) {
 	waitFor(t, "the failure is reported", func() bool { return contains(b.eventTypes(), "connect_failed") })
 	if s := ag.Status().State; s != StateOffline && s != StateSearching {
 		t.Fatalf("state %s", s)
+	}
+}
+
+// waiting is the number of events queued for the backend.
+func (a *Agent) waiting() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.events)
+}
+
+func TestEventsWaitWhileTheBackendCannotTakeThemAndGoWhenItRefusesThem(t *testing.T) {
+	b := &backend{eventAnswers: []int{http.StatusServiceUnavailable, http.StatusTooManyRequests, http.StatusBadRequest}}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	ag.event("connected", nil)
+	ctx := context.Background()
+
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
+		ag.flush(ctx)
+		if n := ag.waiting(); n != 1 {
+			t.Fatalf("after a %d, %d events wait for the next try, not the one sent", status, n)
+		}
+	}
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("after a 400, %d events wait: the backend would refuse them again", n)
+	}
+	ag.flush(ctx)
+	if got := b.batchSizes(); len(got) != 3 {
+		t.Fatalf("events calls carried %v, want three calls of the same event", got)
+	}
+	if got := b.eventList(); len(got) != 0 {
+		t.Fatalf("the backend took %d events, though it answered every call with an error", len(got))
+	}
+}
+
+func TestOnlyAnAnswerThatWouldComeBackTheSameDropsEvents(t *testing.T) {
+	for _, status := range []int{400, 401, 403, 413, 422} {
+		if !refusedForGood(&APIError{Status: status}) {
+			t.Errorf("events answered %d are kept, though the backend would refuse them again", status)
+		}
+	}
+	for _, status := range []int{404, 408, 429, 500, 502, 503, 504} {
+		if refusedForGood(&APIError{Status: status}) {
+			t.Errorf("events answered %d are dropped, though a later try can be taken", status)
+		}
+	}
+	if !refusedForGood(fmt.Errorf("relay 1: %w", &APIError{Status: 400})) {
+		t.Error("a refusal that came through a relay keeps the events")
+	}
+	if refusedForGood(errors.New("direct: timed out")) {
+		t.Error("events that got no answer are dropped")
+	}
+}
+
+func TestEventsGoFiftyAtATimeAndTheOnesNotSentWait(t *testing.T) {
+	b := &backend{eventAnswers: []int{http.StatusOK, http.StatusServiceUnavailable}}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	for i := range 250 {
+		ag.event("heartbeat", map[string]any{"n": i})
+	}
+	ctx := context.Background()
+
+	// 200 are kept, the newest. The first 50 are taken, the next 50 answered
+	// with a 503, so they and the 100 after them wait.
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 150 {
+		t.Fatalf("%d events wait after the second call of the flush failed, want 150", n)
+	}
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("%d events wait after every call was taken", n)
+	}
+	if got, want := fmt.Sprint(b.batchSizes()), "[50 50 50 50 50]"; got != want {
+		t.Fatalf("events calls carried %s, want %s", got, want)
+	}
+	got := b.eventList()
+	if len(got) != 200 {
+		t.Fatalf("the backend took %d events, want the newest 200 once each", len(got))
+	}
+	for i, e := range got {
+		if n := e["n"].(float64); int(n) != 50+i {
+			t.Fatalf("event %d is number %v, want %d: sent out of order or twice", i, n, 50+i)
+		}
+	}
+}
+
+func TestEventsKeptAfterAFailedCallStayWithinTheCap(t *testing.T) {
+	b := &backend{eventAnswers: []int{http.StatusServiceUnavailable}, release: make(chan struct{})}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	for i := range eventsKept {
+		ag.event("heartbeat", map[string]any{"n": i})
+	}
+	b.holdEvents.Store(true)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ag.flush(context.Background())
+	}()
+	waitFor(t, "the events call arrives", func() bool { return b.held.Load() == 1 })
+	// Recorded while the call is under way, then the call fails.
+	for i := range 10 {
+		ag.event("heartbeat", map[string]any{"n": eventsKept + i})
+	}
+	close(b.release)
+	<-done
+
+	ag.mu.Lock()
+	kept := append([]map[string]any(nil), ag.events...)
+	ag.mu.Unlock()
+	if len(kept) != eventsKept {
+		t.Fatalf("%d events wait, more than the %d a router keeps", len(kept), eventsKept)
+	}
+	if first, last := kept[0]["n"], kept[len(kept)-1]["n"]; first != 10 || last != eventsKept+9 {
+		t.Fatalf("events %v to %v wait, want the newest, 10 to %d", first, last, eventsKept+9)
 	}
 }
 

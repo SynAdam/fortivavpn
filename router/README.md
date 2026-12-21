@@ -120,11 +120,12 @@ It holds two parts.
   `/configs/dedicated` around the tunnel, checks four at a time and connects
   through the first open one in the backend's order with up to four standby
   doors, sends the app's events and five-minute heartbeats with the bytes
-  the doors carried, fetches the doors again every hour, and starts over
-  when the tunnel drops or a page stops loading through it three minutes in
-  a row. The last doors are saved, so a router that restarts while the
-  backend is out of reach still connects. Calls to the backend go direct
-  first, then through the API relays, as the app's calls do.
+  the doors carried (the newest 200 wait for a later try while the backend
+  cannot take them, as on a phone), fetches the doors again every hour, and
+  starts over when the tunnel drops or a page stops loading through it three
+  minutes in a row. The last doors are saved, so a router that restarts
+  while the backend is out of reach still connects. Calls to the backend go
+  direct first, then through the API relays, as the app's calls do.
 
   Choosing a location (`SetLocation` in `internal/agent/agent.go`) saves the
   server's number with the saved doors. When that server's doors are here,

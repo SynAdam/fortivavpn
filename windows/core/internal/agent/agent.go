@@ -1085,36 +1085,69 @@ func (a *Agent) event(kind string, extra map[string]any) {
 	}
 	a.mu.Lock()
 	a.events = append(a.events, e)
-	// A router that cannot reach the backend for days keeps the newest.
-	if over := len(a.events) - 200; over > 0 {
-		a.events = a.events[over:]
-	}
+	a.trimEvents()
 	a.mu.Unlock()
 }
 
-// flush sends the queued events, and keeps them for the next try when the
-// backend cannot be reached.
+// eventsKept is the most events the router keeps for the backend.
+const eventsKept = 200
+
+// eventsPerBatch is the most events one call carries: the backend refuses
+// more (413), as VpnEventReporter.batchSize says.
+const eventsPerBatch = 50
+
+// trimEvents drops the oldest events past eventsKept: a router that cannot
+// reach the backend for days keeps the newest. Called with mu held.
+func (a *Agent) trimEvents() {
+	if over := len(a.events) - eventsKept; over > 0 {
+		a.events = a.events[over:]
+	}
+}
+
+// flush sends the queued events, eventsPerBatch at a time, oldest first. It
+// keeps the ones not sent for the next try when the backend cannot be
+// reached or cannot take them now, and drops a batch the backend refuses for
+// good.
 func (a *Agent) flush(ctx context.Context) {
 	a.mu.Lock()
-	batch := a.events
+	queued := a.events
 	a.events = nil
 	a.mu.Unlock()
-	if len(batch) == 0 {
-		return
+	for len(queued) > 0 {
+		batch := queued[:min(len(queued), eventsPerBatch)]
+		viaTunnel := a.o.Tunnel.Status().State == engine.Connected
+		body := map[string]any{
+			"events":     batch,
+			"via_tunnel": viaTunnel,
+			"sent_at":    time.Now().UTC().Format(time.RFC3339),
+		}
+		err := a.o.API.Post(ctx, "/api/v1/devices/"+a.DeviceID()+"/events", body, nil, false)
+		if err != nil && !refusedForGood(err) {
+			a.mu.Lock()
+			a.events = append(queued, a.events...)
+			a.trimEvents()
+			a.mu.Unlock()
+			return
+		}
+		if err != nil {
+			a.o.Logf("[agent] events: the backend %s, %d dropped", describe(err), len(batch))
+		}
+		queued = queued[len(batch):]
 	}
-	viaTunnel := a.o.Tunnel.Status().State == engine.Connected
-	body := map[string]any{
-		"events":     batch,
-		"via_tunnel": viaTunnel,
-		"sent_at":    time.Now().UTC().Format(time.RFC3339),
-	}
-	err := a.o.API.Post(ctx, "/api/v1/devices/"+a.DeviceID()+"/events", body, nil, false)
+}
+
+// refusedForGood says whether the backend's answer means it would refuse the
+// same events again, as VpnEventReporter.refusedForGood: any 4xx but 404 (the
+// router is not registered yet), 408 (timed out) and 429 (too many calls).
+// Those, a 5xx (busy or failing) and no answer at all keep the events.
+func refusedForGood(err error) bool {
 	var apiErr *APIError
-	if err != nil && !errors.As(err, &apiErr) {
-		a.mu.Lock()
-		a.events = append(batch, a.events...)
-		a.mu.Unlock()
+	if !errors.As(err, &apiErr) {
+		return false
 	}
+	s := apiErr.Status
+	return s >= 400 && s < 500 && s != http.StatusNotFound &&
+		s != http.StatusRequestTimeout && s != http.StatusTooManyRequests
 }
 
 // Redeem applies a Premium code to the router, then fetches its doors
