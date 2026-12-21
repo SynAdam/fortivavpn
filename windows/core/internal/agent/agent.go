@@ -640,11 +640,13 @@ func (a *Agent) register(ctx context.Context) error {
 }
 
 // appConfig reads the backend's relays, which replace the built-in ones.
+// The call names the router, so the backend places it by its own country
+// rather than by the network it calls from, as the app's call does.
 func (a *Agent) appConfig(ctx context.Context) {
 	var out struct {
 		Relays []Relay `json:"api_relays"`
 	}
-	if err := a.o.API.Get(ctx, "/api/v1/app/config", &out, false); err != nil {
+	if err := a.o.API.GetAs(ctx, "/api/v1/app/config", a.DeviceID(), &out, false); err != nil {
 		return
 	}
 	if relays := validRelays(out.Relays); len(relays) > 0 {

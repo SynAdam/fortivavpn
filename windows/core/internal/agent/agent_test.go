@@ -146,10 +146,10 @@ func TestARelayIsTrustedOnlyByItsPin(t *testing.T) {
 	bad := Relay{URL: srv.URL, Pin: strings.Repeat("0", 64)}
 
 	var out map[string]bool
-	if err := (&API{}).once(context.Background(), relayClient(good, nil), http.MethodGet, srv.URL+"/x", nil, &out); err != nil || !out["ok"] {
+	if err := (&API{}).once(context.Background(), relayClient(good, nil), http.MethodGet, srv.URL+"/x", nil, nil, &out); err != nil || !out["ok"] {
 		t.Fatalf("the pinned relay was refused: %v", err)
 	}
-	if err := (&API{}).once(context.Background(), relayClient(bad, nil), http.MethodGet, srv.URL+"/x", nil, &out); err == nil {
+	if err := (&API{}).once(context.Background(), relayClient(bad, nil), http.MethodGet, srv.URL+"/x", nil, nil, &out); err == nil {
 		t.Fatal("a relay with another certificate was trusted")
 	}
 }
@@ -181,6 +181,55 @@ func TestACallFallsBackToARelayWhenTheBackendCannotBeReached(t *testing.T) {
 	other.SetRelays(pinned)
 	if err := other.Get(context.Background(), "/api/v1/app/config", &out, false); err == nil {
 		t.Fatalf("a router pointed at another backend used a relay (via %s)", other.Route())
+	}
+}
+
+func TestGetAsNamesTheDeviceOnEveryRoute(t *testing.T) {
+	const id = "6f1c2b3a-0000-4000-8000-00000000a477"
+	var mu sync.Mutex
+	var seen []string
+	record := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Header.Get(DeviceHeader))
+		mu.Unlock()
+		_, _ = io.WriteString(w, `{}`)
+	})
+	got := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := seen
+		seen = nil
+		return out
+	}
+
+	direct := httptest.NewServer(record)
+	defer direct.Close()
+	api := &API{Base: direct.URL, Platform: "router"}
+	if err := api.GetAs(context.Background(), "/api/v1/app/config", " "+id+" ", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	// Without an id, and on a plain Get, the call goes without the header.
+	if err := api.GetAs(context.Background(), "/api/v1/app/config", " ", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Get(context.Background(), "/api/v1/app/config", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if s := got(); len(s) != 3 || s[0] != id || s[1] != "" || s[2] != "" {
+		t.Fatalf("the backend saw %q, want the id on the first call only", s)
+	}
+
+	// The backend out of reach: the relay carries the call, and the header.
+	relay := httptest.NewTLSServer(record)
+	defer relay.Close()
+	sum := sha256.Sum256(relay.Certificate().Raw)
+	relayed := &API{Bind: refuseAll(relay.Listener.Addr().String())}
+	relayed.SetRelays([]Relay{{URL: relay.URL, Pin: hex.EncodeToString(sum[:])}})
+	if err := relayed.GetAs(context.Background(), "/api/v1/app/config", id, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if s := got(); len(s) != 1 || s[0] != id || relayed.Route() != "relay" {
+		t.Fatalf("through the relay the backend saw %q via %s", s, relayed.Route())
 	}
 }
 
@@ -399,6 +448,8 @@ type backend struct {
 	registers []map[string]any
 	events    []map[string]any
 	redeemed  []string
+	// configIDs is the device header of each /app/config call.
+	configIDs []string
 	// fetches is when each /configs/dedicated call arrived, and asked what
 	// it said.
 	fetches []time.Time
@@ -455,6 +506,7 @@ func (b *backend) handler(t *testing.T) http.Handler {
 			b.registers = append(b.registers, body)
 			_, _ = io.WriteString(w, `{}`)
 		case r.URL.Path == "/api/v1/app/config":
+			b.configIDs = append(b.configIDs, r.Header.Get(DeviceHeader))
 			_, _ = io.WriteString(w, `{"api_relays":[]}`)
 		case r.URL.Path == "/api/v1/configs/dedicated":
 			b.fetches = append(b.fetches, time.Now())
@@ -619,9 +671,15 @@ func TestTheRouterConnectsThroughTheFirstOpenDoorAndReports(t *testing.T) {
 
 	b.mu.Lock()
 	reg := b.registers[0]
+	configIDs := append([]string(nil), b.configIDs...)
 	b.mu.Unlock()
 	if reg["platform"] != "router" || reg["device_model"] != "Test Router" || reg["device_id"] != ag.DeviceID() {
 		t.Fatalf("registered as %v", reg)
+	}
+	// The config names the router, so the backend can place it by its own
+	// country.
+	if len(configIDs) != 1 || configIDs[0] != ag.DeviceID() {
+		t.Fatalf("the config calls named %q, want the router's id once", configIDs)
 	}
 	saved, err := ag.o.Store.LoadConfigs()
 	if err != nil || len(saved.Paths) != 2 {

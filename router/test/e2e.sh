@@ -299,6 +299,9 @@ for kind in connected disconnected; do
   docker exec $p-api grep -q "\"type\": \"$kind\"" /tmp/events.jsonl || die "no $kind event"
 done
 docker exec $p-api grep -q '"platform": "router"' /tmp/registers.jsonl || die "the router did not register as a router"
+router_id=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "device_id": "\(.*\)",/\1/p')
+[[ -n "$router_id" ]] || die "no device id in the status"
+docker exec $p-api grep -q "\"device_id\": \"$router_id\"" /tmp/app_configs.jsonl || die "the config call did not name the router"
 
 log "a kill while connected leaves no lookups on a dead tunnel"
 docker exec $p-router test -f /tmp/dnsmasq.e2e.d/fortiva.conf || die "the lookups are not on the tunnel before the kill"

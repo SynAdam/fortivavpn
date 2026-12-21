@@ -2,7 +2,8 @@
 
 It answers the calls the router's agent makes, hands out the one door the
 test runs, and keeps every event the router sends in /tmp/events.jsonl and
-every call for doors in /tmp/configs.jsonl so the test can read them. A
+every call for doors in /tmp/configs.jsonl so the test can read them, and
+the device each config call names in /tmp/app_configs.jsonl. A
 second location is sent by name only, as the backend does for places the
 router may choose, and its door comes once the router picks it. Standard
 library only, so it runs in a bare Python image.
@@ -19,6 +20,7 @@ LINK = sys.argv[2]
 EVENTS = "/tmp/events.jsonl"
 REGISTERS = "/tmp/registers.jsonl"
 CONFIGS = "/tmp/configs.jsonl"
+APP_CONFIGS = "/tmp/app_configs.jsonl"
 
 # The location known by name, and its door: the same one under another name.
 FAR = {"server_id": 2, "country_code": "NL", "city": "Amsterdam", "label": "Fortiva NL Amsterdam"}
@@ -48,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/v1/app/config":
+            with open(APP_CONFIGS, "a") as f:
+                f.write(json.dumps({"device_id": self.headers.get("X-Device-Id")}) + "\n")
             return self._send({"api_relays": []})
         return self._send({"detail": "not found"}, 404)
 

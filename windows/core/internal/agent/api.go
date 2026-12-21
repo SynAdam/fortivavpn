@@ -35,6 +35,10 @@ const relayServerName = "www.samsung.com"
 // callTimeout bounds one route of one call, as ApiConfig.timeout.
 const callTimeout = 10 * time.Second
 
+// DeviceHeader names the router on a call whose path does not, as
+// ConfigService.deviceIdHeader in lib/api/config_service.dart.
+const DeviceHeader = "X-Device-Id"
+
 // builtinRelays is set at build time from lib/api/built_in.dart (router
 // build.sh), as a JSON list of {url, pin}. Empty in the public copy, whose
 // built_in.dart has none, and in tests.
@@ -162,15 +166,26 @@ func (a *API) Post(ctx context.Context, path string, body, out any, aroundTunnel
 	if err != nil {
 		return err
 	}
-	return a.do(ctx, http.MethodPost, path, raw, out, aroundTunnel)
+	return a.do(ctx, http.MethodPost, path, raw, nil, out, aroundTunnel)
 }
 
 // Get fetches path and decodes the answer into out.
 func (a *API) Get(ctx context.Context, path string, out any, aroundTunnel bool) error {
-	return a.do(ctx, http.MethodGet, path, nil, out, aroundTunnel)
+	return a.do(ctx, http.MethodGet, path, nil, nil, out, aroundTunnel)
 }
 
-func (a *API) do(ctx context.Context, method, path string, body []byte, out any, aroundTunnel bool) error {
+// GetAs fetches path as Get does, with deviceID in DeviceHeader on every
+// route. An empty deviceID sends no header.
+func (a *API) GetAs(ctx context.Context, path, deviceID string, out any, aroundTunnel bool) error {
+	var header http.Header
+	if id := strings.TrimSpace(deviceID); id != "" {
+		header = http.Header{}
+		header.Set(DeviceHeader, id)
+	}
+	return a.do(ctx, http.MethodGet, path, nil, header, out, aroundTunnel)
+}
+
+func (a *API) do(ctx context.Context, method, path string, body []byte, header http.Header, out any, aroundTunnel bool) error {
 	base := a.Base
 	if base == "" {
 		base = DefaultBase
@@ -204,7 +219,7 @@ func (a *API) do(ctx context.Context, method, path string, body []byte, out any,
 
 	var errs []error
 	for _, r := range routes {
-		err := a.once(ctx, r.client, method, r.base+path, body, out)
+		err := a.once(ctx, r.client, method, r.base+path, body, header, out)
 		if err == nil {
 			a.mu.Lock()
 			a.route, _, _ = strings.Cut(r.name, " ")
@@ -264,7 +279,7 @@ func describe(err error) string {
 	}
 }
 
-func (a *API) once(ctx context.Context, client *http.Client, method, target string, body []byte, out any) error {
+func (a *API) once(ctx context.Context, client *http.Client, method, target string, body []byte, header http.Header, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	var reader io.Reader
@@ -285,6 +300,9 @@ func (a *API) once(ctx context.Context, client *http.Client, method, target stri
 	}
 	if a.Platform != "" {
 		req.Header.Set("X-App-Platform", a.Platform)
+	}
+	for name, values := range header {
+		req.Header[name] = values
 	}
 	resp, err := client.Do(req)
 	if err != nil {

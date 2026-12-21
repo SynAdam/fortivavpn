@@ -49,7 +49,7 @@ class ConfigService implements ServerConfigSource, CandidateSource {
   /// to test, by what phones in its own country got through; without it
   /// the phone gets the list for its network, as before. The value is the
   /// device id this app registered and already sends in every
-  /// /api/v1/devices/ path.
+  /// /api/v1/devices/ path. AppConfigService sends it on the config too.
   static const deviceIdHeader = 'X-Device-Id';
 
   /// [deviceIdHeader] with this device's id, or null when the id is not
