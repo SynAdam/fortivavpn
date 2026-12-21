@@ -77,6 +77,30 @@ Future<void> refreshAllowance({
   }
 }
 
+/// Ask again for this device's servers now that a tunnel is up and checked,
+/// when the last ask did not bring them ([DedicatedState.lastRefreshMissed])
+/// or is still on its way. Does nothing otherwise.
+///
+/// A refresh under way started before the tunnel and may miss them too; it
+/// is waited for, and asked again when it did. Otherwise one call, never
+/// two in a row: a backend that answers 5xx to every phone at a peak gets
+/// one more from each. Through [refreshAllowance], so a tunnel on a shared
+/// link comes down when the answer says the allowance is spent. The tunnel
+/// in use is not moved: the doors are what the next tap dials.
+Future<void> askOwnServersAgain({
+  required VpnService vpn,
+  required DedicatedState dedicated,
+}) async {
+  if (dedicated.isLoading) {
+    await dedicated.refresh();
+    if (dedicated.isBlocked && (vpn.isConnected || vpn.isConnecting)) {
+      return vpn.stopFor(TunnelStop.allowance);
+    }
+  }
+  if (!dedicated.lastRefreshMissed) return;
+  return refreshAllowance(vpn: vpn, dedicated: dedicated);
+}
+
 /// How long a tap with no servers of its own waits for them before it
 /// dials the shared links. Long enough for a phone whose network carries
 /// our calls; on one that cuts them, the fetch would take every route's

@@ -643,23 +643,9 @@ class _AppBootstrapState extends State<_AppBootstrap> {
           unawaited(vpn.stopFor(TunnelStop.allowance));
           return;
         }
-        if (dedicated.lastRefreshFailed || dedicated.isLoading) {
-          // A refresh under way started before the tunnel and may fail;
-          // it is waited for, and asked again when it did. Through
-          // refreshAllowance, so a tunnel on a shared link comes down when
-          // the answer says the allowance is spent.
-          unawaited(
-            dedicated.refresh().then((_) {
-              if (dedicated.lastRefreshFailed) {
-                return refreshAllowance(vpn: vpn, dedicated: dedicated);
-              }
-              if (dedicated.isBlocked &&
-                  (vpn.isConnected || vpn.isConnecting)) {
-                return vpn.stopFor(TunnelStop.allowance);
-              }
-            }),
-          );
-        }
+        // Also after a 404, a 503 or an answer with no doors, which a new
+        // install often gets before its doors are ready.
+        unawaited(askOwnServersAgain(vpn: vpn, dedicated: dedicated));
       }
       final servers = context.read<ServerState>();
       if (servers.communityLoadFailed || servers.errorMessage != null) {

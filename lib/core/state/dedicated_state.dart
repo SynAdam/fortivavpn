@@ -277,10 +277,24 @@ class DedicatedState extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  /// Whether the last refresh got no answer from the backend. A tunnel
-  /// that comes up after one is a new way to ask.
+  /// Whether the last refresh got no answer from the backend.
   bool get lastRefreshFailed => _lastRefreshFailed;
   bool _lastRefreshFailed = false;
+
+  /// Whether the last refresh ended without this device's doors, for a
+  /// reason a later call can mend: no answer ([lastRefreshFailed]), a 404
+  /// from a backend that did not know the device yet, a server error such
+  /// as the 503 of a call that waited on another one, or an answer with no
+  /// doors while the allowance is not spent. A 404 or server error counts
+  /// only while the phone holds no doors, kept or not. A tunnel that comes
+  /// up after one is a new way to ask (askOwnServersAgain).
+  ///
+  /// Before 2.9.0 only no answer counted. A new install whose first call
+  /// came back with a 404 or no doors stayed on the stand-in link its tap
+  /// found, and asked for its doors again only at its next tap or 45
+  /// minutes into the session (DoorRefresh).
+  bool get lastRefreshMissed => _lastRefreshMissed;
+  bool _lastRefreshMissed = false;
 
   /// Whether the last refresh ended without an answer to read the
   /// allowance from: no answer, as [lastRefreshFailed], or one with an
@@ -446,6 +460,12 @@ class DedicatedState extends ChangeNotifier {
       _adoptOffer(result);
       _fromSaved = false;
       _lastRefreshFailed = false;
+      // The backend withholds every door while the allowance is spent, and
+      // asking again changes nothing until it refills.
+      _lastRefreshMissed =
+          answer.configs.isEmpty &&
+          answer.paths.isEmpty &&
+          !answer.quota.blocked;
       _lastRefreshErred = false;
       _quotaFresh = true;
       _watchRefill();
@@ -455,11 +475,19 @@ class DedicatedState extends ChangeNotifier {
       _errorMessage = e.message;
       // An answer of any status came from the backend: it was reached.
       _lastRefreshFailed = e.statusCode == 0;
+      // Not a refusal such as a 429, which asking again at once only
+      // repeats. Nor a 404 or server error on a phone that still holds
+      // its doors: those stay, and a busy backend would get a call from
+      // every phone that connects (DoorRefresh asks later).
+      _lastRefreshMissed =
+          _lastRefreshFailed ||
+          (!hasServers && (e.isNotFound || e.isServerError));
       _lastRefreshErred = true;
     } catch (e) {
       _quotaFresh = false;
       _errorMessage = 'Could not load your servers. Check your connection.';
       _lastRefreshFailed = true;
+      _lastRefreshMissed = true;
       _lastRefreshErred = true;
     } finally {
       _isLoading = false;
@@ -1145,6 +1173,7 @@ class DedicatedState extends ChangeNotifier {
     _refillTimer = null;
     _fromSaved = false;
     _lastRefreshFailed = false;
+    _lastRefreshMissed = false;
     _lastRefreshErred = false;
     _configs = [];
     _servers = [];
