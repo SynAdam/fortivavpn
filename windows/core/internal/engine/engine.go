@@ -104,6 +104,20 @@ type Host interface {
 	Down() error
 }
 
+// Runs keeps each tunnel that comes up and how it ended, for an app that was
+// not there to see it. The desktop service keeps them in internal/tunnelend.
+// Each call comes under the engine's lock, before any watcher hears of the
+// change, so what it keeps is there by the time the app asks.
+type Runs interface {
+	// Up: a tunnel came up.
+	Up()
+	// Ended: the tunnel that came up ended, for reason, "" for a disconnect.
+	Ended(reason string)
+	// Replaced: a connect replaced it. The app that sent the connect files
+	// its end itself.
+	Replaced()
+}
+
 // Options configure an Engine.
 type Options struct {
 	// Capture adds the TUN inbound once a door works. Without it the tunnel
@@ -132,6 +146,8 @@ type Options struct {
 	// SelfCheckURL is what the tunnel's own check fetches (SelfCheck):
 	// SelfCheckURL when empty.
 	SelfCheckURL string
+	// Runs is nil where nothing keeps the tunnel's ends.
+	Runs Runs
 }
 
 // Engine is the tunnel. It is safe for concurrent use.
@@ -240,6 +256,19 @@ func (e *Engine) setLocked(state State, reason, errText string) {
 	}
 	if state != Connected {
 		e.status.Doors = 0
+	}
+	// Under the lock, so no watcher reads the change before the end is
+	// kept: the app marks the ends it saw when it hears the tunnel is down,
+	// and an end kept after that would be filed again at its next launch.
+	if r := e.opts.Runs; r != nil {
+		switch state {
+		case Connected:
+			r.Up()
+		case Connecting:
+			r.Replaced()
+		case Disconnected, Failed:
+			r.Ended(reason)
+		}
 	}
 	close(e.changed)
 	e.changed = make(chan struct{})

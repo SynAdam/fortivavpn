@@ -118,6 +118,10 @@ Filename: "{app}\fortiva-core.exe"; Parameters: "uninstall"; Flags: runhidden wa
 ; What the service left from automatic updates: the last installer, its
 ; log and the note that says whom to open the app for.
 Type: filesandordirs; Name: "{app}\update"
+; The ends of tunnels the service kept for the app to file
+; (windows/core/internal/tunnelend).
+Type: files; Name: "{app}\tunnel-ends.json"
+Type: files; Name: "{app}\tunnel-ends.json.tmp"
 
 [Code]
 var

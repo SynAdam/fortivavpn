@@ -38,6 +38,7 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/service"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/tunnelend"
 )
 
 // version is set by build.sh from the app's version in pubspec.yaml.
@@ -143,6 +144,21 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 	if err != nil {
 		return fmt.Errorf("watch the routing table: %w", err)
 	}
+	// The service keeps how each tunnel ended, for the app to file at its
+	// next launch when it was not running to see it (internal/tunnelend).
+	// A run by hand keeps none.
+	var runs engine.Runs
+	var ends calls.Ends
+	if asService {
+		if file, err := endsFile(); err != nil {
+			logs.Printf("[core] the tunnels' ends will not be kept: %v", err)
+		} else {
+			store := tunnelend.Open(file, version, tunnelend.BootTime(), logs.Printf)
+			go store.Tick(ctx.Done())
+			runs, ends = store, store
+		}
+	}
+
 	// Before anything dials: the timed door checks see their own
 	// connections through the engine's dialer.
 	engine.InstallDoorTrace()
@@ -154,6 +170,7 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 		Host:    host,
 		Adapter: engine.PlatformAdapter,
 		Logs:    logs,
+		Runs:    runs,
 	})
 
 	l, err := control.Listen(control.Address)
@@ -191,7 +208,7 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 	}()
 
 	srv := &control.Server{
-		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate}),
+		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends}),
 		Logf:    logs.Printf,
 	}
 	err = srv.Serve(ctx, l)

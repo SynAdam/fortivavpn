@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
@@ -165,5 +166,46 @@ func TestRealPingConfigIsAnIOSCall(t *testing.T) {
 	detail, err := ios(ctx, "realPingDetail", json.RawMessage(`{"link":"not a link","url":"ftp://probe.example/"}`))
 	if err != nil || detail.(map[string]any)["ms"] != int64(-1) {
 		t.Errorf("realPingDetail with a url: %v %v", detail, err)
+	}
+}
+
+// fakeEnds stands in for the desktop service's store (tunnelend.Store).
+type fakeEnds struct {
+	ends  []map[string]any
+	filed [][]string
+}
+
+func (f *fakeEnds) Unfiled() []map[string]any { return f.ends }
+func (f *fakeEnds) Filed(ids []string)        { f.filed = append(f.filed, ids) }
+
+func TestTheServiceGivesTheEndsTheAppHasNotFiled(t *testing.T) {
+	ctx := context.Background()
+	logs := engine.NewLogSink(nil, false)
+	end := map[string]any{"id": "1797847200000", "ended_ms": int64(1797847295000), "ran_s": int64(95), "reason": "signed_out"}
+	store := &fakeEnds{ends: []map[string]any{end}}
+	desktop := Handler(Options{Engine: engine.New(engine.Options{Logs: logs}), Logs: logs, Ends: store})
+
+	got, err := desktop(ctx, "tunnelEnds", nil)
+	if err != nil || !reflect.DeepEqual(got, []map[string]any{end}) {
+		t.Fatalf("tunnelEnds: %v %v", got, err)
+	}
+	if _, err := desktop(ctx, "tunnelEndsFiled", json.RawMessage(`{"ids":["1797847200000"]}`)); err != nil {
+		t.Fatalf("tunnelEndsFiled: %v", err)
+	}
+	if want := [][]string{{"1797847200000"}}; !reflect.DeepEqual(store.filed, want) {
+		t.Fatalf("filed %q, want %q", store.filed, want)
+	}
+	if _, err := desktop(ctx, "tunnelEndsFiled", json.RawMessage(`{"id":"1"}`)); code(err) != control.CodeBadRequest {
+		t.Fatalf("tunnelEndsFiled with a field it does not have: %v, want %s", err, control.CodeBadRequest)
+	}
+
+	// A service that keeps no ends, as a run by hand, and the iOS binding,
+	// do not have the calls, so the app reads nothing.
+	for _, h := range []control.Handler{handler(false), handler(true)} {
+		for _, m := range []string{"tunnelEnds", "tunnelEndsFiled"} {
+			if _, err := h(ctx, m, nil); code(err) != control.CodeUnknownMethod {
+				t.Errorf("%s without a store: %v, want %s", m, err, control.CodeUnknownMethod)
+			}
+		}
 	}
 }

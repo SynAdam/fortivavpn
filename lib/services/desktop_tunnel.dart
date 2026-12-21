@@ -169,6 +169,13 @@ class DesktopTunnel {
           // The service can time every door check from the moment it
           // starts (engine.InstallDoorTrace), so there is nothing to ask.
           return null;
+        case 'tunnelEnds':
+          // The ends the service kept of tunnels that ended while the app
+          // was closed (windows/core/internal/tunnelend), in the shape
+          // Android's channel gives them.
+          return await _client.call(method);
+        case 'tunnelEndsFiled':
+          return await _client.call(method, params: {'ids': args['ids']});
         case 'installId':
           return await _installId();
         case 'throughputSample':

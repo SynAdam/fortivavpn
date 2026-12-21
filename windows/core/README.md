@@ -205,6 +205,8 @@ Where a call has a twin on the app's mobile channel
 | `place` | | `{time_zone?}`, an IANA name |
 | `diagnostics` | | `{core, xray, state, failure?, failure_error?, network?, core_log}` |
 | `logs` | `{lines}` | the last lines of the log |
+| `tunnelEnds` | | the ends of tunnels the app has not filed, oldest first, in Android's shape: `[{id, ended_ms, ran_s, reason}]` (below, "Tunnels that end while the app is closed"); not on a run by hand |
+| `tunnelEndsFiled` | `{ids}` | `null`; the app has filed, or seen, these ends |
 | `update` | `{manifest, path, pid}` | Windows only: `{version}` once the service has taken a signed installer of a newer version and will run it silently after process `pid` (the app) exits; refused with `UPDATE_REFUSED` otherwise (root README, "Automatic updates on Windows and macOS") |
 
 States are the strings the app's status stream already uses: `connecting`,
@@ -266,6 +268,43 @@ resume on the next start, which comes before the sign-in screen, finds no
 one either. Sleep keeps the person signed in, so the tunnel stays up
 through sleep. Signing out of the last session closes it too: the app went
 with that person.
+
+## Tunnels that end while the app is closed
+
+Closing the window quits the app and leaves the tunnel up in the service
+(the macOS daemon's tunnel outlives the app the same way). Before 2.9.0 a
+tunnel that ended after that, at a sign-out, a shut down, an update or a
+crash of the service, got no session end row, and its time online after
+the window closed was lost.
+
+So the service keeps each tunnel's run while it is up and its end when it
+stops, in `tunnel-ends.json` next to `fortiva-core.exe` (on macOS in
+`/Library/Application Support/Fortiva VPN/`):
+[`internal/tunnelend`](internal/tunnelend/tunnelend.go). The engine tells
+it under its lock, before any watcher can read the change, so the end is
+there when the app hears the tunnel is down. At its next launch the app
+asks for the ends (`tunnelEnds`), files each one from before the launch
+with `found_at_launch` and its own time, and marks it (`tunnelEndsFiled`),
+with the store Android's ends use (`lib/services/tunnel_ends.dart`). An
+end the app saw as it happened is marked when it hears the tunnel is down,
+and never filed twice.
+
+The run notes it is alive once a minute. A service that dies with the
+tunnel up leaves its run, which the next start of the service turns into
+its end at its last sign of life. The words for why it ended:
+
+| Word | When | Filed as |
+|---|---|---|
+| (none) | the app's disconnect | `dropped`, `unknown`, when the app did not see it |
+| `signed_out` | no one was signed in to Windows any more | `disconnected` |
+| `phone_restart` | the service stopped, or died, before the system last started: a shut down or a restart | `disconnected` |
+| `app_update` | the service stopped, or died, and the next one is of another version | `disconnected` |
+| `killed` | any other stop or death of the service | `dropped`, `killed` |
+
+A start of the service settles each end once, so an end the app has not
+filed by a later update or restart keeps its word. A service stopped and
+not started again before the next restart reads as ended by that restart.
+The service keeps the newest 10 ends. A run by hand keeps none.
 
 ## Building
 
@@ -633,11 +672,11 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   after sleep, still up. A hosted runner cannot shut down or sleep.
 - Closing the window leaves the tunnel up, with no tray icon, and a second
   copy of the app can start.
-- A tunnel that ends while the app is closed gets no session end row. On
-  Android the tunnel's process keeps each end (`TunnelEnds.kt`), and the
-  app files the ones it did not see at its next launch with
-  `found_at_launch`. The service would keep them the same way and answer
-  `tunnelEnds` and `tunnelEndsFiled`; the app then reads them with
-  `ChannelTunnelEndStore` (`lib/services/tunnel_ends.dart`).
+- The service sends no heartbeats while the app is closed, and files no
+  end itself, so an end waits for the app's next launch. On Android the
+  Keeper sends heartbeats from a headless engine while the app is gone.
+  The service would need the device's API credentials and its own client
+  of the backend, with the app's ways around a blocked API, and the
+  "Share connection diagnostics" setting (clients #583, option 2).
 - The service's stop closes the pipe before the tunnel reports `killed`, so
   the app files a stop as a plain disconnect.

@@ -37,6 +37,10 @@ type Options struct {
 	// Update answers "update": install a signed update of the app (Windows,
 	// cmd/fortiva-core/update_windows.go). Nil leaves the call out.
 	Update func(params json.RawMessage) (any, error)
+	// Ends answers "tunnelEnds" and "tunnelEndsFiled": how each tunnel
+	// ended that the app has not filed yet (internal/tunnelend on the
+	// desktop service). Nil leaves the calls out.
+	Ends Ends
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
 	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
@@ -45,6 +49,15 @@ type Options struct {
 	// file descriptor, so it is a function of the binding of its own
 	// (FortivaAttachTun) rather than a call.
 	IOS bool
+}
+
+// Ends is where the desktop service keeps the ends of tunnels the app did
+// not see (tunnelend.Store).
+type Ends interface {
+	// Unfiled is the ends the app has not filed, oldest first.
+	Unfiled() []map[string]any
+	// Filed forgets the ends of ids.
+	Filed(ids []string)
 }
 
 // Hello is the answer to "hello": the protocol, the versions and the
@@ -170,6 +183,29 @@ func desktopCall(ctx context.Context, o Options, method string, params json.RawM
 	case "update":
 		if o.Update != nil {
 			return o.Update(params)
+		}
+
+	case "tunnelEnds":
+		// The ends the app has not filed, oldest first, in the shape
+		// Android's channel gives them: {id, ended_ms, ran_s, reason}.
+		if o.Ends != nil {
+			if err := Decode(params, &struct{}{}); err != nil {
+				return nil, err
+			}
+			return o.Ends.Unfiled(), nil
+		}
+
+	case "tunnelEndsFiled":
+		// {ids}: the app has filed, or seen, these ends.
+		if o.Ends != nil {
+			var p struct {
+				IDs []string `json:"ids"`
+			}
+			if err := Decode(params, &p); err != nil {
+				return nil, err
+			}
+			o.Ends.Filed(p.IDs)
+			return nil, nil
 		}
 	}
 	return nil, control.Errorf(control.CodeUnknownMethod, "%s", method)

@@ -238,6 +238,11 @@ installs it itself.
 - **A menu bar item**, so the tunnel can be seen and stopped with the
   window closed. Closing the window quits the app today; the tunnel keeps
   running in the daemon.
+- **Heartbeats while the app is closed.** The daemon keeps each tunnel's
+  end for the app to file at its next launch, as the Windows service does
+  ([windows/core README](../windows/core/README.md#tunnels-that-end-while-the-app-is-closed)),
+  but sends nothing itself. Not yet tried on a Mac: the Go and Dart tests
+  cover it.
 
 ## What macOS cannot do that phones do
 

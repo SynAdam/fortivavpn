@@ -13,12 +13,24 @@ const stopReasonUser = 'user_stop';
 /// the phone restarted or shut down (TunnelEnds.REASON_RESTART) or the app
 /// was updated (TunnelEnds.REASON_UPDATE). Neither is the tunnel failing
 /// the person, so the app files them as the session's end, not as a drop.
+/// The Windows service says the same of a PC that shut down or restarted
+/// with the tunnel up, and of an update (windows/core/internal/tunnelend).
 const endReasonRestart = 'phone_restart';
 const endReasonUpdate = 'app_update';
 
+/// What the Windows service says when it closed the tunnel because no one
+/// was signed in to Windows any more: a sign-out, or a shut down with Fast
+/// Startup (engine.ReasonSignedOut). No failure either.
+const endReasonSignedOut = 'signed_out';
+
 /// The ends the app files as disconnected: the person's own stop, and the
 /// ends no failure made.
-const endsNotDrops = {stopReasonUser, endReasonRestart, endReasonUpdate};
+const endsNotDrops = {
+  stopReasonUser,
+  endReasonRestart,
+  endReasonUpdate,
+  endReasonSignedOut,
+};
 
 /// A tunnel that ended, as the platform keeps it until the app has filed
 /// it ([TunnelEndStore]). [id] names it to the platform, [endedAt] is when
@@ -81,9 +93,10 @@ class TunnelEnd {
 
 /// Where the platform keeps the ends of tunnels that may have ended while
 /// the app could not see them, because the tunnel runs apart from the app:
-/// in its own process on Android (TunnelEnds.kt). The app files each one
-/// it did not see itself, then marks it filed, so no later launch files it
-/// again (VpnService).
+/// in its own process on Android (TunnelEnds.kt), and in the tunnel service
+/// on Windows and macOS (windows/core/internal/tunnelend). The app files
+/// each one it did not see itself, then marks it filed, so no later launch
+/// files it again (VpnService).
 abstract interface class TunnelEndStore {
   /// The ends not marked filed, oldest first, or null when the platform
   /// does not answer.
@@ -94,9 +107,8 @@ abstract interface class TunnelEndStore {
 }
 
 /// A [TunnelEndStore] the platform answers on the tunnel's method channel:
-/// "tunnelEnds" and "tunnelEndsFiled" (MainActivity on Android). A
-/// platform whose tunnel service answers the same two calls uses it as it
-/// is. Never throws.
+/// "tunnelEnds" and "tunnelEndsFiled" (MainActivity on Android, the tunnel
+/// service through DesktopTunnel on Windows and macOS). Never throws.
 class ChannelTunnelEndStore implements TunnelEndStore {
   ChannelTunnelEndStore(this._channel);
 

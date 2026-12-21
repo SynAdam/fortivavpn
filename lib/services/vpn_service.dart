@@ -462,7 +462,7 @@ class VpnService extends ChangeNotifier {
        _trafficCheck = trafficCheck,
        _tunnelEnds =
            tunnelEnds ??
-           ((android ?? Platform.isAndroid)
+           (keepsTunnelEnds(android: android ?? Platform.isAndroid)
                ? ChannelTunnelEndStore(_methodChannel)
                : null) {
     // The reporter needs to say whether a batch left through the tunnel,
@@ -501,7 +501,8 @@ class VpnService extends ChangeNotifier {
     // A tunnel iOS ended while the app was closed or suspended.
     if (_readsTunnelEnds) unawaited(_reportEndAtLaunch());
     // A tunnel Android ended, or the person stopped outside the app, while
-    // the app's process was gone.
+    // the app's process was gone. On Windows and macOS, one that ended after
+    // the window closed.
     if (_tunnelEnds != null) unawaited(_fileEndsAtLaunch());
     // Anything queued while the phone was offline goes out at startup.
     unawaited(_events.flush());
@@ -616,8 +617,16 @@ class VpnService extends ChangeNotifier {
 
   /// Where the platform keeps how each tunnel ended until the app has filed
   /// it, or null where it keeps none. On Android the tunnel runs in its own
-  /// process, which keeps them (TunnelEnds.kt).
+  /// process, which keeps them (TunnelEnds.kt). On Windows and macOS it runs
+  /// in the tunnel service, which keeps them too
+  /// (windows/core/internal/tunnelend).
   final TunnelEndStore? _tunnelEnds;
+
+  /// Whether the platform keeps how each tunnel ended ([_tunnelEnds]):
+  /// Android, and the desktop clients' tunnel service.
+  @visibleForTesting
+  static bool keepsTunnelEnds({required bool android}) =>
+      android || DesktopCore.active;
 
   /// When this run began to listen to the tunnel's status. An end before it
   /// is one no run saw, and the launch files it ([_fileEndsAtLaunch]). An
@@ -630,7 +639,9 @@ class VpnService extends ChangeNotifier {
   /// stopped from the notification, the quick settings tile or the widget,
   /// from Android's VPN settings or by Android, while the app's process was
   /// gone, or by a restart of the phone or an update of the app. Before
-  /// 2.9.0 these sessions got no end row and read 0 s online.
+  /// 2.9.0 these sessions got no end row and read 0 s online. On Windows and
+  /// macOS, a tunnel that ended after the window closed: by a sign-out, a
+  /// shut down or restart, an update, or the service stopping.
   ///
   /// A stop the person made ([stopReasonUser]), a restart and an update
   /// ([endsNotDrops]) are filed as disconnected, because no failure ended
@@ -1500,8 +1511,10 @@ class VpnService extends ChangeNotifier {
         // The person stopped it: in the app, or from the notification, the
         // quick settings tile or the widget, which Android says with
         // [stopReasonUser]. Before 2.9.0 those three were filed as drops of
-        // no known cause, with the probes of a drop.
-        if (_userDisconnecting || dropReason == stopReasonUser) {
+        // no known cause, with the probes of a drop. Or no failure ended it
+        // ([endsNotDrops]), as when Windows closed it at a sign-out, which
+        // the next launch files as disconnected too.
+        if (_userDisconnecting || endsNotDrops.contains(dropReason)) {
           // An attempt the user stopped in the app before it was verified
           // has no connected row to close, like one replaced in [connect].
           // Nor one already reported as dropped because it carried
