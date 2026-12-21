@@ -13,13 +13,13 @@ class SHi extends S {
   String get appTitle => 'FortivaVPN';
 
   @override
-  String get statusDisconnected => 'डिस्कनेक्ट';
+  String get statusDisconnected => 'कनेक्ट नहीं है';
 
   @override
   String get statusConnecting => 'कनेक्ट हो रहा है';
 
   @override
-  String get statusConnected => 'कनेक्ट';
+  String get statusConnected => 'कनेक्ट है';
 
   @override
   String get statusDisconnecting => 'डिस्कनेक्ट हो रहा है';
@@ -2535,7 +2535,7 @@ class SHi extends S {
       'और कुछ कनेक्ट नहीं हुआ। अब एक बैकअप नेटवर्क आज़मा रहे हैं।';
 
   @override
-  String get homeConnectedBackup => 'बैकअप नेटवर्क से कनेक्ट';
+  String get homeConnectedBackup => 'बैकअप नेटवर्क से कनेक्ट है';
 
   @override
   String get backupNetwork => 'बैकअप नेटवर्क';
@@ -2688,7 +2688,7 @@ class SHi extends S {
   String get stageNotConnected => 'कनेक्ट नहीं हुआ';
 
   @override
-  String get stageConnected => 'यहाँ से कनेक्ट';
+  String get stageConnected => 'यहाँ से कनेक्ट हुआ';
 
   @override
   String get stageSkipped => 'इस बार छोड़ा गया';
@@ -2717,7 +2717,7 @@ class SHi extends S {
   String get searchStopped => 'खोज रोकी गई';
 
   @override
-  String get homeConnectedCommunity => 'समुदाय सर्वर से कनेक्ट';
+  String get homeConnectedCommunity => 'समुदाय सर्वर से कनेक्ट है';
 
   @override
   String get stageGettingServers => 'आपके सर्वर लाए जा रहे हैं';
