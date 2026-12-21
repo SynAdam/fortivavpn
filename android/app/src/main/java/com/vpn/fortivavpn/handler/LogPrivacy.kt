@@ -7,7 +7,8 @@ import com.vpn.fortivavpn.AppConfig
  * before the log leaves the phone.
  *
  * The log sent with a connection report is the last lines the VPN core and
- * this app wrote to logcat (MainActivity.coreLogTail). The core writes
+ * this app wrote (MainActivity.coreLogTail): to logcat, and in a release
+ * build the core's to a private file (CoreLog). The core writes
  * several lines for each connection, and most of them name where the
  * connection went: "sniffed domain: <host>", the access log line ("from ...
  * accepted tcp:<host>:443"), "TCP Connect request to tcp:<ip>:443",
@@ -17,7 +18,7 @@ import com.vpn.fortivavpn.AppConfig
  * app copies into its own log carry addresses too.
  *
  * The core writes these lines at info, the level the app runs it at so the
- * tail shows why a connection failed (V2rayConfigManager.useInfoLogLevel).
+ * tail shows why a connection failed (V2rayConfigManager.useInfoLog).
  * So the lines are taken out here, at the one place the log is read for
  * upload. The Dart side runs the same rules again before it sends
  * (lib/services/log_privacy.dart), and both read the sample lines in

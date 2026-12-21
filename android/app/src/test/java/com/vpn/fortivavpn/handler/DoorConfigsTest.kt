@@ -35,6 +35,11 @@ import java.io.File
  * every TLS and REALITY setting (clients #493). Putting that line back into
  * each new config gives every hash before.
  *
+ * Made again on 2026-12-21, when the door group's core log went from debug
+ * to info, as the one door's (CoreLogLevelTest). Only the group hashes
+ * changed. Setting the group's loglevel back to debug gives every hash
+ * before.
+ *
  * A door that carries one is dialled with the backend's JSON as it came,
  * and the rest of the config stays what main builds.
  */

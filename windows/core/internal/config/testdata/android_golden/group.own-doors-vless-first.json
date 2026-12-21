@@ -14,7 +14,7 @@
     "remarks": "shared",
     "stats": {},
     "log": {
-      "loglevel": "debug"
+      "loglevel": "info"
     },
     "policy": {
       "levels": {},

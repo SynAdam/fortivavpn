@@ -378,10 +378,18 @@ class AccountService {
   @visibleForTesting
   static bool? iosOverride;
 
+  /// The same as [iosOverride], for Android.
+  @visibleForTesting
+  static bool? androidOverride;
+
   /// How long a deletion waits for iOS to stop the tunnel and save the
   /// VPN configuration. The stop alone may take 8 seconds.
   @visibleForTesting
   static Duration forgetLinkTimeout = const Duration(seconds: 15);
+
+  /// How long a deletion waits for Android to erase the core's log.
+  @visibleForTesting
+  static Duration eraseCoreLogTimeout = const Duration(seconds: 5);
 
   /// Whether a deletion has asked the platform to stop the tunnel and has
   /// not ended yet. VpnService records nothing for that stop.
@@ -417,6 +425,7 @@ class AccountService {
 
       // Before the local removal, while no device can be registered.
       await _forgetTunnelLink();
+      await _eraseCoreLog();
 
       try {
         await DeviceIdentity.instance.clear();
@@ -449,6 +458,23 @@ class AccountService {
           .timeout(forgetLinkTimeout);
     } catch (e) {
       debugPrint('AccountService: could not clear the VPN configuration ($e)');
+    }
+  }
+
+  /// On Android, the VPN core's log of the last few minutes is kept in a
+  /// private file for connection reports, and it names the sites the
+  /// phone opened. The deletion erases it with the rest of what the phone
+  /// keeps about its connections (CoreLog.erase).
+  ///
+  /// Never throws, as [_forgetTunnelLink].
+  static Future<void> _eraseCoreLog() async {
+    if (!(androidOverride ?? Platform.isAndroid)) return;
+    try {
+      await TunnelChannels.method
+          .invokeMethod<void>('eraseCoreLog')
+          .timeout(eraseCoreLogTimeout);
+    } catch (e) {
+      debugPrint('AccountService: could not erase the core log ($e)');
     }
   }
 

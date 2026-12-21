@@ -14,7 +14,7 @@
     "remarks": "vm-ws-tls",
     "stats": {},
     "log": {
-      "loglevel": "debug"
+      "loglevel": "info"
     },
     "policy": {
       "levels": {},

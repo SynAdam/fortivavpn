@@ -45,13 +45,7 @@
       "id": "*",
       "path": "config.log.access",
       "category": "log",
-      "reason": "Go turns the access log off so no site names are logged (design 2.18); Android leaves it unset."
-    },
-    {
-      "id": "*",
-      "path": "config.log.loglevel",
-      "category": "log",
-      "reason": "Go logs at info (design 2.18); Android's door group config falls back to debug because phones never set PREF_LOGLEVEL."
+      "reason": "Go turns the access log off so no site names are logged (design 2.18); Android turns it off too in a release build (V2rayConfigManager.infoLog), and a debug build leaves it unset, in logcat, for adb."
     },
     {
       "id": "*",

@@ -1,5 +1,6 @@
 package com.vpn.fortivavpn.handler
 
+import com.vpn.fortivavpn.BuildConfig
 import com.vpn.fortivavpn.dto.EConfigType
 import com.vpn.fortivavpn.dto.ProfileItem
 import com.vpn.fortivavpn.dto.V2rayConfig.OutboundBean
@@ -180,4 +181,16 @@ object TestLink {
         if (at < 0) return head + "***"
         return head + "***@" + body.substring(at + 1).take(120)
     }
+
+    /**
+     * [link] for a log line: [redact]ed in a debug build, and null in a
+     * release build, which then writes no line about the link.
+     *
+     * What [redact] keeps names the door: its address, its server name and
+     * its keys. logcat can be read with adb or a bug report from Developer
+     * options. A connection report leaves such a line out anyway, because
+     * it names an address (LogPrivacy), so the report loses nothing.
+     */
+    fun forLog(link: String, debugBuild: Boolean = BuildConfig.DEBUG): String? =
+        if (debugBuild) redact(link) else null
 }

@@ -160,6 +160,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Empties the core's log a few minutes after a stop (CoreLog).
+             Not exported: only Android delivers to it. -->
+        <receiver
+            android:name=".receiver.CoreLogReceiver"
+            android:exported="false" />
+
         <service
             android:name=".service.NoticeJobService"
             android:exported="false"

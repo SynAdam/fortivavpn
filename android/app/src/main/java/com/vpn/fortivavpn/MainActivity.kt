@@ -32,6 +32,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import com.vpn.fortivavpn.handler.AngConfigManager
+import com.vpn.fortivavpn.handler.CoreLog
 import com.vpn.fortivavpn.handler.DoorCheck
 import com.vpn.fortivavpn.handler.DoorChecks
 import com.vpn.fortivavpn.handler.DoorOutbound
@@ -719,6 +720,14 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.success(diag) }
                     }
                 }
+                "eraseCoreLog" -> {
+                    // The account was deleted: the core's lines on this
+                    // phone go with it (CoreLog).
+                    CoroutineScope(Dispatchers.IO).launch {
+                        CoreLog.erase(CoreLog.file(this@MainActivity))
+                        runOnUiThread { result.success(null) }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -1171,7 +1180,7 @@ class MainActivity : FlutterActivity() {
         takeSlot: Boolean,
         result: MethodChannel.Result?,
     ) {
-        Log.d(TAG, "Connection link: ${TestLink.redact(link)}")
+        TestLink.forLog(link)?.let { Log.d(TAG, "Connection link: $it") }
         CoroutineScope(Dispatchers.IO).launch {
              try {
                  // A normal connect ends any backup network session, so
@@ -1744,7 +1753,7 @@ class MainActivity : FlutterActivity() {
                     withTimeoutOrNull(timeoutMs) { deferred.await() } ?: -1L
                 }
 
-                Log.d(TAG, "realPing result: ${delay}ms for link: ${TestLink.redact(link)}")
+                TestLink.forLog(link)?.let { Log.d(TAG, "realPing result: ${delay}ms for link: $it") }
                 launch(Dispatchers.Main) {
                     result.success(delay)
                 }
@@ -1853,7 +1862,7 @@ class MainActivity : FlutterActivity() {
                 out["error"] = DoorCheck.shorten(e.message ?: e.javaClass.simpleName)
             }
             out["elapsedMs"] = SystemClock.elapsedRealtime() - started
-            Log.d(TAG, "realPingDetail: ${out["ms"]}ms tcp=${out["tcp"]} for ${TestLink.redact(link)}")
+            TestLink.forLog(link)?.let { Log.d(TAG, "realPingDetail: ${out["ms"]}ms tcp=${out["tcp"]} for $it") }
             launch(Dispatchers.Main) { result.success(out) }
         }
     }
@@ -2201,22 +2210,28 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * The last lines the Xray core and this app wrote to logcat. An app may
-     * read its own UID's log lines without READ_LOGS, and the daemon process
-     * shares our UID, so the core's "GoLog" lines are ours to read.
+     * The last lines the Xray core and this app wrote. An app may read its
+     * own UID's log lines without READ_LOGS, and the daemon process shares
+     * our UID, so the core's "GoLog" lines are ours to read. A release
+     * build writes the core's log to a private file instead of logcat, and
+     * its lines join the logcat lines by time (CoreLog).
      *
      * Every line that names a site or an address is left out before the
      * tail is returned, because the tail is sent with connection reports.
      * See LogPrivacy. The lines are left out before the tail is cut to
      * [maxChars], so a cut never leaves half of such a line behind.
      */
-    private fun coreLogTail(maxChars: Int = 6000): String? {
+    private fun coreLogTail(maxChars: Int = 6000, lines: Int = 150): String? {
         return try {
             val process = Runtime.getRuntime().exec(
-                arrayOf("logcat", "-d", "-t", "150", "-v", "time", "-s", "GoLog:*", "${AppConfig.TAG}:*", "$TAG:*")
+                arrayOf("logcat", "-d", "-t", "$lines", "-v", "time", "-s", "GoLog:*", "${AppConfig.TAG}:*", "$TAG:*")
             )
-            val text = process.inputStream.bufferedReader().use { it.readText() }
+            val logcat = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
+            // Lines of a core that stopped long ago are not this report's.
+            val file = CoreLog.file(this)
+            CoreLog.expire(file)
+            val text = CoreLog.merge(logcat, CoreLog.tail(file, lines), lines)
             if (text.isBlank()) null else LogPrivacy.scrub(text).takeLast(maxChars)
         } catch (_: Exception) {
             null

@@ -16,6 +16,7 @@ import com.vpn.fortivavpn.R
 import com.vpn.fortivavpn.dto.ConfigResult
 import com.vpn.fortivavpn.dto.EConfigType
 import com.vpn.fortivavpn.dto.ProfileItem
+import com.vpn.fortivavpn.handler.CoreLog
 import com.vpn.fortivavpn.handler.LocalPorts
 import com.vpn.fortivavpn.handler.LocalSocks
 import com.vpn.fortivavpn.handler.MmkvManager
@@ -282,6 +283,9 @@ object V2RayServiceManager {
 
         autoSelectDoors = 0
         lastCoreError = null
+        // In a release build the core logs to a file, which stays short
+        // while it runs (CoreLog).
+        CoreLog.startKeeping(service)
         // The group and the backend's door outbounds are new. A core that
         // will not start with them must not cost the user the connection
         // the one door's link would have given (CoreStart).
@@ -308,6 +312,7 @@ object V2RayServiceManager {
             }
         }
         if (started == null) {
+            CoreLog.stopKeeping(service)
             NotificationService.cancelNotification(service)
             // The last try's error: each try ends with its own, and the
             // last is the one-door config, the plainest.
@@ -369,6 +374,7 @@ object V2RayServiceManager {
         NoticeNotifier.clearStalled(service)
         NoticeJobs.stopTicking()
         Keeper.stop()
+        CoreLog.stopKeeping(service)
         // With the tunnel down, the alarm and the periodic job are what is
         // left. Set them in case a force stop took them.
         NoticeJobs.ensureScheduled(service)

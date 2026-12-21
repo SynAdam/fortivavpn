@@ -7,7 +7,7 @@
     "remarks": "Row13",
     "stats": {},
     "log": {
-      "loglevel": "debug"
+      "loglevel": "info"
     },
     "policy": {
       "levels": {},

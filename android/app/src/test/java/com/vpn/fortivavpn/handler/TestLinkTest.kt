@@ -72,6 +72,18 @@ class TestLinkTest {
     }
 
     @Test
+    fun aReleaseBuildWritesNoLineAboutALink() {
+        val link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@198.51.100.7:443?type=ws&security=tls&sni=door.example.com#name"
+        assertNull(TestLink.forLog(link, debugBuild = false))
+    }
+
+    @Test
+    fun aDebugBuildWritesTheLinkWithoutItsCredential() {
+        val link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@198.51.100.7:443?type=ws&security=tls&sni=door.example.com#name"
+        assertEquals(TestLink.redact(link), TestLink.forLog(link, debugBuild = true))
+    }
+
+    @Test
     fun aVmessLinkInQueryFormIsReadWithItsLabelAndMode() {
         ConfigRig().use {
             val door = checkNotNull(VmessFmt.parse(VMESS_QUERY))

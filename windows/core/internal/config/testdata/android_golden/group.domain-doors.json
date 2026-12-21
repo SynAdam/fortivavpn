@@ -7,7 +7,7 @@
     "remarks": "name",
     "stats": {},
     "log": {
-      "loglevel": "debug"
+      "loglevel": "info"
     },
     "policy": {
       "levels": {},

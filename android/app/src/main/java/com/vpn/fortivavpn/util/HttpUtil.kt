@@ -61,11 +61,16 @@ object HttpUtil {
     /**
      * Resolves a hostname to an IP address, returns original input if it's already an IP
      *
+     * The host is a door's, so a release build logs only how many addresses
+     * came back, and only the kind of error: logcat can be read with adb or
+     * a bug report. A debug build logs the host and its addresses.
+     *
      * @param host The hostname or IP address to resolve
      * @param ipv6Preferred Whether to prefer IPv6 addresses, defaults to false
+     * @param debugBuild Whether the log may name the host and its addresses
      * @return The resolved IP address or the original input (if it's already an IP or resolution fails)
      */
-    fun resolveHostToIP(host: String, ipv6Preferred: Boolean = false): List<String>? {
+    fun resolveHostToIP(host: String, ipv6Preferred: Boolean = false, debugBuild: Boolean = BuildConfig.DEBUG): List<String>? {
         try {
             // If it's already an IP address, return it as a list
             if (Utils.isPureIpAddress(host)) {
@@ -87,11 +92,20 @@ object HttpUtil {
 
             val ipList = sortedAddresses.mapNotNull { it.hostAddress }
 
-            Log.i(AppConfig.TAG, "Resolved IPs for $host: ${ipList.joinToString()}")
+            if (debugBuild) {
+                Log.i(AppConfig.TAG, "Resolved IPs for $host: ${ipList.joinToString()}")
+            } else {
+                Log.i(AppConfig.TAG, "Resolved a host to ${ipList.size} IP${if (ipList.size == 1) "" else "s"}")
+            }
 
             return ipList
         } catch (e: Exception) {
-            Log.e(AppConfig.TAG, "Failed to resolve host to IP", e)
+            if (debugBuild) {
+                Log.e(AppConfig.TAG, "Failed to resolve host to IP", e)
+            } else {
+                // The exception's message names the host.
+                Log.e(AppConfig.TAG, "Failed to resolve host to IP: ${e.javaClass.simpleName}")
+            }
             return null
         }
     }

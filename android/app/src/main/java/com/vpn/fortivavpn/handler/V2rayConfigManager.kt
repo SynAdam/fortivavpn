@@ -145,7 +145,7 @@ object V2rayConfigManager {
         val v2rayConfig = initV2rayConfig(context) ?: return result
         v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "debug"
         v2rayConfig.remarks = config.remarks
-        useInfoLogLevel(v2rayConfig)
+        useInfoLog(context, v2rayConfig)
 
         getInbounds(v2rayConfig)
 
@@ -381,6 +381,7 @@ object V2rayConfigManager {
             val v2rayConfig = initV2rayConfig(context) ?: return result
             v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "debug"
             v2rayConfig.remarks = first.remarks
+            useInfoLog(context, v2rayConfig)
 
             getInbounds(v2rayConfig)
 
@@ -459,7 +460,7 @@ object V2rayConfigManager {
 
         val v2rayConfig = initV2rayConfig(context) ?: return null
         v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "warning"
-        useInfoLogLevel(v2rayConfig)
+        useInfoLog(context, v2rayConfig)
 
         val subIds = configList.map { it.subscriptionId }.toHashSet()
         val remarks = if (subIds.size == 1 && subIds.first().isNotEmpty()) {
@@ -682,14 +683,32 @@ object V2rayConfigManager {
 
     /**
      * Info-level core logging, for the log tail sent with connection
-     * reports (MainActivity.coreLogTail). The core logs its dials and
-     * "failed to process outbound traffic" at info, and LogPrivacy's count
-     * of lines about the filtering sinkhole and port 853 comes from those
-     * lines. Every line that names a site or an address is taken out of the
-     * tail before it leaves the phone (LogPrivacy).
+     * reports (MainActivity.coreLogTail), in every config the tunnel runs.
+     * The core logs its dials and "failed to process outbound traffic" at
+     * info, and LogPrivacy's count of lines about the filtering sinkhole
+     * and port 853 comes from those lines. Every line that names a site or
+     * an address is taken out of the tail before it leaves the phone
+     * (LogPrivacy).
+     *
+     * Those lines name the sites the phone opens and the doors it dials, so
+     * a release build writes them to the app's private file, not to logcat
+     * (CoreLog).
      */
-    private fun useInfoLogLevel(v2rayConfig: V2rayConfig) {
-        v2rayConfig.log.loglevel = "info"
+    private fun useInfoLog(context: Context, v2rayConfig: V2rayConfig) {
+        infoLog(v2rayConfig.log, CoreLog.target(context))
+    }
+
+    /**
+     * Sets [log] to info, written to [target], or to logcat when [target]
+     * is null. A release build ([target] set) also turns the access log
+     * off, as the Windows core does: it has a line for each site the phone
+     * opens, and the report leaves every one of them out (LogPrivacy). A
+     * debug build keeps it in logcat.
+     */
+    internal fun infoLog(log: V2rayConfig.LogBean, target: String?) {
+        log.loglevel = "info"
+        log.access = if (target == null) null else "none"
+        log.error = target
     }
 
     /**

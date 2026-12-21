@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.vpn.fortivavpn.MainActivity
+import com.vpn.fortivavpn.handler.CoreLog
 import com.vpn.fortivavpn.handler.LocalSocks
 import com.vpn.fortivavpn.handler.NetworkTypes
 import com.vpn.fortivavpn.handler.SettingsManager
@@ -44,6 +45,9 @@ class NoticeJobService : JobService() {
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
+        // An alarm empties the core's log a few minutes after a stop. This
+        // is one more chance, if that alarm never fired (CoreLog).
+        Thread { CoreLog.expire(CoreLog.file(this)) }.start()
         if (MainActivity.inFront || engine != null || this.params != null) return false
         // The alarm, the periodic job and the tunnel's tick can land close
         // together. One check covers them all.

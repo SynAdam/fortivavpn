@@ -10,6 +10,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.multidex.MultiDexApplication
 import com.tencent.mmkv.MMKV
+import com.vpn.fortivavpn.handler.CoreLog
 import com.vpn.fortivavpn.handler.SettingsManager
 import com.vpn.fortivavpn.service.NoticeJobs
 import com.vpn.fortivavpn.util.MainThreadWatch
@@ -58,6 +59,10 @@ class AngApplication : MultiDexApplication() {
         // 26 MB copy. V2RayServiceManager stages them again before the core
         // starts; initAssets is idempotent and cheap once they are in place.
         Thread { SettingsManager.initAssets(this, assets) }.start()
+
+        // The core's log left from a tunnel that stopped long ago, as after
+        // a reboot, is not kept (CoreLog).
+        Thread { CoreLog.expire(CoreLog.file(this)) }.start()
 
         es.dmoral.toasty.Toasty.Config.getInstance()
             .setGravity(android.view.Gravity.BOTTOM, 0, 200)
