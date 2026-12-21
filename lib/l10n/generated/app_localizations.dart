@@ -3321,6 +3321,48 @@ abstract class S {
   /// **'Renews automatically until you cancel.'**
   String get premiumRenewsNoPeriod;
 
+  /// On a Google Play plan card, in place of the price while an offer gives the first days, weeks or months for nothing (a free trial). Google Play's offer, not the app's.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get premiumOfferFree;
+
+  /// Under the offer's price (or premiumOfferFree) on a Google Play plan card: how long that first price lasts, when Play's offer counts in days. The plan's own price follows in premiumOfferThen. Reads as the end of '0.99 USD for the first month'.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{for the first day} other{for the first {count} days}}'**
+  String premiumOfferFirstDays(int count);
+
+  /// As premiumOfferFirstDays, for an offer that counts in weeks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{for the first week} other{for the first {count} weeks}}'**
+  String premiumOfferFirstWeeks(int count);
+
+  /// As premiumOfferFirstDays, for an offer that counts in months.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{for the first month} other{for the first {count} months}}'**
+  String premiumOfferFirstMonths(int count);
+
+  /// As premiumOfferFirstDays, for an offer that counts in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{for the first year} other{for the first {count} years}}'**
+  String premiumOfferFirstYears(int count);
+
+  /// On a Google Play plan card with an offer, before the line on how often Play bills: the plan's own price, which the subscription costs once the offer's first price is over. {price} is Google Play's price as Play writes it.
+  ///
+  /// In en, this message translates to:
+  /// **'After that, {price}.'**
+  String premiumOfferThen(String price);
+
+  /// A small badge on a Google Play plan card with an offer: how much less each period of the offer costs than the plan's own price, in percent, worked out from Google Play's two prices. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {percent}%'**
+  String premiumOfferSave(int percent);
+
   /// Under the Google Play plans: how to cancel, and what happens after. Names no number.
   ///
   /// In en, this message translates to:

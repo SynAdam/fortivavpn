@@ -554,6 +554,123 @@ void main() {
     });
   });
 
+  // An offer from Google Play (test/play_offers_test.dart) leads with its
+  // first price, says how long it lasts, and says what the plan costs
+  // after it, as Google Play's subscriptions policy asks. Every number is
+  // Play's.
+  group('a Play offer', () {
+    PlayProduct offered(PlayIntro intro) => PlayProduct(
+      productId: 'premium',
+      basePlanId: 'p30',
+      price: 'EUR 4,99',
+      renews: true,
+      billingPeriod: 'P1M',
+      intro: intro,
+    );
+
+    Future<void> show(
+      WidgetTester tester,
+      PlayIntro intro, {
+      String locale = 'en',
+    }) async {
+      final billing = _FixedBilling(
+        _playInfo(),
+        products: [offered(intro), _subscriptions.last],
+        play: _IdlePlay(),
+      );
+      await tester.pumpWidget(
+        _app(billing, const PremiumScreen(), locale: locale),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('leads with the first price and says what follows', (
+      tester,
+    ) async {
+      _tall(tester);
+      await show(
+        tester,
+        const PlayIntro(price: 'EUR 0,99', billingPeriod: 'P1M'),
+      );
+
+      expect(find.text('EUR 0,99'), findsOneWidget);
+      expect(find.text('for the first month'), findsOneWidget);
+      expect(
+        find.text(
+          'After that, EUR 4,99. Billed every month. Renews automatically '
+          'until you cancel.',
+        ),
+        findsOneWidget,
+      );
+      // The plan's own price is not shown as a second big price.
+      expect(find.text('EUR 4,99'), findsNothing);
+      expect(find.textContaining('Save'), findsNothing);
+      // The yearly plan has no offer and reads as before.
+      expect(find.text('EUR 39,99'), findsOneWidget);
+      expect(find.text('Buy'), findsNWidgets(2));
+    });
+
+    testWidgets('a free trial reads Free, for Play\'s number of days', (
+      tester,
+    ) async {
+      _tall(tester);
+      await show(
+        tester,
+        const PlayIntro(price: 'Free', billingPeriod: 'P7D', free: true),
+      );
+
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.text('for the first 7 days'), findsOneWidget);
+      expect(find.textContaining('After that, EUR 4,99.'), findsOneWidget);
+    });
+
+    testWidgets('several months at the first price', (tester) async {
+      _tall(tester);
+      await show(
+        tester,
+        const PlayIntro(price: 'EUR 1,99', billingPeriod: 'P1M', cycles: 3),
+      );
+
+      expect(find.text('for the first 3 months'), findsOneWidget);
+    });
+
+    testWidgets('the saving shows only when the offer carries it', (
+      tester,
+    ) async {
+      _tall(tester);
+      await show(
+        tester,
+        const PlayIntro(
+          price: 'EUR 0,99',
+          billingPeriod: 'P1M',
+          savingsPercent: 80,
+        ),
+      );
+
+      expect(find.text('Save 80%'), findsOneWidget);
+    });
+
+    testWidgets('in Persian, with Persian digits in the app\'s own words and '
+        'Play\'s prices as Play wrote them', (tester) async {
+      _tall(tester);
+      await show(
+        tester,
+        const PlayIntro(
+          price: 'EUR 0,99',
+          billingPeriod: 'P1M',
+          cycles: 2,
+          savingsPercent: 80,
+        ),
+        locale: 'fa',
+      );
+
+      expect(find.text('EUR 0,99'), findsOneWidget);
+      expect(find.text('برای ۲ ماه اول'), findsOneWidget);
+      expect(find.text('۸۰٪ صرفه‌جویی'), findsOneWidget);
+      expect(find.textContaining('بعد از آن EUR 4,99.'), findsOneWidget);
+    });
+  });
+
   // The channel APK runs the same code, signed with our upload key. Google
   // Play refuses to sell in it, so it shows no Play part at all.
   group('a copy Google did not sign', () {

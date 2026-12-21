@@ -396,14 +396,29 @@ class _PremiumScreenState extends State<PremiumScreen> {
             : Text(l10n.premiumBuy),
       );
     }
+    final intro = product.intro;
+    final savings = intro?.savingsPercent;
     return PremiumPlanCard(
       // With Play's period on the card, a length from the backend next to
       // it would read like a pass that ends, so the title names none.
       title: period != null
           ? l10n.premiumPlanNoDays
           : premiumPlanTitle(context, plan),
-      prices: [product.price],
-      note: premiumRenewalLine(context, product),
+      // With an offer, its first price leads and the plan's own price
+      // follows in the note, as Google Play's sheet shows them.
+      prices: [
+        if (intro == null)
+          product.price
+        else if (intro.free)
+          l10n.premiumOfferFree
+        else
+          intro.price,
+      ],
+      offer: intro == null ? null : premiumOfferLength(context, intro),
+      badge: savings == null
+          ? null
+          : NumberLocalizer.localize(l10n.premiumOfferSave(savings), context),
+      note: premiumPlanNote(context, product),
       current: current ? l10n.premiumCurrentPlan : null,
       action: action,
     );
@@ -468,6 +483,34 @@ String premiumPlanTitle(BuildContext context, Plan plan) {
   final days = plan.days;
   if (days == null) return l10n.premiumPlanNoDays;
   return NumberLocalizer.localize(l10n.premiumPlanDays(days), context);
+}
+
+/// The line under a Play plan's price: how often Play bills and that it
+/// renews (see [premiumRenewalLine]), after the plan's own price when an
+/// offer's first price is the one shown: "After that, US$4.99. Billed
+/// every month. Renews automatically until you cancel." Google Play's
+/// subscriptions policy asks that an offer say what it costs after.
+String? premiumPlanNote(BuildContext context, PlayProduct product) {
+  final renewal = premiumRenewalLine(context, product);
+  if (product.intro == null) return renewal;
+  final then = S.of(context)!.premiumOfferThen(product.price);
+  return renewal == null ? then : '$then $renewal';
+}
+
+/// How long an offer's first price lasts, such as "for the first month",
+/// from Play's own period, or null when Play's period cannot be read.
+String? premiumOfferLength(BuildContext context, PlayIntro intro) {
+  final length = intro.length;
+  if (length == null) return null;
+  final l10n = S.of(context)!;
+  final count = length.count;
+  final text = switch (length.unit) {
+    PlayPeriodUnit.day => l10n.premiumOfferFirstDays(count),
+    PlayPeriodUnit.week => l10n.premiumOfferFirstWeeks(count),
+    PlayPeriodUnit.month => l10n.premiumOfferFirstMonths(count),
+    PlayPeriodUnit.year => l10n.premiumOfferFirstYears(count),
+  };
+  return NumberLocalizer.localize(text, context);
 }
 
 /// How often Play bills for [product] and that it renews until the user
@@ -888,6 +931,8 @@ class PremiumPlanCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.prices,
+    this.offer,
+    this.badge,
     this.note,
     this.current,
     this.action,
@@ -897,6 +942,13 @@ class PremiumPlanCard extends StatelessWidget {
 
   /// Each price as the store or the backend wrote it.
   final List<String> prices;
+
+  /// How long the price lasts when it is an offer's first price, such as
+  /// "for the first month", under the prices.
+  final String? offer;
+
+  /// A short line above the title, such as how much an offer saves.
+  final String? badge;
 
   /// A line under the prices, such as how often Google Play bills.
   final String? note;
@@ -912,6 +964,8 @@ class PremiumPlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final current = this.current;
     final note = this.note;
+    final offer = this.offer;
+    final badge = this.badge;
     final trailing = current != null
         ? PremiumBadge(text: current, icon: Icons.check_rounded)
         : action;
@@ -928,6 +982,11 @@ class PremiumPlanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (badge != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppDesign.space8),
+              child: PremiumBadge(text: badge, icon: Icons.local_offer_rounded),
+            ),
           _PlanHead(
             gap: AppDesign.space12,
             // Buy takes the full width under the price; the Current plan
@@ -957,6 +1016,16 @@ class PremiumPlanCard extends StatelessWidget {
                             fontFeatures: AppDesign.numberFeatures,
                           ),
                         ),
+                      ),
+                    ),
+                  ),
+                if (offer != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppDesign.space2),
+                    child: Text(
+                      offer,
+                      style: AppDesign.textTheme.bodyMedium?.copyWith(
+                        color: AppDesign.protected,
                       ),
                     ),
                   ),

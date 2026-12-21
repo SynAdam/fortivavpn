@@ -2092,6 +2092,63 @@ class SPt extends S {
       'Renova automaticamente até você cancelar.';
 
   @override
+  String get premiumOfferFree => 'Grátis';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'nos primeiros $count dias',
+      one: 'no primeiro dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'nas primeiras $count semanas',
+      one: 'na primeira semana',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'nos primeiros $count meses',
+      one: 'no primeiro mês',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'nos primeiros $count anos',
+      one: 'no primeiro ano',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Depois, $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Economize $percent%';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Você pode cancelar quando quiser no Google Play. O Premium continua ativo até o fim do período pago.';
 

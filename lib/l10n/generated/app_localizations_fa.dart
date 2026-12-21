@@ -2017,6 +2017,63 @@ class SFa extends S {
   String get premiumRenewsNoPeriod => 'تا وقتی لغو نکنید، خودکار تمدید می‌شود.';
 
   @override
+  String get premiumOfferFree => 'رایگان';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'برای $count روز اول',
+      one: 'برای روز اول',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'برای $count هفتهٔ اول',
+      one: 'برای هفتهٔ اول',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'برای $count ماه اول',
+      one: 'برای ماه اول',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'برای $count سال اول',
+      one: 'برای سال اول',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'بعد از آن $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '$percent٪ صرفه‌جویی';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'هر وقت بخواهید می‌توانید اشتراک را در گوگل پلی لغو کنید. پریمیوم تا پایان مدتی که پولش را داده‌اید فعال می‌ماند.';
 

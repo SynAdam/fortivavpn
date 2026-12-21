@@ -379,7 +379,10 @@ checks them by their sums.
   same thing through in-app purchase. So the iOS app shows no way to buy
   Premium and no box for a code until it sells through in-app purchase,
   which comes in the next release. It needs StoreKit in the app and an App
-  Store rail in the backend.
+  Store rail in the backend. It also needs the App Store's introductory
+  offers on the plan cards, as Android shows Google Play's offers (the
+  main README, "Offers"): the first price, how long it lasts and the
+  price after it.
 - **Premium days from invites.** Since 2026-12-02 the backend holds the
   Premium days an invite earns for an iOS build below its setting
   `IOS_PREMIUM_MIN_APP_VERSION` (backend PR 790). The setting is empty, so

@@ -2050,6 +2050,63 @@ class SVi extends S {
   String get premiumRenewsNoPeriod => 'Tự động gia hạn cho đến khi bạn hủy.';
 
   @override
+  String get premiumOfferFree => 'Miễn phí';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'cho $count ngày đầu tiên',
+      one: 'cho ngày đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'cho $count tuần đầu tiên',
+      one: 'cho tuần đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'cho $count tháng đầu tiên',
+      one: 'cho tháng đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'cho $count năm đầu tiên',
+      one: 'cho năm đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Sau đó $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Tiết kiệm $percent%';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Bạn có thể hủy bất cứ lúc nào trên Google Play. Premium vẫn bật cho đến hết thời gian bạn đã thanh toán.';
 

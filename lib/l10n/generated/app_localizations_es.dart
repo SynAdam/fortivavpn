@@ -2102,6 +2102,63 @@ class SEs extends S {
       'Se renueva automáticamente hasta que canceles.';
 
   @override
+  String get premiumOfferFree => 'Gratis';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'los primeros $count días',
+      one: 'el primer día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'las primeras $count semanas',
+      one: 'la primera semana',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'los primeros $count meses',
+      one: 'el primer mes',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'los primeros $count años',
+      one: 'el primer año',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Después, $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Ahorra un $percent %';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Puedes cancelar cuando quieras en Google Play. Premium sigue activo hasta el final del periodo que pagaste.';
 

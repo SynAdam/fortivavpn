@@ -2160,6 +2160,71 @@ class SUk extends S {
       'Поновлюється автоматично, поки ви не скасуєте.';
 
   @override
+  String get premiumOfferFree => 'Безкоштовно';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'у перші $count дня',
+      many: 'у перші $count днів',
+      few: 'у перші $count дні',
+      one: 'у перший день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'у перші $count тижня',
+      many: 'у перші $count тижнів',
+      few: 'у перші $count тижні',
+      one: 'у перший тиждень',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'у перші $count місяця',
+      many: 'у перші $count місяців',
+      few: 'у перші $count місяці',
+      one: 'у перший місяць',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'у перші $count року',
+      many: 'у перші $count років',
+      few: 'у перші $count роки',
+      one: 'у перший рік',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Потім $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Економія $percent%';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Скасувати можна будь-коли в Google Play. Преміум залишиться ввімкненим до кінця оплаченого періоду.';
 

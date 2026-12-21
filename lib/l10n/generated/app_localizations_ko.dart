@@ -1941,6 +1941,63 @@ class SKo extends S {
   String get premiumRenewsNoPeriod => '해지할 때까지 자동으로 갱신됩니다.';
 
   @override
+  String get premiumOfferFree => '무료';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '처음 $count일 동안',
+      one: '첫날',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '처음 $count주 동안',
+      one: '첫 주',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '처음 $count개월 동안',
+      one: '첫 달',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '처음 $count년 동안',
+      one: '첫해',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return '이후 $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '$percent% 절약';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Google Play에서 언제든지 해지할 수 있습니다. 결제한 기간이 끝날 때까지 프리미엄이 유지됩니다.';
 

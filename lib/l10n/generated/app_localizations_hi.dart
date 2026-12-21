@@ -2073,6 +2073,63 @@ class SHi extends S {
   String get premiumRenewsNoPeriod => 'रद्द करने तक अपने आप रिन्यू होता है।';
 
   @override
+  String get premiumOfferFree => 'मुफ़्त';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'पहले $count दिनों के लिए',
+      one: 'पहले दिन के लिए',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'पहले $count हफ़्तों के लिए',
+      one: 'पहले हफ़्ते के लिए',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'पहले $count महीनों के लिए',
+      one: 'पहले महीने के लिए',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'पहले $count सालों के लिए',
+      one: 'पहले साल के लिए',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'उसके बाद $price।';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '$percent% बचाएँ';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'आप Google Play में कभी भी रद्द कर सकते हैं। प्रीमियम आपके भुगतान किए गए समय के अंत तक चालू रहता है।';
 

@@ -2081,6 +2081,63 @@ class SUz extends S {
       'Bekor qilmaguningizcha avtomatik uzaytiriladi.';
 
   @override
+  String get premiumOfferFree => 'Bepul';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'dastlabki $count kun uchun',
+      one: 'birinchi kun uchun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'dastlabki $count hafta uchun',
+      one: 'birinchi hafta uchun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'dastlabki $count oy uchun',
+      one: 'birinchi oy uchun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'dastlabki $count yil uchun',
+      one: 'birinchi yil uchun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Keyin $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '$percent% tejang';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Google Play orqali istalgan vaqtda bekor qilishingiz mumkin. Premium siz toʻlagan muddat tugaguncha yoqiq qoladi.';
 

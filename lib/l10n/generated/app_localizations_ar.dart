@@ -2112,6 +2112,75 @@ class SAr extends S {
   String get premiumRenewsNoPeriod => 'يتجدد تلقائيًا حتى تلغي الاشتراك.';
 
   @override
+  String get premiumOfferFree => 'مجانًا';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'لأول $count يوم',
+      many: 'لأول $count يومًا',
+      few: 'لأول $count أيام',
+      two: 'لأول يومين',
+      one: 'لأول يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'لأول $count أسبوع',
+      many: 'لأول $count أسبوعًا',
+      few: 'لأول $count أسابيع',
+      two: 'لأول أسبوعين',
+      one: 'لأول أسبوع',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'لأول $count شهر',
+      many: 'لأول $count شهرًا',
+      few: 'لأول $count أشهر',
+      two: 'لأول شهرين',
+      one: 'لأول شهر',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'لأول $count سنة',
+      many: 'لأول $count سنة',
+      few: 'لأول $count سنوات',
+      two: 'لأول سنتين',
+      one: 'لأول سنة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'بعد ذلك $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'وفّر $percent٪';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'يمكنك الإلغاء في أي وقت من Google Play. يبقى بريميوم مفعّلًا حتى نهاية المدة التي دفعت عنها.';
 

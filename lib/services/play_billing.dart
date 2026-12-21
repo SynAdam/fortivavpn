@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart'
-    show RecurrenceMode;
+    show PricingPhaseWrapper, RecurrenceMode, SubscriptionOfferDetailsWrapper;
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 /// One plan as Google Play sells it to this user.
@@ -14,6 +14,7 @@ class PlayProduct {
     this.basePlanId,
     this.renews = false,
     this.billingPeriod,
+    this.intro,
     this.details,
   });
 
@@ -22,9 +23,14 @@ class PlayProduct {
   /// The subscription's base plan, or null for a product with none.
   final String? basePlanId;
 
-  /// The price as Play formats it for this user, in their currency. Shown
-  /// as is: the app never writes a price of its own.
+  /// The plan's own price as Play formats it for this user, in their
+  /// currency: what each period costs once any [intro] is over. Shown as
+  /// is: the app never writes a price of its own.
   final String price;
+
+  /// The first price Play gives this user before [price], from an offer
+  /// on the base plan, or null when there is none for them.
+  final PlayIntro? intro;
 
   /// Whether Play charges for it again and again until the user cancels:
   /// an auto-renewing subscription. False for a one-time product and for a
@@ -35,8 +41,61 @@ class PlayProduct {
   /// P1Y). Null when Play gave none. Read with [PlayPeriod.parse].
   final String? billingPeriod;
 
-  /// The plugin's own object, handed back to [PlayBilling.buy].
+  /// The plugin's own object, handed back to [PlayBilling.buy]. With an
+  /// [intro] it is the offer's, so Play sells the plan with the offer.
   final Object? details;
+}
+
+/// An offer's first price, such as a cheaper first month or some days
+/// free, before the plan's own price (Google Play's subscription offers).
+///
+/// Google Play decides who gets an offer: in which countries it runs, at
+/// what price there, and that only someone new to the subscription gets
+/// it. The team turns an offer on and off in Play Console. The app shows
+/// only what Play sends, and only an offer that carries the tag [appTag].
+class PlayIntro {
+  const PlayIntro({
+    required this.price,
+    required this.billingPeriod,
+    this.cycles = 1,
+    this.free = false,
+    this.savingsPercent,
+  });
+
+  /// The tag an offer needs in Play Console before the app shows it.
+  static const appTag = 'in-app';
+
+  /// The tag that lets the app say how much less each period of the offer
+  /// costs ("Save 50%"). Put it on an offer only once the plan's own price
+  /// has been the price for at least 30 days: the EU counts a saving from
+  /// the lowest price of the 30 days before it.
+  static const savingsTag = 'show-savings';
+
+  /// The price of each period of the offer, as Play formats it.
+  final String price;
+
+  /// How long each period of the offer is, in ISO 8601 as Play gives it.
+  final String billingPeriod;
+
+  /// How many periods the offer lasts.
+  final int cycles;
+
+  /// Whether the offer costs nothing: a free trial.
+  final bool free;
+
+  /// How much less each period of the offer costs than a period of the
+  /// plan, in whole percent rounded down, or null when the offer does not
+  /// carry [savingsTag], is free, or bills by a different period than the
+  /// plan.
+  final int? savingsPercent;
+
+  /// The whole offer: [cycles] periods of [billingPeriod], or null when
+  /// Play's period cannot be read.
+  PlayPeriod? get length {
+    final period = PlayPeriod.parse(billingPeriod);
+    if (period == null || cycles < 1) return null;
+    return PlayPeriod(period.count * cycles, period.unit);
+  }
 }
 
 /// What a billing period counts in.
@@ -53,6 +112,17 @@ class PlayPeriod {
 
   final int count;
   final PlayPeriodUnit unit;
+
+  /// About how many days the period lasts, to compare two periods: a month
+  /// counts as 30 days and a year as 365.
+  int get days =>
+      count *
+      switch (unit) {
+        PlayPeriodUnit.day => 1,
+        PlayPeriodUnit.week => 7,
+        PlayPeriodUnit.month => 30,
+        PlayPeriodUnit.year => 365,
+      };
 
   /// A period in the one-unit ISO 8601 form Play uses (P1W, P1M, P3M,
   /// P1Y, P7D), or null for anything else, including null.
@@ -120,8 +190,8 @@ abstract interface class PlayBilling {
   /// Whether Play can sell on this phone at all.
   Future<bool> isAvailable();
 
-  /// The products with these ids, one per base plan. Offers are left out,
-  /// so the price shown is the plan's own.
+  /// The products with these ids, one per base plan, each with the offer
+  /// Play gives this user on it, if any (see [PlayIntro]).
   Future<List<PlayProduct>> products(Set<String> productIds);
 
   /// Opens Play's purchase sheet. [accountId] goes to Play as the
@@ -168,37 +238,136 @@ class GooglePlayBilling implements PlayBilling {
   Future<List<PlayProduct>> products(Set<String> productIds) async {
     if (productIds.isEmpty) return const [];
     final response = await _iap.queryProductDetails(productIds);
-    return [
+    return productsFrom([
       for (final d in response.productDetails)
-        if (d is GooglePlayProductDetails) ?_product(d),
-    ];
+        if (d is GooglePlayProductDetails) d,
+    ]);
   }
 
-  /// A subscription comes back once per base plan and once per offer on
-  /// it. Only the base plans are kept.
+  /// One [PlayProduct] per base plan in Play's answer.
   ///
-  /// The billing period and whether it renews come from the base plan's
-  /// last pricing phase, the one that repeats. A base plan with no offer
-  /// has only that one.
-  PlayProduct? _product(GooglePlayProductDetails d) {
-    final index = d.subscriptionIndex;
-    if (index == null) {
-      return PlayProduct(productId: d.id, price: d.price, details: d);
-    }
-    final offers = d.productDetails.subscriptionOfferDetails;
-    if (offers == null || index >= offers.length) return null;
-    final offer = offers[index];
-    if (offer.offerId != null) return null;
-    final phase = offer.pricingPhases.lastOrNull;
-    return PlayProduct(
-      productId: d.id,
-      basePlanId: offer.basePlanId,
-      price: d.price,
+  /// A subscription comes back once per base plan and once per offer on
+  /// it, and Play leaves out each offer this user may not have. A base
+  /// plan keeps the offer with the lowest first payment among those the
+  /// app may show (see [introOf]); the plan's own price, its billing period and whether it
+  /// renews still come from the base plan's own entry, whose last pricing
+  /// phase is the one that repeats. An offer whose base plan is missing is
+  /// dropped.
+  @visibleForTesting
+  static List<PlayProduct> productsFrom(List<GooglePlayProductDetails> all) {
+    final out = <PlayProduct>[];
+    for (final d in all) {
+      final index = d.subscriptionIndex;
+      if (index == null) {
+        out.add(PlayProduct(productId: d.id, price: d.price, details: d));
+        continue;
+      }
+      final base = _offerOf(d);
+      if (base == null || base.offerId != null) continue;
+      final phase = base.pricingPhases.lastOrNull;
       // A prepaid plan is a subscription that does not renew.
-      renews:
-          phase == null || phase.recurrenceMode != RecurrenceMode.nonRecurring,
-      billingPeriod: phase?.billingPeriod,
-      details: d,
+      final renews =
+          phase == null || phase.recurrenceMode != RecurrenceMode.nonRecurring;
+      GooglePlayProductDetails? chosen;
+      PlayIntro? intro;
+      if (renews && phase != null) {
+        for (final other in all) {
+          final offer = _offerOf(other);
+          if (other.id != d.id ||
+              offer == null ||
+              offer.offerId == null ||
+              offer.basePlanId != base.basePlanId) {
+            continue;
+          }
+          final candidate = introOf(offer, phase);
+          if (candidate == null) continue;
+          final cheaper =
+              chosen == null ||
+              offer.pricingPhases.first.priceAmountMicros <
+                  _offerOf(chosen)!.pricingPhases.first.priceAmountMicros;
+          if (cheaper) {
+            chosen = other;
+            intro = candidate;
+          }
+        }
+      }
+      out.add(
+        PlayProduct(
+          productId: d.id,
+          basePlanId: base.basePlanId,
+          price: d.price,
+          renews: renews,
+          billingPeriod: phase?.billingPeriod,
+          intro: intro,
+          details: chosen ?? d,
+        ),
+      );
+    }
+    return out;
+  }
+
+  static SubscriptionOfferDetailsWrapper? _offerOf(GooglePlayProductDetails d) {
+    final index = d.subscriptionIndex;
+    final offers = d.productDetails.subscriptionOfferDetails;
+    if (index == null || offers == null || index >= offers.length) return null;
+    return offers[index];
+  }
+
+  /// The first price [offer] gives before the base plan's repeating phase
+  /// [plan], or null when the app does not show it: the offer lacks the
+  /// tag [PlayIntro.appTag]; it is not one first phase that ends, followed
+  /// by the plan's own price; Play's period cannot be read; the currency
+  /// differs; or the first phase costs no less than the plan would for the
+  /// same time.
+  @visibleForTesting
+  static PlayIntro? introOf(
+    SubscriptionOfferDetailsWrapper offer,
+    PricingPhaseWrapper plan,
+  ) {
+    if (!offer.offerTags.contains(PlayIntro.appTag)) return null;
+    final phases = offer.pricingPhases;
+    if (phases.length != 2) return null;
+    final first = phases.first;
+    final last = phases.last;
+    if (first.recurrenceMode == RecurrenceMode.infiniteRecurring ||
+        last.recurrenceMode != RecurrenceMode.infiniteRecurring ||
+        last.priceAmountMicros != plan.priceAmountMicros ||
+        last.billingPeriod != plan.billingPeriod) {
+      return null;
+    }
+    final firstPeriod = PlayPeriod.parse(first.billingPeriod);
+    final planPeriod = PlayPeriod.parse(plan.billingPeriod);
+    if (firstPeriod == null ||
+        planPeriod == null ||
+        first.priceCurrencyCode != plan.priceCurrencyCode ||
+        first.priceAmountMicros < 0) {
+      return null;
+    }
+    // Cheaper for the same time: a first price of three months is set
+    // against three months of the plan. Months count as 30 days here, only
+    // to compare.
+    if (first.priceAmountMicros * planPeriod.days >=
+        plan.priceAmountMicros * firstPeriod.days) {
+      return null;
+    }
+    final cycles = first.billingCycleCount < 1 ? 1 : first.billingCycleCount;
+    final free = first.priceAmountMicros == 0;
+    int? savings;
+    if (!free &&
+        offer.offerTags.contains(PlayIntro.savingsTag) &&
+        first.billingPeriod == plan.billingPeriod) {
+      final percent =
+          (plan.priceAmountMicros - first.priceAmountMicros) *
+          100 ~/
+          plan.priceAmountMicros;
+      if (percent >= 1) savings = percent;
+    }
+    return PlayIntro(
+      price: first.formattedPrice,
+      billingPeriod: first.billingPeriod,
+      cycles: cycles,
+      free: free,
+      savingsPercent: savings,
     );
   }
 

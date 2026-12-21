@@ -2077,6 +2077,63 @@ class SEn extends S {
   String get premiumRenewsNoPeriod => 'Renews automatically until you cancel.';
 
   @override
+  String get premiumOfferFree => 'Free';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'for the first $count days',
+      one: 'for the first day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'for the first $count weeks',
+      one: 'for the first week',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'for the first $count months',
+      one: 'for the first month',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'for the first $count years',
+      one: 'for the first year',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'After that, $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Save $percent%';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'You can cancel anytime in Google Play. Premium stays on until the end of the time you paid for.';
 

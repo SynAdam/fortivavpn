@@ -2049,6 +2049,63 @@ class SUr extends S {
   String get premiumRenewsNoPeriod => 'منسوخ کرنے تک خود بخود تجدید ہوتا ہے۔';
 
   @override
+  String get premiumOfferFree => 'مفت';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'پہلے $count دنوں کے لیے',
+      one: 'پہلے دن کے لیے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'پہلے $count ہفتوں کے لیے',
+      one: 'پہلے ہفتے کے لیے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'پہلے $count مہینوں کے لیے',
+      one: 'پہلے مہینے کے لیے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'پہلے $count سالوں کے لیے',
+      one: 'پہلے سال کے لیے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'اس کے بعد $price۔';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '$percent٪ بچت';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'آپ جب چاہیں Google Play میں منسوخ کر سکتے ہیں۔ پریمیم ادا کیے گئے وقت کے آخر تک چلتا رہتا ہے۔';
 

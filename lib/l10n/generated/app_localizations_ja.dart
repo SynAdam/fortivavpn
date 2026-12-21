@@ -1940,6 +1940,63 @@ class SJa extends S {
   String get premiumRenewsNoPeriod => '解約するまで自動的に更新されます。';
 
   @override
+  String get premiumOfferFree => '無料';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 日間',
+      one: '初日',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 週間',
+      one: '最初の週',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count か月',
+      one: '初月',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 年間',
+      one: '初年度',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'その後は $price。';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '$percent% お得';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Google Play でいつでも解約できます。プレミアムはお支払い済みの期間が終わるまで使えます。';
 

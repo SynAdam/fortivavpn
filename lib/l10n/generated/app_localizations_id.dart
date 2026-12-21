@@ -2057,6 +2057,63 @@ class SId extends S {
       'Diperpanjang otomatis sampai Anda membatalkan.';
 
   @override
+  String get premiumOfferFree => 'Gratis';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'untuk $count hari pertama',
+      one: 'untuk hari pertama',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'untuk $count minggu pertama',
+      one: 'untuk minggu pertama',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'untuk $count bulan pertama',
+      one: 'untuk bulan pertama',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'untuk $count tahun pertama',
+      one: 'untuk tahun pertama',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Setelah itu $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Hemat $percent%';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Anda bisa membatalkan kapan saja di Google Play. Premium tetap aktif sampai akhir masa yang sudah Anda bayar.';
 

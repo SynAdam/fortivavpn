@@ -2040,6 +2040,63 @@ class STr extends S {
       'İptal edene kadar otomatik olarak yenilenir.';
 
   @override
+  String get premiumOfferFree => 'Ücretsiz';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ilk $count gün için',
+      one: 'ilk gün için',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ilk $count hafta için',
+      one: 'ilk hafta için',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ilk $count ay için',
+      one: 'ilk ay için',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ilk $count yıl için',
+      one: 'ilk yıl için',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Sonrasında $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '%$percent tasarruf';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Google Play\'den istediğiniz zaman iptal edebilirsiniz. Premium, ödediğiniz sürenin sonuna kadar açık kalır.';
 

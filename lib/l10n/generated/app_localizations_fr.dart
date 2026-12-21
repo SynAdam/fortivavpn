@@ -2115,6 +2115,63 @@ class SFr extends S {
       'Renouvelé automatiquement jusqu\'à résiliation.';
 
   @override
+  String get premiumOfferFree => 'Gratuit';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'les $count premiers jours',
+      one: 'le premier jour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'les $count premières semaines',
+      one: 'la première semaine',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'les $count premiers mois',
+      one: 'le premier mois',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'les $count premières années',
+      one: 'la première année',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return 'Ensuite, $price.';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return 'Économisez $percent %';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       'Vous pouvez résilier à tout moment dans Google Play. Premium reste actif jusqu\'à la fin de la période payée.';
 

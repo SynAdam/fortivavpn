@@ -1927,6 +1927,63 @@ class SZh extends S {
   String get premiumRenewsNoPeriod => '自动续订，直到您取消。';
 
   @override
+  String get premiumOfferFree => '免费';
+
+  @override
+  String premiumOfferFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '前 $count 天',
+      one: '首日',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '前 $count 周',
+      one: '首周',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '前 $count 个月',
+      one: '首月',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '前 $count 年',
+      one: '首年',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferThen(String price) {
+    return '之后 $price。';
+  }
+
+  @override
+  String premiumOfferSave(int percent) {
+    return '节省 $percent%';
+  }
+
+  @override
   String get premiumPlayCancelNote =>
       '您可以随时在 Google Play 中取消。高级版会持续到您已付费的期限结束。';
 
