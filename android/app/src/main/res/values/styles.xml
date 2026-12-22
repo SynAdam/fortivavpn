@@ -5,8 +5,6 @@
         <item name="colorAccent">@color/colorAccent</item>
         <item name="colorMainBg">@color/colorBg</item>
         <item name="colorMainText">@color/colorText</item>
-        <item name="android:statusBarColor">@color/colorPrimary</item>
-        <item name="android:navigationBarColor">@color/colorPrimary</item>
         <!-- Prevent system "force dark" from double-applying on our custom night palette -->
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
         <!-- Light mode uses a light status/nav background, so use dark icons -->
