@@ -70,6 +70,9 @@ play-publisher.json
 android/core/.bin/
 # Patched Xray-core source staged by android/core/stage-xray.sh
 android/core/.src/
+# Source archives fetched by android/tun2socks/build.sh, and its build output
+android/tun2socks/.src/
+android/tun2socks/out/
 # Pinned inputs staged by windows/core/stage.sh, and its build output
 windows/core/.assets/
 windows/core/dist/

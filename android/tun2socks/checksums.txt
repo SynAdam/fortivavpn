@@ -1,8 +1,9 @@
 # libtun2socks.so, as shipped in android/app/libs/<abi>/.
 #
 # These are the binaries extracted from the v2rayNG 1.10.8 APK, recorded so
-# that a swap is visible in a diff. They are NOT yet reproducible: nothing
-# here builds them. See issue #31 and README.md in this directory.
+# that a swap is visible in a diff. build-in-linux.sh builds the same four
+# files from the pinned sources in build.sh, and build.sh compares its
+# output with these sums. See README.md in this directory.
 #
 # sha256                                                            abi
 ecd1ea61db76a3bd3fd0c9f91ddad5248ad932a1c57a9ca71174a09137d91123  arm64-v8a

@@ -3,10 +3,10 @@
 # Checks the shipped libtun2socks.so binaries against checksums.txt, and
 # checks that the 64-bit ones are 16 KB page aligned.
 #
-# This is not the build script issue #31 asks for. It is the part of that
-# issue that can be done without building: the binaries are recorded, so a
-# swap shows up as a failure here instead of shipping unnoticed, and the
-# alignment that Android 15 requires is asserted rather than assumed.
+# It needs no NDK and no network, so CI runs it. The binaries are
+# recorded, so a swap shows up as a failure here instead of shipping
+# unnoticed, and the alignment that Android 15 requires is asserted rather
+# than assumed. build-in-linux.sh builds the same files from source.
 #
 # Alignment matters because an unaligned .so fails at
 # System.loadLibrary("tun2socks") at runtime on a 16 KB page device, not at

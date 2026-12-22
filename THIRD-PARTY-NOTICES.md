@@ -104,17 +104,61 @@ published with the source of the Android build.
 
 ## tun2socks (`android/app/libs/*/libtun2socks.so`)
 
-Prebuilt native library derived from badvpn's tun2socks, extracted from the
-v2rayNG 1.10.8 APK. Unlike the core, this is not yet built from pinned source.
+badvpn's tun2socks with libancillary linked in, as v2rayNG 1.10.8 ships it.
+`android/tun2socks/build.sh` builds it from the sources below with NDK r28c,
+and `android/tun2socks/build-in-linux.sh` gives the shipped files byte for
+byte. `android/tun2socks/README.md` says how.
 
-The binaries identify themselves as BadVPN tun2socks 1.999.130, the last
-tagged upstream release, built with Android clang 19.0.1 (NDK r27). See
-`android/tun2socks/README.md` for how that was read off them and for what
-`android/tun2socks/verify.sh` checks; issue #31 tracks building them.
+badvpn:
 
-- Upstream: https://github.com/ambrop72/badvpn
-- Version: 1.999.130
-- Licence: BSD-3-Clause
+- Source: https://github.com/XTLS/badvpn at commit
+  `e68480088a48c8930d29f54e30e9d6deaaf32c47`. XTLS/badvpn is a fork of
+  https://github.com/shadowsocks/badvpn, which is a fork of
+  https://github.com/ambrop72/badvpn.
+- Version: BadVPN tun2socks 1.999.130
+- Copyright (c) 2009, Ambroz Bizjak. `socks_udp_client/` is
+  Copyright (C) 2018 Jigsaw Operations LLC, with changes by Ambroz Bizjak.
+- Licence: BSD-3-Clause, the `COPYING` file in the source
+
+lwIP, inside badvpn's source (`lwip/`) and compiled into the same file:
+
+- Copyright (c) 2001-2004 Swedish Institute of Computer Science, and the
+  other authors named in its file headers
+- Licence: BSD-3-Clause, the `lwip/COPYING` file in badvpn's source
+
+libancillary, linked into the same file:
+
+- Source: https://github.com/shadowsocks/libancillary at commit
+  `232d69a5ebb4461b572bd3f3b97088091e01c243`
+- Copyright: Nicolas George
+- Licence: a three-clause BSD licence, the `COPYING` file in the source:
+
+  > Redistribution and use in source and binary forms, with or without
+  > modification, are permitted provided that the following conditions are
+  > met:
+  >
+  > 1. Redistributions of source code must retain the above copyright
+  >    notice, this list of conditions and the following disclaimer.
+  > 2. Redistributions in binary form must reproduce the above copyright
+  >    notice, this list of conditions and the following disclaimer in the
+  >    documentation and/or other materials provided with the distribution.
+  > 3. The name of the author may not be used to endorse or promote products
+  >    derived from this software without specific prior written permission.
+  >
+  > THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+  > IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+  > OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+  > IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+  > INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+  > NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  > DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  > THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  > (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+  > THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+`android/tun2socks/tun2socks.mk`, the build file, is copied from v2rayNG
+1.10.8: Copyright (C) 2009 The Android Open Source Project, Apache License
+2.0.
 
 ## psiphon-tunnel-core: GPL-3.0
 
