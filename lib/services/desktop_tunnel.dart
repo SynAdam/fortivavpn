@@ -132,7 +132,16 @@ class DesktopTunnel {
           // The outcome arrives on the status stream, as on Android.
           return null;
         case 'disconnect':
-          await _client.call('disconnect');
+          // The word for why (TunnelStop). The service keeps the person's
+          // own stop with the tunnel's end, so a window closed before the
+          // stop finished does not leave a drop for the next launch. An
+          // older service does not read it.
+          await _client.call(
+            'disconnect',
+            params: args['reason'] is String
+                ? {'reason': args['reason']}
+                : null,
+          );
           return null;
         case 'getStatus':
           return statusLine(await _client.call('status'));

@@ -173,6 +173,21 @@ func desktopCall(ctx context.Context, o Options, method string, params json.RawM
 		return eng.Connect(req)
 
 	case "disconnect":
+		// {reason?}: the app's word for why it stops the tunnel (TunnelStop
+		// in lib/services/tunnel_channels.dart). "user", the person's own
+		// stop, is kept with the end (engine.UserStop). Any other word, or
+		// none, as from an older app, is a plain disconnect. A service
+		// before this one never read the params, so an app may always send
+		// them.
+		var p struct {
+			Reason string `json:"reason"`
+		}
+		if err := Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if p.Reason == "user" {
+			return eng.UserStop(), nil
+		}
 		return eng.Disconnect(), nil
 
 	case "place":

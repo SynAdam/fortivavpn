@@ -198,7 +198,7 @@ Where a call has a twin on the app's mobile channel
 | `status` | | `{seq, state, reason?, error?, since, doors?}` |
 | `watch` | `{after, timeoutMs}` | the status once `seq` passes `after`, or the current one at the timeout (25 s at most) |
 | `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?, doorOutbounds?, ownDoors?, moveBackEverySec?, sessionSampleMs?, sessionStallMs?, sessionBusyBytes?}` | the status, `connecting`; the outcome arrives through `watch` |
-| `disconnect` | | the status |
+| `disconnect` | `{reason?}`, the app's word for why | the status; `user`, the person's own stop, is kept with the tunnel's end as `user_stop` (below) |
 | `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
 | `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?, url?}` | milliseconds, or -1 |
 | `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
@@ -289,13 +289,21 @@ with the store Android's ends use (`lib/services/tunnel_ends.dart`). An
 end the app saw as it happened is marked when it hears the tunnel is down,
 and never filed twice.
 
+A stop of the service, as an installer or Services makes, closes the
+tunnel before the pipe (`servePipe` in
+[`cmd/fortiva-core/stop.go`](cmd/fortiva-core/stop.go)). An app with its
+window open hears `disconnected` with the reason `killed`, files that, and
+marks the end seen. The pipe stays open until it has, for 3 seconds at
+most, and the stop does not wait when no call is open.
+
 The run notes it is alive once a minute. A service that dies with the
 tunnel up leaves its run, which the next start of the service turns into
 its end at its last sign of life. The words for why it ended:
 
 | Word | When | Filed as |
 |---|---|---|
-| (none) | the app's disconnect | `dropped`, `unknown`, when the app did not see it |
+| `user_stop` | the person's own stop in the app | `disconnected` |
+| (none) | any other disconnect from the app, or one from an older app | `dropped`, `unknown`, when the app did not see it |
 | `signed_out` | no one was signed in to Windows any more | `disconnected` |
 | `phone_restart` | the service stopped, or died, before the system last started: a shut down or a restart | `disconnected` |
 | `app_update` | the service stopped, or died, and the next one is of another version | `disconnected` |
@@ -678,8 +686,6 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   The service would need the device's API credentials and its own client
   of the backend, with the app's ways around a blocked API, and the
   "Share connection diagnostics" setting (clients #583, option 2).
-- The service's stop closes the pipe before the tunnel reports `killed`, so
-  the app files a stop as a plain disconnect.
 - Ending a tap when the adapter cannot be made. Android ends a tap at the
   second dial that cannot make the VPN interface, shows its own message,
   and marks no door failed for it (`interfaceFailuresEndTap` in

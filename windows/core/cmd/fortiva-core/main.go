@@ -106,7 +106,8 @@ func runConsole(args []string) error {
 }
 
 // serve runs the tunnel and its control endpoint until ctx ends, then closes
-// the tunnel, which removes the adapter and its routes. Each word on
+// the tunnel, which removes the adapter and its routes, and then the
+// endpoint (servePipe). Each word on
 // signedOut says the service found no one signed in to Windows
 // (service.Run), which closes the tunnel too; a run by hand has none.
 func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <-chan string) error {
@@ -211,9 +212,7 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends}),
 		Logf:    logs.Printf,
 	}
-	err = srv.Serve(ctx, l)
-	eng.Close()
-	return err
+	return servePipe(ctx, srv, l, eng, ends, logs.Printf)
 }
 
 // setAssetLocation tells the core where the routing data is. A service runs

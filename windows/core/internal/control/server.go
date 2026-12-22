@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -31,6 +32,14 @@ type Server struct {
 
 	// Logf receives one line per failed call. Nil discards them.
 	Logf func(format string, args ...any)
+
+	open atomic.Int32
+}
+
+// Open is how many connections the server is serving now. The app holds a
+// "watch" open whenever its window is, so none means no app is there.
+func (s *Server) Open() int {
+	return int(s.open.Load())
 }
 
 // Serve accepts connections on l until ctx ends or l fails. It closes l on
@@ -52,8 +61,10 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			return err
 		}
 		wg.Add(1)
+		s.open.Add(1)
 		go func() {
 			defer wg.Done()
+			defer s.open.Add(-1)
 			s.serveConn(ctx, conn)
 		}()
 	}

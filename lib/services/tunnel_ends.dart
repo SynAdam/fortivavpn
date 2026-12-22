@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 
 /// What the platform says when the person stopped the tunnel outside the
 /// app: on Android, from the notification, the quick settings tile or the
-/// widget (V2RayVpnService.REASON_USER_STOP). The app files it as the
-/// person's own disconnect, not as a drop.
+/// widget (V2RayVpnService.REASON_USER_STOP). The desktop's tunnel service
+/// keeps it with the end of a tunnel the person stopped in the app
+/// (engine.ReasonUserStop), which the next launch finds when the window
+/// closed before the stop finished. The app files it as the person's own
+/// disconnect, not as a drop.
 const stopReasonUser = 'user_stop';
 
 /// What Android says of a tunnel whose process ended with no stop because

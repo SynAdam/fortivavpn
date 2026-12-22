@@ -53,6 +53,16 @@ func TestEachPlatformHasItsOwnCalls(t *testing.T) {
 	if got, err := desktop(ctx, "place", nil); err != nil || got.(map[string]any)["time_zone"] != "UTC" {
 		t.Errorf("desktop place: %v %v", got, err)
 	}
+	// disconnect takes the app's word for why, and refuses a field it does
+	// not have (cmd/fortiva-core's stop tests run it on a tunnel).
+	for _, params := range []json.RawMessage{nil, json.RawMessage(`{}`), json.RawMessage(`{"reason":"user"}`), json.RawMessage(`{"reason":"stalled"}`)} {
+		if got, err := desktop(ctx, "disconnect", params); err != nil || got.(engine.Status).State != engine.Disconnected {
+			t.Errorf("disconnect %s: %v %v", params, got, err)
+		}
+	}
+	if _, err := desktop(ctx, "disconnect", json.RawMessage(`{"reasn":"user"}`)); code(err) != control.CodeBadRequest {
+		t.Errorf("disconnect with a misspelt field: %v, want %s", err, control.CodeBadRequest)
+	}
 }
 
 func TestIOSCalls(t *testing.T) {

@@ -27,10 +27,12 @@ abstract final class TunnelChannels {
 
 /// Why the app takes the tunnel down. The platform gets the word with
 /// "disconnect" (and the account deletion's "forgetLink") as `reason`.
-/// Only iOS reads it: every stop there turns iOS's Connect On Demand off
-/// first, so iOS does not start the tunnel again, and the word goes into
-/// its log (AppStop in ios/Runner/TunnelManager.swift). Android and the
-/// desktop ignore it.
+/// On iOS every stop turns Connect On Demand off first, so iOS does not
+/// start the tunnel again, and the word goes into its log (AppStop in
+/// ios/Runner/TunnelManager.swift). The desktop's tunnel service keeps
+/// [user] with the tunnel's end as `user_stop`, so a window closed before
+/// the stop finished leaves no drop for the next launch
+/// (windows/core/internal/calls). Android ignores it.
 enum TunnelStop {
   /// The person stopped it in the app.
   user('user'),

@@ -71,8 +71,8 @@ func connected(t *testing.T, e *Engine, link string) Status {
 }
 
 // The service's store hears of each tunnel that comes up and of how each
-// one ends: a disconnect, a sign-out, the service stopping, a connect that
-// replaced it. A start that fails never came up.
+// one ends: a disconnect, the person's own stop, a sign-out, the service
+// stopping, a connect that replaced it. A start that fails never came up.
 func TestRunsHearOfEachTunnelAndItsEnd(t *testing.T) {
 	url, addr, _ := web(t)
 	link, closeDoor := door(t, addr)
@@ -83,6 +83,11 @@ func TestRunsHearOfEachTunnelAndItsEnd(t *testing.T) {
 	connected(t, e, link)
 	e.Disconnect()
 	connected(t, e, link)
+	// The person's own stop: only the kept end says so.
+	if st := e.UserStop(); st.State != Disconnected || st.Reason != "" {
+		t.Fatalf("the person's own stop: %s:%s, want disconnected with no reason", st.State, st.Reason)
+	}
+	connected(t, e, link)
 	e.SignedOut()
 	connected(t, e, link)
 	connected(t, e, link)
@@ -90,6 +95,7 @@ func TestRunsHearOfEachTunnelAndItsEnd(t *testing.T) {
 
 	want := []string{
 		"replaced", "up", "ended:",
+		"replaced", "up", "ended:" + ReasonUserStop,
 		"replaced", "up", "ended:" + ReasonSignedOut,
 		"replaced", "up", "replaced", "up", "ended:" + ReasonKilled,
 	}

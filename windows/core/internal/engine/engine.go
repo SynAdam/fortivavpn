@@ -54,6 +54,11 @@ const (
 	// ReasonSignedOut: no one was signed in to Windows any more, as when it
 	// shuts down with Fast Startup (SignedOut).
 	ReasonSignedOut = "signed_out"
+	// ReasonUserStop: the person stopped the tunnel in the app (UserStop).
+	// Only the end kept for the app's next launch (Runs) says it; the
+	// status says no more than a disconnect. Android says the same word
+	// for a stop from its notification.
+	ReasonUserStop = "user_stop"
 )
 
 // Status is the tunnel's state, numbered so a watcher can ask for anything
@@ -111,7 +116,8 @@ type Host interface {
 type Runs interface {
 	// Up: a tunnel came up.
 	Up()
-	// Ended: the tunnel that came up ended, for reason, "" for a disconnect.
+	// Ended: the tunnel that came up ended, for reason, "" for a disconnect
+	// that gave none.
 	Ended(reason string)
 	// Replaced: a connect replaced it. The app that sent the connect files
 	// its end itself.
@@ -246,6 +252,13 @@ func (e *Engine) Watch(ctx context.Context, after uint64) Status {
 
 // setLocked moves to a new state and wakes every watcher. e.mu must be held.
 func (e *Engine) setLocked(state State, reason, errText string) {
+	e.endLocked(state, reason, errText, reason)
+}
+
+// endLocked is setLocked with ended, the word Runs keeps for a tunnel that
+// ends here, when it is not the status's reason (UserStop). e.mu must be
+// held.
+func (e *Engine) endLocked(state State, reason, errText, ended string) {
 	e.status = Status{
 		Seq:    e.status.Seq + 1,
 		State:  state,
@@ -267,7 +280,7 @@ func (e *Engine) setLocked(state State, reason, errText string) {
 		case Connecting:
 			r.Replaced()
 		case Disconnected, Failed:
-			r.Ended(reason)
+			r.Ended(ended)
 		}
 	}
 	close(e.changed)
@@ -733,13 +746,21 @@ func (e *Engine) hostDownLocked() {
 // Disconnect closes the tunnel, or abandons one that is starting. Closing
 // the instance removes the adapter, and the routes go with it.
 func (e *Engine) Disconnect() Status {
-	return e.stop("")
+	return e.stop("", "")
+}
+
+// UserStop is Disconnect for the person's own stop in the app. The status
+// is Disconnect's, and the end Runs keeps says ReasonUserStop: closing the
+// window quits the app, so when it closed before the stop finished, its
+// next launch files the end as the person's own stop, not as a drop.
+func (e *Engine) UserStop() Status {
+	return e.stop("", ReasonUserStop)
 }
 
 // Close is Disconnect for the service stopping: a tunnel that was up is
 // reported as killed, which the app reports as a drop.
 func (e *Engine) Close() Status {
-	return e.stop(ReasonKilled)
+	return e.stop(ReasonKilled, ReasonKilled)
 }
 
 // SignedOut is Disconnect for the service finding no one signed in to the
@@ -752,10 +773,12 @@ func (e *Engine) SignedOut() Status {
 	if st := e.Status(); st.State != Connecting && st.State != Connected {
 		return st
 	}
-	return e.stop(ReasonSignedOut)
+	return e.stop(ReasonSignedOut, ReasonSignedOut)
 }
 
-func (e *Engine) stop(reason string) Status {
+// stop closes the tunnel. reason is what the status says of a tunnel that
+// was up, and ended the word Runs keeps for its end.
+func (e *Engine) stop(reason, ended string) Status {
 	e.mu.Lock()
 	if e.cancel != nil {
 		e.cancel()
@@ -787,10 +810,10 @@ func (e *Engine) stop(reason string) Status {
 	// still starting leaves what the old one's Host.Up did.
 	e.hostDownLocked()
 	if !wasUp {
-		reason = ""
+		reason, ended = "", ""
 	}
 	if e.status.State != Disconnected || reason != "" {
-		e.setLocked(Disconnected, reason, "")
+		e.endLocked(Disconnected, reason, "", ended)
 	}
 	return e.status
 }

@@ -54,6 +54,8 @@ void main() {
         final ids = (params['ids'] as List).cast<String>();
         kept.removeWhere((e) => ids.contains(e['id']));
         return null;
+      case 'disconnect':
+        return {'seq': 9, 'state': 'disconnected'};
     }
     throw TunnelCallException('UNKNOWN_METHOD', method);
   }
@@ -222,6 +224,21 @@ void main() {
       expect(row['duration_seconds'], 95);
     });
 
+    test('the person\'s own stop, which the window closed before it '
+        'finished, is filed as disconnected, with no probes', () async {
+      kept = [end('1797847200000', '2026-12-21T10:00:00Z', 95, 'user_stop')];
+      app();
+      await until(() => kept.isEmpty);
+      await settle();
+
+      final row = sent.single;
+      expect(row['type'], 'disconnected');
+      expect(row.containsKey('error'), isFalse);
+      expect(row['diag'], {'found_at_launch': true});
+      expect(row['duration_seconds'], 95);
+      expect(diagnostics.runs, 0);
+    });
+
     test('is marked filed, so the next launch files nothing', () async {
       kept = [end('1797847200000', '2026-12-21T10:00:00Z', 95, 'signed_out')];
       app();
@@ -236,6 +253,61 @@ void main() {
       await settle();
       expect(sent, hasLength(1));
     });
+  });
+
+  test(
+    'the app tells the service when the person stopped the tunnel',
+    () async {
+      final method = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      await method.invokeMethod('disconnect', TunnelStop.user.arguments);
+      await method.invokeMethod('disconnect', TunnelStop.stalled.arguments);
+      await method.invokeMethod('disconnect');
+
+      final stops = service.requests.where((r) => r['method'] == 'disconnect');
+      expect(stops.map((r) => r['params']), [
+        {'reason': 'user'},
+        {'reason': 'stalled'},
+        null,
+      ]);
+    },
+  );
+
+  test('a stop of the service the app sees is one drop, and the next launch '
+      'files none', () async {
+    final vpn = app();
+    vpn.applyNativeStatus('connected');
+    await until(() => vpn.status == VpnStatus.connected);
+    // The service stops with the window open: it keeps the end, then the
+    // app's watch hears the tunnel was killed.
+    kept = [
+      {
+        'id': '1797847200000',
+        'ended_ms': DateTime.now().millisecondsSinceEpoch,
+        'ran_s': 95,
+        'reason': 'killed',
+      },
+    ];
+    vpn.applyNativeStatus(
+      DesktopTunnel.statusLine({
+        'seq': 7,
+        'state': 'disconnected',
+        'reason': 'killed',
+      }),
+    );
+    await until(() => kept.isEmpty);
+    await settle();
+    expect(vpn.status, VpnStatus.disconnected);
+    expect(sent.map((e) => e['type']), ['dropped']);
+    expect(sent.single['error'], dropReasonKilled);
+    expect(sent.single['diag']['found_at_launch'], isNull);
+
+    int asked() =>
+        service.requests.where((r) => r['method'] == 'tunnelEnds').length;
+    final before = asked();
+    app();
+    await until(() => asked() > before);
+    await settle();
+    expect(sent, hasLength(1));
   });
 
   test('a sign-out the app sees is a disconnect, as the one it finds at '
