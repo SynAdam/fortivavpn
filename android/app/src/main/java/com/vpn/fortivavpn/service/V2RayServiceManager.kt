@@ -58,6 +58,9 @@ object V2RayServiceManager {
      */
     private var sawTrafficStats = false
 
+    /** What every read took from each door's counters since the core started. */
+    private val doorTally = DoorTally()
+
     /**
      * The session readings (SessionMeter), while the core runs and the
      * backend asked for them. Only touched on this process's main thread,
@@ -280,6 +283,7 @@ object V2RayServiceManager {
 
         currentConfig = config
         sawTrafficStats = false
+        doorTally.clear()
 
         autoSelectDoors = 0
         lastCoreError = null
@@ -580,7 +584,11 @@ object V2RayServiceManager {
                 val selected = V2rayConfigManager.autoSelectMemberIndex(group.optString("selected"))
                     ?: return null
                 MoveBack.observe(group)
-                return selected to doorReport(group).toString()
+                // What the door in use carried down since the core started,
+                // whoever read the counters (DoorTally). The app reads it,
+                // and never sends it on.
+                val report = doorReport(group).put("in_use_down", doorTally.down(selected))
+                return selected to report.toString()
             }
             null
         } catch (e: Exception) {
@@ -690,7 +698,7 @@ object V2RayServiceManager {
      * door's position, or null when the query failed. An empty answer is
      * an empty map; [sawTrafficStats] says whether that can be trusted.
      * Resets the counters, like everything that reads them (see
-     * [proxyTraffic]).
+     * [proxyTraffic]), and keeps what it took in [doorTally].
      */
     private fun readDoors(logFailure: Boolean = true): Map<Int, SessionMeter.Bytes>? {
         val raw = try {
@@ -701,7 +709,7 @@ object V2RayServiceManager {
         }
         if (raw.isNullOrBlank()) return emptyMap()
         sawTrafficStats = true
-        return SessionMeter.parseTraffic(raw)
+        return SessionMeter.parseTraffic(raw).also { doorTally.add(it) }
     }
 
     /**

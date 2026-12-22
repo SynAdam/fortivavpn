@@ -73,7 +73,10 @@ func (e *Engine) stats(beat, fromApp bool) map[string]any {
 		}
 	}
 	if len(run.doors) > 1 {
-		if index, report, ok := doorStatus(run.moveBack); ok {
+		// What each door carried since the tunnel started, whoever read
+		// the counters (byteTally), for the report's in_use_down.
+		carried := run.tally.total(run.inst.GetFeature(stats.ManagerType()))
+		if index, report, ok := doorStatus(run.moveBack, carried); ok {
 			out["door_index"] = index
 			out["door_status"] = report
 		}
@@ -131,6 +134,10 @@ type doorReport struct {
 	// MoveBacks counts the moves back to our own doors, when the group
 	// holds some behind a community link (moveback.go).
 	MoveBacks *int `json:"move_backs,omitempty"`
+	// InUseDown is what the door in use carried down since the tunnel
+	// started. The app makes a door the group moved to the first one to
+	// try only once it carried data, and reads this, never sends it on.
+	InUseDown int64 `json:"in_use_down"`
 }
 
 type doorSwitch struct {
@@ -154,8 +161,9 @@ type doorFacts struct {
 
 // doorStatus returns the position of the door new connections go through
 // and the group's report as JSON, or false when there is no group. The
-// tunnel's move back, when it has one, notes the moves it reads.
-func doorStatus(back *moveBack) (int, string, bool) {
+// tunnel's move back, when it has one, notes the moves it reads. carried
+// is each door's bytes since the tunnel started (byteTally.total).
+func doorStatus(back *moveBack, carried map[int]doorBytes) (int, string, bool) {
 	for _, group := range autoselect.Statuses() {
 		if group.Tag != config.ProxyTag {
 			continue
@@ -164,7 +172,10 @@ func doorStatus(back *moveBack) (int, string, bool) {
 		if !ok {
 			return 0, "", false
 		}
-		report := doorReport{State: group.State, SwitchCount: group.Switches, Switches: []doorSwitch{}, Doors: []doorFacts{}}
+		report := doorReport{
+			State: group.State, SwitchCount: group.Switches, Switches: []doorSwitch{}, Doors: []doorFacts{},
+			InUseDown: carried[selected].down,
+		}
 		if back != nil {
 			back.observe(group)
 			n := back.moveBacks()

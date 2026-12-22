@@ -399,8 +399,10 @@ void main() {
 
       expect(switchedTo?.pathKey, fsn1.pathKey);
       expect(flow.chosen?.pathKey, fsn1.pathKey);
-      // The next connect on this network starts where the tunnel ended up.
-      expect(await PathMemory().recall('mobile:Irancell'), fsn1.pathKey);
+      // The door the core left failed, and the next connect on this
+      // network starts where the tunnel ended up only once that door
+      // carried data (core_move_remember_test).
+      expect(await PathMemory().recall('mobile:Irancell'), isNull);
     });
 
     test(
@@ -418,7 +420,7 @@ void main() {
 
         expect(switches, 0);
         expect(flow.chosen?.pathKey, hel2.pathKey);
-        expect(await PathMemory().recall('mobile:Irancell'), hel2.pathKey);
+        expect(await PathMemory().recall('mobile:Irancell'), isNull);
       },
     );
 
@@ -436,7 +438,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(await failedToday(), isNot(contains(hel1.pathKey)));
-      expect(await PathMemory().recall('mobile:Irancell'), hel2.pathKey);
+      // It still works, so it stays the door to try first until the new
+      // one carried data.
+      expect(await PathMemory().recall('mobile:Irancell'), hel1.pathKey);
     });
 
     test('a door the core left because it failed is counted', () async {

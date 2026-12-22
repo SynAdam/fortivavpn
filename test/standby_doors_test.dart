@@ -415,7 +415,9 @@ void main() {
       expect(vpn.standbySent.single, isEmpty);
     });
 
-    test('remembers the door the core moved to, not the dialled one', () async {
+    test('remembers neither the dialled door nor the one the core moved to '
+        'before that one carried data', () async {
+      // It is remembered once it carried data (core_move_remember_test).
       final vpn = _FakeVpn(landsOn: hel2);
       final f = flow(vpn, {hel1.pathKey: 150});
 
@@ -424,7 +426,7 @@ void main() {
       expect(f.stage, ConnectStage.done);
       expect(f.chosen?.pathKey, hel2.pathKey);
       final memory = PathMemory();
-      expect(await memory.recall('mobile:Irancell'), hel2.pathKey);
+      expect(await memory.recall('mobile:Irancell'), isNull);
     });
 
     test('leaves the IPv6 doors out on a network without IPv6', () async {

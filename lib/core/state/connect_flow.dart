@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api/api_client.dart';
 import '../../api/config_service.dart';
@@ -257,6 +259,7 @@ class ConnectFlow extends ChangeNotifier {
     _finder.answered = () => _answeredThisTap;
     _finder.addListener(notifyListeners);
     _vpn.addListener(_followCore);
+    _vpn.addListener(_rememberCarried);
   }
 
   static final _channel = TunnelChannels.method;
@@ -463,6 +466,23 @@ class ConnectFlow extends ChangeNotifier {
   /// server. Kept from the last connect so a move the core makes later in
   /// the session is handled like one it made while connecting.
   Server? _onDoor;
+
+  /// A door of ours the core moved the tunnel to from another of ours. It
+  /// becomes the door to try first on its network only once the tunnel
+  /// carried data through it ([_rememberCarried]). Null when none waits. A
+  /// new move, a stop, a new run and the tunnel going down drop it.
+  ///
+  /// Also kept on the phone ([heldDoorKey]). Android can end the app's
+  /// process while the tunnel runs on in its own, and an app reopened over
+  /// that tunnel takes the door back ([_readKept]).
+  _HeldDoor? _unproven;
+
+  /// Where [_unproven] is kept on the phone.
+  static const heldDoorKey = 'fortiva_moved_door_held';
+
+  /// Whether this run of the app looked for a door the one before held
+  /// ([_readKept]).
+  bool _keptRead = false;
   void Function(Server server)? _onSwitchedServer;
 
   /// Reads the server the selection names now, so a move is compared with
@@ -918,6 +938,7 @@ class ConnectFlow extends ChangeNotifier {
       _forgetFirst(failed.network, failed.key);
     }
     _fastFailed = null;
+    _dropHeld();
     _cancelled = true;
     // A stopped run ends as stopped, even when the app is closed before
     // the run gets to its end: its copy goes now.
@@ -2114,6 +2135,7 @@ class ConnectFlow extends ChangeNotifier {
     _poolPreferred = null;
     _standbyIpv6 = true;
     _onDoor = null;
+    _dropHeld();
     _onSwitchedServer = onSwitchedServer;
     _selection = selection;
     _onShared = onShared;
@@ -2973,7 +2995,7 @@ class ConnectFlow extends ChangeNotifier {
     // makes is not a pick (DedicatedState.select).
     _set(ConnectStage.connecting, open);
     if (await _attempt(open, run)) {
-      final used = await _settle(open, network);
+      final used = await _settle(open, network, run);
       if (_stale(run)) return;
       // [used] is [open], or the standby door the core moved to while
       // connecting. One call covers both.
@@ -3022,7 +3044,7 @@ class ConnectFlow extends ChangeNotifier {
         if (_halted(run, next)) return;
         _set(ConnectStage.connecting, next);
         if (await _attempt(next, run)) {
-          final used = await _settle(next, network);
+          final used = await _settle(next, network, run);
           if (_stale(run)) return;
           _follow(used, preferred);
           _finish(ConnectStage.done, used, run);
@@ -3127,7 +3149,7 @@ class ConnectFlow extends ChangeNotifier {
     if (ok) {
       // The search beside the dial, if any, stops here.
       if (beside != null) _finder.cancel();
-      final used = await _settle(first, network);
+      final used = await _settle(first, network, run);
       if (_stale(run)) return null;
       _follow(used, preferred);
       _finish(ConnectStage.done, used, run);
@@ -3727,7 +3749,7 @@ class ConnectFlow extends ChangeNotifier {
     if (_halted(run, open)) return null;
     _set(ConnectStage.connecting, open);
     if (await _attempt(open, run)) {
-      final used = await _settle(open, network);
+      final used = await _settle(open, network, run);
       if (_stale(run)) return null;
       _follow(used, preferred);
       _finish(ConnectStage.done, used, run);
@@ -4312,17 +4334,127 @@ class ConnectFlow extends ChangeNotifier {
   /// Records what a verified tunnel taught, and returns the door it is on.
   ///
   /// That is [dialled], unless the core held standby doors and left it.
-  /// Then the door in use is the one to remember for this network, and the
-  /// dialled one failed like any other door that did, unless the core only
-  /// left it for a faster one.
-  Future<Server> _settle(Server dialled, String network) async {
+  /// Then the dialled one failed like any other door that did, unless the
+  /// core only left it for a faster one, and the door in use becomes the
+  /// one to remember for this network once it carried data
+  /// ([_holdUntilCarried]). The check that verified the tunnel is no proof:
+  /// it fetches a small page, and in Russia many doors the core moved to
+  /// passed it and then carried almost nothing (clients #590). Remembered
+  /// at once, the next tap dialled such a door first with no check.
+  Future<Server> _settle(Server dialled, String network, int run) async {
     final used = _vpn.activeDoor ?? dialled;
-    if (used.pathKey != dialled.pathKey && _leftForFailure) {
-      await _memory.markFailed(network, dialled.pathKey);
+    if (used.pathKey == dialled.pathKey) {
+      _dropHeld();
+      await _memory.remember(network, used.pathKey, holding: _held);
+    } else {
+      if (_leftForFailure) await _memory.markFailed(network, dialled.pathKey);
+      if (!_stale(run)) _holdUntilCarried(network, used);
     }
-    await _memory.remember(network, used.pathKey, holding: _held);
     _onDoor = used;
     return used;
+  }
+
+  /// Makes [door], a door of ours the core moved the tunnel to, the door to
+  /// try first on [network] once the tunnel carried data through it, or at
+  /// once when it already has ([_rememberCarried]).
+  void _holdUntilCarried(String network, Server door) {
+    final held = _HeldDoor(
+      attempt: _vpn.attemptId,
+      network: network,
+      door: door.pathKey,
+      kind: door.door,
+      serverId: door.serverId,
+      held: _held?.toList(),
+    );
+    _unproven = held;
+    if (held.attempt != null) unawaited(_keepHeld(held));
+    debugPrint(
+      'ConnectFlow: the core moved to ${door.door} of server '
+      '${door.serverId}, remembered once it carries data',
+    );
+    _rememberCarried();
+  }
+
+  /// Remembers the door in [_unproven] once the tunnel carried data
+  /// through it (VpnService.doorCarried), and drops it when the tunnel is
+  /// down. Heard on every change of the service.
+  void _rememberCarried() {
+    final waiting = _unproven;
+    if (waiting == null) {
+      _readKeptOnce();
+      return;
+    }
+    if (!_vpn.isConnected) {
+      _dropHeld();
+      return;
+    }
+    final traffic = _vpn.doorTraffic;
+    if (traffic.door != waiting.door || !_vpn.doorCarried) return;
+    _dropHeld();
+    debugPrint(
+      'ConnectFlow: ${waiting.kind} of server ${waiting.serverId} '
+      'carried ${traffic.down ~/ 1024} KiB down, speed sample '
+      '${traffic.sampled ? 'passed' : 'none'}: remembered',
+    );
+    unawaited(
+      _memory.remember(waiting.network, waiting.door, holding: waiting.held),
+    );
+  }
+
+  /// Drops the door waiting to carry data, here and on the phone.
+  void _dropHeld() {
+    final kept = _unproven?.attempt != null;
+    _unproven = null;
+    if (kept) unawaited(_keepHeld(null));
+  }
+
+  /// Keeps [door] on the phone for an app reopened over the tunnel, or
+  /// removes the one kept when null. Not for a network nothing may be kept
+  /// about now (NetworkKeys.mayKeep).
+  Future<void> _keepHeld(_HeldDoor? door) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (door == null) {
+        await prefs.remove(heldDoorKey);
+      } else if (NetworkKeys.mayKeep(door.network)) {
+        await prefs.setString(heldDoorKey, jsonEncode(door.toJson()));
+      }
+    } catch (e) {
+      debugPrint('ConnectFlow: could not keep the held door: $e');
+    }
+  }
+
+  /// In an app reopened over a running tunnel, before any run of its own,
+  /// looks once for the door the app before it held on that tunnel.
+  void _readKeptOnce() {
+    if (_keptRead || _run != 0 || !_vpn.isConnected) return;
+    // Known once the service put back the tunnel's attempt.
+    final attempt = _vpn.attemptId;
+    if (attempt == null) return;
+    _keptRead = true;
+    unawaited(_readKept(attempt));
+  }
+
+  /// Takes back the door kept for the tunnel of [attempt], and removes one
+  /// kept for a tunnel that is gone.
+  Future<void> _readKept(String attempt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final kept = _HeldDoor.read(prefs.getString(heldDoorKey));
+      if (kept == null || _disposed || _run != 0 || _unproven != null) return;
+      if (kept.attempt != attempt) {
+        await prefs.remove(heldDoorKey);
+        return;
+      }
+      _unproven = kept;
+      debugPrint(
+        'ConnectFlow: ${kept.kind} of server ${kept.serverId} held from '
+        'before the app was reopened',
+      );
+      _rememberCarried();
+    } catch (e) {
+      debugPrint('ConnectFlow: could not read the held door: $e');
+    }
   }
 
   /// Every door of the last connect, for [PathMemory.remember]. Null
@@ -4336,7 +4468,7 @@ class ConnectFlow extends ChangeNotifier {
   /// middle of a session. [_settle] handles a move made while connecting;
   /// this handles the ones after it, the same way. The door it left failed
   /// on this network unless the core left it for a faster one, the new one
-  /// is the one to try first next time, and
+  /// is the one to try first next time once it carried data, and
   /// when the new one belongs to another server the selection follows, so
   /// the home screen names the server that carries the traffic.
   void _followCore() {
@@ -4346,6 +4478,8 @@ class ConnectFlow extends ChangeNotifier {
     if (from == null || to == null || to.pathKey == from.pathKey) return;
     _onDoor = to;
     _chosen = to;
+    // A door that waited to carry data was left before it did.
+    _dropHeld();
     if (to.door == null) {
       // A spare of a shared link the fallback dialled. Remembered as the
       // shared link that last worked here, never as an own door.
@@ -4368,7 +4502,7 @@ class ConnectFlow extends ChangeNotifier {
       );
       _onMovedBack?.call(to);
     } else {
-      unawaited(_rememberSwitch(from, to, failed: _leftForFailure));
+      unawaited(_holdSwitch(from, to, failed: _leftForFailure));
     }
     if (!_sameServer(from, to)) _onSwitchedServer?.call(to);
     notifyListeners();
@@ -4534,6 +4668,27 @@ class ConnectFlow extends ChangeNotifier {
       final network = await _networkKey();
       if (failed) await _memory.markFailed(network, from.pathKey);
       await _memory.remember(network, to.pathKey, holding: _held);
+    } catch (e) {
+      debugPrint('ConnectFlow: could not record the switch: $e');
+    }
+  }
+
+  /// A move from one of our doors to another after the tunnel is up: the
+  /// door left failed, as in [_rememberSwitch], and the new one becomes the
+  /// door to try first only once it carried data ([_holdUntilCarried]).
+  /// Not when the tunnel moved again, or the run ended, while the failure
+  /// was written.
+  Future<void> _holdSwitch(
+    Server from,
+    Server to, {
+    required bool failed,
+  }) async {
+    final run = _run;
+    try {
+      final network = await _networkKey();
+      if (failed) await _memory.markFailed(network, from.pathKey);
+      if (_stale(run) || _onDoor?.pathKey != to.pathKey) return;
+      _holdUntilCarried(network, to);
     } catch (e) {
       debugPrint('ConnectFlow: could not record the switch: $e');
     }
@@ -4822,6 +4977,7 @@ class ConnectFlow extends ChangeNotifier {
     _stopWatchingNetwork();
     _finder.removeListener(notifyListeners);
     _vpn.removeListener(_followCore);
+    _vpn.removeListener(_rememberCarried);
     super.dispose();
   }
 
@@ -4916,6 +5072,75 @@ class _AllowanceQuestion {
     } catch (e) {
       debugPrint('ConnectFlow: could not ask about the allowance: $e');
       failed = true;
+      return null;
+    }
+  }
+}
+
+/// A door of ours the core moved the tunnel to, waiting to carry data
+/// before it becomes the door to try first on [network]
+/// (ConnectFlow._rememberCarried).
+class _HeldDoor {
+  const _HeldDoor({
+    required this.attempt,
+    required this.network,
+    required this.door,
+    this.kind,
+    this.serverId,
+    this.held,
+  });
+
+  /// The attempt whose tunnel moved (VpnService.attemptId). Only a door
+  /// with one is kept on the phone, and an app reopened over the tunnel
+  /// takes it back only for the same attempt.
+  final String? attempt;
+
+  final String network;
+
+  /// The door's Server.pathKey.
+  final String door;
+
+  /// The door kind and its server's id, for the app's own log, which
+  /// names no address.
+  final String? kind;
+  final int? serverId;
+
+  /// The doors the phone held, for PathMemory.remember.
+  final List<String>? held;
+
+  Map<String, Object?> toJson() => {
+    'attempt': attempt,
+    'network': network,
+    'door': door,
+    'kind': ?kind,
+    'server_id': ?serverId,
+    'held': ?held,
+  };
+
+  /// [toJson] read back, or null for one that does not read.
+  static _HeldDoor? read(String? saved) {
+    if (saved == null) return null;
+    try {
+      final facts = jsonDecode(saved);
+      if (facts is! Map) return null;
+      final attempt = facts['attempt'];
+      final network = facts['network'];
+      final door = facts['door'];
+      if (attempt is! String || network is! String || door is! String) {
+        return null;
+      }
+      final kind = facts['kind'];
+      final serverId = facts['server_id'];
+      final held = facts['held'];
+      return _HeldDoor(
+        attempt: attempt,
+        network: network,
+        door: door,
+        kind: kind is String ? kind : null,
+        serverId: serverId is int ? serverId : null,
+        held: held is List ? held.whereType<String>().toList() : null,
+      );
+    } catch (_) {
       return null;
     }
   }

@@ -1134,6 +1134,27 @@ class VpnService extends ChangeNotifier {
   int _carriedUp = 0;
   int _carriedDown = 0;
 
+  /// Bytes down through the door the tunnel is on since it came to that
+  /// door: at the connect, or at the core's latest move ([_followDoor]).
+  /// Counted from the same reads as [_carriedDown] ([_carry]), or from the
+  /// tunnel's own count when a read has one ([_doorBase]).
+  int _doorDown = 0;
+
+  /// The tunnel's own count of the bytes down through that door
+  /// (`in_use_down` in the door group's report) when [_doorDown] started
+  /// again. Null until a read carried one.
+  ///
+  /// On Android the app's reads are not the only ones. The keeper reads
+  /// the counters while no screen shows the app (KeeperJobService), and
+  /// every read resets them, so those bytes never reach the app. The
+  /// tunnel's process counts what every read took, and [_doorDown] is that
+  /// count less this base. Kept with the attempt, so an app reopened over
+  /// the tunnel goes on counting.
+  int? _doorBase;
+
+  /// Whether the throughput sample got a rate through that door.
+  bool _doorSampled = false;
+
   /// When this session's traffic was verified (the `verified_ms` mark), for
   /// the heartbeat's `verified_s`. Null until it is.
   DateTime? _verifiedAt;
@@ -1173,6 +1194,30 @@ class VpnService extends ChangeNotifier {
   /// Why the core left the previous door for [activeDoor]. A move for
   /// speed is not a failure of the door it left; every other move is.
   String? get switchReason => _switchReason;
+
+  /// How much a door must carry down, since the tunnel came to it, to be a
+  /// door that carried data ([doorCarried]) when the throughput sample got
+  /// no rate through it: as much as that sample downloads, about 1 MB.
+  static const doorCarriesBytes = throughputBytes;
+
+  /// The door the tunnel is on ([activeDoorKey], so also in an app reopened
+  /// over the tunnel) and what it carried since the tunnel came to it: the
+  /// bytes down, and whether the throughput sample got a rate through it.
+  ({String? door, int down, bool sampled}) get doorTraffic =>
+      (door: activeDoorKey, down: _doorDown, sampled: _doorSampled);
+
+  /// The id of the attempt the tunnel belongs to, also in an app reopened
+  /// over it. Null before the first connect.
+  String? get attemptId => _currentAttemptId;
+
+  /// Whether the door the tunnel is on carried data since the tunnel came
+  /// to it: [doorCarriesBytes] down, or a rate from the throughput sample.
+  /// Listeners hear when this turns true.
+  ///
+  /// A door that passed the checks can still carry almost nothing. In
+  /// Russia many doors the core moved to answered its probes and then
+  /// carried only a few kilobytes (clients #590).
+  bool get doorCarried => _doorSampled || _doorDown >= doorCarriesBytes;
 
   /// One id for everything this tap produces: the tunnel events and the
   /// door checks a diagnosis wrote before them. Made when the user asks to
@@ -2044,6 +2089,9 @@ class VpnService extends ChangeNotifier {
     if (facts == null) return;
     _carry(facts);
     _followDoor(facts);
+    // The download's one connection goes through the door the core is on
+    // now, and stays on it when the core moves.
+    final door = activeDoor?.pathKey;
 
     final metered = facts['metered'] == true;
     final kbps = await _measureThroughput(
@@ -2053,6 +2101,9 @@ class VpnService extends ChangeNotifier {
     // the middle of it must not send a beat saying it is still up. The
     // bytes read above stay carried for the next beat.
     if (kbps == null || !isConnected) return;
+    // Not when a read meanwhile found the core on another door: what that
+    // door carried is counted from then on.
+    if (activeDoor?.pathKey == door) _countDoor(sampled: true);
 
     // Everything carried, the read above included, goes on this beat and
     // is no longer owed to the next. Sending the read here while also
@@ -2193,11 +2244,55 @@ class VpnService extends ChangeNotifier {
     _followDoor(stats);
   }
 
-  /// Keeps the bytes in [stats] for the next heartbeat.
+  /// Keeps the bytes in [stats] for the next heartbeat, and counts the ones
+  /// down for the door the tunnel is on ([doorTraffic]).
   void _carry(Map<String, dynamic> stats) {
+    final down = (stats['bytes_down'] as num?)?.toInt() ?? 0;
     _carriedUp += (stats['bytes_up'] as num?)?.toInt() ?? 0;
-    _carriedDown += (stats['bytes_down'] as num?)?.toInt() ?? 0;
+    _carriedDown += down;
+    // A read that finds the core on another door holds bytes of both
+    // doors, so neither door gets them.
+    final index = (stats['door_index'] as num?)?.toInt();
+    if (index == null || index == _doorIndex) {
+      _countDoor(down: down, total: _inUseDown(_doorGroup(stats)));
+    }
   }
+
+  /// Adds to what the door the tunnel is on carried ([doorTraffic]), and
+  /// tells listeners when that makes it a door that carried data
+  /// ([doorCarried]).
+  ///
+  /// [total] is the tunnel's own count for that door, which also holds
+  /// what other readers took ([_doorBase]). The first one after the count
+  /// started again sets the base, so it adds nothing the reads did not.
+  /// One below the base comes from a core that started again, and the
+  /// reads alone count from then on.
+  void _countDoor({int down = 0, int? total, bool sampled = false}) {
+    final before = doorCarried;
+    _doorDown += down;
+    if (total != null) {
+      final base = _doorBase ??= total - _doorDown;
+      _doorDown = max(_doorDown, total - base);
+    }
+    if (sampled) _doorSampled = true;
+    if (!before && doorCarried && !_disposed) notifyListeners();
+  }
+
+  /// Starts counting what the door the tunnel is on carries from zero, for
+  /// a tunnel that came to it just now. [base] is the tunnel's own count
+  /// for that door at that moment, when the read that found it had one.
+  void _countDoorFromNow([int? base]) {
+    _doorDown = 0;
+    _doorSampled = false;
+    _doorBase = base;
+  }
+
+  /// The tunnel's own count of the bytes down through the door it is on
+  /// (`in_use_down`), from the door group's report ([_doorGroup]). Null
+  /// when there is none: one door, the backup network, or a platform that
+  /// does not count it.
+  static int? _inUseDown(Map<String, dynamic>? group) =>
+      (group?['in_use_down'] as num?)?.toInt();
 
   /// The bytes owed to a heartbeat, which is about to send them. Each byte
   /// goes on exactly one beat: the backend adds them up.
@@ -2242,6 +2337,7 @@ class VpnService extends ChangeNotifier {
       _currentUri = null;
       _restoredDoorKey = null;
       _restoredServerId = null;
+      _countDoorFromNow(_inUseDown(group));
       forgot = true;
     }
     if (group != null) {
@@ -2254,6 +2350,9 @@ class VpnService extends ChangeNotifier {
     }
     if (moved) {
       _doorIndex = index;
+      // What the new door carried before this read is not counted, as
+      // [_carry] does not count this read's bytes.
+      _countDoorFromNow(_inUseDown(group));
       final door = _doors[index];
       final link = TlsFragment.apply(door.connectionUri);
       _currentUri = link;
@@ -2421,6 +2520,7 @@ class VpnService extends ChangeNotifier {
     _movesSeenUntil = 0;
     _switchReason = null;
     _groupState = null;
+    _countDoorFromNow();
   }
 
   /// Whether traffic verification is running, for tests that need the
@@ -3403,6 +3503,7 @@ class VpnService extends ChangeNotifier {
     _groupState = null;
     _carriedUp = 0;
     _carriedDown = 0;
+    _countDoorFromNow();
     _verifiedAt = null;
     _moves = 0;
     _failovers = 0;
@@ -3917,6 +4018,7 @@ class VpnService extends ChangeNotifier {
     'door_key': ?activeDoorKey,
     'server_id': ?_doorServerId,
     'door_index': _doorIndex,
+    'door_base': ?_doorBase,
     'strategy': ?_currentStrategy,
     'server_host': ?_currentServerHost,
     'link': ?_currentUri,
@@ -4005,6 +4107,7 @@ class VpnService extends ChangeNotifier {
     _restoredDoorKey = text('door_key');
     _restoredServerId = Server.backendId(facts['server_id']);
     _doorIndex = whole('door_index');
+    _doorBase = facts['door_base'] is int ? facts['door_base'] : null;
     _currentStrategy = strategy is Map<String, dynamic> ? strategy : null;
     _currentServerHost = text('server_host');
     _currentUri = text('link');

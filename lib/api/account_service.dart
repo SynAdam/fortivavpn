@@ -107,6 +107,9 @@ class AccountService {
     // that are being deleted, and a fresh account should diagnose afresh
     // rather than trust a memory of credentials that no longer exist.
     'fortiva_path_memory',
+    // A door the tunnel moved to that waits to carry data before it joins
+    // that memory (ConnectFlow.heldDoorKey), with the network it waits on.
+    'fortiva_moved_door_held',
     // What this device saw of each network it met, and the salt its Wi-Fi
     // network keys are made with (NetworkHistory, NetworkKeys). They
     // describe this device's networks, so they go with the account; with a
@@ -521,6 +524,7 @@ class AccountService {
   /// write them again while the removal runs.
   static const List<String> networkPrefKeys = [
     'fortiva_path_memory',
+    'fortiva_moved_door_held',
     'fortiva_network_history',
     'fortiva_network_salt',
     'fortiva_door_sweep_marks',

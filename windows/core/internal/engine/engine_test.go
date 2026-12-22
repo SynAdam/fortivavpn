@@ -21,6 +21,7 @@ import (
 	"time"
 
 	xlog "github.com/xtls/xray-core/common/log"
+	"github.com/xtls/xray-core/features/stats"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
@@ -397,6 +398,67 @@ func TestTheDoorReportCarriesThePenalties(t *testing.T) {
 	}
 	if want := map[int]int64{0: 0, 1: 1500}; !reflect.DeepEqual(got, want) {
 		t.Errorf("penalties by door %v, want %v", got, want)
+	}
+}
+
+// The door report says what the door in use carried down since the tunnel
+// started, the bytes another reader took from the counters included, so
+// the app can tell a door that carried data when it did not read every
+// byte itself (clients #590).
+func TestTheDoorReportCountsWhatEveryReaderTook(t *testing.T) {
+	url, addr, _ := web(t)
+	first, closeFirst := door(t, addr)
+	defer closeFirst()
+	second, closeSecond := door(t, addr)
+	defer closeSecond()
+	e := testEngine(url)
+
+	st, err := e.Connect(config.Request{Link: first, Alternates: []string{second}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st = settle(t, e, st.Seq); st.State != Connected {
+		t.Fatalf("state %s (%s: %s), want connected", st.State, st.Reason, st.Error)
+	}
+	defer e.Disconnect()
+
+	inUse := func(read map[string]any) (int, int64) {
+		t.Helper()
+		raw, _ := read["door_status"].(string)
+		var report struct {
+			InUseDown *int64 `json:"in_use_down"`
+		}
+		if err := json.Unmarshal([]byte(raw), &report); err != nil {
+			t.Fatalf("door_status %q: %v", raw, err)
+		}
+		if report.InUseDown == nil {
+			t.Fatalf("no in_use_down in %s", raw)
+		}
+		index, ok := read["door_index"].(int)
+		if !ok {
+			t.Fatalf("no door_index in %v", read)
+		}
+		return index, *report.InUseDown
+	}
+
+	index, before := inUse(e.TunnelStats())
+	// Another reader takes the counters, as the session readings do.
+	if code, err := through(t, e, "example.com", false); code != http.StatusNoContent {
+		t.Fatalf("no page through the tunnel: HTTP %d, %v", code, err)
+	}
+	run := e.running()
+	taken, ok := doorTraffic(run.inst.GetFeature(stats.ManagerType()), run.tally)
+	if !ok || taken[index].down <= 0 {
+		t.Fatalf("the other reader took %v from door %d, want bytes down", taken, index)
+	}
+	read := e.TunnelStats()
+	// What this read took itself, from every door: at most a probe's
+	// bytes, since nothing else went through the tunnel.
+	down, _ := read["bytes_down"].(int64)
+	want := before + taken[index].down
+	if again, after := inUse(read); again != index || after < want || after > want+down {
+		t.Errorf("door %d carried %d, then %d: want %d to %d, with the %d bytes the other reader took",
+			again, before, after, want, want+down, taken[index].down)
 	}
 }
 
