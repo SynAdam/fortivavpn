@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
@@ -88,6 +89,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // The signature checks run on an isolate of their own (SealSignatures in
+  // lib/api/bootstrap.dart). Its answer arrives only while real time
+  // passes, which in a widget test is only inside runAsync.
+
+  /// Pump until [done], letting real time pass between frames.
+  Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 1000 && !done(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// [bootstrap] with its built-in copy already opened. Started here, not
+  /// in runAsync: a screen that awaits it later could not see it end.
+  Future<Bootstrap> restored(WidgetTester tester, {String? built}) async {
+    final b = bootstrap(built: built);
+    var done = false;
+    unawaited(b.restore().whenComplete(() => done = true));
+    await pumpUntil(tester, () => done);
+    return b;
+  }
+
   Future<QrModules?> drawn(String text) async =>
       QrModules(21, Uint8List(21 * 21));
 
@@ -96,7 +122,7 @@ void main() {
       tester,
     ) async {
       final line = await tester.runAsync(() => bigFile(nowSeconds));
-      final b = bootstrap(built: line);
+      final b = await restored(tester, built: line);
       final codes = PeerCode.split(line!);
       expect(codes.length, greaterThan(1));
       String? copied;
@@ -153,7 +179,7 @@ void main() {
             ),
           ),
         );
-        final b = bootstrap(built: old);
+        final b = await restored(tester, built: old);
 
         await open(tester, PeerShareScreen(bootstrap: b, draw: drawn));
 
@@ -195,16 +221,14 @@ void main() {
     testWidgets('the share screen numbers its steps in the language\'s '
         'digits', (tester) async {
       final line = await tester.runAsync(() => bigFile(nowSeconds));
+      final b = await restored(tester, built: line);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppDesign.darkTheme,
           localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
           locale: const Locale('fa'),
-          home: PeerShareScreen(
-            bootstrap: bootstrap(built: line),
-            draw: drawn,
-          ),
+          home: PeerShareScreen(bootstrap: b, draw: drawn),
         ),
       );
       await tester.pumpAndSettle();
@@ -222,13 +246,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final line = await tester.runAsync(() => bigFile(nowSeconds));
-      await open(
-        tester,
-        PeerShareScreen(
-          bootstrap: bootstrap(built: line),
-          draw: drawn,
-        ),
-      );
+      final b = await restored(tester, built: line);
+      await open(tester, PeerShareScreen(bootstrap: b, draw: drawn));
       final code = tester.getSize(find.byType(QrCode));
       expect(code.height, lessThanOrEqualTo(540 * 0.6));
       // A TV shows the codes and nothing to copy or send.
@@ -271,10 +290,10 @@ void main() {
 
       for (var i = 1; i < codes.length; i++) {
         await tester.tap(find.text('Photograph the next code'));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pumpAndSettle();
+        final next = i < codes.length - 1
+            ? find.text('${i + 1} of ${codes.length} codes read')
+            : find.text('Done. Tap the button to connect.');
+        await pumpUntil(tester, () => next.evaluate().isNotEmpty);
       }
 
       expect(b.file?.text, line);
@@ -323,17 +342,12 @@ void main() {
       );
 
       await tester.tap(find.text('Paste what they sent'));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      final notNewer = find.text(
+        'You already have this, or something newer. Try connecting '
+        'again, or ask another friend.',
       );
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'You already have this, or something newer. Try connecting '
-          'again, or ask another friend.',
-        ),
-        findsOneWidget,
-      );
+      await pumpUntil(tester, () => notNewer.evaluate().isNotEmpty);
+      expect(notNewer, findsOneWidget);
       expect(find.byType(PeerReceiveScreen), findsOneWidget);
     });
 
@@ -427,12 +441,10 @@ void main() {
       );
 
       await tester.tap(find.text('Photograph the next code'));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pumpAndSettle();
+      final done = find.text('Done. Tap the button to connect.');
+      await pumpUntil(tester, () => done.evaluate().isNotEmpty);
       expect(b.file?.text, line);
-      expect(find.text('Done. Tap the button to connect.'), findsOneWidget);
+      expect(done, findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(PeerReceiveScreen.savedKey), isNull);
     });

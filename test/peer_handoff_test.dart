@@ -402,6 +402,9 @@ void main() {
           payload(issuedAt: at(clock.subtract(const Duration(days: 3)))),
         ),
       );
+      // The built-in copy first: it is checked on an isolate of its own
+      // (SealSignatures), which may take longer than settle.
+      await b.restore();
 
       b.readSoon();
       await settle();

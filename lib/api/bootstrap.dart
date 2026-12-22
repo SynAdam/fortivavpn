@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
@@ -141,12 +142,10 @@ Future<Map<String, dynamic>?> openSealed(
     final body = base64Url.decode(base64Url.normalize(parts[0]));
     final signature = base64Url.decode(base64Url.normalize(parts[1]));
     final aad = utf8.encode(context);
-    final signed = await Ed25519().verify(
+    final signed = await SealSignatures.match(
       [...aad, ...body],
-      signature: Signature(
-        signature,
-        publicKey: SimplePublicKey(publicKey, type: KeyPairType.ed25519),
-      ),
+      ed25519: signature,
+      ed25519Key: publicKey,
     );
     if (!signed) return null;
     if (body.length <= 1 + nonceBytes + tagBytes || body[0] != version) {
@@ -238,16 +237,14 @@ Future<Map<String, dynamic>?> openSealedV2(
     final pair = keys[body[1]];
     if (pair == null) return null;
     final aad = utf8.encode(context);
-    final signed = [...aad, ...body];
-    final edOk = await Ed25519().verify(
-      signed,
-      signature: Signature(
-        ed25519,
-        publicKey: SimplePublicKey(pair.ed25519, type: KeyPairType.ed25519),
-      ),
+    final signed = await SealSignatures.match(
+      [...aad, ...body],
+      ed25519: ed25519,
+      ed25519Key: pair.ed25519,
+      mlDsa65: mlDsa65,
+      mlDsa65Key: pair.mlDsa65,
     );
-    if (!edOk) return null;
-    if (!MlDsa65.verify(pair.mlDsa65, signed, mlDsa65)) return null;
+    if (!signed) return null;
     final sealed = body.sublist(2 + nonceBytes);
     final plain = await AesGcm.with256bits().decrypt(
       SecretBox(
@@ -263,6 +260,54 @@ Future<Map<String, dynamic>?> openSealedV2(
   } catch (e) {
     debugPrint('openSealedV2: could not open a $context file ($e)');
     return null;
+  }
+}
+
+/// The signature checks of [openSealed] and [openSealedV2], on an isolate
+/// of their own.
+///
+/// Ed25519 (the cryptography package's) and ML-DSA-65 ([MlDsa65]) are both
+/// plain Dart that keeps the CPU busy. On Android the app's Dart runs on the
+/// main thread, so checked there they held up the screen at every launch
+/// ([Bootstrap.restore] opens the saved file and the copy built into the
+/// app) and in every keeper and notice run. Only bytes go in and only the
+/// answer comes back. Nothing is printed on that isolate, because
+/// LogPrivacy.maskAppLines is not set there.
+abstract final class SealSignatures {
+  /// The name of the isolate the checks run on.
+  static const isolateName = 'seal-signatures';
+
+  /// The name of the isolate the last check ran on. Tests check that it is
+  /// [isolateName], not their own.
+  @visibleForTesting
+  static String? lastRanOn;
+
+  /// Whether [ed25519] is the Ed25519 signature of [signed] under
+  /// [ed25519Key] and, when [mlDsa65] is given, it is the ML-DSA-65 one
+  /// under [mlDsa65Key]. Ed25519 first: ML-DSA-65 is checked only when it
+  /// passed. Throws what the checks throw.
+  static Future<bool> match(
+    List<int> signed, {
+    required List<int> ed25519,
+    required List<int> ed25519Key,
+    List<int>? mlDsa65,
+    List<int> mlDsa65Key = const [],
+  }) async {
+    final checked = await Isolate.run(() async {
+      final edOk = await Ed25519().verify(
+        signed,
+        signature: Signature(
+          ed25519,
+          publicKey: SimplePublicKey(ed25519Key, type: KeyPairType.ed25519),
+        ),
+      );
+      final ok =
+          edOk &&
+          (mlDsa65 == null || MlDsa65.verify(mlDsa65Key, signed, mlDsa65));
+      return (ok: ok, on: Isolate.current.debugName);
+    }, debugName: isolateName);
+    lastRanOn = checked.on;
+    return checked.ok;
   }
 }
 
@@ -532,6 +577,11 @@ class Bootstrap extends ChangeNotifier {
   /// [text] opened with this app's keys, or null when it does not open or
   /// is a version 1 file and this phone takes version 2 only ([v2Only]).
   Future<BootstrapFile?> _open(String text) async {
+    // Not a version 2 line ([BootstrapFile.open]), and this phone takes
+    // version 2 only: no need to check its signatures. The copy built into
+    // the app is such a line, because tool/fallback_seed.sh copies
+    // version 1.
+    if (_v2Only && '.'.allMatches(text).length != 2) return null;
     final file = await BootstrapFile.open(
       text,
       publicKey: _publicKey,

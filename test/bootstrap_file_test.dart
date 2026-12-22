@@ -422,6 +422,10 @@ void main() {
 
       b.readSoon();
       b.readSoon();
+      // The file is checked on an isolate of its own (SealSignatures).
+      for (var i = 0; i < 1000 && b.file == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       await pumpEventQueue(times: 50);
       expect(asked, 1);
       expect(b.file, isNotNull);

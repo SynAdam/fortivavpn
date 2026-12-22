@@ -145,7 +145,12 @@ void main() {
       retryGaps: const [],
     );
     await state.load();
-    await pumpEventQueue();
+    // The refresh is not awaited, and its signature checks run on an
+    // isolate of their own (SealSignatures): a few turns of the event loop
+    // are not enough for them.
+    for (var i = 0; i < 1000 && b.file == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
 
     expect(asks, 1);
     expect(b.file?.text, fresh);
