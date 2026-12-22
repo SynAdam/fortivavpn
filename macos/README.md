@@ -259,6 +259,42 @@ It also keeps each tunnel's end for the app to file at its next launch
   reports such a failure as `adapter`, as the Windows service does, and
   the app does not read it yet
   ([windows/core README](../windows/core/README.md), "Not done yet").
+- **The backup network (Psiphon).** Android connects through it when our
+  doors and the shared links all fail (`_backupOnThisDevice` in
+  `lib/core/state/connect_flow.dart`). The Mac app never does: that check
+  holds only on Android, the daemon has no `connectPsiphon` call
+  (`DesktopTunnel` answers it with `MissingPluginException`), and the
+  backend tells only Android about Psiphon (its `psiphon.on_platform`).
+  The core is the Windows one, so it takes what Windows takes
+  ([windows/core README](../windows/core/README.md), "Not done yet"), and
+  a try on a Mac. Psiphon's library is GPL-3.0, which the Mac app may
+  ship, because the app is GPL-3.0 too (`LICENSING.md`).
+- **Messages from the team as notifications.** Android phones show them as
+  notifications, also while the app is closed: a background job checks for
+  them (`NoticeJobService`), and Settings shows whether they can arrive
+  (`lib/widgets/notices_switch.dart`). The Mac app shows them only inside
+  itself, and only while it runs, which ends when its window closes. It
+  takes a notification from the app through `UNUserNotificationCenter`,
+  which asks the person once, and a check while the app is closed. That
+  check would run in the daemon next to its heartbeats, which today post
+  only to the events call.
+- **A kill switch.** While the tunnel is down, after a drop and while
+  launchd starts a killed core again, the Mac's traffic goes out over its
+  own network, because the routes and resolvers go back to the Mac's own.
+  Android points people to its own Always-on VPN with "Block connections
+  without VPN" (`lib/widgets/kill_switch_row.dart`). It takes a `pf` anchor
+  of the daemon's own that passes only the utun interface, the core's
+  connections to its doors and the local network, from connect until the
+  person presses Disconnect, and a Settings row behind the backend flag
+  Android's row has (`FeatureFlags.enableKillSwitch`). `pf` cannot tell the
+  app from the person's other programs, so the app's own calls to us while
+  the tunnel is down would go through the daemon.
+- **Reach checks while the tunnel looks stalled.** They run inside the
+  tunnel on a Mac, as on Windows, because the app's own requests go through
+  it, so a dead door reads as "offline". They need a socket call that runs
+  them on the physical network, bound to its interface as the core's own
+  connections are. The daemon does not answer `reach` yet
+  ([windows/core README](../windows/core/README.md), "Not done yet").
 
 ## What macOS cannot do that phones do
 

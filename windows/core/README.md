@@ -721,8 +721,7 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - Trying "Shutdown, sleep and sign-out" (above) on a Windows PC: after Shut
   down with Fast Startup and a start, the app must show the tunnel closed;
   after sleep, still up. A hosted runner cannot shut down or sleep.
-- Closing the window leaves the tunnel up, with no tray icon, and a second
-  copy of the app can start.
+- Closing the window leaves the tunnel up, with no tray icon.
 - The service files no end itself, so an end waits for the app's next
   launch, as on Android.
 - While the app is closed, the service does not check a tunnel that
@@ -742,3 +741,36 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   adapter refusal connected on a later try (see "When Windows refuses the
   adapter"). It needs PC numbers on which refusals come back on every try,
   and the reason passed to the app.
+- The backup network (Psiphon). Android connects through it when our doors
+  and the shared links all fail (`_backupOnThisDevice` in
+  `lib/core/state/connect_flow.dart`). The Windows app never does: that
+  check holds only on Android, the service has no `connectPsiphon` call
+  (`DesktopTunnel` answers it with `MissingPluginException`), and the
+  backend tells only Android about Psiphon (its `psiphon.on_platform`).
+  Building it takes Psiphon's `psi` package in this module, as
+  `android/core` has it (its README, "Psiphon"), a `connectPsiphon` call
+  on the pipe that starts Psiphon and sends the tunnel through Psiphon's
+  local SOCKS port, as Android's `PsiphonSession.kt` does, Windows added to
+  `_backupOnThisDevice` and to `on_platform`, and a try on a PC. Psiphon's
+  library is GPL-3.0, which the Windows build may ship, because the build
+  is GPL-3.0 too (`LICENSING.md`).
+- Messages from the team as notifications. Android phones show them as
+  notifications, also while the app is closed: a background job checks for
+  them (`NoticeJobService`), and Settings shows whether they can arrive
+  (`lib/widgets/notices_switch.dart`). The Windows app shows them only
+  inside itself, and only while it runs. Building it takes a Windows
+  notification from the app, and a check while the app is closed. That
+  check would run in the service next to its heartbeats (above), which
+  today post only to the events call.
+- A kill switch. While the tunnel is down, after a drop and while the
+  service restarts, the PC's traffic goes out over its own network. The
+  filters above are in a dynamic WFP session, so Windows removes them with
+  the tunnel. Android points people to its own Always-on VPN with "Block
+  connections without VPN" (`lib/widgets/kill_switch_row.dart`). Building
+  it takes filters of the service's own that outlive the tunnel and refuse
+  every connection outside the adapter, except the service's (its doors),
+  the app's (so it can still reach us and connect again), the local
+  network and DHCP. They hold from connect until the person presses
+  Disconnect, and go at once on that press. The app needs a Settings row
+  for it, behind the backend flag Android's row has
+  (`FeatureFlags.enableKillSwitch`).
