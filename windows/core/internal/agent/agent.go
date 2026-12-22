@@ -76,6 +76,9 @@ type Options struct {
 	// NoDataWait is how long a router out of data waits before it asks the
 	// backend again, unless the allowance resets sooner.
 	NoDataWait time.Duration
+	// BillingEvery is the least time between two asks about Premium after a
+	// fetch of the doors (readBilling). A Premium code asks at once.
+	BillingEvery time.Duration
 }
 
 func (o *Options) defaults() {
@@ -113,6 +116,8 @@ func (o *Options) defaults() {
 	set(&o.RetryMax, 5*time.Minute)
 	set(&o.ForgetFailed, 10*time.Minute)
 	set(&o.NoDataWait, 15*time.Minute)
+	// As often as the browser extension asks (BILLING_MS in browser/src/core.js).
+	set(&o.BillingEvery, time.Minute)
 	set(&o.LivenessEvery, time.Minute)
 	if o.LivenessMisses <= 0 {
 		o.LivenessMisses = 3
@@ -156,6 +161,13 @@ type Status struct {
 	PickWaits  bool       `json:"pick_waits,omitempty"`
 	// ConfigsAt is when the doors were last fetched from the backend.
 	ConfigsAt *time.Time `json:"configs_at,omitempty"`
+	// BuyOnWebsite is true when the last answer about Premium said it is on
+	// sale and the backend takes keys. The page then offers the website,
+	// which sells a key for "fortiva redeem", as the Windows and Mac apps do.
+	// PremiumUntil is when the router's Premium ends. Both are left out until
+	// an answer came, and after a call that failed.
+	BuyOnWebsite bool       `json:"buy_on_website,omitempty"`
+	PremiumUntil *time.Time `json:"premium_until,omitempty"`
 }
 
 // Agent keeps the router connected.
@@ -193,6 +205,18 @@ type Agent struct {
 	fetching chan struct{}
 	// saving keeps the writes of the memory in order.
 	saving sync.Mutex
+
+	// billing is the last answer about Premium, or nil (readBilling).
+	billing *Billing
+	// billingAt is when the last call for it began. billingQueued is true
+	// from an ask until its call begins, and billingOne holds one token while
+	// a call is under way. billingCalls counts the calls not ended yet, and
+	// life is Run's context, which they end with.
+	billingAt     time.Time
+	billingQueued bool
+	billingOne    chan struct{}
+	billingCalls  sync.WaitGroup
+	life          context.Context
 }
 
 // New returns an agent. Run starts it.
@@ -204,7 +228,8 @@ func New(o Options) *Agent {
 		failed: map[DoorKey]time.Time{},
 		wake:   make(chan struct{}, 1),
 
-		fetching: make(chan struct{}, 1),
+		fetching:   make(chan struct{}, 1),
+		billingOne: make(chan struct{}, 1),
 	}
 }
 
@@ -224,6 +249,8 @@ func (a *Agent) Status() Status {
 		}
 		st.Doors = len(a.configs.Usable())
 	}
+	st.BuyOnWebsite = a.billing.buyOnWebsite()
+	st.PremiumUntil = a.billing.until()
 	var inUse Location
 	if st.Door = a.inUse(); st.Door != nil {
 		inUse = Location{ServerID: st.Door.ServerID, Label: st.Door.Place()}
@@ -511,6 +538,8 @@ func (a *Agent) Run(ctx context.Context) error {
 	if len(a.memory.Relays) > 0 {
 		a.o.API.SetRelays(a.memory.Relays)
 	}
+	a.runContext(ctx)
+	defer a.stopBilling()
 	// A process that crashed or was killed while its tunnel was up left the
 	// lookups pointed at the tunnel. Without a tunnel they would go nowhere.
 	a.o.Hook("down")
@@ -542,6 +571,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		if !registered && !now {
 			registered = a.register(ctx) == nil
 			a.appConfig(ctx)
+			if registered {
+				a.readBilling(false)
+			}
 		}
 
 		// Doors from the backend, asked around the tunnel so it orders them
@@ -740,6 +772,7 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 	if err := a.o.Store.SaveConfigs(&c); err != nil {
 		a.o.Logf("[agent] save doors: %v", err)
 	}
+	a.readBilling(false)
 	return nil
 }
 
@@ -1153,7 +1186,8 @@ func refusedForGood(err error) bool {
 }
 
 // Redeem applies a Premium code to the router, then fetches its doors
-// again, since Premium changes them.
+// again, since Premium changes them, and asks about Premium again for the
+// day it ends.
 func (a *Agent) Redeem(ctx context.Context, code string) (map[string]any, error) {
 	var out map[string]any
 	err := a.o.API.Post(ctx, "/api/v1/devices/"+a.DeviceID()+"/billing/redeem", map[string]any{"code": code}, &out, false)
@@ -1161,6 +1195,7 @@ func (a *Agent) Redeem(ctx context.Context, code string) (map[string]any, error)
 		return nil, err
 	}
 	a.Refresh()
+	a.readBilling(true)
 	return out, nil
 }
 

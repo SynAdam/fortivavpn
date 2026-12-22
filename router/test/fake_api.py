@@ -5,8 +5,9 @@ test runs, and keeps every event the router sends in /tmp/events.jsonl and
 every call for doors in /tmp/configs.jsonl so the test can read them, and
 the device each config call names in /tmp/app_configs.jsonl. A
 second location is sent by name only, as the backend does for places the
-router may choose, and its door comes once the router picks it. Standard
-library only, so it runs in a bare Python image.
+router may choose, and its door comes once the router picks it. Its answer
+about Premium says it is on sale and keys are taken, so the router offers the
+website. Standard library only, so it runs in a bare Python image.
 
     python3 fake_api.py PORT DOOR_LINK
 """
@@ -25,6 +26,18 @@ APP_CONFIGS = "/tmp/app_configs.jsonl"
 # The location known by name, and its door: the same one under another name.
 FAR = {"server_id": 2, "country_code": "NL", "city": "Amsterdam", "label": "Fortiva NL Amsterdam"}
 FAR_LINK = LINK.split("#")[0] + "#Fortiva%20NL%20Amsterdam"
+
+# GET /devices/{id}/billing, as the backend answers a device without Premium
+# while sales are on and keys are taken.
+BILLING = {
+    "enabled": True,
+    "premium": {"active": False, "until": None},
+    "plans": [],
+    "rails": {"google_play": False, "crypto": False, "telegram": False, "codes": True, "play_restore": False},
+    "networks": [],
+    "move_limit": 3,
+    "move_window_days": 30,
+}
 
 QUOTA = {
     "unlimited": False,
@@ -53,6 +66,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(APP_CONFIGS, "a") as f:
                 f.write(json.dumps({"device_id": self.headers.get("X-Device-Id")}) + "\n")
             return self._send({"api_relays": []})
+        if self.path.startswith("/api/v1/devices/") and self.path.endswith("/billing"):
+            return self._send(BILLING)
         return self._send({"detail": "not found"}, 404)
 
     def do_POST(self):

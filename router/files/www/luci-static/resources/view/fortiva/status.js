@@ -7,9 +7,10 @@
 'require poll';
 
 // The Fortiva VPN page under Services: what the router's tunnel is doing,
-// turning it on and off, a Premium code, and the settings in
-// /etc/config/fortiva. Everything it shows comes from "fortiva status", the
-// service's own answer, so the page and the command line always agree.
+// turning it on and off, a Premium code, links to the website, and the
+// settings in /etc/config/fortiva. Everything it shows comes from "fortiva
+// status", the service's own answer, so the page and the command line always
+// agree.
 
 var STATES = {
 	starting: _('Starting'),
@@ -287,6 +288,13 @@ function countryChoices() {
 	});
 }
 
+// The website's pages the page links, in English as the page is: the one
+// that sells a Premium key (the Windows and Mac apps' "Buy on the website"),
+// support, and the privacy policy.
+var PREMIUM_PAGE = 'https://fortivavpn.com/premium';
+var SUPPORT_PAGE = 'https://fortivavpn.com/support';
+var PRIVACY_PAGE = 'https://fortivavpn.com/privacy';
+
 function readStatus() {
 	return L.resolveDefault(fs.exec_direct('/usr/bin/fortiva', [ 'status' ], 'json'), null);
 }
@@ -302,11 +310,30 @@ function bytes(n) {
 	return (i > 1 ? n.toFixed(1) : Math.round(n)) + ' ' + units[i];
 }
 
+// The language of the page's dates. The page is in English only, so its
+// dates are too, whatever the browser's language.
+var DATE_LANG = 'en';
+
 function when(iso) {
 	if (!iso)
 		return '-';
 	var d = new Date(iso);
-	return isNaN(d) ? '-' : d.toLocaleString();
+	return isNaN(d) ? '-' : d.toLocaleString(DATE_LANG);
+}
+
+// A day as the apps write it: the month's name, the day and the year. ''
+// for no date.
+function day(iso) {
+	var d = new Date(iso || '');
+	return isNaN(d) ? '' : d.toLocaleDateString(DATE_LANG, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+// A link to one of the website's pages, opened in a new tab.
+function siteLink(href, text, cls) {
+	var attrs = { 'href': href, 'target': '_blank', 'rel': 'noopener' };
+	if (cls)
+		attrs['class'] = cls;
+	return E('a', attrs, [ text ]);
 }
 
 function row(label, value) {
@@ -360,7 +387,9 @@ function statusRows(st) {
 	var q = st.quota;
 	if (q) {
 		if (q.unlimited) {
-			rows.push(row(_('Data'), _('Unlimited (Premium)')));
+			// The app's words (premiumActiveUntil) when Premium has an end.
+			var until = day(st.premium_until);
+			rows.push(row(_('Data'), until ? _('Unlimited data until %s').format(until) : _('Unlimited (Premium)')));
 		} else {
 			rows.push(row(_('Data left today'), bytes(q.remaining_bytes) + ' / ' + bytes(q.limit_bytes)));
 			if (q.resets_at)
@@ -436,6 +465,11 @@ return view.extend({
 			button.disabled = !st;
 			button.dataset.on = off ? '1' : '0';
 		}
+		// The website sells a key only while the backend says Premium is on
+		// sale and takes keys.
+		var buy = document.getElementById('fortiva-buy');
+		if (buy)
+			buy.style.display = st && st.buy_on_website === true ? '' : 'none';
 		this.paintLocations(st);
 	},
 
@@ -520,7 +554,16 @@ return view.extend({
 			]),
 			E('h3', {}, [ _('Premium') ]),
 			E('p', {}, [ _('A Premium code from Fortiva works on this router the same way it works on a phone.') ]),
-			E('div', {}, [ codeInput, ' ', codeButton ])
+			E('div', {}, [ codeInput, ' ', codeButton ]),
+			// The app's button and the line under it (premiumBuyOnWebsite,
+			// premiumBuyOnWebsiteHint).
+			E('div', { 'id': 'fortiva-buy', 'style': 'display:none' }, [
+				E('p', {}, [ siteLink(PREMIUM_PAGE, _('Buy on the website'), 'btn cbi-button cbi-button-positive') ]),
+				E('p', {}, [ _('Pay on our website to get a Premium key, then enter it here.') ])
+			]),
+			E('h3', {}, [ _('Help') ]),
+			E('p', {}, [ siteLink(SUPPORT_PAGE, _('Support')) ]),
+			E('p', {}, [ siteLink(PRIVACY_PAGE, _('Privacy Policy')) ])
 		]);
 
 		var m = new form.Map('fortiva', _('Fortiva VPN'),

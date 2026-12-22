@@ -472,7 +472,17 @@ type backend struct {
 	// call carried.
 	eventAnswers []int
 	batches      []int
+	// billing is the answer to GET /devices/{id}/billing, or nil for a 404.
+	// A Premium code makes it say Premium until redeemedUntil. While
+	// holdBilling is set, those calls wait until it is closed before they
+	// answer, and billingHeld counts the ones waiting.
+	billing     map[string]any
+	holdBilling chan struct{}
+	billingHeld atomic.Int32
 }
+
+// redeemedUntil is the day the fake backend's Premium ends after a code.
+const redeemedUntil = "2027-01-30T10:00:00Z"
 
 func (b *backend) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -546,7 +556,32 @@ func (b *backend) handler(t *testing.T) http.Handler {
 		case strings.HasSuffix(r.URL.Path, "/billing/redeem"):
 			b.redeemed = append(b.redeemed, body["code"].(string))
 			b.quota = Quota{Unlimited: true}
+			if b.billing != nil {
+				b.billing["premium"] = map[string]any{"active": true, "until": redeemedUntil}
+			}
 			_, _ = io.WriteString(w, `{"premium":true}`)
+		case strings.HasSuffix(r.URL.Path, "/billing"):
+			// The answer is what was true when the call came, so a call
+			// held past a Premium code still answers from before it.
+			var answer []byte
+			if b.billing != nil {
+				answer, _ = json.Marshal(b.billing)
+			}
+			if hold := b.holdBilling; hold != nil {
+				b.billingHeld.Add(1)
+				b.mu.Unlock()
+				select {
+				case <-hold:
+				case <-r.Context().Done():
+				}
+				b.mu.Lock()
+				b.billingHeld.Add(-1)
+			}
+			if answer == nil {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write(answer)
 		default:
 			http.NotFound(w, r)
 		}

@@ -8,9 +8,10 @@
 #
 # The client fetches a page; the test passes when the fetch works, the
 # router reports "connected" and the door counted the client's traffic.
-# Then it checks what happens around that: choosing a location, turning it
-# off and on, a restart, a WAN that loses its default route, IPv6 turned off, a guest
-# zone, and a kill while the tunnel is up.
+# Then it checks what happens around that: the status's offer of the
+# website, choosing a location, turning it off and on, a restart, a WAN that
+# loses its default route, IPv6 turned off, a guest zone, and a kill while
+# the tunnel is up.
 #
 # The router never reaches Fortiva's backend: /etc/fortiva/api names the
 # fake one before the package is installed. It never reaches GitHub either:
@@ -196,6 +197,16 @@ docker exec $p-client wget -q -T 20 -O /dev/null https://www.gstatic.com/generat
 after=$(docker exec $p-door sh -c 'wc -l < /tmp/access.log')
 [[ "$after" -gt "$before" ]] || die "the door saw none of the client's traffic"
 docker exec $p-door grep -q "gstatic.com" /tmp/access.log || die "the client's site is not in the door's log"
+
+log "the status offers the website, as the backend sells keys"
+# The router asks about Premium after it registers, beside the connect.
+for _ in $(seq 1 20); do
+  st=$(docker exec $p-router fortiva status 2>/dev/null || true)
+  grep -q '"buy_on_website": true' <<< "$st" && break
+  sleep 1
+done
+grep -q '"buy_on_website": true' <<< "$st" || die "fortiva status has no buy_on_website"
+grep -q '"premium_until"' <<< "$st" && die "fortiva status names an end for a router without Premium"
 
 log "choosing a location"
 picked() { docker exec $p-router fortiva location | sed -n 's/^  "picked": \([0-9]*\).*/\1/p'; }

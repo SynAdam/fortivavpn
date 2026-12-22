@@ -3,7 +3,8 @@
 Fortiva on an OpenWrt router. Every device behind the router, phones,
 laptops, TVs and game consoles included, connects through Fortiva without
 an app of its own. A page under Services in LuCI turns it on and off, shows
-the allowance, chooses the location and takes a Premium code.
+the allowance, chooses the location, takes a Premium code, offers the
+website's Premium page, and links support and the privacy policy.
 
 ## What a router needs
 
@@ -62,6 +63,16 @@ fortiva uninstall       # take Fortiva off the router
 The LuCI page shows the location in use, and a list to choose another one
 when there are at least two. The choice is the router's, for every device
 behind it, and it survives a restart.
+
+Its Premium part takes a key. While the backend sells Premium and takes
+keys, it also shows "Buy on the website", a link to
+https://fortivavpn.com/premium, which sells a key, with the app's line
+"Pay on our website to get a Premium key, then enter it here.", as the
+Windows and Mac apps do. A router with Premium that ends on a date shows
+"Unlimited data until <date>" in its Data row, the app's words. A Help part
+links https://fortivavpn.com/support and the privacy policy,
+https://fortivavpn.com/privacy. `fortiva status` says the same in
+`buy_on_website` and `premium_until`.
 
 On or off survives a restart. Settings are in `/etc/config/fortiva`:
 `enabled` (start with the router), `dns_through_tunnel` and `dns` (where
@@ -126,6 +137,19 @@ It holds two parts.
   minutes in a row. The last doors are saved, so a router that restarts
   while the backend is out of reach still connects. Calls to the backend go
   direct first, then through the API relays, as the app's calls do.
+
+  The agent reads its billing state from the backend
+  (`GET /devices/{id}/billing`, the call the app's Premium screen makes)
+  after it registers, after each fetch of the doors at most once a minute,
+  and at once after a Premium code. The call goes like the others, in the
+  background, so a connect never waits for it, and one call runs at a time.
+  The router keeps three things of the answer, in memory only and never on
+  the flash: whether Premium is on sale (`enabled`), whether the backend
+  takes keys (`rails.codes`), and when its own Premium ends
+  (`premium.until`). The status says `buy_on_website` when the first two
+  are true, as the Windows and Mac apps then show "Buy on the website", and
+  `premium_until` (RFC 3339) while Premium is on and has an end. Until an
+  answer comes, and after a call that fails, it says neither.
 
   Choosing a location (`SetLocation` in `internal/agent/agent.go`) saves the
   server's number with the saved doors. When that server's doors are here,
@@ -257,12 +281,17 @@ router/test/upgrade.sh
 The Go tests run the agent against real doors in the process and a fake
 backend: the door order, the search, the standby doors, the relays' pins,
 saved doors when the backend is out of reach, a used-up allowance, pausing,
-a Premium code and choosing a location.
+a Premium code, choosing a location, and the billing state: what the status
+says for each answer and for a call that fails, the ask after a Premium
+code, and a call that hangs while the router connects.
 
 `node --test router/test/status_page.test.mjs` runs the LuCI page's script
 with a stand-in for LuCI, and checks the list of locations: what it shows,
 what a choice calls, the text when the location's doors did not come, and a
-page opened while they are asked for. It needs Node and nothing else.
+page opened while they are asked for. It also checks that "Buy on the
+website" shows only with `buy_on_website`, the line with the day Premium
+ends, and the support and privacy links, against the app's English words.
+It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend
 (`test/fake_api.py`), a door (an Xray binary for the Docker host's
@@ -271,6 +300,7 @@ processor, built from `android/core/.src/xray-core` with
 is the router. It installs with `install.sh`, waits for the router to
 connect, and checks that the device's page went through the door, that
 the lookups went to the tunnel, that a guest zone may forward to it, that
+`fortiva status` offers the website when the backend sells keys, that
 choosing a location the backend only named fetches its doors and moves the
 router there, that a refused one leaves the connection alone, that
 turning it off takes the routes and the lookups back, that it reconnects
@@ -314,7 +344,8 @@ them.
   door. `test/e2e.sh` does not turn it on yet, and nobody has tried it on
   OpenWrt.
 - The LuCI page is in English only. It can take all 18 languages through
-  LuCI's own translation files.
+  LuCI's own translation files. Until then its links open the website's
+  English pages, where the apps open the page in their own language.
 - Trying `direct_country` on a router. The Go tests start the core with
   every country's lists on the data the router reads for it, unpacked as
   the router unpacks them; `test/e2e.sh` does not set it. The memory the
@@ -330,6 +361,9 @@ them.
   links in every protocol. Building the configuration without it would
   make it much smaller.
 - OpenWrt 25's apk packages. `install.sh` installs there without one.
+- The app's support chat, with its notice about the assistant before the
+  first question and its contact button. Until then the LuCI page links
+  the website's support page.
 - A first-run notice on the LuCI page, as the apps have, that says in
   plain words what the router sends, links the privacy policy and has one
   Continue button.

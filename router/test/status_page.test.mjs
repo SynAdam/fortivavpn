@@ -1,6 +1,7 @@
 // Runs the LuCI page (status.js) with a small stand-in for LuCI and the
 // document, and checks the list of locations: what it offers, how it names
-// them, and what it does when someone chooses one.
+// them, and what it does when someone chooses one. Then the Premium part and
+// the links to the website.
 //
 //   node --test router/test/status_page.test.mjs
 
@@ -9,8 +10,26 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const source = readFileSync(new URL('../files/www/luci-static/resources/view/fortiva/status.js', import.meta.url), 'utf8');
-// What the app says for a location that does not load, which the page says too.
-const PLACE_UNAVAILABLE = JSON.parse(readFileSync(new URL('../../lib/l10n/app_en.arb', import.meta.url), 'utf8')).myServersPlaceUnavailable;
+// The app's English words, which the page uses too.
+const APP = JSON.parse(readFileSync(new URL('../../lib/l10n/app_en.arb', import.meta.url), 'utf8'));
+// What the app says for a location that does not load.
+const PLACE_UNAVAILABLE = APP.myServersPlaceUnavailable;
+
+// LuCI's own String.prototype.format (cbi.js), for the %s the page uses.
+String.prototype.format ??= function (...args) {
+  return this.replace(/%s/g, () => String(args.shift()));
+};
+
+// The page opens in a browser whose language is Persian, so a date the page
+// writes in the browser's language shows up as Persian.
+class BrowserDate extends Date {
+  toLocaleString(lang = 'fa-IR', options) {
+    return super.toLocaleString(lang, options);
+  }
+  toLocaleDateString(lang = 'fa-IR', options) {
+    return super.toLocaleDateString(lang, options);
+  }
+}
 
 class Node {
   constructor(tag, attrs = {}, children = []) {
@@ -40,6 +59,11 @@ class Node {
       if (got) return got;
     }
     return null;
+  }
+  // Every node of the tag under this one, this one included.
+  all(tag) {
+    const below = this.children.flatMap((c) => (c instanceof Node ? c.all(tag) : []));
+    return this.tag === tag ? [this, ...below] : below;
   }
   // A list holds one of its options, as a browser's does.
   get value() {
@@ -80,6 +104,7 @@ async function page(status, answer = { ok: true }) {
     E: (tag, attrs, children) => new Node(tag, attrs, children),
     _: (s) => s,
     document: { getElementById: (id) => root.find(id) },
+    Date: BrowserDate,
   };
   const view = new Function(...Object.keys(globals), source)(...Object.values(globals));
   root.appendChild(await view.render(await view.load()));
@@ -89,6 +114,9 @@ async function page(status, answer = { ok: true }) {
   p.waits = root.find('fortiva-location-waits');
   p.button = p.box.children[1].children[2];
   p.table = root.find('fortiva-status');
+  p.buy = root.find('fortiva-buy');
+  p.links = () => root.all('a').map((a) => ({ href: a.href, target: a.target, rel: a.rel, text: a.textContent }));
+  p.data = () => p.table.children.map((r) => r.textContent).find((t) => t.startsWith('Data'));
   p.options = () => p.select.children.map((o) => `${o.value} ${o.textContent}`);
   p.choose = (value) => {
     p.select.value = value;
@@ -188,4 +216,53 @@ test('a page opened while the doors are asked for shows that, and then what came
   assert.equal(p.waits.style.display, '');
   assert.equal(p.button.disabled, false);
   assert.doesNotMatch(p.button.className, /spinning/);
+});
+
+test('the website is offered only when the status says Premium is sold there', async () => {
+  const buy = { href: 'https://fortivavpn.com/premium', target: '_blank', rel: 'noopener', text: APP.premiumBuyOnWebsite };
+  for (const status of [null, CONNECTED, { ...CONNECTED, buy_on_website: false }]) {
+    const p = await page(status);
+    assert.equal(p.buy.style.display, 'none', JSON.stringify(status));
+  }
+  const p = await page({ ...CONNECTED, buy_on_website: true });
+  assert.equal(p.buy.style.display, '');
+  assert.deepEqual(p.buy.all('a').map((a) => ({ href: a.href, target: a.target, rel: a.rel, text: a.textContent })), [buy]);
+  assert.equal(p.buy.children[1].textContent, APP.premiumBuyOnWebsiteHint);
+  // It goes when a later status says sales stopped.
+  p.status = CONNECTED;
+  await p.poll();
+  assert.equal(p.buy.style.display, 'none');
+});
+
+test('the data line names the day Premium ends', async () => {
+  const until = '2027-03-01T08:30:00Z';
+  // In English like the rest of the page, though the browser is Persian.
+  const shown = new Date(until).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
+  const unlimited = { ...CONNECTED, quota: { unlimited: true } };
+  let p = await page({ ...unlimited, premium_until: until });
+  assert.equal(p.data(), 'Data' + APP.premiumActiveUntil.replace('{date}', shown));
+  p = await page(unlimited);
+  assert.equal(p.data(), 'DataUnlimited (Premium)');
+  p = await page({ ...unlimited, premium_until: 'not a date' });
+  assert.equal(p.data(), 'DataUnlimited (Premium)');
+  // A router without Premium sees its allowance, with or without an end.
+  p = await page({ ...CONNECTED, quota: { unlimited: false, remaining_bytes: 1 << 30, limit_bytes: 1 << 30 }, premium_until: until });
+  assert.equal(p.data(), 'Data left today1.0 GB / 1.0 GB');
+});
+
+test('the time the data resets is in English too', async () => {
+  const at = '2027-03-01T20:30:00Z';
+  const p = await page({ ...CONNECTED, quota: { unlimited: false, remaining_bytes: 1 << 30, limit_bytes: 1 << 30, resets_at: at } });
+  const resets = p.table.children.map((r) => r.textContent).find((t) => t.startsWith('Data resets'));
+  assert.equal(resets, 'Data resets' + new Date(at).toLocaleString('en'));
+});
+
+test('the page links support and the privacy policy', async () => {
+  for (const status of [null, CONNECTED]) {
+    const links = (await page(status)).links();
+    assert.deepEqual(links.filter((a) => a.href !== 'https://fortivavpn.com/premium'), [
+      { href: 'https://fortivavpn.com/support', target: '_blank', rel: 'noopener', text: APP.supportTitle },
+      { href: 'https://fortivavpn.com/privacy', target: '_blank', rel: 'noopener', text: APP.privacyPolicy },
+    ]);
+  }
 });
