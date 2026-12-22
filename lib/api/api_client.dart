@@ -176,6 +176,8 @@ class ApiClient {
       _newDirect = (() => directClient(timeout: ApiConfig.timeout)),
       _tunnelFor = ((socks) => tunnelClient(socks, timeout: ApiConfig.timeout)),
       _relayFor = ((relay) => relayClient(relay, timeout: ApiConfig.timeout)),
+      _relayInTunnelFor = ((relay) =>
+          relayClient(relay, timeout: ApiConfig.timeout, lookUpAddress: false)),
       _tunnelRelayFor = ((socks, relay) =>
           tunnelRelayClient(socks, relay, timeout: ApiConfig.timeout)),
       // The relays forward to our own backend, so a build pointed at a
@@ -188,6 +190,8 @@ class ApiClient {
       _tunnelSocks = null,
       _onCommunity = null,
       _relaysOnCommunity = null,
+      _appInTunnel = null,
+      _ios = Platform.isIOS,
       _freshConnections = null,
       _now = DateTime.now;
 
@@ -202,6 +206,8 @@ class ApiClient {
     Future<LocalSocks?> Function()? tunnelSocks,
     Future<bool?> Function()? tunnelOnCommunity,
     bool Function()? relaysOnCommunity,
+    bool Function()? appTrafficInTunnel,
+    bool ios = false,
     DateTime Function()? now,
     Future<void> Function(ApiRelay relay)? relayWorked,
     Future<void> Function(ApiRelay relay)? relayFailed,
@@ -211,6 +217,7 @@ class ApiClient {
        _newDirect = (() => directFresh ?? direct),
        _tunnelFor = tunnel ?? ((_) => direct),
        _relayFor = relay ?? ((_) => direct),
+       _relayInTunnelFor = relay ?? ((_) => direct),
        _tunnelRelayFor = tunnelRelay ?? ((_, _) => direct),
        _relays = relays ?? (() async => const []),
        _relayWorked = relayWorked ?? ((_) async {}),
@@ -218,6 +225,8 @@ class ApiClient {
        _tunnelSocks = tunnelSocks,
        _onCommunity = tunnelOnCommunity,
        _relaysOnCommunity = relaysOnCommunity ?? (() => false),
+       _appInTunnel = appTrafficInTunnel ?? (() => false),
+       _ios = ios,
        _freshConnections = freshConnections,
        _now = now ?? DateTime.now;
 
@@ -244,6 +253,14 @@ class ApiClient {
   /// the server's operator cannot tell the phone runs this app. The direct
   /// route leaves outside the tunnel and stays.
   static bool relaysOnCommunity = false;
+
+  /// Whether this app's own calls go into the tunnel now. On iOS, Windows
+  /// and macOS they do while a tunnel is up, and so does a relay dialled by
+  /// address: a try on it then says nothing about the phone's own network.
+  /// Android leaves this app out of its own tunnel ([tunnelSocks] is the
+  /// way in there), so there it is always false. Set by VpnService. Null,
+  /// as in tests and the engines that run with no screen, means false.
+  static bool Function()? appTrafficInTunnel;
 
   /// Told about every try of every call, on every route, when it ends. Set
   /// at startup by DeliveryLog.install. Called synchronously and never
@@ -323,6 +340,10 @@ class ApiClient {
   Future<bool>? _freshRead;
   final http.Client Function(LocalSocks socks) _tunnelFor;
   final http.Client Function(ApiRelay relay) _relayFor;
+
+  /// A relay's client while this app's calls go into the tunnel. It dials
+  /// the relay's address as it is (relayClient).
+  final http.Client Function(ApiRelay relay) _relayInTunnelFor;
   final http.Client Function(LocalSocks socks, ApiRelay relay) _tunnelRelayFor;
   final Future<List<ApiRelay>> Function() _relays;
   final Future<void> Function(ApiRelay relay) _relayWorked;
@@ -330,6 +351,11 @@ class ApiClient {
   final Future<LocalSocks?> Function()? _tunnelSocks;
   final Future<bool?> Function()? _onCommunity;
   final bool Function()? _relaysOnCommunity;
+  final bool Function()? _appInTunnel;
+
+  /// Whether this is iOS, whose core refuses every IPv6 connection inside
+  /// the tunnel.
+  final bool _ios;
   final DateTime Function() _now;
 
   final Map<LocalSocks, http.Client> _tunnelClients = {};
@@ -346,6 +372,12 @@ class ApiClient {
   /// [preferOthersFor] the relays inside it go before it, and a call does
   /// not wait out the tunnel's timeout every time.
   DateTime? _tunnelExitFailedAt;
+
+  /// The relays' clients while this app's calls go into the tunnel
+  /// ([appTrafficInTunnel]). Kept apart from [_relayClients], so a
+  /// connection the tunnel carried is not used on the phone's own network
+  /// once the tunnel is down.
+  final Map<ApiRelay, http.Client> _relayInTunnelClients = {};
 
   /// GET request. [fallback] false keeps the call on the phone's own
   /// network, for a call whose answer depends on the route it took.
@@ -516,6 +548,12 @@ class ApiClient {
   /// left out: a relay that is down, or that this exit cannot reach, must
   /// not end the call while another relay would answer.
   ///
+  /// While this app's own calls go into the tunnel ([appTrafficInTunnel]),
+  /// so do the relays dialled by address: they come as relays through the
+  /// tunnel, and how they do counts for nothing on the phone's own network.
+  /// On iOS the relays at an IPv6 address are left out then, because its
+  /// core refuses every IPv6 connection inside the tunnel.
+  ///
   /// A generator that runs only as far as the call has asked. When the
   /// phone's own network goes first, the other routes are worked out only
   /// once it has failed, so a call that network carries never waits for
@@ -554,8 +592,13 @@ class ApiClient {
         // relays inside it.
         if (exitFailedLately && !relaysOnly) others.add(_Route.tunnel(socks));
       }
+      final appInTunnel = (_appInTunnel ?? appTrafficInTunnel)?.call() ?? false;
       for (final relay in relays) {
-        others.add(_Route.relay(relay));
+        if (!appInTunnel) {
+          others.add(_Route.relay(relay));
+        } else if (!_ios || !_onIpv6(relay)) {
+          others.add(_Route.relayInTunnel(relay));
+        }
       }
     } catch (e) {
       debugPrint('ApiClient: could not read the relays ($e)');
@@ -584,6 +627,12 @@ class ApiClient {
     }
   }
 
+  /// Whether [relay] is dialled at an IPv6 address.
+  static bool _onIpv6(ApiRelay relay) {
+    final host = Uri.tryParse(relay.url)?.host ?? '';
+    return InternetAddress.tryParse(host)?.type == InternetAddressType.IPv6;
+  }
+
   /// Closes the clients made for an earlier start of the tunnel, whose
   /// credentials the core no longer takes, when [socks] is a new one.
   void _useTunnel(LocalSocks socks) {
@@ -605,11 +654,14 @@ class ApiClient {
   ///
   /// Through the tunnel the call reaches the backend from our own exit
   /// server, so a body that says how it travelled has to say so. A relay
-  /// passes the phone's own address on, so the phone's answer stands.
+  /// dialled on the phone's own network passes the phone's own address on,
+  /// so the phone's answer stands.
   static String? _encode(_Route route, Map<String, dynamic>? body) {
     if (body == null) return null;
     final throughTunnel =
-        route.kind == _RouteKind.tunnel || route.kind == _RouteKind.tunnelRelay;
+        route.kind == _RouteKind.tunnel ||
+        route.kind == _RouteKind.tunnelRelay ||
+        route.kind == _RouteKind.relayInTunnel;
     final sent = throughTunnel && body.containsKey('via_tunnel')
         ? {...body, 'via_tunnel': true}
         : body;
@@ -858,6 +910,13 @@ class ApiClient {
         _relayClients.putIfAbsent(route.relay!, () => _relayFor(route.relay!)),
         route.relay!.url,
       ),
+      _RouteKind.relayInTunnel => (
+        _relayInTunnelClients.putIfAbsent(
+          route.relay!,
+          () => _relayInTunnelFor(route.relay!),
+        ),
+        route.relay!.url,
+      ),
     };
   }
 
@@ -924,7 +983,10 @@ class ApiClient {
   }
 }
 
-enum _RouteKind { direct, tunnel, tunnelRelay, relay }
+/// [relayInTunnel] is a relay dialled by address while this app's own
+/// calls go into the tunnel (ApiClient.appTrafficInTunnel), so the tunnel
+/// carries it, as it does [tunnelRelay] through the SOCKS port.
+enum _RouteKind { direct, tunnel, tunnelRelay, relay, relayInTunnel }
 
 /// One way a call can reach the backend.
 class _Route {
@@ -937,6 +999,8 @@ class _Route {
       _Route._(_RouteKind.relay, relay: relay);
   factory _Route.tunnelRelay(LocalSocks socks, ApiRelay relay) =>
       _Route._(_RouteKind.tunnelRelay, socks: socks, relay: relay);
+  factory _Route.relayInTunnel(ApiRelay relay) =>
+      _Route._(_RouteKind.relayInTunnel, relay: relay);
 
   final _RouteKind kind;
   final LocalSocks? socks;
@@ -945,7 +1009,8 @@ class _Route {
   String get name => switch (kind) {
     _RouteKind.direct => 'the direct route',
     _RouteKind.tunnel => 'the tunnel',
-    _RouteKind.tunnelRelay => 'relay ${relay!.url} through the tunnel',
+    _RouteKind.tunnelRelay ||
+    _RouteKind.relayInTunnel => 'relay ${relay!.url} through the tunnel',
     _RouteKind.relay => 'relay ${relay!.url}',
   };
 
@@ -954,7 +1019,9 @@ class _Route {
     _RouteKind.direct => 'direct',
     // Through the tunnel: the backend sees the tunnel's exit, as it does
     // for the tunnel route, so the delivery log files it the same way.
-    _RouteKind.tunnel || _RouteKind.tunnelRelay => 'tunnel',
+    _RouteKind.tunnel ||
+    _RouteKind.tunnelRelay ||
+    _RouteKind.relayInTunnel => 'tunnel',
     _RouteKind.relay => relayLabel(relay!),
   };
 }

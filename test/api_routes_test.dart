@@ -671,6 +671,104 @@ void main() {
       expect(r.body, 'relayed /api/v1/app/config');
       c.close();
     });
+
+    // On a network with only IPv6, iOS reaches an IPv4 address at the
+    // address a lookup makes for it (NAT64). Dart dials an address as it
+    // is, with no lookup, so on iOS the relay client looks it up first.
+    group('with the lookup on, as on iOS', () {
+      late List<String> looked;
+
+      setUp(() => looked = []);
+
+      http.Client client(
+        String url,
+        Future<List<InternetAddress>> Function() answer, {
+        String pin = _testPin,
+        bool lookUp = true,
+      }) => relayClient(
+        ApiRelay(url: url, pin: pin),
+        timeout: const Duration(seconds: 5),
+        lookUpAddress: lookUp,
+        lookup: (host) {
+          looked.add(host);
+          return answer();
+        },
+      );
+
+      test(
+        'an IPv4 relay is dialled at the address the lookup gives',
+        () async {
+          // A documentation address nothing answers on: only the lookup's
+          // answer reaches the test server.
+          final url = 'https://192.0.2.10:${server.port}';
+          final c = client(url, () async => [InternetAddress.loopbackIPv4]);
+
+          final r = await c.get(Uri.parse('$url/api/v1/app/config'));
+
+          expect(r.body, 'relayed /api/v1/app/config');
+          expect(looked, ['192.0.2.10']);
+          c.close();
+        },
+      );
+
+      test('the pin still decides at the address the lookup gives', () async {
+        final url = 'https://192.0.2.10:${server.port}';
+        final c = client(
+          url,
+          () async => [InternetAddress.loopbackIPv4],
+          pin: 'f' * 64,
+        );
+
+        await expectLater(
+          c.get(Uri.parse('$url/api/v1/app/config')),
+          throwsA(
+            anyOf(isA<HandshakeException>(), isA<http.ClientException>()),
+          ),
+        );
+        c.close();
+      });
+
+      test('the address is dialled as it is when the lookup fails or gives '
+          'none', () async {
+        final url = 'https://127.0.0.1:${server.port}';
+        for (final answer in <Future<List<InternetAddress>> Function()>[
+          () async => throw const SocketException('lookup failed'),
+          () async => const [],
+        ]) {
+          final c = client(url, answer);
+
+          final r = await c.get(Uri.parse('$url/api/v1/app/config'));
+
+          expect(r.body, 'relayed /api/v1/app/config');
+          c.close();
+        }
+        expect(looked, ['127.0.0.1', '127.0.0.1']);
+      });
+
+      test('a relay at an IPv6 address is not looked up', () async {
+        final url = 'https://[::1]:${server.port}';
+        final c = client(url, () async => [InternetAddress.loopbackIPv4]);
+
+        await c
+            .get(Uri.parse('$url/api/v1/app/config'))
+            .then((_) {}, onError: (_) {});
+
+        expect(looked, isEmpty);
+        c.close();
+      });
+
+      test('with the lookup off, as for a relay dialled into the tunnel, the '
+          'address is dialled as it is', () async {
+        final url = 'https://127.0.0.1:${server.port}';
+        final c = client(url, () async => const [], lookUp: false);
+
+        final r = await c.get(Uri.parse('$url/api/v1/app/config'));
+
+        expect(r.body, 'relayed /api/v1/app/config');
+        expect(looked, isEmpty);
+        c.close();
+      });
+    });
   });
 
   group('SOCKS5', () {

@@ -560,13 +560,32 @@ const relayServerName = 'www.samsung.com';
 /// relay, so the client never uses a proxy: with one set in the
 /// environment, HttpClient would send its CONNECT request to the relay
 /// inside the finished handshake, and the relay would refuse it.
-http.Client relayClient(ApiRelay relay, {required Duration timeout}) {
+///
+/// [lookUpAddress] says whether an IPv4 address is looked up before it is
+/// dialled ([_relayDialAddress]); null means on iOS. A relay dialled into
+/// the tunnel passes false: a lookup could give an IPv6 address there,
+/// which the iOS core refuses inside the tunnel. [lookup] is for tests.
+http.Client relayClient(
+  ApiRelay relay, {
+  required Duration timeout,
+  bool? lookUpAddress,
+  @visibleForTesting
+  Future<List<InternetAddress>> Function(String host)? lookup,
+}) {
   final context = SecurityContext(withTrustedRoots: false);
+  final looksUp = lookUpAddress ?? Platform.isIOS;
   final client = HttpClient()
     ..connectionTimeout = timeout
     ..findProxy = ((_) => 'DIRECT')
     ..connectionFactory = (uri, _, _) async {
-      final task = await Socket.startConnect(uri.host, uri.port);
+      final Object host = looksUp
+          ? await _relayDialAddress(
+              uri.host,
+              wait: timeout,
+              lookup: lookup ?? InternetAddress.lookup,
+            )
+          : uri.host;
+      final task = await Socket.startConnect(host, uri.port);
       final ready = task.socket.then((socket) async {
         try {
           return await SecureSocket.secure(
@@ -583,6 +602,32 @@ http.Client relayClient(ApiRelay relay, {required Duration timeout}) {
       return ConnectionTask.fromSocket(ready, task.cancel);
     };
   return IOClient(client);
+}
+
+/// Where iOS dials a relay at [host]: for an IPv4 address, the first
+/// address [lookup] gives for it, and otherwise [host] as it is.
+///
+/// Dart dials an IPv4 address as it is, with no lookup. On a network with
+/// only IPv6, iOS makes the address that reaches it there in a lookup
+/// (NAT64), so without one the relay fails at once. When the lookup fails,
+/// gives nothing, or takes longer than [wait], the address is dialled as
+/// it is. [wait] is the lookup's own, because the connection timeout
+/// starts only once the connection factory has returned.
+Future<Object> _relayDialAddress(
+  String host, {
+  required Duration wait,
+  required Future<List<InternetAddress>> Function(String host) lookup,
+}) async {
+  if (InternetAddress.tryParse(host)?.type != InternetAddressType.IPv4) {
+    return host;
+  }
+  try {
+    final found = await lookup(host).timeout(wait);
+    if (found.isNotEmpty) return found.first;
+  } catch (e) {
+    debugPrint('ApiRelays: could not look up a relay address ($e)');
+  }
+  return host;
 }
 
 /// A client that sends every request to [relay] through the SOCKS port of

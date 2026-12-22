@@ -492,6 +492,9 @@ class VpnService extends ChangeNotifier {
     // up: with none, nothing listens there.
     ApiClient.tunnelSocks = () async =>
         Platform.isAndroid && isConnected ? await _localSocks() : null;
+    // Elsewhere this app's own calls go into the tunnel while it is up, and
+    // a relay try then says nothing about the phone's own network.
+    ApiClient.appTrafficInTunnel = () => !Platform.isAndroid && isConnected;
     // And where that tunnel goes: while it goes through a community
     // server, the backend can keep our API host off it (ApiClient
     // relaysOnCommunity).
