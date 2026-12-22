@@ -220,12 +220,17 @@ app, with the tunnel service from `windows/core/` in it.
 
 Each release is built from its tagged commit with Flutter 3.47.9:
 
-- The Google Play bundle: `flutter build appbundle --release`.
+- The Google Play bundle:
+  `flutter build appbundle --release --split-debug-info=<folder>`.
 - The APK on the [Releases](../../releases) page, fortivavpn.com and the
   Telegram channel, for 32-bit and 64-bit ARM phones:
-  `flutter build apk --release --target-platform android-arm,android-arm64`.
+  `flutter build apk --release --target-platform android-arm,android-arm64 --split-debug-info=<folder>`.
 - The Lite APK, a smaller download for 32-bit ARM that also runs on most
-  64-bit phones: `flutter build apk --release --target-platform android-arm`.
+  64-bit phones:
+  `flutter build apk --release --target-platform android-arm --split-debug-info=<folder>`.
+
+`--split-debug-info` writes the Dart debug information to that folder instead
+of into the app.
 
 A build from this source is not the same file as ours. A few addresses and
 keys are not published (see [What this repository is](#what-this-repository-is)),
