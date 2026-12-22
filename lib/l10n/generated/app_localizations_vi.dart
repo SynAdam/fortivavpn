@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2105,6 +2104,274 @@ class SVi extends S {
   String premiumOfferSave(int percent) {
     return 'Tiết kiệm $percent%';
   }
+
+  @override
+  String premiumTermMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'tháng',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumTermDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ngày',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferPercentOff(int percent) {
+    return 'Giảm $percent%';
+  }
+
+  @override
+  String premiumOfferEnds(String date) {
+    return 'Ưu đãi kết thúc vào $date';
+  }
+
+  @override
+  String premiumCostsDays(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Giá Premium là $price mỗi $count ngày.',
+      one: 'Giá Premium là $price mỗi ngày.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsWeeks(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Giá Premium là $price mỗi $count tuần.',
+      one: 'Giá Premium là $price mỗi tuần.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Giá Premium là $price mỗi $count tháng.',
+      one: 'Giá Premium là $price mỗi tháng.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsYears(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Giá Premium là $price mỗi $count năm.',
+      one: 'Giá Premium là $price mỗi năm.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Chỉ $count ngày đầu',
+      one: 'Chỉ ngày đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Chỉ $count tuần đầu',
+      one: 'Chỉ tuần đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Chỉ $count tháng đầu',
+      one: 'Chỉ tháng đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Chỉ $count năm đầu',
+      one: 'Chỉ năm đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumPerMonth(String price) {
+    return '$price/tháng';
+  }
+
+  @override
+  String get premiumLowestPerMonth => 'Giá mỗi tháng thấp nhất';
+
+  @override
+  String premiumLessThanMonthly(int percent) {
+    return 'Rẻ hơn $percent% so với trả theo tháng';
+  }
+
+  @override
+  String premiumStepFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ngày đầu tiên',
+      one: 'Ngày đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tuần đầu tiên',
+      one: 'Tuần đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tháng đầu tiên',
+      one: 'Tháng đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count năm đầu tiên',
+      one: 'Năm đầu tiên',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepAfterMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sau đó, mỗi $count tháng',
+      one: 'Sau đó, mỗi tháng',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepAfterYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sau đó, mỗi $count năm',
+      one: 'Sau đó, mỗi năm',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get premiumStepUntilCancel => 'Cho đến khi bạn hủy';
+
+  @override
+  String premiumBuyTerm(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Mua $count tháng với giá $price',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBuyFor(String price) {
+    return 'Mua với giá $price';
+  }
+
+  @override
+  String get premiumBuyFreeTrial => 'Bắt đầu dùng thử miễn phí';
+
+  @override
+  String premiumThenRenewsMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sau đó $price mỗi $count tháng. Tự động gia hạn.',
+      one: 'Sau đó $price mỗi tháng. Tự động gia hạn.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumThenRenewsYears(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sau đó $price mỗi $count năm. Tự động gia hạn.',
+      one: 'Sau đó $price mỗi năm. Tự động gia hạn.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBarRenewsMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Gia hạn mỗi $count tháng.',
+      one: 'Gia hạn mỗi tháng.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBarRenewsYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Gia hạn mỗi $count năm.',
+      one: 'Gia hạn mỗi năm.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get premiumCancelAnytime => 'Hủy bất cứ lúc nào trên Google Play.';
+
+  @override
+  String get premiumLoadingPrices => 'Đang tải giá';
 
   @override
   String get premiumPlayCancelNote =>

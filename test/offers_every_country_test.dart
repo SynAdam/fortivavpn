@@ -12,6 +12,7 @@ import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/screens/premium_picker.dart';
 import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:fortiva_vpn/services/tunnel_channels.dart';
@@ -350,9 +351,10 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.text('Choose a plan'), findsOneWidget);
-        expect(find.text('EUR 4,99'), findsOneWidget);
-        expect(find.text('Buy'), findsOneWidget);
+        expect(find.byType(PremiumTermChips), findsOneWidget);
+        // On the plan's chip and in its panel.
+        expect(find.text('EUR 4,99'), findsNWidgets(2));
+        expect(find.text('Buy for EUR 4,99'), findsOneWidget);
         expect(find.text('Enter a code'), findsOneWidget);
         expect(placeCalls, 0);
       });
@@ -372,7 +374,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Enter a code'), findsOneWidget);
-        expect(find.text('Buy'), findsNothing);
+        expect(find.byKey(PremiumBuyButton.buttonKey), findsNothing);
         expect(placeCalls, 0);
       });
     }

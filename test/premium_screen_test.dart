@@ -11,6 +11,7 @@ import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/screens/premium_picker.dart';
 import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:http/http.dart' as http;
@@ -279,6 +280,14 @@ void _tall(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// The numbers on the plans' chips, in the order shown.
+List<String> _chipCounts(WidgetTester tester) => [
+  for (final w in tester.widgetList<Text>(
+    find.byKey(PremiumTermChipKeys.count),
+  ))
+    w.data!,
+];
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -295,9 +304,13 @@ void main() {
       await tester.pumpWidget(_app(billing, const PremiumScreen()));
       await tester.pump();
 
-      expect(find.text('30 days of unlimited data'), findsOneWidget);
-      expect(find.text('EUR 4,99'), findsOneWidget);
-      expect(find.text('Buy'), findsOneWidget);
+      // Play gives no period for this product, so the chip has the
+      // backend's length.
+      expect(_chipCounts(tester), ['30']);
+      expect(find.text('days'), findsOneWidget);
+      // On the chip and in the panel.
+      expect(find.text('EUR 4,99'), findsNWidgets(2));
+      expect(find.text('Buy for EUR 4,99'), findsOneWidget);
       expect(find.text('Restore purchases'), findsOneWidget);
       expect(find.text('Enter a code'), findsOneWidget);
     });
@@ -312,8 +325,8 @@ void main() {
       await tester.pumpWidget(_app(billing, const PremiumScreen()));
       await tester.pump();
 
-      expect(find.text('EUR 4,99'), findsOneWidget);
-      expect(find.text('Buy'), findsOneWidget);
+      expect(find.text('EUR 4,99'), findsNWidgets(2));
+      expect(find.text('Buy for EUR 4,99'), findsOneWidget);
       expect(find.text('Enter a code'), findsOneWidget);
       expect(find.text(_needsPlayVersion), findsNothing);
       _expectNoOtherWayToPay();
@@ -362,20 +375,35 @@ void main() {
       await tester.pumpWidget(_app(billing, const PremiumScreen()));
       await tester.pump();
 
+      // The shortest plan is selected: its panel, its Buy and the line
+      // under Buy.
+      expect(_chipCounts(tester), ['1', '12']);
       expect(
         find.text('Billed every month. Renews automatically until you cancel.'),
         findsOneWidget,
       );
+      expect(find.text('Buy 1 month for EUR 4,99'), findsOneWidget);
+      expect(
+        find.text('Renews every month. Cancel anytime in Google Play.'),
+        findsOneWidget,
+      );
+      // Each price once on its chip, and the selected one in the panel.
+      expect(find.text('EUR 4,99'), findsNWidgets(2));
+      expect(find.text('EUR 39,99'), findsOneWidget);
+      // Not a pass that ends after a number of days.
+      expect(find.textContaining('days'), findsNothing);
+
+      await tester.tap(find.text('12'));
+      await tester.pumpAndSettle();
       expect(
         find.text('Billed every year. Renews automatically until you cancel.'),
         findsOneWidget,
       );
-      expect(find.text('EUR 4,99'), findsOneWidget);
-      expect(find.text('EUR 39,99'), findsOneWidget);
-      expect(find.text('Buy'), findsNWidgets(2));
-      // Not a pass that ends after a number of days.
-      expect(find.textContaining('days'), findsNothing);
-      expect(find.text('Unlimited data'), findsNWidgets(2));
+      expect(find.text('Buy 12 months for EUR 39,99'), findsOneWidget);
+      expect(
+        find.text('Renews every year. Cancel anytime in Google Play.'),
+        findsOneWidget,
+      );
       expect(
         find.text(
           'You can cancel anytime in Google Play. Premium stays on until '
@@ -421,11 +449,13 @@ void main() {
       await tester.pumpWidget(_app(billing, const PremiumScreen()));
       await tester.pump();
 
-      expect(find.text('30 days of unlimited data'), findsOneWidget);
+      // No period from Play: the chip has the backend's days.
+      expect(_chipCounts(tester), ['30']);
       expect(
         find.text('Renews automatically until you cancel.'),
         findsOneWidget,
       );
+      expect(find.text('Buy for EUR 4,99'), findsOneWidget);
     });
 
     testWidgets('the plan this phone is on reads Current plan, and the other '
@@ -572,9 +602,15 @@ void main() {
       WidgetTester tester,
       PlayIntro intro, {
       String locale = 'en',
+      bool showSavings = false,
     }) async {
       final billing = _FixedBilling(
-        _playInfo(),
+        BillingInfo(
+          enabled: true,
+          plans: const [_plan, _yearPlan],
+          rails: const Rails(googlePlay: true, codes: true),
+          showSavings: showSavings,
+        ),
         products: [offered(intro), _subscriptions.last],
         play: _IdlePlay(),
       );
@@ -593,21 +629,28 @@ void main() {
         const PlayIntro(price: 'EUR 0,99', billingPeriod: 'P1M'),
       );
 
-      expect(find.text('EUR 0,99'), findsOneWidget);
-      expect(find.text('for the first month'), findsOneWidget);
+      // On the chip, in the panel and in the timeline.
+      expect(find.text('EUR 0,99'), findsNWidgets(3));
+      expect(find.text('First month only'), findsOneWidget);
+      expect(find.text('First month'), findsOneWidget);
+      expect(find.text('After that, every month'), findsOneWidget);
+      expect(find.text('Until you cancel'), findsOneWidget);
       expect(
         find.text(
-          'After that, EUR 4,99. Billed every month. Renews automatically '
-          'until you cancel.',
+          'Then EUR 4,99 every month. Renews automatically. '
+          'Cancel anytime in Google Play.',
         ),
         findsOneWidget,
       );
-      // The plan's own price is not shown as a second big price.
-      expect(find.text('EUR 4,99'), findsNothing);
-      expect(find.textContaining('Save'), findsNothing);
+      expect(find.text('Buy 1 month for EUR 0,99'), findsOneWidget);
+      // The plan's own price only in the timeline: with the savings switch
+      // off nothing is struck through and no percent shows.
+      expect(find.text('EUR 4,99'), findsOneWidget);
+      expect(find.byKey(PremiumPricePanel.struckKey), findsNothing);
+      expect(find.textContaining('% off'), findsNothing);
       // The yearly plan has no offer and reads as before.
       expect(find.text('EUR 39,99'), findsOneWidget);
-      expect(find.text('Buy'), findsNWidgets(2));
+      expect(find.byKey(PremiumBuyButton.buttonKey), findsOneWidget);
     });
 
     testWidgets('a free trial reads Free, for Play\'s number of days', (
@@ -619,9 +662,20 @@ void main() {
         const PlayIntro(price: 'Free', billingPeriod: 'P7D', free: true),
       );
 
-      expect(find.text('Free'), findsOneWidget);
-      expect(find.text('for the first 7 days'), findsOneWidget);
-      expect(find.textContaining('After that, EUR 4,99.'), findsOneWidget);
+      // On the chip, as the panel's price and in the timeline.
+      expect(find.text('Free'), findsNWidgets(3));
+      expect(find.text('First 7 days only'), findsOneWidget);
+      expect(find.text('First 7 days'), findsOneWidget);
+      expect(find.text('After that, every month'), findsOneWidget);
+      expect(find.text('Start free trial'), findsOneWidget);
+      expect(
+        find.text(
+          'Then EUR 4,99 every month. Renews automatically. '
+          'Cancel anytime in Google Play.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('% off'), findsNothing);
     });
 
     testWidgets('several months at the first price', (tester) async {
@@ -631,23 +685,38 @@ void main() {
         const PlayIntro(price: 'EUR 1,99', billingPeriod: 'P1M', cycles: 3),
       );
 
-      expect(find.text('for the first 3 months'), findsOneWidget);
+      expect(find.text('First 3 months only'), findsOneWidget);
+      expect(find.text('First 3 months'), findsOneWidget);
+      // The first price repeats each month.
+      expect(find.text('EUR 1,99 per month'), findsOneWidget);
+      // Play charges one month's price first.
+      expect(find.text('Buy 1 month for EUR 1,99'), findsOneWidget);
     });
 
-    testWidgets('the saving shows only when the offer carries it', (
-      tester,
-    ) async {
+    testWidgets('the saving shows only when the offer carries it and the '
+        'backend\'s savings switch is on', (tester) async {
       _tall(tester);
+      const intro = PlayIntro(
+        price: 'EUR 0,99',
+        billingPeriod: 'P1M',
+        savingsPercent: 80,
+      );
+      await show(tester, intro, showSavings: true);
+      // On the chip's tab and in the panel's badge, always with its word.
+      expect(find.text('80% off'), findsNWidgets(2));
+      expect(find.byKey(PremiumPricePanel.struckKey), findsOneWidget);
+
+      await show(tester, intro);
+      expect(find.textContaining('80'), findsNothing);
+      expect(find.byKey(PremiumPricePanel.struckKey), findsNothing);
+
       await show(
         tester,
-        const PlayIntro(
-          price: 'EUR 0,99',
-          billingPeriod: 'P1M',
-          savingsPercent: 80,
-        ),
+        const PlayIntro(price: 'EUR 0,99', billingPeriod: 'P1M'),
+        showSavings: true,
       );
-
-      expect(find.text('Save 80%'), findsOneWidget);
+      expect(find.textContaining('% off'), findsNothing);
+      expect(find.byKey(PremiumPricePanel.struckKey), findsNothing);
     });
 
     testWidgets('in Persian, with Persian digits in the app\'s own words and '
@@ -662,12 +731,27 @@ void main() {
           savingsPercent: 80,
         ),
         locale: 'fa',
+        showSavings: true,
       );
 
-      expect(find.text('EUR 0,99'), findsOneWidget);
-      expect(find.text('برای ۲ ماه اول'), findsOneWidget);
-      expect(find.text('۸۰٪ صرفه‌جویی'), findsOneWidget);
-      expect(find.textContaining('بعد از آن EUR 4,99.'), findsOneWidget);
+      // Play's prices as Play wrote them, left to right.
+      final price = find.byKey(PremiumPricePanel.priceKey);
+      expect(tester.widget<Text>(price).data, 'EUR 0,99');
+      expect(
+        tester
+            .widget<Directionality>(
+              find
+                  .ancestor(of: price, matching: find.byType(Directionality))
+                  .first,
+            )
+            .textDirection,
+        TextDirection.ltr,
+      );
+      // The app's own numbers in Persian digits.
+      expect(_chipCounts(tester), ['۱', '۱۲']);
+      expect(find.textContaining('۲'), findsWidgets);
+      expect(find.textContaining('2'), findsNothing);
+      expect(find.textContaining('80'), findsNothing);
     });
   });
 
@@ -1172,6 +1256,7 @@ void main() {
     testWidgets('says under the plans that the free plan keeps working', (
       tester,
     ) async {
+      _tall(tester);
       await tester.pumpWidget(
         _app(
           _FixedBilling(_info(), products: _playProducts, play: _IdlePlay()),
@@ -1183,7 +1268,9 @@ void main() {
       expect(line, findsOneWidget);
       expect(
         tester.getTopLeft(line).dy,
-        greaterThan(tester.getTopLeft(find.text('Buy')).dy),
+        greaterThan(
+          tester.getBottomLeft(find.byKey(PremiumPricePanel.panelKey)).dy,
+        ),
       );
     });
 
@@ -1340,8 +1427,9 @@ void main() {
           ),
         );
 
-    testWidgets('Play\'s price reads left to right at the start of its '
-        'card, with Buy at the end, in Persian', (tester) async {
+    testWidgets('in Persian the chips run from the right, and Play\'s '
+        'prices read left to right', (tester) async {
+      _tall(tester);
       final billing = _FixedBilling(
         _playInfo(),
         products: _subscriptions,
@@ -1349,7 +1437,14 @@ void main() {
       );
       await tester.pumpWidget(themed(billing, locale: 'fa'));
       await tester.pump();
-      final price = find.text('EUR 4,99');
+      final one = find.text('۱');
+      final twelve = find.text('۱۲');
+      // The shortest plan at the right, where a right to left page starts.
+      expect(
+        tester.getRect(one).left,
+        greaterThan(tester.getRect(twelve).right),
+      );
+      final price = find.byKey(PremiumPricePanel.priceKey);
       expect(
         tester
             .widget<Directionality>(
@@ -1360,22 +1455,10 @@ void main() {
             .textDirection,
         TextDirection.ltr,
       );
-      final buy = find
-          .ancestor(
-            of: find.text('خرید'),
-            matching: find.byWidgetPredicate((w) => w is FilledButton),
-          )
-          .first;
-      // Right to left: the price at the right, Buy left of it.
-      expect(
-        tester.getRect(price).left,
-        greaterThan(tester.getRect(buy).right),
-      );
     });
 
-    testWidgets('every Buy is a full tap target in the app theme', (
-      tester,
-    ) async {
+    testWidgets('Buy is one full-width button, solid brand behind white '
+        'text, at least 56 high', (tester) async {
       final billing = _FixedBilling(
         _playInfo(),
         products: _subscriptions,
@@ -1383,17 +1466,27 @@ void main() {
       );
       await tester.pumpWidget(themed(billing));
       await tester.pump();
-      final buys = find.ancestor(
-        of: find.text('Buy'),
-        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      final buy = find.byKey(PremiumBuyButton.buttonKey);
+      expect(buy, findsOneWidget);
+      expect(tester.getSize(buy).height, greaterThanOrEqualTo(56));
+      // The page is 800 wide with 16 on each side.
+      expect(tester.getSize(buy).width, closeTo(800 - 32, 0.5));
+      final style = tester.widget<FilledButton>(buy).style!;
+      expect(style.backgroundColor!.resolve({}), AppDesign.brand);
+      expect(style.foregroundColor!.resolve({}), AppDesign.onBrand);
+      // No gradient behind its words.
+      expect(
+        find.descendant(
+          of: buy,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).gradient != null,
+          ),
+        ),
+        findsNothing,
       );
-      expect(buys, findsNWidgets(2));
-      for (final e in buys.evaluate()) {
-        expect(
-          tester.getSize(find.byWidget(e.widget)).height,
-          greaterThanOrEqualTo(48),
-        );
-      }
     });
 
     testWidgets('the offer leads with the shield, and a Premium device with '
@@ -1411,7 +1504,7 @@ void main() {
       expect(find.byType(Image), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Get unlimited data')).dy,
-        lessThan(tester.getTopLeft(find.text('Choose a plan')).dy),
+        lessThan(tester.getTopLeft(find.byType(PremiumTermChips)).dy),
       );
 
       await tester.pumpWidget(
@@ -1430,7 +1523,7 @@ void main() {
       expect(find.text('Get unlimited data'), findsNothing);
       expect(
         tester.getTopLeft(find.text('Premium is on')).dy,
-        lessThan(tester.getTopLeft(find.text('Choose a plan')).dy),
+        lessThan(tester.getTopLeft(find.byType(PremiumTermChips)).dy),
       );
     });
 
@@ -1486,8 +1579,8 @@ void main() {
       );
     });
 
-    testWidgets('the spinner in Buy follows only a purchase started from '
-        'that Buy', (tester) async {
+    testWidgets('during a purchase Buy spins and keeps its words, a second '
+        'tap buys nothing, and the selection is locked', (tester) async {
       final billing = _FlowBilling(
         _playInfo(),
         products: _subscriptions,
@@ -1495,150 +1588,36 @@ void main() {
       );
       await tester.pumpWidget(themed(billing));
       await tester.pump();
-      final spinners = find.descendant(
-        of: find.byWidgetPredicate((w) => w is FilledButton),
+      final buy = find.byKey(PremiumBuyButton.buttonKey);
+      final spinner = find.descendant(
+        of: buy,
         matching: find.byType(CircularProgressIndicator),
       );
+      expect(spinner, findsNothing);
 
-      await tester.tap(find.text('Buy').first);
+      await tester.tap(buy);
       await tester.pump();
       expect(billing.bought, ['unlimited_30d']);
-      expect(spinners, findsOneWidget);
-      // Enabled while Play's sheet is open, and a second tap buys nothing.
-      final buy = find.ancestor(
-        of: spinners,
-        matching: find.byWidgetPredicate((w) => w is FilledButton),
-      );
+      expect(spinner, findsOneWidget);
+      expect(find.text('Buy 1 month for EUR 4,99'), findsOneWidget);
+      // Enabled while Play's sheet is open, so a TV remote keeps its
+      // focus, and a second tap buys nothing.
       expect(tester.widget<FilledButton>(buy).onPressed, isNotNull);
       await tester.tap(buy);
       await tester.pump();
       expect(billing.bought, ['unlimited_30d']);
+      // The plan being bought stays selected. (The spinner never
+      // settles, so the test waits out the cross-fade.)
+      await tester.tap(find.text('12'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Buy 1 month for EUR 4,99'), findsOneWidget);
 
-      // Play's flow ends, then a purchase found later is confirmed: no
-      // Buy tapped here, so no Buy spins.
       billing.setBusy(false);
       await tester.pump();
-      expect(spinners, findsNothing);
-      billing.setBusy(true);
-      await tester.pump();
-      expect(spinners, findsNothing);
-    });
-
-    group('Play\'s price', () {
-      Future<void> pumpCard(
-        WidgetTester tester, {
-        required double width,
-        required double scale,
-        String price = 'EUR 39,99',
-        String title = 'Unlimited data',
-        String locale = 'en',
-      }) async {
-        tester.view.physicalSize = Size(width, 900);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: Locale(locale),
-            localizationsDelegates: S.localizationsDelegates,
-            supportedLocales: S.supportedLocales,
-            theme: appThemeFor(Locale(locale)),
-            home: MediaQuery(
-              data: MediaQueryData(
-                size: Size(width, 900),
-                textScaler: TextScaler.linear(scale),
-              ),
-              child: Scaffold(
-                body: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    PremiumPlanCard(
-                      title: title,
-                      prices: [price],
-                      note: 'Billed every year.',
-                      action: FilledButton(
-                        onPressed: () {},
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(104, 52),
-                        ),
-                        child: const Text('Buy'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      }
-
-      double oneLine(double scale) {
-        final style = AppDesign.textTheme.headlineSmall!;
-        return style.fontSize! * (style.height ?? 1.2) * scale;
-      }
-
-      Finder buy() => find.ancestor(
-        of: find.text('Buy'),
-        matching: find.byWidgetPredicate((w) => w is FilledButton),
-      );
-
-      testWidgets('sits beside Buy where both fit on one line', (tester) async {
-        await pumpCard(tester, width: 412, scale: 1);
-        final price = tester.getRect(find.text('EUR 39,99'));
-        expect(price.height, lessThan(oneLine(1) * 1.5));
-        final button = tester.getRect(buy());
-        expect(button.left, greaterThan(price.right));
-        expect(button.top, lessThan(price.bottom));
-      });
-
-      for (final (width, scale) in [(320.0, 1.3), (360.0, 2.0)]) {
-        testWidgets('stays on one line over a full width Buy where it '
-            'does not fit beside it ($width at $scale)', (tester) async {
-          await pumpCard(tester, width: width, scale: scale);
-          final price = tester.getRect(find.text('EUR 39,99'));
-          expect(price.height, lessThan(oneLine(scale) * 1.5));
-          final button = tester.getRect(buy());
-          expect(button.top, greaterThanOrEqualTo(price.bottom));
-          // The card's inside: the list's 16, the card's 1dp edge and its
-          // own 16, on each side.
-          expect(button.width, closeTo(width - 66, 0.5));
-          expect(button.height, greaterThanOrEqualTo(52));
-          expect(tester.takeException(), isNull);
-        });
-      }
-
-      testWidgets('goes over Buy where the title\'s longest word would not '
-          'fit beside it', (tester) async {
-        // The test font draws each letter as a square of the font size:
-        // the price fits beside Buy here, the title's one long word does
-        // not.
-        await pumpCard(
-          tester,
-          width: 360,
-          scale: 1,
-          price: 'EUR 4,99',
-          title: 'Unlimiteddata',
-        );
-        final title = tester.getRect(find.text('Unlimiteddata'));
-        final style = AppDesign.textTheme.titleMedium!;
-        expect(
-          title.height,
-          lessThan(style.fontSize! * (style.height ?? 1.2) * 1.5),
-        );
-        expect(
-          tester.getRect(buy()).top,
-          greaterThanOrEqualTo(tester.getRect(find.text('EUR 4,99')).bottom),
-        );
-      });
-
-      testWidgets('starts at the right in Persian, over a full width Buy', (
-        tester,
-      ) async {
-        await pumpCard(tester, width: 320, scale: 1.3, locale: 'fa');
-        final price = tester.getRect(find.text('EUR 39,99'));
-        final button = tester.getRect(buy());
-        expect(price.right, closeTo(button.right, 0.5));
-        expect(button.top, greaterThanOrEqualTo(price.bottom));
-      });
+      expect(spinner, findsNothing);
+      await tester.tap(find.text('12'));
+      await tester.pumpAndSettle();
+      expect(find.text('Buy 12 months for EUR 39,99'), findsOneWidget);
     });
   });
 }

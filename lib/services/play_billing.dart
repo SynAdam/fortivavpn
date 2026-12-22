@@ -16,6 +16,8 @@ class PlayProduct {
     this.billingPeriod,
     this.intro,
     this.details,
+    this.priceMicros,
+    this.currencyCode,
   });
 
   final String productId;
@@ -27,6 +29,14 @@ class PlayProduct {
   /// currency: what each period costs once any [intro] is over. Shown as
   /// is: the app never writes a price of its own.
   final String price;
+
+  /// [price] in millionths of a unit of the currency, as Play gives it
+  /// (priceAmountMicros), or null when Play gave none. Only for sums the
+  /// screen works out, such as a price per month (see PlayPriceFormat).
+  final int? priceMicros;
+
+  /// [price]'s currency, ISO 4217 as Play gives it, or null.
+  final String? currencyCode;
 
   /// The first price Play gives this user before [price], from an offer
   /// on the base plan, or null when there is none for them.
@@ -60,19 +70,22 @@ class PlayIntro {
     this.cycles = 1,
     this.free = false,
     this.savingsPercent,
+    this.priceMicros,
+    this.currencyCode,
   });
 
   /// The tag an offer needs in Play Console before the app shows it.
   static const appTag = 'in-app';
 
-  /// The tag that lets the app say how much less each period of the offer
-  /// costs ("Save 50%"). Put it on an offer only once the plan's own price
-  /// has been the price for at least 30 days: the EU counts a saving from
-  /// the lowest price of the 30 days before it.
-  static const savingsTag = 'show-savings';
-
   /// The price of each period of the offer, as Play formats it.
   final String price;
+
+  /// [price] in millionths of a unit of the currency, as Play gives it, or
+  /// null when Play gave none.
+  final int? priceMicros;
+
+  /// [price]'s currency, ISO 4217 as Play gives it, or null.
+  final String? currencyCode;
 
   /// How long each period of the offer is, in ISO 8601 as Play gives it.
   final String billingPeriod;
@@ -84,9 +97,15 @@ class PlayIntro {
   final bool free;
 
   /// How much less each period of the offer costs than a period of the
-  /// plan, in whole percent rounded down, or null when the offer does not
-  /// carry [savingsTag], is free, or bills by a different period than the
-  /// plan.
+  /// plan, in whole percent rounded down from Play's micros, or null when
+  /// the offer is free, bills by a different period than the plan, or
+  /// saves less than 1%.
+  ///
+  /// The Premium screen shows it only while the backend's savings switch
+  /// is on (BillingState.showSavings), which alone decides. Play's
+  /// `show-savings` offer tag plays no part. Apps 2.6.0 to 2.8.0 read that
+  /// tag and show "Save N%" when it is there, with no backend switch, so
+  /// the tag stays off the offers in Play Console.
   final int? savingsPercent;
 
   /// The whole offer: [cycles] periods of [billingPeriod], or null when
@@ -112,6 +131,15 @@ class PlayPeriod {
 
   final int count;
   final PlayPeriodUnit unit;
+
+  /// How many months the period is, or null for one in days or weeks. A
+  /// year is twelve months: a change of unit, not a number of the
+  /// service's.
+  int? get months => switch (unit) {
+    PlayPeriodUnit.month => count,
+    PlayPeriodUnit.year => count * DateTime.monthsPerYear,
+    PlayPeriodUnit.day || PlayPeriodUnit.week => null,
+  };
 
   /// About how many days the period lasts, to compare two periods: a month
   /// counts as 30 days and a year as 365.
@@ -259,7 +287,16 @@ class GooglePlayBilling implements PlayBilling {
     for (final d in all) {
       final index = d.subscriptionIndex;
       if (index == null) {
-        out.add(PlayProduct(productId: d.id, price: d.price, details: d));
+        final once = d.productDetails.oneTimePurchaseOfferDetails;
+        out.add(
+          PlayProduct(
+            productId: d.id,
+            price: d.price,
+            details: d,
+            priceMicros: once?.priceAmountMicros,
+            currencyCode: once?.priceCurrencyCode,
+          ),
+        );
         continue;
       }
       final base = _offerOf(d);
@@ -300,6 +337,8 @@ class GooglePlayBilling implements PlayBilling {
           billingPeriod: phase?.billingPeriod,
           intro: intro,
           details: chosen ?? d,
+          priceMicros: phase?.priceAmountMicros,
+          currencyCode: phase?.priceCurrencyCode,
         ),
       );
     }
@@ -352,10 +391,10 @@ class GooglePlayBilling implements PlayBilling {
     }
     final cycles = first.billingCycleCount < 1 ? 1 : first.billingCycleCount;
     final free = first.priceAmountMicros == 0;
+    // Worked out for every offer the app keeps. Whether the page shows it
+    // is the backend's savings switch alone (PlayIntro.savingsPercent).
     int? savings;
-    if (!free &&
-        offer.offerTags.contains(PlayIntro.savingsTag) &&
-        first.billingPeriod == plan.billingPeriod) {
+    if (!free && first.billingPeriod == plan.billingPeriod) {
       final percent =
           (plan.priceAmountMicros - first.priceAmountMicros) *
           100 ~/
@@ -368,6 +407,8 @@ class GooglePlayBilling implements PlayBilling {
       cycles: cycles,
       free: free,
       savingsPercent: savings,
+      priceMicros: first.priceAmountMicros,
+      currencyCode: first.priceCurrencyCode,
     );
   }
 

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1995,6 +1994,274 @@ class SJa extends S {
   String premiumOfferSave(int percent) {
     return '$percent% お得';
   }
+
+  @override
+  String premiumTermMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'か月',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumTermDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '日間',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferPercentOff(int percent) {
+    return '$percent%オフ';
+  }
+
+  @override
+  String premiumOfferEnds(String date) {
+    return '$dateまで';
+  }
+
+  @override
+  String premiumCostsDays(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'プレミアムの料金は $count 日ごとに $price です。',
+      one: 'プレミアムの料金は毎日 $price です。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsWeeks(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'プレミアムの料金は $count 週間ごとに $price です。',
+      one: 'プレミアムの料金は毎週 $price です。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'プレミアムの料金は $count か月ごとに $price です。',
+      one: 'プレミアムの料金は月額 $price です。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsYears(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'プレミアムの料金は $count 年ごとに $price です。',
+      one: 'プレミアムの料金は年額 $price です。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 日間のみ',
+      one: '初日のみ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 週間のみ',
+      one: '最初の週のみ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count か月のみ',
+      one: '初月のみ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 年間のみ',
+      one: '初年度のみ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumPerMonth(String price) {
+    return '月あたり $price';
+  }
+
+  @override
+  String get premiumLowestPerMonth => '月あたり最安';
+
+  @override
+  String premiumLessThanMonthly(int percent) {
+    return '毎月払いより $percent% お得';
+  }
+
+  @override
+  String premiumStepFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 日間',
+      one: '初日',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 週間',
+      one: '最初の週',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count か月',
+      one: '初月',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '最初の $count 年間',
+      one: '初年度',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepAfterMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'その後は $count か月ごと',
+      one: 'その後は毎月',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepAfterYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'その後は $count 年ごと',
+      one: 'その後は毎年',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get premiumStepUntilCancel => '解約するまで';
+
+  @override
+  String premiumBuyTerm(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count か月分を $price で購入',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBuyFor(String price) {
+    return '$price で購入';
+  }
+
+  @override
+  String get premiumBuyFreeTrial => '無料トライアルを開始';
+
+  @override
+  String premiumThenRenewsMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'その後は $count か月ごとに $price。自動的に更新されます。',
+      one: 'その後は毎月 $price。自動的に更新されます。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumThenRenewsYears(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'その後は $count 年ごとに $price。自動的に更新されます。',
+      one: 'その後は毎年 $price。自動的に更新されます。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBarRenewsMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count か月ごとに更新されます。',
+      one: '毎月更新されます。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBarRenewsYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 年ごとに更新されます。',
+      one: '毎年更新されます。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get premiumCancelAnytime => 'Google Play でいつでも解約できます。';
+
+  @override
+  String get premiumLoadingPrices => '価格を読み込み中';
 
   @override
   String get premiumPlayCancelNote =>

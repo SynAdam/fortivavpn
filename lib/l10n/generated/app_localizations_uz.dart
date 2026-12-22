@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2136,6 +2135,275 @@ class SUz extends S {
   String premiumOfferSave(int percent) {
     return '$percent% tejang';
   }
+
+  @override
+  String premiumTermMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'oy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumTermDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'kun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferPercentOff(int percent) {
+    return '$percent% chegirma';
+  }
+
+  @override
+  String premiumOfferEnds(String date) {
+    return 'Taklif $date gacha amal qiladi';
+  }
+
+  @override
+  String premiumCostsDays(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Premium narxi har $count kunda $price.',
+      one: 'Premium narxi kuniga $price.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsWeeks(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Premium narxi har $count haftada $price.',
+      one: 'Premium narxi haftasiga $price.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Premium narxi har $count oyda $price.',
+      one: 'Premium narxi oyiga $price.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumCostsYears(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Premium narxi har $count yilda $price.',
+      one: 'Premium narxi yiliga $price.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Faqat dastlabki $count kun',
+      one: 'Faqat birinchi kun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Faqat dastlabki $count hafta',
+      one: 'Faqat birinchi hafta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Faqat dastlabki $count oy',
+      one: 'Faqat birinchi oy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumOfferOnlyYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Faqat dastlabki $count yil',
+      one: 'Faqat birinchi yil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumPerMonth(String price) {
+    return 'Oyiga $price';
+  }
+
+  @override
+  String get premiumLowestPerMonth => 'Eng arzon oylik narx';
+
+  @override
+  String premiumLessThanMonthly(int percent) {
+    return 'Har oy toʻlashdan $percent% arzon';
+  }
+
+  @override
+  String premiumStepFirstDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dastlabki $count kun',
+      one: 'Birinchi kun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dastlabki $count hafta',
+      one: 'Birinchi hafta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dastlabki $count oy',
+      one: 'Birinchi oy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepFirstYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Dastlabki $count yil',
+      one: 'Birinchi yil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepAfterMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keyin har $count oyda',
+      one: 'Keyin har oy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumStepAfterYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keyin har $count yilda',
+      one: 'Keyin har yili',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get premiumStepUntilCancel => 'Bekor qilmaguningizcha';
+
+  @override
+  String premiumBuyTerm(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count oy uchun $price toʻlash',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBuyFor(String price) {
+    return '$price toʻlash';
+  }
+
+  @override
+  String get premiumBuyFreeTrial => 'Bepul sinovni boshlash';
+
+  @override
+  String premiumThenRenewsMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keyin har $count oyda $price. Avtomatik uzaytiriladi.',
+      one: 'Keyin har oy $price. Avtomatik uzaytiriladi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumThenRenewsYears(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keyin har $count yilda $price. Avtomatik uzaytiriladi.',
+      one: 'Keyin har yili $price. Avtomatik uzaytiriladi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBarRenewsMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Har $count oyda uzaytiriladi.',
+      one: 'Har oy uzaytiriladi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String premiumBarRenewsYears(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Har $count yilda uzaytiriladi.',
+      one: 'Har yili uzaytiriladi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get premiumCancelAnytime =>
+      'Google Play orqali istalgan vaqtda bekor qilish mumkin.';
+
+  @override
+  String get premiumLoadingPrices => 'Narxlar yuklanmoqda';
 
   @override
   String get premiumPlayCancelNote =>

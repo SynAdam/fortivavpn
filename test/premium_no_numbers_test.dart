@@ -7,6 +7,7 @@ import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/screens/premium_picker.dart';
 import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:fortiva_vpn/utils/places.dart';
@@ -391,7 +392,26 @@ void main() {
         expect(texts, contains(l10n.premiumRenewsMonths(1)));
         expect(texts, contains(l10n.premiumPlayCancelNote));
         expect(texts, contains(l10n.premiumManageSubscription));
-        expect(texts.where(_digit.hasMatch), isEmpty);
+        // The one is Play's (P1M): the number on the plan's chip and the
+        // count in Buy. No other text holds a digit.
+        final count = tester
+            .widget<Text>(find.byKey(PremiumTermChipKeys.count))
+            .data!;
+        final buy = tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(PremiumBuyButton.buttonKey),
+                matching: find.byType(Text),
+              ),
+            )
+            .data!;
+        expect(_digit.allMatches(count).length, 1);
+        expect(_digit.allMatches(buy).length, 1);
+        expect(buy, contains(count));
+        expect(
+          texts.where((t) => t != count && t != buy).where(_digit.hasMatch),
+          isEmpty,
+        );
       });
 
       testWidgets('a Play subscriber\'s view names no number', (tester) async {

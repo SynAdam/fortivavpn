@@ -544,7 +544,12 @@ void main() {
         await tester.tap(premiumPill);
         await tester.pumpAndSettle();
         expect(find.text('Premium is on'), findsOneWidget, reason: name);
-        expect(find.text('Choose a plan'), findsOneWidget, reason: name);
+        // Play gives these tests no price: the plans' place says so.
+        expect(
+          find.text('Google Play is not available right now. Try again later.'),
+          findsOneWidget,
+          reason: name,
+        );
         await done(tester);
       }
     });

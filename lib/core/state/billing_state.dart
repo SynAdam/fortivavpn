@@ -381,6 +381,19 @@ class BillingState extends ChangeNotifier {
       StoreRules.sellsPremium && enabled && rails.codes && !premium.active;
 
   List<Plan> get plans => _info.plans;
+
+  /// Whether the Premium screen may show how much an offer saves (the
+  /// backend's `savings.show`): the percent off, and the plan's own price
+  /// struck through. False when the backend did not send it.
+  bool get showSavings => _info.showSavings;
+
+  /// When the team's offer ends, while that is still ahead (the backend's
+  /// `campaign.ends_at`). Null when no end is set or it has passed.
+  DateTime? get campaignEndsAt {
+    final at = _info.campaignEndsAt;
+    return at != null && at.isAfter(_now()) ? at : null;
+  }
+
   int? get moveLimit => _info.moveLimit;
   int? get moveWindowDays => _info.moveWindowDays;
 
@@ -807,6 +820,9 @@ class BillingState extends ChangeNotifier {
       // Only a purchase made from a Premium screen has a source. One found
       // in the background, or restored, has none.
       source: bought && !auto ? _buyingSource?.wire : null,
+      // The plan picked on the screen. Otherwise the only plan sold
+      // through the product, when there is one.
+      plan: bought ? buying.code : _planFor(p.productId),
     );
     if (show) {
       _flowToken = p.token;
@@ -867,6 +883,15 @@ class BillingState extends ChangeNotifier {
     }
   }
 
+  /// The code of the only plan sold through [productId], or null.
+  String? _planFor(String productId) {
+    final matching = [
+      for (final plan in plans)
+        if (plan.google?.productId == productId) plan.code,
+    ];
+    return matching.length == 1 ? matching.single : null;
+  }
+
   /// The base plan of the only plan sold through [productId], or null.
   String? _basePlanFor(String productId) {
     final matching = [
@@ -899,6 +924,7 @@ class BillingState extends ChangeNotifier {
         basePlanId: saved.basePlanId,
         auto: saved.auto,
         source: saved.source,
+        plan: saved.plan,
       );
       await _noteHandled(saved.token);
       await _forget(saved.token);
@@ -1337,16 +1363,16 @@ class BillingState extends ChangeNotifier {
   Future<_SavedPurchase> _remember(_SavedPurchase purchase) async {
     final before = await _saved();
     final asked = before.any((s) => s.token == purchase.token && !s.auto);
-    // Found again in the background, it keeps the source it was bought with.
-    final source =
-        purchase.source ??
-        before.where((s) => s.token == purchase.token).firstOrNull?.source;
+    // Found again in the background, it keeps the source and the plan it
+    // was bought with.
+    final earlier = before.where((s) => s.token == purchase.token).firstOrNull;
     final kept = _SavedPurchase(
       productId: purchase.productId,
       token: purchase.token,
       basePlanId: purchase.basePlanId,
       auto: asked ? false : purchase.auto,
-      source: source,
+      source: purchase.source ?? earlier?.source,
+      plan: purchase.plan ?? earlier?.plan,
     );
     final saved = [
       for (final s in before)
@@ -1419,11 +1445,15 @@ class _SavedPurchase {
     this.basePlanId,
     this.auto = false,
     this.source,
+    this.plan,
   });
 
   final String productId;
   final String token;
   final String? basePlanId;
+
+  /// The code of the plan it was bought as (Plan.code), or null.
+  final String? plan;
 
   /// Where the Premium screen it was bought on was opened from
   /// (PremiumSource.wire), or null.
@@ -1446,6 +1476,7 @@ class _SavedPurchase {
       basePlanId: readText(json['base_plan_id']),
       auto: json['auto'] == true,
       source: readText(json['source']),
+      plan: readText(json['plan']),
     );
   }
 
@@ -1455,5 +1486,6 @@ class _SavedPurchase {
     'base_plan_id': basePlanId,
     'auto': auto,
     'source': ?source,
+    'plan': ?plan,
   };
 }

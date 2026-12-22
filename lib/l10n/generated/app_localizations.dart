@@ -3363,6 +3363,192 @@ abstract class S {
   /// **'Save {percent}%'**
   String premiumOfferSave(int percent);
 
+  /// On a plan chip of the Premium screen, under the plan's length in large digits: the unit only, such as 'months' under '3'. {count} is the number of months, from Google Play's billing period (a yearly plan counts as 12). The number itself is drawn above this word, so do not put {count} in the text. Keep it to one short word: the chip is about 76 dp wide.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{month} other{months}}'**
+  String premiumTermMonths(int count);
+
+  /// As premiumTermMonths, when Google Play gives no billing period and the backend gives the plan's length in days. The unit only: the number is drawn above it, so do not put {count} in the text.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{day} other{days}}'**
+  String premiumTermDays(int count);
+
+  /// How much less the first period of a Google Play offer costs than the plan's own price, worked out from Google Play's two prices and rounded down. Shown on a small tab on a plan chip and as a large badge on the Premium screen. Write the percent sign the way your language writes it (for example with a space, or before the number); the app adds none. Keep it short: the tab is about 76 dp wide.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off'**
+  String premiumOfferPercentOff(int percent);
+
+  /// Next to the offer's percent on the Premium screen, when the team has set an end date for the offer. {date} is that date in the app's language, such as 'Jan 15, 2027'. A plain date, never a countdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer ends {date}'**
+  String premiumOfferEnds(String date);
+
+  /// As premiumCostsMonths, for a plan that bills in days.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Premium costs {price} a day.} other{Premium costs {price} every {count} days.}}'**
+  String premiumCostsDays(int count, String price);
+
+  /// As premiumCostsMonths, for a plan that bills in weeks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Premium costs {price} a week.} other{Premium costs {price} every {count} weeks.}}'**
+  String premiumCostsWeeks(int count, String price);
+
+  /// First line of the price panel on the Premium screen, in bold, when the plan has a first-period offer: the plan's own price, which Google Play charges every period after the offer, said plainly as the price of Premium. It means "Premium's price is {price} per period": not "from", not "only", not "regular price". Use the word for Premium the other Premium texts use. {price} is the plan's own price, as Google Play writes it. {count} is the plan's billing period in months, from Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Premium costs {price} a month.} other{Premium costs {price} every {count} months.}}'**
+  String premiumCostsMonths(int count, String price);
+
+  /// As premiumCostsMonths, for a plan that bills in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Premium costs {price} a year.} other{Premium costs {price} every {count} years.}}'**
+  String premiumCostsYears(int count, String price);
+
+  /// Next to a Google Play offer's low price on the Premium screen: the low price is for this first stretch only, and the plan's own price follows. Say "first" in words, so it never reads as the plan's own length ("only 1 year" would read as a one-year plan). {count} is the offer's length in days, from Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First day only} other{First {count} days only}}'**
+  String premiumOfferOnlyDays(int count);
+
+  /// As premiumOfferOnlyDays, for an offer that counts in weeks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First week only} other{First {count} weeks only}}'**
+  String premiumOfferOnlyWeeks(int count);
+
+  /// As premiumOfferOnlyDays, for an offer that counts in months.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First month only} other{First {count} months only}}'**
+  String premiumOfferOnlyMonths(int count);
+
+  /// As premiumOfferOnlyDays, for an offer that counts in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First year only} other{First {count} years only}}'**
+  String premiumOfferOnlyYears(int count);
+
+  /// Under the price of a plan longer than one month, smaller: what the price comes to for each month. {price} is worked out from Google Play's price, rounded up, and written the way Google Play writes prices in that currency.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per month'**
+  String premiumPerMonth(String price);
+
+  /// A small tag next to premiumPerMonth, on the one plan whose own price costs the least for each month of all the plans shown. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest price per month'**
+  String get premiumLowestPerMonth;
+
+  /// A badge on a plan longer than one month that has no offer: how much less it costs for each month than the monthly plan, both at Google Play's prices on sale today, rounded down. Write the percent sign the way your language writes it; the app adds none.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% less than paying monthly'**
+  String premiumLessThanMonthly(int percent);
+
+  /// First row of a two-row timeline on the Premium screen: the stretch of a Google Play offer at its low price, with that price at the end of the row. {count} is the offer's length in days, from Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First day} other{First {count} days}}'**
+  String premiumStepFirstDays(int count);
+
+  /// As premiumStepFirstDays, for an offer that counts in weeks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First week} other{First {count} weeks}}'**
+  String premiumStepFirstWeeks(int count);
+
+  /// As premiumStepFirstDays, for an offer that counts in months.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First month} other{First {count} months}}'**
+  String premiumStepFirstMonths(int count);
+
+  /// As premiumStepFirstDays, for an offer that counts in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First year} other{First {count} years}}'**
+  String premiumStepFirstYears(int count);
+
+  /// Second row of the timeline under premiumStepFirstMonths: after the offer, Google Play charges the plan's own price this often, with that price at the end of the row. {count} is the plan's billing period in months, from Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{After that, every month} other{After that, every {count} months}}'**
+  String premiumStepAfterMonths(int count);
+
+  /// As premiumStepAfterMonths, for a plan that bills in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{After that, every year} other{After that, every {count} years}}'**
+  String premiumStepAfterYears(int count);
+
+  /// Small line under premiumStepAfterMonths: the plan's own price repeats until the user cancels the subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Until you cancel'**
+  String get premiumStepUntilCancel;
+
+  /// The one Buy button of the Premium screen, for the plan picked above it. {count} is the plan's length in months, from Google Play (a yearly plan counts as 12). {price} is what Google Play charges today, as Google Play writes it. It may take two lines.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Buy {count} month for {price}} other{Buy {count} months for {price}}}'**
+  String premiumBuyTerm(int count, String price);
+
+  /// The Buy button when Google Play gives no length for the plan. {price} is what Google Play charges today, as Google Play writes it.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy for {price}'**
+  String premiumBuyFor(String price);
+
+  /// The Buy button when Google Play gives the first stretch of the plan for free. The line under the button says what Google Play charges after it.
+  ///
+  /// In en, this message translates to:
+  /// **'Start free trial'**
+  String get premiumBuyFreeTrial;
+
+  /// Line under the Buy button when the plan has an offer: what Google Play charges once the offer is over, how often, and that the plan renews automatically. Google Play's subscriptions policy asks for the words about renewing automatically, next to the price: keep them. Two sentences: premiumCancelAnytime follows them. {price} is the plan's own price, as Google Play writes it. {count} is the plan's billing period in months, from Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Then {price} every month. Renews automatically.} other{Then {price} every {count} months. Renews automatically.}}'**
+  String premiumThenRenewsMonths(int count, String price);
+
+  /// As premiumThenRenewsMonths, for a plan that bills in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Then {price} every year. Renews automatically.} other{Then {price} every {count} years. Renews automatically.}}'**
+  String premiumThenRenewsYears(int count, String price);
+
+  /// Line under the Buy button when the plan has no offer: how often Google Play charges the plan again. A sentence: premiumCancelAnytime follows it. {count} is the plan's billing period in months, from Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Renews every month.} other{Renews every {count} months.}}'**
+  String premiumBarRenewsMonths(int count);
+
+  /// As premiumBarRenewsMonths, for a plan that bills in years.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Renews every year.} other{Renews every {count} years.}}'**
+  String premiumBarRenewsYears(int count);
+
+  /// Last sentence of the line under the Buy button, after premiumThenRenewsMonths or premiumBarRenewsMonths.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel anytime in Google Play.'**
+  String get premiumCancelAnytime;
+
+  /// In the Buy button while the app waits for Google Play's prices. A spinner is shown next to it.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading prices'**
+  String get premiumLoadingPrices;
+
   /// Under the Google Play plans: how to cancel, and what happens after. Names no number.
   ///
   /// In en, this message translates to:

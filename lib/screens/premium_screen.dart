@@ -1,11 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/design_system.dart';
+import '../core/form_factor.dart';
 import '../core/state/billing_state.dart';
 import '../core/store_rules.dart';
 import '../data/models/billing.dart';
@@ -20,6 +18,8 @@ import '../widgets/outside_link.dart';
 import '../widgets/redeem_code_dialog.dart';
 import '../widgets/remote_refresh_button.dart';
 import '../widgets/server_title.dart' show appLanguage;
+import 'premium_picker.dart';
+import 'premium_terms.dart';
 
 export '../data/models/billing.dart' show PremiumSource;
 
@@ -30,24 +30,28 @@ export '../data/models/billing.dart' show PremiumSource;
 /// (SettingsPremiumCard), the quota card and the spent-allowance notice, as
 /// BillingState.tile and offersAllowed allow, from the offers
 /// the backend turns on (BillingState.upsellOn), and from the Premium pill
-/// of a Premium device. Every price, length and billing period on it comes
-/// from the backend or from Google Play: the app names none of its own.
-/// What is on sale follows the backend's answer alone, the same in every
-/// country.
+/// of a Premium device. Every price, length, percent and billing period on
+/// it comes from the backend or from Google Play: the app names none of
+/// its own. What is on sale follows the backend's answer alone, the same
+/// in every country.
 ///
 /// The headline follows what the user tapped ([source]): "No daily limit"
 /// from anything about the daily limit, "Unlock Helsinki with Premium"
-/// from a locked location in Helsinki. Under the plans it says the free plan keeps working
-/// without Premium, as Google Play asks.
+/// from a locked location in Helsinki. Under the plans it says the free
+/// plan keeps working without Premium, as Google Play asks.
 ///
-/// Every copy of the app shows this same screen: "Enter a code" first, when
-/// the backend allows it, then Google Play's plans, Restore purchases and
-/// the link to manage or cancel the subscription. Each Play plan says how
-/// often Play bills for it and that it renews until the user cancels, and
-/// the screen links to Google Play's page for managing or canceling the
-/// subscription, as Google Play's subscriptions policy asks. Restore
-/// purchases and that link stay while sales are off, as long as the
-/// backend lets the phone restore.
+/// On Android, phones and TVs, Google Play's plans are one chip each, in
+/// order of length, and one panel under them says what the selected plan
+/// costs today, for how long, and what it costs after that. One Buy button
+/// pinned under the page buys the selected plan, and the line under it
+/// says what Play charges after the first period and that the user can
+/// cancel in Google Play, as Google Play's subscriptions policy asks.
+/// Restore purchases and the link to manage or cancel the subscription
+/// follow, and they stay while sales are off, as long as the backend lets
+/// the phone restore. A percent off and a struck-through price show only
+/// while the backend's savings switch is on (BillingState.showSavings).
+/// The percent is worked out from Play's prices. "Enter a code" is in the
+/// app bar, or first under it when it does not fit there.
 ///
 /// The Play parts need a copy that can use Google Play Billing
 /// (BillingState.playSupported), which only the copy Google Play signed
@@ -56,11 +60,12 @@ export '../data/models/billing.dart' show PremiumSource;
 /// Play needs the Google Play version. No Android copy shows, names or
 /// links any other way to pay, as Google Play's payments policy asks.
 ///
-/// The Windows and Mac apps buy on the website (BillingState.buysOnWebsite,
-/// since 2026-12-17): under "Enter a code" they show "Buy on the website",
-/// which opens the website's Premium page in the app's language, and a line
-/// saying that the page gives a key to enter here. They come from our
-/// website, not from a store, and show no line about Google Play.
+/// The Windows and Mac apps buy on the website (StoreRules.buysOnWebsite,
+/// since 2026-12-17) and keep the page they had: under "Enter a code" they
+/// show "Buy on the website", which opens the website's Premium page in
+/// the app's language, and a line saying that the page gives a key to
+/// enter here. They come from our website, not from a store, and show no
+/// line about Google Play.
 class PremiumScreen extends StatefulWidget {
   const PremiumScreen({
     super.key,
@@ -76,15 +81,26 @@ class PremiumScreen extends StatefulWidget {
   /// language.
   final String? place;
 
-  /// "Enter a code", the first button under the headline.
+  /// "Enter a code": in the app bar, or the first button under it.
   static const codeButtonKey = Key('premium-enter-code');
 
   /// "Buy on the website", on the Windows and Mac apps.
   static const websiteButtonKey = Key('premium-buy-on-website');
 
+  /// "Restore purchases".
+  static const restoreButtonKey = Key('premium-restore');
+
+  /// "Manage or cancel subscription".
+  static const manageButtonKey = Key('premium-manage');
+
+  /// The plan a Google Play subscriber is on, in place of the chips.
+  static const currentPlanKey = Key('premium-current-plan');
+
   /// Open the screen from [source]. Does nothing where this platform may
   /// not sell Premium (StoreRules.sellsPremium). Every way in is hidden
   /// there already, and this keeps a new one from opening it by mistake.
+  ///
+  /// A TV gets the whole width, for its two columns.
   static Future<void> open(
     BuildContext context, {
     PremiumSource source = PremiumSource.settings,
@@ -94,9 +110,11 @@ class PremiumScreen extends StatefulWidget {
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => ReadableWidth(
-          child: PremiumScreen(source: source, place: place),
-        ),
+        builder: (_) => FormFactor.isTv
+            ? PremiumScreen(source: source, place: place)
+            : ReadableWidth(
+                child: PremiumScreen(source: source, place: place),
+              ),
       ),
     );
   }
@@ -105,18 +123,82 @@ class PremiumScreen extends StatefulWidget {
   State<PremiumScreen> createState() => _PremiumScreenState();
 }
 
+/// What the Google Play part of the screen shows.
+class _Play {
+  const _Play({
+    this.sell = false,
+    this.restore = false,
+    this.manage = false,
+    this.subscribed = false,
+    this.fromPlay = false,
+    this.current,
+    this.terms = const [],
+    this.selected,
+    this.loading = false,
+    this.unavailable = false,
+    this.expected = 0,
+    this.longOpening = false,
+  });
+
+  /// Whether Google Play sells here and this copy can use it.
+  final bool sell;
+  final bool restore;
+  final bool manage;
+
+  /// Whether Premium is on through Google Play, or the Google account
+  /// already subscribes: the current plan in place of the chips.
+  final bool subscribed;
+
+  /// Whether this device's Premium comes from Google Play: the plan it is
+  /// on shows as the current plan.
+  final bool fromPlay;
+
+  /// The plan this device's Premium comes from, when it is known.
+  final Plan? current;
+
+  /// The plans Play prices here, shortest first.
+  final List<PremiumTerms> terms;
+  final PremiumTerms? selected;
+
+  /// Play's prices are on their way: chips and a panel of their final size.
+  final bool loading;
+
+  /// Play priced no plan, or is not there.
+  final bool unavailable;
+
+  /// How many plans the backend sent for Play, for the skeleton.
+  final int expected;
+
+  /// Whether the plan the page will open on is longer than a month, by
+  /// the backend's days: the skeleton keeps room for its price per month.
+  final bool longOpening;
+
+  /// Whether the chips, the panel and Buy show.
+  bool get picking => selected != null;
+}
+
 class _PremiumScreenState extends State<PremiumScreen> {
   /// Restore and Manage in a quiet tone, so the crest's color stays on the
-  /// buttons that buy.
+  /// button that buys.
   static final ButtonStyle _quiet = TextButton.styleFrom(
     foregroundColor: AppDesign.textSecondary,
+    minimumSize: const Size(64, 48),
   );
 
   late final BillingState _billing;
 
-  /// The plan whose Buy was tapped here, for the spinner in that button
-  /// while Play's sheet is open and the purchase is confirmed.
-  Plan? _buying;
+  /// The plan the user picked, by code. Until they pick one the screen
+  /// shows the backend's choice (premiumOpeningPlan).
+  String? _chosen;
+
+  final _chipNodes = <String, FocusNode>{};
+  final _buyNode = FocusNode(debugLabel: 'premium-buy');
+  final _restoreNode = FocusNode(debugLabel: 'premium-restore');
+  final _manageNode = FocusNode(debugLabel: 'premium-manage');
+  final _codeNode = FocusNode(debugLabel: 'premium-code');
+
+  /// Whether the TV's focus has been put on the selected chip once.
+  bool _tvFocused = false;
 
   @override
   void initState() {
@@ -131,8 +213,18 @@ class _PremiumScreenState extends State<PremiumScreen> {
   @override
   void dispose() {
     _billing.premiumScreenClosed(widget.source);
+    for (final node in _chipNodes.values) {
+      node.dispose();
+    }
+    _buyNode.dispose();
+    _restoreNode.dispose();
+    _manageNode.dispose();
+    _codeNode.dispose();
     super.dispose();
   }
+
+  FocusNode _chipNode(String code) =>
+      _chipNodes.putIfAbsent(code, () => FocusNode(debugLabel: 'plan $code'));
 
   String _headline(S l10n) {
     final city = widget.place;
@@ -145,64 +237,285 @@ class _PremiumScreenState extends State<PremiumScreen> {
     return l10n.premiumHeadline;
   }
 
+  _Play _play(BillingState billing) {
+    if (!billing.hasLoaded || !billing.playSupported) return const _Play();
+    final sell = billing.enabled && billing.rails.googlePlay;
+    final restore = sell || billing.rails.playRestore;
+    final premium = billing.premium;
+    final fromPlay = premium.active && premium.source == 'google_play';
+    final manage = restore || premium.source == 'google_play';
+    if (!sell) return _Play(restore: restore, manage: manage);
+    final plans = billing.playPlans;
+    // Play holds one base plan of a product per account, and the app has
+    // no way to change plans: a subscriber manages it in Google Play.
+    if (fromPlay || plans.any(billing.playSubscribedTo)) {
+      return _Play(
+        sell: true,
+        restore: restore,
+        manage: true,
+        subscribed: true,
+        fromPlay: fromPlay,
+        current: fromPlay
+            ? billing.currentPlayPlan ??
+                  plans.where(billing.playSubscribedTo).firstOrNull
+            : null,
+      );
+    }
+    final terms = premiumTerms(
+      plans: plans,
+      productFor: billing.playProductFor,
+      showSavings: billing.showSavings,
+    );
+    final chosen = terms.where((t) => t.plan.code == _chosen).firstOrNull;
+    final sold = billing.plans.where((p) => p.google != null).toList();
+    final shortest = [...sold]
+      ..sort((a, b) => (a.days ?? 0).compareTo(b.days ?? 0));
+    final opening =
+        sold.where((p) => p.highlight).firstOrNull ?? shortest.firstOrNull;
+    return _Play(
+      sell: true,
+      restore: restore,
+      manage: manage,
+      terms: terms,
+      selected: chosen ?? premiumOpeningPlan(terms),
+      loading: terms.isEmpty && billing.playLoading,
+      unavailable: terms.isEmpty && !billing.playLoading,
+      expected: sold.length,
+      longOpening: (opening?.days ?? 0) > 31,
+    );
+  }
+
+  void _select(BillingState billing, PremiumTerms terms) {
+    // The plan being bought stays selected until Play's flow ends.
+    if (billing.playBusy) return;
+    if (_chosen == terms.plan.code) return;
+    setState(() => _chosen = terms.plan.code);
+  }
+
+  void _buy(BillingState billing, PremiumTerms terms) {
+    // Not disabled while a purchase runs: a disabled button loses a TV
+    // remote's focus. BillingState ignores a second purchase anyway.
+    if (billing.playBusy) return;
+    billing.buyOnPlay(terms.plan);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = S.of(context)!;
     final billing = context.watch<BillingState>();
-    // The spinner follows only a purchase started from a Buy here. Once
-    // Play's flow ends it is forgotten, so a later confirmation (after a
-    // restore, say) puts no spinner on a plan tapped long before.
-    if (!billing.playBusy) _buying = null;
+    if (StoreRules.buysOnWebsite) return _computerPage(context, l10n, billing);
+    final play = _play(billing);
+    final tv = FormFactor.isTv;
+    if (tv && play.picking) _focusSelectedOnce(play);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final codes =
+            billing.hasLoaded && billing.enabled && billing.rails.codes;
+        final pill = !tv && codes && _pillFits(context, l10n, box.maxWidth);
+        return Scaffold(
+          backgroundColor: AppDesign.canvas,
+          extendBody: true,
+          appBar: AppBar(
+            title: Text(
+              l10n.premiumTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _titleStyle,
+            ),
+            centerTitle: false,
+            backgroundColor: AppDesign.canvas,
+            actions: [
+              if (pill)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: Center(child: _codePill(context, l10n)),
+                ),
+              RemoteRefreshButton(onRefresh: billing.refresh),
+            ],
+          ),
+          bottomNavigationBar: !tv && (play.picking || play.loading)
+              ? _buyBar(context, l10n, billing, play)
+              : null,
+          body: tv && (play.picking || play.loading)
+              ? _tvPage(context, l10n, billing, play, codes: codes)
+              : _phonePage(
+                  context,
+                  l10n,
+                  billing,
+                  play,
+                  codeInBody: codes && !pill,
+                  tv: tv,
+                ),
+        );
+      },
+    );
+  }
+
+  static TextStyle? get _titleStyle => AppDesign.textTheme.titleLarge?.copyWith(
+    fontSize: 20,
+    fontWeight: FontWeight.w600,
+  );
+
+  static TextStyle? get _pillStyle => AppDesign.textTheme.labelMedium?.copyWith(
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// Whether "Enter a code" fits in the app bar next to the title, with
+  /// its words. When it does not, it is a full-width button under the app
+  /// bar instead: never a key icon alone.
+  bool _pillFits(BuildContext context, S l10n, double width) {
+    double measure(String text, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final w = painter.width;
+      painter.dispose();
+      return w;
+    }
+
+    final back = (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+        ? kToolbarHeight
+        : 0.0;
+    final icon = MediaQuery.textScalerOf(context).scale(18);
+    final pill =
+        12 + icon + 8 + measure(l10n.premiumEnterCode, _pillStyle) + 14;
+    final title = measure(l10n.premiumTitle, _titleStyle);
+    return back + 16 + title + 24 + pill + 12 <= width;
+  }
+
+  Widget _codePill(BuildContext context, S l10n) => OutlinedButton.icon(
+    key: PremiumScreen.codeButtonKey,
+    onPressed: () => showRedeemCodeDialog(context),
+    icon: const Icon(Icons.vpn_key_outlined, size: 18),
+    label: Text(l10n.premiumEnterCode, maxLines: 1, softWrap: false),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: AppDesign.textPrimary,
+      minimumSize: const Size(0, 36),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 14, 0),
+      shape: const StadiumBorder(),
+      side: const BorderSide(color: AppDesign.outline),
+      textStyle: _pillStyle,
+    ),
+  );
+
+  Widget _codeButton(BuildContext context, S l10n, {double height = 52}) =>
+      OutlinedButton.icon(
+        key: PremiumScreen.codeButtonKey,
+        focusNode: _codeNode,
+        onPressed: () => showRedeemCodeDialog(context),
+        icon: const Icon(Icons.vpn_key_outlined, size: 18),
+        label: Text(l10n.premiumEnterCode),
+        style: OutlinedButton.styleFrom(minimumSize: Size.fromHeight(height)),
+      );
+
+  /// Whether this screen is short or its text large: the hero is one row
+  /// and the chips and panel are tighter, so the panel and Buy fit on a
+  /// small phone.
+  static bool _compact(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final usable = media.size.height - media.padding.top - media.padding.bottom;
+    return usable < 700 || media.textScaler.scale(14) / 14 >= 1.3;
+  }
+
+  /// The top of the page: the status of a device with Premium, else the
+  /// offer's headline; when Premium ended lately, when it did; and the
+  /// key, when there is one.
+  List<Widget> _top(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _HeroMode mode,
+  ) {
     final premium = billing.premium;
     final code = premium.code;
     final endedAt = premium.active ? null : billing.renewal?.endedAt;
+    return [
+      if (premium.active)
+        _StatusCard(premium: premium)
+      else ...[
+        _PremiumHero(
+          title: _headline(l10n),
+          body: mode == _HeroMode.compact ? null : l10n.premiumPitch,
+          mode: mode,
+        ),
+        if (endedAt != null) ...[
+          SizedBox(height: mode == _HeroMode.legacy ? 20 : 16),
+          _StatusCard(premium: premium, endedAt: endedAt),
+        ],
+      ],
+      if (code != null) ...[
+        const SizedBox(height: 12),
+        PremiumKeyCard(
+          code: code,
+          devices: premium.devices,
+          moveLimit: billing.moveLimit,
+          moveWindowDays: billing.moveWindowDays,
+        ),
+      ],
+    ];
+  }
 
-    return Scaffold(
-      backgroundColor: AppDesign.canvas,
-      appBar: AppBar(
-        title: Text(l10n.premiumTitle),
-        backgroundColor: AppDesign.canvas,
-        actions: [RemoteRefreshButton(onRefresh: billing.refresh)],
-      ),
-      body: RefreshIndicator(
-        onRefresh: billing.refresh,
-        color: AppDesign.brandBright,
-        backgroundColor: AppDesign.surfaceHigh,
-        child: ListView(
+  Widget _phonePage(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play, {
+    required bool codeInBody,
+    required bool tv,
+  }) {
+    final compact = _compact(context);
+    final mode = tv
+        ? _HeroMode.tv
+        : (compact ? _HeroMode.compact : _HeroMode.tall);
+    final list = RefreshIndicator(
+      onRefresh: billing.refresh,
+      color: AppDesign.brandBright,
+      backgroundColor: AppDesign.surfaceHigh,
+      // Inside the Scaffold, so the padding under the list is the Buy
+      // bar's measured height (Scaffold.extendBody).
+      child: Builder(
+        builder: (context) => ListView(
           padding: AppDesign.clearOfNavBar(
             context,
-            const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            EdgeInsets.fromLTRB(16, compact ? 0 : 8, 16, 24),
           ),
           children: [
-            // A device with Premium sees its status first. The others see
-            // the offer: the shield, the headline and the pitch.
-            if (premium.active)
-              _StatusCard(premium: premium)
-            else ...[
-              _PremiumHero(title: _headline(l10n), body: l10n.premiumPitch),
-              if (endedAt != null) ...[
-                const SizedBox(height: 20),
-                _StatusCard(premium: premium, endedAt: endedAt),
-              ],
+            // "Enter a code" first, before anything to buy. Until
+            // 2026-12-08 it sat under the plans, and most people who had a
+            // key never scrolled down to it.
+            if (codeInBody) ...[
+              _codeButton(context, l10n),
+              SizedBox(height: compact ? 12 : 20),
             ],
-            if (code != null) ...[
-              const SizedBox(height: 12),
-              PremiumKeyCard(
-                code: code,
-                devices: premium.devices,
-                moveLimit: billing.moveLimit,
-                moveWindowDays: billing.moveWindowDays,
-              ),
-            ],
-            const SizedBox(height: 24),
-            ..._body(context, l10n, billing),
+            ..._top(context, l10n, billing, mode),
+            SizedBox(height: compact ? 8 : 22),
+            ..._body(context, l10n, billing, play, compact: compact),
           ],
         ),
       ),
     );
+    if (!tv) return list;
+    // A TV shows the other states in one readable column.
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: ReadableWidth.maxWidth),
+        child: list,
+      ),
+    );
   }
 
-  List<Widget> _body(BuildContext context, S l10n, BillingState billing) {
+  List<Widget> _body(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play, {
+    required bool compact,
+  }) {
     if (!billing.hasLoaded) {
       // Before the first load has even started, as well as during it.
       if (billing.isLoading || !billing.loadFailed) {
@@ -227,23 +540,531 @@ class _PremiumScreenState extends State<PremiumScreen> {
       // restore what the Google account already pays for.
       return [
         if (!billing.premium.active) PremiumNote(text: l10n.premiumOff),
-        ..._playRails(context, l10n, billing),
+        ..._restoreManage(context, l10n, billing, play, flowLine: true),
+      ];
+    }
+    final free = !billing.premium.active;
+    return [
+      if (play.sell)
+        ..._sell(context, l10n, billing, play, compact: compact)
+      else if (billing.playSupported)
+        ..._restoreManage(context, l10n, billing, play, flowLine: true)
+      else if (billing.rails.googlePlay) ...[
+        // Google Play sells here, but not in this copy. The line names no
+        // other way to pay.
+        PremiumNote(text: l10n.premiumNeedsPlayVersion),
+        const SizedBox(height: 8),
+      ],
+      if (free) _freeStays(l10n),
+    ];
+  }
+
+  /// What Google Play sells on a phone: the chips and the panel (Buy is in
+  /// the bar), or what stands in their place.
+  List<Widget> _sell(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play, {
+    required bool compact,
+  }) {
+    if (play.subscribed) {
+      return [
+        // The Google account may own the subscription while this device's
+        // Premium comes from elsewhere: then no plan is this one's.
+        if (play.fromPlay) ...[
+          _currentPlan(context, l10n, billing, play.current),
+          const SizedBox(height: 12),
+        ],
+        ?_flowLine(l10n, billing.playFlow),
+        PremiumNote(text: l10n.premiumPlaySubscribed),
+        const SizedBox(height: 4),
+        ..._restoreManage(context, l10n, billing, play),
+      ];
+    }
+    if (play.loading) {
+      // As the loaded page, so nothing under it moves when prices arrive.
+      return [
+        _skeleton(billing, play, compact: compact),
+        const SizedBox(height: 16),
+        _cancelNote(l10n),
+        ..._restoreManage(context, l10n, billing, play),
+      ];
+    }
+    final selected = play.selected;
+    if (selected == null) {
+      return [
+        PremiumNote(text: l10n.premiumPlayUnavailable),
+        Center(
+          child: TextButton(
+            onPressed: billing.refresh,
+            child: Text(l10n.premiumRetry),
+          ),
+        ),
+        ?_flowLine(l10n, billing.playFlow),
+        ..._restoreManage(context, l10n, billing, play),
       ];
     }
     return [
-      // The key box first, right under the headline, before anything to
-      // buy. Until 2026-12-08 it sat under the plans, Restore and Manage,
-      // and most people who had a key never scrolled down to it.
-      if (billing.rails.codes) ...[
-        OutlinedButton.icon(
-          key: PremiumScreen.codeButtonKey,
-          onPressed: () => showRedeemCodeDialog(context),
-          icon: const Icon(Icons.vpn_key_outlined, size: 18),
-          label: Text(l10n.premiumEnterCode),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
+      _chips(billing, play, compact: compact),
+      SizedBox(height: compact ? 8 : 16),
+      _panel(context, billing, selected, compact: compact),
+      const SizedBox(height: 16),
+      if (play.terms.any((t) => t.product.renews)) _cancelNote(l10n),
+      ..._restoreManage(context, l10n, billing, play),
+    ];
+  }
+
+  /// Chips and a panel of their final size while Play's prices load.
+  Widget _skeleton(
+    BillingState billing,
+    _Play play, {
+    required bool compact,
+    bool tv = false,
+    bool chips = true,
+    bool panel = true,
+  }) => PremiumPickerSkeleton(
+    count: play.expected,
+    compact: compact,
+    tv: tv,
+    chips: chips,
+    panel: panel,
+    tabs: billing.showSavings,
+    ends: billing.showSavings && billing.campaignEndsAt != null,
+    perMonth: play.longOpening,
+  );
+
+  Widget _chips(
+    BillingState billing,
+    _Play play, {
+    required bool compact,
+    bool tv = false,
+  }) => PremiumTermChips(
+    terms: play.terms,
+    selected: play.selected?.plan.code,
+    onSelect: (t) => _select(billing, t),
+    focusNodeFor: _chipNode,
+    compact: compact,
+    tv: tv,
+    onToBuy: tv ? _buyNode.requestFocus : null,
+  );
+
+  /// The selected plan's panel. It cross-fades when the selection changes,
+  /// and changes at once when the system asks for less motion.
+  Widget _panel(
+    BuildContext context,
+    BillingState billing,
+    PremiumTerms selected, {
+    required bool compact,
+    bool tv = false,
+  }) {
+    final l10n = S.of(context)!;
+    final ends = billing.campaignEndsAt;
+    return AnimatedSwitcher(
+      duration: AppMotion.reduced(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [...previous, ?current],
+      ),
+      child: PremiumPricePanel(
+        key: ValueKey(selected.plan.code),
+        terms: selected,
+        compact: compact,
+        tv: tv,
+        endsOn: ends == null
+            ? null
+            : l10n.premiumOfferEnds(premiumDate(context, ends)),
+      ),
+    );
+  }
+
+  Widget _cancelNote(S l10n) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 8),
+    child: Text(
+      l10n.premiumPlayCancelNote,
+      style: AppDesign.textTheme.bodySmall?.copyWith(
+        color: AppDesign.textSecondary,
+      ),
+    ),
+  );
+
+  Widget _freeStays(S l10n) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(4, 12, 4, 0),
+    child: Text(
+      l10n.premiumFreeStays,
+      textAlign: TextAlign.center,
+      style: AppDesign.textTheme.bodySmall?.copyWith(
+        color: AppDesign.textTertiary,
+      ),
+    ),
+  );
+
+  /// The plan a Google Play subscriber is on: its length and how often it
+  /// renews, with no price and nothing to buy.
+  Widget _currentPlan(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    Plan? plan,
+  ) {
+    final product = plan == null ? null : billing.playProductFor(plan);
+    final months = product != null && product.renews
+        ? PlayPeriod.parse(product.billingPeriod)?.months
+        : null;
+    final title = months != null
+        ? '${premiumCount(context, months)} ${l10n.premiumTermMonths(months)}'
+        : (plan == null
+              ? l10n.premiumPlanNoDays
+              : premiumPlanTitle(context, plan));
+    final billed = product == null ? null : premiumBilledLine(context, product);
+    return Container(
+      key: PremiumScreen.currentPlanKey,
+      padding: const EdgeInsets.all(AppDesign.space16),
+      decoration: BoxDecoration(
+        color: AppDesign.surfaceLow,
+        borderRadius: AppDesign.borderRadiusLarge,
+        border: Border.all(color: AppDesign.outline),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.check_circle_rounded,
+            color: AppDesign.protected,
+            size: 24,
+          ),
+          const SizedBox(width: AppDesign.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppDesign.textTheme.titleMedium),
+                if (billed != null) ...[
+                  const SizedBox(height: AppDesign.space2),
+                  Text(
+                    billed,
+                    style: AppDesign.textTheme.bodySmall?.copyWith(
+                      color: AppDesign.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: AppDesign.space8),
+          PremiumBadge(
+            text: l10n.premiumCurrentPlan,
+            icon: Icons.check_rounded,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Restore purchases and the link to manage or cancel the subscription,
+  /// as [play] allows them, and the purchase's state when it is not in the
+  /// Buy bar ([flowLine]).
+  List<Widget> _restoreManage(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play, {
+    bool flowLine = false,
+  }) {
+    if (!play.restore && !play.manage) return const [];
+    final restoring = billing.isRestoring;
+    return [
+      if (flowLine) ...[
+        const SizedBox(height: 8),
+        ?_flowLine(l10n, billing.playFlow),
+      ],
+      const SizedBox(height: 4),
+      if (play.restore)
+        Center(
+          // Not disabled while it runs: a disabled button loses a TV
+          // remote's focus. A second tap is ignored instead.
+          child: TextButton.icon(
+            key: PremiumScreen.restoreButtonKey,
+            focusNode: _restoreNode,
+            onPressed: () {
+              if (billing.isRestoring) return;
+              _restore(billing);
+            },
+            icon: restoring
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.restore_rounded, size: 18),
+            label: Text(l10n.premiumRestore),
+            style: _quiet,
           ),
         ),
+      if (play.manage)
+        Center(
+          child: TextButton.icon(
+            key: PremiumScreen.manageButtonKey,
+            focusNode: _manageNode,
+            onPressed: () => _manage(billing),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(l10n.premiumManageSubscription),
+            style: _quiet,
+          ),
+        ),
+    ];
+  }
+
+  /// The one Buy button for the selected plan, or "Loading prices" while
+  /// Play's prices are on their way.
+  Widget _buyButton(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play, {
+    double height = 56,
+  }) {
+    final selected = play.selected;
+    final button = selected == null
+        ? PremiumBuyButton(
+            label: l10n.premiumLoadingPrices,
+            busy: true,
+            focusNode: _buyNode,
+            height: height,
+            // Keeps focus, and does nothing until there is a price.
+            onPressed: () {},
+          )
+        : PremiumBuyButton(
+            label: premiumBuyLabel(context, selected),
+            busy: billing.playBusy,
+            focusNode: _buyNode,
+            height: height,
+            onPressed: () => _buy(billing, selected),
+          );
+    if (!FormFactor.isTv) return button;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) => _buyKey(context, play, event),
+      child: button,
+    );
+  }
+
+  /// A TV remote on Buy: Up, or the arrow back toward the chips, returns
+  /// to the selected chip; Down goes to Restore. A held OK does not buy
+  /// again and again.
+  KeyEventResult _buyKey(BuildContext context, _Play play, KeyEvent event) {
+    final key = event.logicalKey;
+    if (event is KeyRepeatEvent && premiumIsActivation(key)) {
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final towardChips = rtl
+        ? LogicalKeyboardKey.arrowRight
+        : LogicalKeyboardKey.arrowLeft;
+    final selected = play.selected;
+    if ((key == LogicalKeyboardKey.arrowUp || key == towardChips) &&
+        selected != null) {
+      _chipNode(selected.plan.code).requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown && play.restore) {
+      _restoreNode.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// The line under Buy: the purchase's state while there is one, else
+  /// what Play charges after the first period and that the user can
+  /// cancel in Google Play.
+  Widget? _buyLine(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play,
+  ) {
+    final flow = _flowText(l10n, billing.playFlow);
+    if (flow != null) return _BarFlowLine(text: flow.$1, tone: flow.$2);
+    final selected = play.selected;
+    if (selected == null) return null;
+    final line = premiumBarLine(context, selected);
+    if (line == null) return null;
+    return Text(
+      line,
+      textAlign: TextAlign.center,
+      style: PremiumBuyBar.lineStyle,
+    );
+  }
+
+  Widget _buyBar(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play,
+  ) => PremiumBuyBar(
+    compact: _compact(context),
+    button: _buyButton(context, l10n, billing, play),
+    line: _buyLine(context, l10n, billing, play),
+    reserve: [for (final t in play.terms) ?premiumBarLine(context, t)],
+  );
+
+  /// A TV's page while Play sells: the headline, "Enter a code" and the
+  /// chips in the start column; the panel, Buy, Restore and Manage in the
+  /// end column. Each column scrolls on its own when a long language makes
+  /// it taller than the screen.
+  Widget _tvPage(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+    _Play play, {
+    required bool codes,
+  }) {
+    final selected = play.selected;
+    final start = <Widget>[
+      ..._top(context, l10n, billing, _HeroMode.tv),
+      if (codes) ...[
+        const SizedBox(height: 16),
+        _codeButton(context, l10n, height: 48),
+      ],
+      const SizedBox(height: 20),
+      if (selected == null)
+        _skeleton(billing, play, compact: true, tv: true, panel: false)
+      else
+        _chips(billing, play, compact: true, tv: true),
+      if (!billing.premium.active) _freeStays(l10n),
+    ];
+    final end = <Widget>[
+      if (selected == null)
+        _skeleton(billing, play, compact: true, tv: true, chips: false)
+      else
+        _panel(context, billing, selected, compact: true, tv: true),
+      const SizedBox(height: 12),
+      _buyButton(context, l10n, billing, play, height: 52),
+      const SizedBox(height: 6),
+      // Whole, never cut short: it holds the price after the offer, that
+      // the plan renews automatically, and how to cancel.
+      ?_buyLine(context, l10n, billing, play),
+      const SizedBox(height: 6),
+      ..._restoreManage(context, l10n, billing, play),
+      const SizedBox(height: 4),
+      _cancelNote(l10n),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(48, 8, 48, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 392,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 12, bottom: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: start,
+                ),
+              ),
+            ),
+            const SizedBox(width: 40),
+            Expanded(
+              flex: 432,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 12, bottom: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: end,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// On a TV, focus starts on the selected chip rather than the back
+  /// button, once, unless the remote already moved somewhere on the page.
+  void _focusSelectedOnce(_Play play) {
+    if (_tvFocused) return;
+    final selected = play.selected;
+    if (selected == null) return;
+    _tvFocused = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final now = FocusManager.instance.primaryFocus;
+      final ours = {
+        ..._chipNodes.values,
+        _buyNode,
+        _restoreNode,
+        _manageNode,
+        _codeNode,
+      };
+      if (ours.contains(now)) return;
+      _chipNode(selected.plan.code).requestFocus();
+    });
+  }
+
+  /// The Windows and Mac page, as it was before the chips: "Enter a
+  /// code", "Buy on the website" and the line about the key.
+  Widget _computerPage(BuildContext context, S l10n, BillingState billing) {
+    return Scaffold(
+      backgroundColor: AppDesign.canvas,
+      appBar: AppBar(
+        title: Text(l10n.premiumTitle),
+        backgroundColor: AppDesign.canvas,
+        actions: [RemoteRefreshButton(onRefresh: billing.refresh)],
+      ),
+      body: RefreshIndicator(
+        onRefresh: billing.refresh,
+        color: AppDesign.brandBright,
+        backgroundColor: AppDesign.surfaceHigh,
+        child: ListView(
+          padding: AppDesign.clearOfNavBar(
+            context,
+            const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          ),
+          children: [
+            ..._top(context, l10n, billing, _HeroMode.legacy),
+            const SizedBox(height: 24),
+            ..._computerBody(context, l10n, billing),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _computerBody(
+    BuildContext context,
+    S l10n,
+    BillingState billing,
+  ) {
+    if (!billing.hasLoaded) {
+      if (billing.isLoading || !billing.loadFailed) {
+        return const [Center(child: CircularProgressIndicator())];
+      }
+      return [
+        PremiumNote(
+          text: l10n.premiumLoadFailed,
+          tone: PremiumNoteTone.problem,
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton(
+            onPressed: billing.refresh,
+            child: Text(l10n.premiumRetry),
+          ),
+        ),
+      ];
+    }
+    if (!billing.enabled) {
+      return [if (!billing.premium.active) PremiumNote(text: l10n.premiumOff)];
+    }
+    return [
+      if (billing.rails.codes) ...[
+        _codeButton(context, l10n),
         const SizedBox(height: 24),
       ],
       if (billing.buysOnWebsite) ...[
@@ -259,170 +1080,14 @@ class _PremiumScreenState extends State<PremiumScreen> {
         const SizedBox(height: 12),
         PremiumNote(text: l10n.premiumBuyOnWebsiteHint),
         const SizedBox(height: 8),
-      ] else if (billing.playSupported)
-        ..._playRails(context, l10n, billing)
-      else if (billing.rails.googlePlay) ...[
+      ] else if (billing.rails.googlePlay) ...[
         // Google Play sells here, but not in this copy. The line names no
         // other way to pay.
         PremiumNote(text: l10n.premiumNeedsPlayVersion),
         const SizedBox(height: 8),
       ],
-      if (!billing.premium.active)
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(4, 12, 4, 0),
-          child: Text(
-            l10n.premiumFreeStays,
-            textAlign: TextAlign.center,
-            style: AppDesign.textTheme.bodySmall?.copyWith(
-              color: AppDesign.textTertiary,
-            ),
-          ),
-        ),
+      if (!billing.premium.active) _freeStays(l10n),
     ];
-  }
-
-  /// Google Play's plans, with Play's prices and how often each bills,
-  /// Restore purchases, and the link to manage or cancel the subscription.
-  ///
-  /// All of it needs a copy that can use Google Play Billing
-  /// (BillingState.playSupported). The plans need Play sales on
-  /// (Rails.googlePlay). Restore needs Play sales or Play restores on
-  /// (Rails.playRestore). The link shows wherever Restore does, and on a
-  /// device whose Premium comes from Play.
-  List<Widget> _playRails(BuildContext context, S l10n, BillingState billing) {
-    if (!billing.playSupported) return const [];
-    final sell = billing.enabled && billing.rails.googlePlay;
-    final restore = sell || billing.rails.playRestore;
-    final manage = restore || billing.premium.source == 'google_play';
-    if (!sell && !manage) return const [];
-    final plans = sell ? billing.playPlans : const <Plan>[];
-    final subscribed = plans.any(billing.playSubscribedTo);
-    final restoring = billing.isRestoring;
-    return [
-      if (sell) ...[
-        PremiumSectionTitle(text: l10n.premiumChoosePlan),
-        if (plans.isEmpty)
-          billing.playLoading
-              ? const Center(child: CircularProgressIndicator())
-              : PremiumNote(text: l10n.premiumPlayUnavailable)
-        else ...[
-          for (final plan in plans) _playPlanCard(context, l10n, billing, plan),
-          if (plans.any((p) => billing.playProductFor(p)?.renews ?? false))
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 8),
-              child: Text(
-                l10n.premiumPlayCancelNote,
-                style: AppDesign.textTheme.bodySmall?.copyWith(
-                  color: AppDesign.textTertiary,
-                ),
-              ),
-            ),
-        ],
-      ] else
-        const SizedBox(height: 8),
-      ?_playFlowLine(l10n, billing.playFlow),
-      if (subscribed) ...[
-        PremiumNote(text: l10n.premiumPlaySubscribed),
-        const SizedBox(height: 4),
-      ],
-      if (restore || manage) const SizedBox(height: 4),
-      if (restore)
-        Center(
-          // Not disabled while it runs: a disabled button loses a TV
-          // remote's focus. A second tap is ignored instead.
-          child: TextButton.icon(
-            onPressed: () {
-              if (billing.isRestoring) return;
-              _restore(billing);
-            },
-            icon: restoring
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.restore_rounded, size: 18),
-            label: Text(l10n.premiumRestore),
-            style: _quiet,
-          ),
-        ),
-      if (manage)
-        Center(
-          child: TextButton.icon(
-            onPressed: () => _manage(billing),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: Text(l10n.premiumManageSubscription),
-            style: _quiet,
-          ),
-        ),
-    ];
-  }
-
-  /// One Play plan. A plan this phone already subscribes to is not sold
-  /// again: Play holds one base plan of a product per account at a time.
-  /// The one it is on reads "Current plan", and the others of that product
-  /// have no button.
-  Widget _playPlanCard(
-    BuildContext context,
-    S l10n,
-    BillingState billing,
-    Plan plan,
-  ) {
-    final product = billing.playProductFor(plan)!;
-    final period = product.renews
-        ? PlayPeriod.parse(product.billingPeriod)
-        : null;
-    final current = billing.isCurrentPlayPlan(plan);
-    final Widget? action;
-    if (current || billing.playSubscribedTo(plan)) {
-      action = null;
-    } else {
-      final busy = billing.playBusy && _buying?.code == plan.code;
-      action = FilledButton(
-        // Not disabled while a purchase runs: a disabled button loses a TV
-        // remote's focus. BillingState ignores a second purchase anyway.
-        onPressed: () {
-          if (billing.playBusy) return;
-          setState(() => _buying = plan);
-          billing.buyOnPlay(plan);
-        },
-        style: FilledButton.styleFrom(minimumSize: const Size(104, 52)),
-        child: busy
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppDesign.onBrand,
-                ),
-              )
-            : Text(l10n.premiumBuy),
-      );
-    }
-    final intro = product.intro;
-    final savings = intro?.savingsPercent;
-    return PremiumPlanCard(
-      // With Play's period on the card, a length from the backend next to
-      // it would read like a pass that ends, so the title names none.
-      title: period != null
-          ? l10n.premiumPlanNoDays
-          : premiumPlanTitle(context, plan),
-      // With an offer, its first price leads and the plan's own price
-      // follows in the note, as Google Play's sheet shows them.
-      prices: [
-        if (intro == null)
-          product.price
-        else if (intro.free)
-          l10n.premiumOfferFree
-        else
-          intro.price,
-      ],
-      offer: intro == null ? null : premiumOfferLength(context, intro),
-      badge: savings == null
-          ? null
-          : NumberLocalizer.localize(l10n.premiumOfferSave(savings), context),
-      note: premiumPlanNote(context, product),
-      current: current ? l10n.premiumCurrentPlan : null,
-      action: action,
-    );
   }
 
   Future<void> _manage(BillingState billing) async {
@@ -437,27 +1102,33 @@ class _PremiumScreenState extends State<PremiumScreen> {
     if (!opened) showPremiumToast(messenger, l10n.premiumPlayUnavailable);
   }
 
-  Widget? _playFlowLine(S l10n, PlayFlow flow) {
-    final (text, tone) = switch (flow) {
-      PlayFlow.idle || PlayFlow.buying => (null, PremiumNoteTone.neutral),
-      PlayFlow.pending => (l10n.premiumPlayPending, PremiumNoteTone.waiting),
-      PlayFlow.confirming => (
-        l10n.premiumPlayConfirming,
-        PremiumNoteTone.waiting,
-      ),
-      PlayFlow.done => (l10n.premiumNowOn, PremiumNoteTone.success),
-      PlayFlow.retrying => (l10n.premiumPlayRetrying, PremiumNoteTone.waiting),
-      PlayFlow.refused => (l10n.premiumPlayRefused, PremiumNoteTone.problem),
-      PlayFlow.notAvailable => (
-        l10n.premiumPlayNotAvailable,
-        PremiumNoteTone.problem,
-      ),
-      PlayFlow.failed => (l10n.premiumPlayFailed, PremiumNoteTone.problem),
-    };
-    if (text == null) return null;
+  /// What the purchase's state says, and in what tone, or null while there
+  /// is nothing to say.
+  (String, PremiumNoteTone)? _flowText(S l10n, PlayFlow flow) => switch (flow) {
+    PlayFlow.idle || PlayFlow.buying => null,
+    PlayFlow.pending => (l10n.premiumPlayPending, PremiumNoteTone.waiting),
+    PlayFlow.confirming => (
+      l10n.premiumPlayConfirming,
+      PremiumNoteTone.waiting,
+    ),
+    PlayFlow.done => (l10n.premiumNowOn, PremiumNoteTone.success),
+    PlayFlow.retrying => (l10n.premiumPlayRetrying, PremiumNoteTone.waiting),
+    PlayFlow.refused => (l10n.premiumPlayRefused, PremiumNoteTone.problem),
+    PlayFlow.notAvailable => (
+      l10n.premiumPlayNotAvailable,
+      PremiumNoteTone.problem,
+    ),
+    PlayFlow.failed => (l10n.premiumPlayFailed, PremiumNoteTone.problem),
+  };
+
+  /// The purchase's state as a note in the page, for when there is no Buy
+  /// bar to carry it.
+  Widget? _flowLine(S l10n, PlayFlow flow) {
+    final said = _flowText(l10n, flow);
+    if (said == null) return null;
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
-      child: PremiumNote(text: text, tone: tone),
+      child: PremiumNote(text: said.$1, tone: said.$2),
     );
   }
 
@@ -477,6 +1148,72 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 }
 
+/// The purchase's state in the line under Buy: an icon for its tone, so it
+/// never relies on color alone, and the words. A screen reader says it
+/// when it changes.
+class _BarFlowLine extends StatelessWidget {
+  const _BarFlowLine({required this.text, required this.tone});
+
+  final String text;
+  final PremiumNoteTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (tone) {
+      PremiumNoteTone.neutral => (
+        Icons.info_outline_rounded,
+        AppDesign.textSecondary,
+      ),
+      PremiumNoteTone.waiting => (
+        Icons.schedule_rounded,
+        AppDesign.textSecondary,
+      ),
+      PremiumNoteTone.success => (
+        Icons.check_circle_rounded,
+        AppDesign.protected,
+      ),
+      PremiumNoteTone.problem => (Icons.error_outline_rounded, AppDesign.error),
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              style: AppDesign.textTheme.bodySmall?.copyWith(
+                color: tone == PremiumNoteTone.problem
+                    ? AppDesign.textPrimary
+                    : AppDesign.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How the hero is laid out.
+enum _HeroMode {
+  /// The Windows and Mac page, as it was: the mark over the headline.
+  legacy,
+
+  /// A phone with room: a larger mark over the headline and the pitch.
+  tall,
+
+  /// A short phone or large text: the mark and the headline in one row,
+  /// with no pitch.
+  compact,
+
+  /// A TV: the mark beside the headline and the pitch.
+  tv,
+}
+
 /// "30 days of unlimited data", with the plan's own length, or text that
 /// names no length when the backend sent none.
 String premiumPlanTitle(BuildContext context, Plan plan) {
@@ -484,54 +1221,6 @@ String premiumPlanTitle(BuildContext context, Plan plan) {
   final days = plan.days;
   if (days == null) return l10n.premiumPlanNoDays;
   return NumberLocalizer.localize(l10n.premiumPlanDays(days), context);
-}
-
-/// The line under a Play plan's price: how often Play bills and that it
-/// renews (see [premiumRenewalLine]), after the plan's own price when an
-/// offer's first price is the one shown: "After that, US$4.99. Billed
-/// every month. Renews automatically until you cancel." Google Play's
-/// subscriptions policy asks that an offer say what it costs after.
-String? premiumPlanNote(BuildContext context, PlayProduct product) {
-  final renewal = premiumRenewalLine(context, product);
-  if (product.intro == null) return renewal;
-  final then = S.of(context)!.premiumOfferThen(product.price);
-  return renewal == null ? then : '$then $renewal';
-}
-
-/// How long an offer's first price lasts, such as "for the first month",
-/// from Play's own period, or null when Play's period cannot be read.
-String? premiumOfferLength(BuildContext context, PlayIntro intro) {
-  final length = intro.length;
-  if (length == null) return null;
-  final l10n = S.of(context)!;
-  final count = length.count;
-  final text = switch (length.unit) {
-    PlayPeriodUnit.day => l10n.premiumOfferFirstDays(count),
-    PlayPeriodUnit.week => l10n.premiumOfferFirstWeeks(count),
-    PlayPeriodUnit.month => l10n.premiumOfferFirstMonths(count),
-    PlayPeriodUnit.year => l10n.premiumOfferFirstYears(count),
-  };
-  return NumberLocalizer.localize(text, context);
-}
-
-/// How often Play bills for [product] and that it renews until the user
-/// cancels, such as "Billed every month. Renews automatically until you
-/// cancel." The period is Play's own (PlayProduct.billingPeriod), so the
-/// app names no number. A line with no period when Play gave none that
-/// can be read, and null for a product that does not renew.
-String? premiumRenewalLine(BuildContext context, PlayProduct product) {
-  if (!product.renews) return null;
-  final l10n = S.of(context)!;
-  final period = PlayPeriod.parse(product.billingPeriod);
-  if (period == null) return l10n.premiumRenewsNoPeriod;
-  final count = period.count;
-  final text = switch (period.unit) {
-    PlayPeriodUnit.day => l10n.premiumRenewsDays(count),
-    PlayPeriodUnit.week => l10n.premiumRenewsWeeks(count),
-    PlayPeriodUnit.month => l10n.premiumRenewsMonths(count),
-    PlayPeriodUnit.year => l10n.premiumRenewsYears(count),
-  };
-  return NumberLocalizer.localize(text, context);
 }
 
 /// A date in the app's language, on the phone's calendar day. Persian
@@ -555,92 +1244,165 @@ void showPremiumToast(ScaffoldMessengerState messenger, String text) {
 }
 
 /// The top of the Premium screen: the shield over a soft glow of the
-/// crest's color, the headline, and the line under it.
+/// crest's color, the headline, and the line under it. On a short phone
+/// the shield and the headline share one row, and on a TV the shield sits
+/// beside the headline and the line.
 class _PremiumHero extends StatelessWidget {
-  const _PremiumHero({required this.title, this.body});
-
-  static const double _markSize = 56;
-
-  /// The glow is wider than the mark's own box and paints past it, so it
-  /// takes no height of its own: the plans stay on the first screen.
-  static const double _glowSize = 96;
+  const _PremiumHero({
+    required this.title,
+    this.body,
+    this.mode = _HeroMode.legacy,
+  });
 
   final String title;
   final String? body;
+  final _HeroMode mode;
+
+  Widget _mark(BuildContext context, double size) {
+    final pixels = MediaQuery.devicePixelRatioOf(context);
+    return Image.asset(
+      'assets/icon/fortiva_mark.png',
+      width: size,
+      height: size,
+      cacheWidth: (size * pixels).round(),
+      // The app bar already says where this is.
+      excludeFromSemantics: true,
+      errorBuilder: (context, error, stack) => SizedBox.square(dimension: size),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final body = this.body;
-    final pixels = MediaQuery.devicePixelRatioOf(context);
-    return Column(
-      children: [
-        // Room for the glow above the mark, inside the list.
-        const SizedBox(height: AppDesign.space12),
-        SizedBox(
-          height: _markSize,
-          width: double.infinity,
-          child: Stack(
-            alignment: Alignment.center,
-            clipBehavior: Clip.none,
-            children: [
-              OverflowBox(
-                maxWidth: _glowSize,
-                maxHeight: _glowSize,
-                child: SizedBox.square(
-                  dimension: _glowSize,
-                  // A static gradient, not a blur: the glow costs one
-                  // paint. It fades to the crest's color at no alpha
-                  // rather than to transparent black, which would grey the
-                  // edge.
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        radius: 0.5,
-                        colors: [
-                          AppDesign.brand.withValues(alpha: 0.10),
-                          AppDesign.brand.withValues(alpha: 0.10),
-                          AppDesign.brand.withValues(alpha: 0),
-                        ],
-                        stops: const [0, 0.55, 1],
-                      ),
-                    ),
+    switch (mode) {
+      case _HeroMode.compact:
+        // A small mark and title, so the chips, the whole panel and Buy
+        // fit on the first screen of a 360 x 640 phone.
+        return Row(
+          children: [
+            _mark(context, 28),
+            const SizedBox(width: AppDesign.space12),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: AppDesign.textTheme.titleLarge?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              Image.asset(
-                'assets/icon/fortiva_mark.png',
-                width: _markSize,
-                height: _markSize,
-                cacheWidth: (_markSize * pixels).round(),
-                // The app bar already says where this is.
-                excludeFromSemantics: true,
-                errorBuilder: (context, error, stack) =>
-                    const SizedBox.square(dimension: _markSize),
+            ),
+          ],
+        );
+      case _HeroMode.tv:
+        return Row(
+          children: [
+            _mark(context, 56),
+            const SizedBox(width: AppDesign.space16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: AppDesign.textTheme.headlineSmall?.copyWith(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (body != null) ...[
+                    const SizedBox(height: AppDesign.space4),
+                    Text(
+                      body,
+                      style: AppDesign.textTheme.bodySmall?.copyWith(
+                        fontSize: 13,
+                        color: AppDesign.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      case _HeroMode.legacy:
+      case _HeroMode.tall:
+        final tall = mode == _HeroMode.tall;
+        // The glow is wider than the mark's own box and paints past it, so
+        // it takes no height of its own.
+        final markSize = tall ? 64.0 : 56.0;
+        final glowSize = tall ? 110.0 : 96.0;
+        return Column(
+          children: [
+            // Room for the glow above the mark, inside the list.
+            const SizedBox(height: AppDesign.space12),
+            SizedBox(
+              height: markSize,
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  OverflowBox(
+                    maxWidth: glowSize,
+                    maxHeight: glowSize,
+                    child: SizedBox.square(
+                      dimension: glowSize,
+                      // A static gradient, not a blur: the glow costs one
+                      // paint. It fades to the crest's color at no alpha
+                      // rather than to transparent black, which would grey
+                      // the edge.
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            radius: 0.5,
+                            colors: [
+                              AppDesign.brand.withValues(alpha: 0.10),
+                              AppDesign.brand.withValues(alpha: 0.10),
+                              AppDesign.brand.withValues(alpha: 0),
+                            ],
+                            stops: const [0, 0.55, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _mark(context, markSize),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: tall
+                    ? AppDesign.textTheme.headlineMedium?.copyWith(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w600,
+                      )
+                    : AppDesign.textTheme.headlineSmall,
+              ),
+            ),
+            if (body != null) ...[
+              const SizedBox(height: AppDesign.space8),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: AppDesign.textTheme.bodyMedium?.copyWith(
+                  color: AppDesign.textSecondary,
+                ),
               ),
             ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: AppDesign.textTheme.headlineSmall,
-          ),
-        ),
-        if (body != null) ...[
-          const SizedBox(height: AppDesign.space8),
-          Text(
-            body,
-            textAlign: TextAlign.center,
-            style: AppDesign.textTheme.bodyMedium?.copyWith(
-              color: AppDesign.textSecondary,
-            ),
-          ),
-        ],
-      ],
-    );
+          ],
+        );
+    }
   }
 }
 
@@ -917,338 +1679,6 @@ class PremiumSectionTitle extends StatelessWidget {
       ),
     );
   }
-}
-
-/// One plan: its length, Play's price as the largest line, how often it
-/// bills, and the button that buys it.
-///
-/// The button sits beside the price where the widest price fits there on
-/// one line, so two plans, the cancel note and Restore fit on a phone's
-/// first screen. Where it does not, on a narrow phone or with a large font,
-/// the button goes under the price at the card's full width, so the price
-/// is never broken across two lines.
-class PremiumPlanCard extends StatelessWidget {
-  const PremiumPlanCard({
-    super.key,
-    required this.title,
-    required this.prices,
-    this.offer,
-    this.badge,
-    this.note,
-    this.current,
-    this.action,
-  });
-
-  final String title;
-
-  /// Each price as the store or the backend wrote it.
-  final List<String> prices;
-
-  /// How long the price lasts when it is an offer's first price, such as
-  /// "for the first month", under the prices.
-  final String? offer;
-
-  /// A short line above the title, such as how much an offer saves.
-  final String? badge;
-
-  /// A line under the prices, such as how often Google Play bills.
-  final String? note;
-
-  /// "Current plan" when this phone is on the plan, which then has a
-  /// protected edge and a check in place of a button.
-  final String? current;
-
-  /// The button that buys the plan.
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final current = this.current;
-    final note = this.note;
-    final offer = this.offer;
-    final badge = this.badge;
-    final trailing = current != null
-        ? PremiumBadge(text: current, icon: Icons.check_rounded)
-        : action;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppDesign.space12),
-      padding: const EdgeInsets.all(AppDesign.space16),
-      decoration: BoxDecoration(
-        color: AppDesign.surfaceLow,
-        borderRadius: AppDesign.borderRadiusLarge,
-        border: current != null
-            ? Border.all(color: AppDesign.protected, width: 1.5)
-            : Border.all(color: AppDesign.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (badge != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppDesign.space8),
-              child: PremiumBadge(text: badge, icon: Icons.local_offer_rounded),
-            ),
-          _PlanHead(
-            gap: AppDesign.space12,
-            // Buy takes the full width under the price; the Current plan
-            // badge keeps its own size.
-            stretch: current == null,
-            title: Text(title, style: AppDesign.textTheme.titleMedium),
-            prices: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final price in prices)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppDesign.space2),
-                    // Play's price as Play wrote it, read left to right as
-                    // Play formats it, at the start of the card in either
-                    // direction. Always one line: a price wider than the
-                    // whole card is drawn smaller rather than broken.
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          price,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: AppDesign.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: AppDesign.numberFeatures,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (offer != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppDesign.space2),
-                    child: Text(
-                      offer,
-                      style: AppDesign.textTheme.bodyMedium?.copyWith(
-                        color: AppDesign.protected,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            trailing: trailing,
-          ),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppDesign.space8),
-              child: Text(
-                note,
-                style: AppDesign.textTheme.bodySmall?.copyWith(
-                  color: AppDesign.textSecondary,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The top of a plan card: the title with the prices under it, and the
-/// button (or badge) at the end, centred on them both.
-///
-/// The button stays beside them only while the widest price fits next to
-/// it on one line, and the title's longest word does too. Otherwise it
-/// goes under the prices, at the full width when [stretch] is set. A Row cannot do this: it would wrap the price to
-/// make room for the button.
-class _PlanHead extends MultiChildRenderObjectWidget {
-  _PlanHead({
-    required Widget title,
-    required Widget prices,
-    required Widget? trailing,
-    required this.gap,
-    required this.stretch,
-  }) : super(children: [title, prices, ?trailing]);
-
-  final double gap;
-  final bool stretch;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderPlanHead(
-    gap: gap,
-    stretch: stretch,
-    textDirection: Directionality.of(context),
-  );
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderPlanHead renderObject) {
-    renderObject
-      ..gap = gap
-      ..stretch = stretch
-      ..textDirection = Directionality.of(context);
-  }
-}
-
-class _PlanHeadSlot extends ContainerBoxParentData<RenderBox> {}
-
-class _RenderPlanHead extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _PlanHeadSlot>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _PlanHeadSlot> {
-  _RenderPlanHead({
-    required double gap,
-    required bool stretch,
-    required TextDirection textDirection,
-  }) : _gap = gap,
-       _stretch = stretch,
-       _textDirection = textDirection;
-
-  double _gap;
-  set gap(double value) {
-    if (value == _gap) return;
-    _gap = value;
-    markNeedsLayout();
-  }
-
-  bool _stretch;
-  set stretch(bool value) {
-    if (value == _stretch) return;
-    _stretch = value;
-    markNeedsLayout();
-  }
-
-  TextDirection _textDirection;
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) return;
-    _textDirection = value;
-    markNeedsLayout();
-  }
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _PlanHeadSlot) {
-      child.parentData = _PlanHeadSlot();
-    }
-  }
-
-  RenderBox get _title => firstChild!;
-  RenderBox get _prices => childAfter(_title)!;
-  RenderBox? get _trailing => childAfter(_prices);
-
-  /// Lays the children out with [layoutChild] for [constraints], places
-  /// them when [place] is set, and returns the size.
-  Size _layout(
-    BoxConstraints constraints,
-    ChildLayouter layoutChild, {
-    required bool place,
-  }) {
-    final title = _title;
-    final prices = _prices;
-    final trailing = _trailing;
-    final pricesWidth = prices.getMaxIntrinsicWidth(double.infinity);
-    final width = constraints.hasBoundedWidth
-        ? constraints.maxWidth
-        : math.max(title.getMaxIntrinsicWidth(double.infinity), pricesWidth) +
-              (trailing == null
-                  ? 0
-                  : _gap + trailing.getMaxIntrinsicWidth(double.infinity));
-    final rtl = _textDirection == TextDirection.rtl;
-    void put(RenderBox child, Size size, double top, {bool end = false}) {
-      if (!place) return;
-      final atRight = rtl != end;
-      (child.parentData! as _PlanHeadSlot).offset = Offset(
-        atRight ? width - size.width : 0,
-        top,
-      );
-    }
-
-    final trailingSize = trailing == null
-        ? Size.zero
-        : layoutChild(trailing, BoxConstraints(maxWidth: width));
-    // Beside the button the widest price must fit on one line, and the
-    // title's longest word too, so neither is broken mid-word.
-    final needed = math.max(
-      pricesWidth,
-      title.getMinIntrinsicWidth(double.infinity),
-    );
-    final beside =
-        trailing == null || needed + _gap + trailingSize.width <= width;
-    if (beside) {
-      final room = BoxConstraints(
-        maxWidth: trailing == null ? width : width - _gap - trailingSize.width,
-      );
-      final titleSize = layoutChild(title, room);
-      final pricesSize = layoutChild(prices, room);
-      final lead = titleSize.height + pricesSize.height;
-      final height = math.max(lead, trailingSize.height);
-      final top = (height - lead) / 2;
-      put(title, titleSize, top);
-      put(prices, pricesSize, top + titleSize.height);
-      if (trailing != null) {
-        put(
-          trailing,
-          trailingSize,
-          (height - trailingSize.height) / 2,
-          end: true,
-        );
-      }
-      return constraints.constrain(Size(width, height));
-    }
-    final full = BoxConstraints(maxWidth: width);
-    final titleSize = layoutChild(title, full);
-    final pricesSize = layoutChild(prices, full);
-    final under = _stretch
-        ? layoutChild(trailing, BoxConstraints.tightFor(width: width))
-        : trailingSize;
-    put(title, titleSize, 0);
-    put(prices, pricesSize, titleSize.height);
-    final below = titleSize.height + pricesSize.height + _gap;
-    put(trailing, under, below);
-    return constraints.constrain(Size(width, below + under.height));
-  }
-
-  @override
-  void performLayout() {
-    size = _layout(constraints, ChildLayoutHelper.layoutChild, place: true);
-  }
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      _layout(constraints, ChildLayoutHelper.dryLayoutChild, place: false);
-
-  @override
-  double computeMinIntrinsicWidth(double height) {
-    var widest = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      widest = math.max(widest, child.getMinIntrinsicWidth(height));
-    }
-    return widest;
-  }
-
-  @override
-  double computeMaxIntrinsicWidth(double height) {
-    final trailing = _trailing;
-    return math.max(
-          _title.getMaxIntrinsicWidth(height),
-          _prices.getMaxIntrinsicWidth(height),
-        ) +
-        (trailing == null ? 0 : _gap + trailing.getMaxIntrinsicWidth(height));
-  }
-
-  @override
-  double computeMinIntrinsicHeight(double width) => _layout(
-    BoxConstraints(maxWidth: width),
-    ChildLayoutHelper.dryLayoutChild,
-    place: false,
-  ).height;
-
-  @override
-  double computeMaxIntrinsicHeight(double width) =>
-      computeMinIntrinsicHeight(width);
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
-
-  @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
 }
 
 /// A short label in place of a button, such as "Current plan".

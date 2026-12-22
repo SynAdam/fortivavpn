@@ -101,6 +101,10 @@ void main() {
     expect(products.first.billingPeriod, 'P1M');
     expect(products.first.intro, isNull);
     expect(_boughtThrough(products.first), isNull);
+    // Play's micros and currency, for the sums the Premium screen makes.
+    expect(products.first.priceMicros, _monthly);
+    expect(products.first.currencyCode, 'EUR');
+    expect(products.last.priceMicros, _yearly);
   });
 
   test('an offer tagged in-app becomes the plan\'s intro, and the purchase '
@@ -123,7 +127,12 @@ void main() {
     expect(monthly.intro!.free, isFalse);
     expect(monthly.intro!.length!.count, 1);
     expect(monthly.intro!.length!.unit, PlayPeriodUnit.month);
-    expect(monthly.intro!.savingsPercent, isNull);
+    // Worked out from Play's micros; the page shows it only while the
+    // backend's savings switch is on.
+    expect(monthly.intro!.savingsPercent, 80);
+    expect(monthly.intro!.priceMicros, 990000);
+    expect(monthly.intro!.currencyCode, 'EUR');
+    expect(monthly.priceMicros, _monthly);
     expect(_boughtThrough(monthly), 'ramadan');
     // The offer is on the monthly plan only.
     expect(products.last.intro, isNull);
@@ -169,28 +178,27 @@ void main() {
     expect(intro.length!.unit, PlayPeriodUnit.month);
   });
 
-  test('the saving is shown only for an offer tagged show-savings, rounded '
-      'down', () {
-    List<PlayProduct> withTags(List<String> tags) =>
-        GooglePlayBilling.productsFrom(
-          _play([
-            _base('monthly', _monthly, 'P1M'),
-            _offer('sale', 990000, tags: tags),
-          ]),
-        );
+  test('the saving is worked out for every offer the app keeps, from '
+      'Play\'s micros, rounded down, with no show-savings tag', () {
+    // The live offers carry only the in-app tag. Whether the page shows the
+    // percent is the backend's savings switch alone.
+    final intro = GooglePlayBilling.productsFrom(
+      _play([_base('monthly', _monthly, 'P1M'), _offer('sale', 990000)]),
+    ).single.intro!;
 
-    expect(
-      withTags(const [PlayIntro.appTag]).single.intro!.savingsPercent,
-      isNull,
-    );
     // 0.99 of 4.99 is 80.16% off.
-    expect(
-      withTags(const [
-        PlayIntro.appTag,
-        PlayIntro.savingsTag,
-      ]).single.intro!.savingsPercent,
-      80,
-    );
+    expect(intro.savingsPercent, 80);
+  });
+
+  test('a saving under 1% is no saving', () {
+    final intro = GooglePlayBilling.productsFrom(
+      _play([
+        _base('monthly', _monthly, 'P1M'),
+        _offer('cent', _monthly - 10000),
+      ]),
+    ).single.intro!;
+
+    expect(intro.savingsPercent, isNull);
   });
 
   test('no saving for a first price that bills by another period', () {
@@ -202,7 +210,6 @@ void main() {
           4990000,
           period: 'P3M',
           mode: RecurrenceMode.nonRecurring,
-          tags: const [PlayIntro.appTag, PlayIntro.savingsTag],
         ),
       ]),
     ).single.intro!;

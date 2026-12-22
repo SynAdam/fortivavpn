@@ -184,7 +184,8 @@ void main() {
       await tester.runAsync(billing.refresh);
       await tester.pumpWidget(_app(billing, const PremiumScreen()));
       await tester.pump();
-      expect(find.text('EUR 4,99'), findsOneWidget);
+      // On the plan's chip and in its panel.
+      expect(find.text('EUR 4,99'), findsNWidgets(2));
 
       await tester.runAsync(() async {
         play.controller.add(const [

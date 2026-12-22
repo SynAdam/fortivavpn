@@ -639,6 +639,8 @@ void main() {
           'base_plan_id': 'p30',
           // Bought in the app, so the backend may move it here.
           'auto': false,
+          // The plan picked on the Premium screen, for the purchase event.
+          'plan': 'unlimited_30d',
         });
         expect(play.completed, ['token-1']);
         expect(billing.playFlow, PlayFlow.done);

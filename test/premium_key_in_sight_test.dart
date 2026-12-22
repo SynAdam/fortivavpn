@@ -9,6 +9,7 @@ import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/screens/premium_picker.dart';
 import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:fortiva_vpn/widgets/limit_sheet.dart';
@@ -77,17 +78,20 @@ final _made = <BillingState>[];
 /// said: true for the copy Google Play signed, false for any other, such
 /// as the channel APK.
 class _FixedBilling extends BillingState {
-  _FixedBilling(BillingInfo info, {bool googleSigned = false})
-    : super(
-        service: BillingService(
-          client: ApiClient.forTest(
-            direct: MockClient((_) async => throw http.ClientException('no')),
-          ),
-        ),
-        playBilling: () => _IdlePlay(),
-        deviceId: () async => 'DEV-1',
-      ) {
-    adoptForTest(info, googleSigned: googleSigned);
+  _FixedBilling(
+    BillingInfo info, {
+    bool googleSigned = false,
+    List<PlayProduct> products = const [],
+  }) : super(
+         service: BillingService(
+           client: ApiClient.forTest(
+             direct: MockClient((_) async => throw http.ClientException('no')),
+           ),
+         ),
+         playBilling: () => _IdlePlay(),
+         deviceId: () async => 'DEV-1',
+       ) {
+    adoptForTest(info, products: products, googleSigned: googleSigned);
     adoptWorkedForTest();
     _made.add(this);
   }
@@ -335,7 +339,20 @@ void main() {
   group('the Premium screen', () {
     testWidgets('puts Enter a code first, above the plans', (tester) async {
       await tester.pumpWidget(
-        _app(_FixedBilling(_on, googleSigned: true), const PremiumScreen()),
+        _app(
+          _FixedBilling(
+            _on,
+            googleSigned: true,
+            products: const [
+              PlayProduct(
+                productId: 'premium',
+                basePlanId: 'p30',
+                price: 'EUR 4,99',
+              ),
+            ],
+          ),
+          const PremiumScreen(),
+        ),
       );
       await tester.pump();
 
@@ -344,7 +361,7 @@ void main() {
       expect(find.text('Enter a code'), findsOneWidget);
       expect(
         tester.getTopLeft(code).dy,
-        lessThan(tester.getTopLeft(find.text('Choose a plan')).dy),
+        lessThan(tester.getTopLeft(find.byType(PremiumTermChips)).dy),
       );
     });
   });

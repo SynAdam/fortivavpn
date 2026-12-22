@@ -95,7 +95,12 @@ class PlayProductRef {
 /// One thing on sale, such as 30 days of Premium, and the Play product
 /// that sells it.
 class Plan {
-  const Plan({required this.code, this.days, this.google});
+  const Plan({
+    required this.code,
+    this.days,
+    this.google,
+    this.highlight = false,
+  });
 
   final String code;
 
@@ -106,6 +111,13 @@ class Plan {
   /// The Play product that sells it, or null when Play does not.
   final PlayProductRef? google;
 
+  /// Whether the Premium screen selects this plan when it opens
+  /// (`highlight`). The backend sends it on one plan at most, as the team
+  /// sets it. False when it is missing, and then the screen opens on the
+  /// shortest plan. The app reads no other meaning into it: it draws no
+  /// ribbon and no "Recommended".
+  final bool highlight;
+
   static Plan? fromJson(Object? json) {
     if (json is! Map) return null;
     final code = readText(json['code']);
@@ -114,6 +126,7 @@ class Plan {
       code: code,
       days: readPositiveInt(json['days']),
       google: PlayProductRef.fromJson(json['google']),
+      highlight: json['highlight'] == true,
     );
   }
 }
@@ -346,6 +359,8 @@ class BillingInfo {
     this.moveWindowDays,
     this.upsell,
     this.renewal,
+    this.showSavings = false,
+    this.campaignEndsAt,
   });
 
   /// Nothing on sale and no Premium: what a phone shows before the backend
@@ -372,9 +387,20 @@ class BillingInfo {
   /// while reminders are off.
   final Renewal? renewal;
 
-  /// While sales are off, the plans, rails and the upsell block are
-  /// dropped whatever the backend sent, so nothing can be offered by
-  /// mistake. The Premium status is kept, and so is Rails.playRestore,
+  /// Whether the Premium screen may show how much an offer saves: the
+  /// percent off and the plan's own price struck through (`savings.show`).
+  /// The team turns it on and off for every phone at once. False when the
+  /// block or the field is missing, so an older backend shows no percent.
+  final bool showSavings;
+
+  /// When the team's offer ends (`campaign.ends_at`), or null when no end
+  /// is set. The Premium screen shows it as a plain date next to the
+  /// offer's percent, only while it is still ahead (BillingState).
+  final DateTime? campaignEndsAt;
+
+  /// While sales are off, the plans, rails, the upsell block, the savings
+  /// switch and the campaign are dropped whatever the backend sent, so
+  /// nothing can be offered by mistake. The Premium status is kept, and so is Rails.playRestore,
   /// which sells nothing: it lets people who already pay restore what they
   /// paid for. The renewal block is kept too, so a phone with a key still
   /// sees when it ends.
@@ -401,8 +427,19 @@ class BillingInfo {
       moveWindowDays: readPositiveInt(json['move_window_days']),
       upsell: Upsell.fromJson(json['upsell']),
       renewal: renewal,
+      showSavings: _readShow(json['savings']),
+      campaignEndsAt: _readEndsAt(json['campaign']),
     );
   }
+
+  /// `savings.show`, false unless it is there and true.
+  static bool _readShow(Object? savings) =>
+      savings is Map && savings['show'] == true;
+
+  /// `campaign.ends_at`, or null when the campaign is null, missing, or
+  /// has no time that can be read.
+  static DateTime? _readEndsAt(Object? campaign) =>
+      campaign is Map ? readTime(campaign['ends_at']) : null;
 
   BillingInfo withPremium(Premium premium) => BillingInfo(
     enabled: enabled,
@@ -413,6 +450,8 @@ class BillingInfo {
     moveWindowDays: moveWindowDays,
     upsell: upsell,
     renewal: renewal,
+    showSavings: showSavings,
+    campaignEndsAt: campaignEndsAt,
   );
 }
 

@@ -138,7 +138,9 @@ class BillingService {
   ///
   /// [source] names the place in the app the Premium screen was opened
   /// from (PremiumSource.wire), so the backend can count which offers
-  /// sell. Left out of the body when null.
+  /// sell. [plan] is the code of the plan bought (Plan.code), so it can
+  /// count which plans sell. Each is left out of the body when null, and a
+  /// backend that does not know [plan] ignores it.
   Future<PlayConfirmation> confirmPlay(
     String deviceId, {
     required String productId,
@@ -146,6 +148,7 @@ class BillingService {
     String? basePlanId,
     bool auto = false,
     String? source,
+    String? plan,
   }) => _call(
     () => _client.post(
       '${_base(deviceId)}/google',
@@ -155,6 +158,7 @@ class BillingService {
         'base_plan_id': basePlanId,
         'auto': auto,
         'source': ?source,
+        'plan': ?plan,
       },
     ),
     PlayConfirmation.fromJson,

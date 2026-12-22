@@ -14,6 +14,7 @@ import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/my_servers_screen.dart';
+import 'package:fortiva_vpn/screens/premium_picker.dart';
 import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/screens/settings_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
@@ -543,8 +544,8 @@ void main() {
       expect(find.text(_key), findsOneWidget);
       expect(find.text('Copy'), findsOneWidget);
       // Nothing is offered for sale.
-      expect(find.text('Buy'), findsNothing);
-      expect(find.text('Choose a plan'), findsNothing);
+      expect(find.byKey(PremiumBuyButton.buttonKey), findsNothing);
+      expect(find.byType(PremiumTermChips), findsNothing);
     });
 
     testWidgets('with only the code box on offer, the card reads Enter a '
