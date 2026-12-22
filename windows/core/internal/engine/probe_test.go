@@ -32,7 +32,9 @@ func wsDoor(t *testing.T, target string) string {
 		"outbounds": [{"protocol": "freedom", "settings": {"redirect": %q,
 			"finalRules": [{"action": "allow"}]}}]
 	}`, port, testUUID, target)
+	instanceMu.Lock()
 	inst, err := core.StartInstance("json", []byte(cfg))
+	instanceMu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}

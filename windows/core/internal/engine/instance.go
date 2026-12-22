@@ -30,6 +30,15 @@ var logAppType = serial.ToTypedMessage(&applog.Config{}).Type
 // a data race.
 var instanceMu sync.Mutex
 
+// Exclusive runs f while no instance starts. It is for tests whose own
+// servers are core instances started beside the engine: started inside f,
+// they cannot race an engine start.
+func Exclusive(f func()) {
+	instanceMu.Lock()
+	defer instanceMu.Unlock()
+	f()
+}
+
 // startInstance builds cfg the way the core's own loader does, refusing any
 // field it does not know, and starts it. The log module is left out: see
 // LogSink for why.

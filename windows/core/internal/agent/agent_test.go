@@ -387,7 +387,11 @@ func door(t *testing.T, target string) string {
 	  "outbounds": [{"protocol": "freedom", "settings": {"redirect": %q,
 	    "finalRules": [{"action": "allow"}]}}]
 	}`, port, testUUID, target)
-	inst, err := core.StartInstance("json", []byte(cfg))
+	// Tests start doors while the agent checks others, and two starts at
+	// once race on the core's dialer tables (engine.Exclusive).
+	var inst *core.Instance
+	var err error
+	engine.Exclusive(func() { inst, err = core.StartInstance("json", []byte(cfg)) })
 	if err != nil {
 		t.Fatal(err)
 	}
