@@ -207,6 +207,7 @@ Where a call has a twin on the app's mobile channel
 | `logs` | `{lines}` | the last lines of the log |
 | `tunnelEnds` | | the ends of tunnels the app has not filed, oldest first, in Android's shape: `[{id, ended_ms, ran_s, reason}]` (below, "Tunnels that end while the app is closed"); not on a run by hand |
 | `tunnelEndsFiled` | `{ids}` | `null`; the app has filed, or seen, these ends |
+| `reportAs` | `{deviceId, apiBase, relays, appVersion, platform, osVersion?, attempt}`, or none | `null`; whom the service's heartbeats are for while the app is closed, for the tunnel up now (below, "Heartbeats while the app is closed"); none forgets them; `NOT_CONNECTED` with no tunnel up; not on a run by hand |
 | `update` | `{manifest, path, pid}` | Windows only: `{version}` once the service has taken a signed installer of a newer version and will run it silently after process `pid` (the app) exits; refused with `UPDATE_REFUSED` otherwise (root README, "Automatic updates on Windows and macOS") |
 
 States are the strings the app's status stream already uses: `connecting`,
@@ -313,6 +314,48 @@ A start of the service settles each end once, so an end the app has not
 filed by a later update or restart keeps its word. A service stopped and
 not started again before the next restart reads as ended by that restart.
 The service keeps the newest 10 ends. A run by hand keeps none.
+
+## Heartbeats while the app is closed
+
+While the window is closed and the tunnel is up, the service sends the
+app's heartbeats, as the Keeper does on Android
+([`internal/keeper`](internal/keeper/keeper.go)). Before this the backend
+lost the session's time online and its bytes from the moment the window
+closed.
+
+- **Whom for.** Once a connect's traffic is verified, the app sends
+  `reportAs`: the device id, the API base, the relays it uses now (url and
+  pin), its version and platform, and the attempt behind the tunnel
+  (`attemptId`, `door`, `strategy`, `serverHost`, `connectedMs`,
+  `verifiedMs`, `moves`, `failovers`). It sends it again when the attempt
+  changes, as at a move to another door, and only while "Share connection
+  diagnostics" is on (`DesktopTunnel.reportAs`). Turning that off,
+  deleting the account, or the app finding the tunnel dead (it then sends
+  no more beats of its own for that session) sends `reportAs` with
+  nothing, and the service forgets them.
+- **What it keeps.** Memory only, never a file or a log line, for the
+  tunnel that was up when they came. They go when that tunnel ends or is
+  replaced. Any signed-in user can call the pipe, so the service takes
+  only an https API base and the relays with an https URL and a pin
+  (`agent.ValidRelays`), and posts only to `/api/v1/devices/{id}/events`.
+- **When.** Once the app has not read the counters for 7 minutes, the
+  service reads them every 5 minutes and posts one heartbeat: 7, 12, 17
+  minutes after the app's last read, and so on. The app reads them at
+  least every 5 minutes while it runs, so the two never both beat. The
+  service's read does not count as the app's (`Engine.KeeperStats`), and
+  it is the read the app's own heartbeat makes, so no byte is counted
+  twice and the session readings start their next interval.
+- **What it sends.** The app's heartbeat (`VpnEventReporter`): the bytes
+  since the last read, the attempt's door, strategy and server, the time
+  since the connect, `sent_at` and `client_ts`, and in `diag` the facts
+  the Android keeper sends with `keeper: true`. It goes on the PC's own
+  network, around the tunnel, and then through the app's relays, with
+  `via_tunnel` false. Beats that could not go wait in memory, 6 at most,
+  and go with the next one. A batch the backend refuses as invalid (422)
+  is dropped, as the app drops its own.
+- **Until when.** Until the app reads the counters again, the tunnel ends,
+  or the service stops. A run by hand sends none, and an older service
+  answers `reportAs` with `UNKNOWN_METHOD`, which the app leaves at that.
 
 ## Building
 
@@ -680,12 +723,14 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   after sleep, still up. A hosted runner cannot shut down or sleep.
 - Closing the window leaves the tunnel up, with no tray icon, and a second
   copy of the app can start.
-- The service sends no heartbeats while the app is closed, and files no
-  end itself, so an end waits for the app's next launch. On Android the
-  Keeper sends heartbeats from a headless engine while the app is gone.
-  The service would need the device's API credentials and its own client
-  of the backend, with the app's ways around a blocked API, and the
-  "Share connection diagnostics" setting (clients #583, option 2).
+- The service files no end itself, so an end waits for the app's next
+  launch, as on Android.
+- While the app is closed, the service does not check a tunnel that
+  carries nothing and shows no notice when it does not. On Android the
+  Keeper does both (`lib/services/keeper.dart`, `_check`).
+- Trying the heartbeats while the app is closed on a Windows PC (above):
+  connect, close the window, wait 12 minutes, then look at the device in
+  the dashboard. The Go and Dart tests cover them.
 - Ending a tap when the adapter cannot be made. Android ends a tap at the
   second dial that cannot make the VPN interface, shows its own message,
   and marks no door failed for it (`interfaceFailuresEndTap` in

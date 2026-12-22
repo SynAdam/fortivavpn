@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/proxy/autoselect"
@@ -13,6 +14,22 @@ import (
 // TunnelStats is Stats for a read that is not the app's heartbeat.
 func (e *Engine) TunnelStats() map[string]any { return e.Stats(false) }
 
+// KeeperStats is Stats(true) for the desktop service's own heartbeat while
+// the app is closed (internal/keeper). It is not the app asking, so the
+// time the app last asked stays as it was (AppAsked).
+func (e *Engine) KeeperStats() map[string]any { return e.stats(true, false) }
+
+// AppAsked is when the app last asked for the counters through Stats, or
+// when the tunnel came up if it has not asked since. It returns false when
+// no tunnel is up.
+func (e *Engine) AppAsked() (time.Time, bool) {
+	run := e.running()
+	if run.inst == nil || run.watch == nil {
+		return time.Time{}, false
+	}
+	return run.watch.asked(), true
+}
+
 // Stats is the tunnelStats call of the app's channel, as Android answers
 // it: the bytes the doors carried since the previous call, and, when the
 // tunnel holds several doors, the position of the one in use and what the
@@ -21,13 +38,19 @@ func (e *Engine) TunnelStats() map[string]any { return e.Stats(false) }
 // the next interval (session.go). A beat also carries the counts of the
 // tunnel's own checks since the last beat, when any fetched (self_check,
 // SelfCheck). It returns nil when no tunnel is up.
-func (e *Engine) Stats(beat bool) map[string]any {
+func (e *Engine) Stats(beat bool) map[string]any { return e.stats(beat, true) }
+
+// stats is Stats; fromApp says the app asked, which the tunnel's own check
+// and the desktop service's keeper wait for.
+func (e *Engine) stats(beat, fromApp bool) map[string]any {
 	run := e.running()
 	if run.inst == nil {
 		return nil
 	}
-	// The app is here: the tunnel's own check waits (SelfCheck).
-	run.watch.noteApp()
+	if fromApp {
+		// The app is here: the tunnel's own check waits (SelfCheck).
+		run.watch.noteApp()
+	}
 	out := map[string]any{}
 	if run.session != nil {
 		up, down, block := run.session.report(beat)

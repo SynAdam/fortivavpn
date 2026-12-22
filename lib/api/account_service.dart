@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/desktop_core.dart';
 import '../services/network_keys.dart';
 import '../services/tunnel_channels.dart';
 import '../services/vpn_event_reporter.dart';
@@ -385,6 +386,10 @@ class AccountService {
   @visibleForTesting
   static bool? androidOverride;
 
+  /// The same as [iosOverride], for Windows and macOS (DesktopCore).
+  @visibleForTesting
+  static bool? desktopOverride;
+
   /// How long a deletion waits for iOS to stop the tunnel and save the
   /// VPN configuration. The stop alone may take 8 seconds.
   @visibleForTesting
@@ -429,6 +434,7 @@ class AccountService {
       // Before the local removal, while no device can be registered.
       await _forgetTunnelLink();
       await _eraseCoreLog();
+      await _forgetReportAs();
 
       try {
         await DeviceIdentity.instance.clear();
@@ -461,6 +467,23 @@ class AccountService {
           .timeout(forgetLinkTimeout);
     } catch (e) {
       debugPrint('AccountService: could not clear the VPN configuration ($e)');
+    }
+  }
+
+  /// On Windows and macOS, the tunnel service sends the app's heartbeats
+  /// while the window is closed, for the device the app named
+  /// (DesktopTunnel.reportAs). It forgets the deleted one at once, even
+  /// with the tunnel still up.
+  ///
+  /// Never throws, as [_forgetTunnelLink].
+  static Future<void> _forgetReportAs() async {
+    if (!(desktopOverride ?? DesktopCore.active)) return;
+    try {
+      await TunnelChannels.method
+          .invokeMethod<void>('reportAs')
+          .timeout(forgetLinkTimeout);
+    } catch (e) {
+      debugPrint('AccountService: the tunnel service was not told ($e)');
     }
   }
 

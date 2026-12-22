@@ -681,7 +681,7 @@ func (a *Agent) appConfig(ctx context.Context) {
 	if err := a.o.API.GetAs(ctx, "/api/v1/app/config", a.DeviceID(), &out, false); err != nil {
 		return
 	}
-	if relays := validRelays(out.Relays); len(relays) > 0 {
+	if relays := ValidRelays(out.Relays); len(relays) > 0 {
 		a.o.API.SetRelays(relays)
 		a.mu.Lock()
 		a.memory.Relays = relays

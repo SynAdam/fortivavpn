@@ -3,14 +3,19 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win32_registry/win32_registry.dart';
 
+import '../api/api_client.dart';
+import '../api/api_routes.dart';
+import '../api/device_service.dart';
 import '../utils/core_resolvers.dart';
 import 'block_adult.dart';
 import 'direct_country.dart';
 import 'mac_daemon.dart';
 import 'tunnel_channels.dart';
 import 'tunnel_pipe.dart';
+import 'vpn_event_reporter.dart';
 
 /// The desktop clients' side of the tunnel service (windows/core): a Windows
 /// service on Windows, a launchd daemon on macOS.
@@ -30,13 +35,17 @@ class DesktopTunnel {
     Future<Object?> Function()? installId,
     Future<Object?> Function(int bytes, int capMs)? throughputSample,
     MacDaemon? daemon,
+    @visibleForTesting Future<bool> Function()? sharing,
+    @visibleForTesting Future<Map<String, Object?>> Function()? reportingAs,
     @visibleForTesting this.retryDelay = const Duration(seconds: 2),
     @visibleForTesting this.daemonStartWait = const Duration(seconds: 8),
     @visibleForTesting this.settingsEvery = const Duration(minutes: 2),
   }) : _client = TunnelClient(pipe ?? const NamedPipe()),
        _installId = installId ?? _machineGuid,
        _throughputSample = throughputSample ?? _download,
-       _daemon = daemon;
+       _daemon = daemon,
+       _sharing = sharing ?? _sharingOn,
+       _reportingAs = reportingAs ?? _thisDevice;
 
   /// The app's tunnel: the Windows service's pipe, or the macOS daemon's
   /// socket with the daemon itself to add when it is not there yet.
@@ -63,6 +72,11 @@ class DesktopTunnel {
   final TunnelClient _client;
   final Future<Object?> Function() _installId;
   final Future<Object?> Function(int bytes, int capMs) _throughputSample;
+
+  /// Whether the person shares connection diagnostics, and whom the
+  /// service's heartbeats are for besides the attempt ([reportAs]).
+  final Future<bool> Function() _sharing;
+  final Future<Map<String, Object?>> Function() _reportingAs;
 
   /// The macOS daemon, null on Windows, where the installer adds the
   /// service.
@@ -185,6 +199,9 @@ class DesktopTunnel {
           return await _client.call(method);
         case 'tunnelEndsFiled':
           return await _client.call(method, params: {'ids': args['ids']});
+        case 'reportAs':
+          await reportAs(args);
+          return null;
         case 'installId':
           return await _installId();
         case 'throughputSample':
@@ -216,6 +233,73 @@ class DesktopTunnel {
       'No implementation found for method $method on '
       '${_daemon != null ? 'macOS' : 'Windows'}',
     );
+  }
+
+  /// Tells the service whom its own heartbeats are for while the window is
+  /// closed (windows/core/internal/keeper): this device, the backend and
+  /// the relays the app uses now, and [attempt], the attempt behind the
+  /// tunnel. VpnService sends the attempt once the tunnel's traffic is
+  /// verified, and again when it changes. With no attempt, or while the
+  /// person does not share connection diagnostics, the service is told to
+  /// forget them instead: sharing went off, or the account was deleted.
+  ///
+  /// The service keeps them in memory only, for the tunnel up now, and
+  /// forgets them when it ends. An older service does not have the call,
+  /// and one whose tunnel ended meanwhile refuses it: either is left at
+  /// that, as ChannelTunnelEndStore leaves an older service's answer.
+  /// Never throws, and never prints what it sends.
+  Future<void> reportAs(Map<dynamic, dynamic> attempt) async {
+    try {
+      final share = attempt.isNotEmpty && await _sharing();
+      await _client.call(
+        'reportAs',
+        params: share
+            ? {...await _reportingAs(), 'attempt': attemptParams(attempt)}
+            : null,
+      );
+    } on TunnelCallException catch (e) {
+      debugPrint('DesktopTunnel: reportAs: ${e.code}');
+    } catch (e) {
+      debugPrint('DesktopTunnel: reportAs: ${e.runtimeType}');
+    }
+  }
+
+  /// The attempt's facts the service's heartbeat names, as VpnService
+  /// sends them: nothing else it may hold goes on.
+  @visibleForTesting
+  static Map<String, Object?> attemptParams(Map<dynamic, dynamic> attempt) => {
+    for (final key in const [
+      'attemptId',
+      'door',
+      'strategy',
+      'serverHost',
+      'connectedMs',
+      'verifiedMs',
+      'moves',
+      'failovers',
+    ])
+      if (attempt[key] != null) key: attempt[key],
+  };
+
+  /// Whether the person shares connection diagnostics: unset means yes,
+  /// as VpnEventReporter reads it.
+  static Future<bool> _sharingOn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.get(VpnEventReporter.sharePrefKey) != false;
+  }
+
+  /// Whom this app's heartbeats are for, as VpnEventReporter sends them.
+  static Future<Map<String, Object?>> _thisDevice() async {
+    final device = DeviceService();
+    final os = Platform.operatingSystemVersion.trim();
+    return {
+      'deviceId': await device.getDeviceId(),
+      'apiBase': ApiConfig.baseUrl,
+      'relays': [for (final r in await ApiRelays.current()) r.toJson()],
+      'appVersion': await device.getAppVersion(),
+      'platform': device.platform,
+      if (os.isNotEmpty) 'osVersion': os.length > 50 ? os.substring(0, 50) : os,
+    };
   }
 
   /// The service's parameters for a door check: the link, and when the

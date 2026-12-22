@@ -216,6 +216,16 @@ where fortivavpn.com/macos serves the newest one, and the backend's
 `macos` block in `/app/config` offers it to the app, which downloads and
 installs it itself.
 
+## Heartbeats while the app is closed
+
+Closing the window quits the app and leaves the tunnel up in the daemon.
+The daemon then sends the app's heartbeats, one every 5 minutes once the
+app has not read the counters for 7, while "Share connection diagnostics"
+is on, as the Windows service does
+([windows/core README](../windows/core/README.md#heartbeats-while-the-app-is-closed)).
+It also keeps each tunnel's end for the app to file at its next launch
+([windows/core README](../windows/core/README.md#tunnels-that-end-while-the-app-is-closed)).
+
 ## Not done yet
 
 - **Trying the automatic update on a Mac**: the swap of an app in
@@ -238,11 +248,12 @@ installs it itself.
 - **A menu bar item**, so the tunnel can be seen and stopped with the
   window closed. Closing the window quits the app today; the tunnel keeps
   running in the daemon.
-- **Heartbeats while the app is closed.** The daemon keeps each tunnel's
-  end for the app to file at its next launch, as the Windows service does
-  ([windows/core README](../windows/core/README.md#tunnels-that-end-while-the-app-is-closed)),
-  but sends nothing itself. Not yet tried on a Mac: the Go and Dart tests
-  cover it.
+- **Ending a session and checking a tunnel while the app is closed.** The
+  daemon files no end itself, so an end waits for the app's next launch,
+  as on Android. It does not check a tunnel that carries nothing and shows
+  no notice, as Android's Keeper does.
+- **Trying the heartbeats and the kept ends on a Mac** (above, "Heartbeats
+  while the app is closed"). The Go and Dart tests cover them.
 - **Ending a tap when the utun interface cannot be made**, as Android ends
   a tap at the second dial that cannot make the VPN interface. The daemon
   reports such a failure as `adapter`, as the Windows service does, and

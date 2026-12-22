@@ -37,6 +37,7 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/calls"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/keeper"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/service"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/tunnelend"
 )
@@ -192,6 +193,15 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 	defer stop()
 	go watchReplaced(ctx, stop, eng, logs.Printf)
 
+	// While the app is closed the service sends its heartbeats, for the
+	// device the app named (internal/keeper). A run by hand sends none.
+	var keep calls.Keeper
+	if asService {
+		k := keeper.New(keeper.Options{Engine: eng, Bind: binder.Control, Logf: logs.Printf})
+		go k.Run(ctx)
+		keep = k
+	}
+
 	// Windows' Shut down with Fast Startup signs everyone out and keeps
 	// this process through the shutdown, tunnel and all.
 	go func() {
@@ -209,7 +219,7 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 	}()
 
 	srv := &control.Server{
-		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends}),
+		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends, Keeper: keep}),
 		Logf:    logs.Printf,
 	}
 	return servePipe(ctx, srv, l, eng, ends, logs.Printf)

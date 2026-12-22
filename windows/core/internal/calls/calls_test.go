@@ -219,3 +219,44 @@ func TestTheServiceGivesTheEndsTheAppHasNotFiled(t *testing.T) {
 		}
 	}
 }
+
+// fakeKeeper stands in for the desktop service's keeper (keeper.Keeper).
+type fakeKeeper struct {
+	got []string
+	err error
+}
+
+func (f *fakeKeeper) ReportAs(params json.RawMessage) error {
+	f.got = append(f.got, string(params))
+	return f.err
+}
+
+func TestTheServiceTakesWhomItsBeatsAreFor(t *testing.T) {
+	ctx := context.Background()
+	logs := engine.NewLogSink(nil, false)
+	keep := &fakeKeeper{}
+	desktop := Handler(Options{Engine: engine.New(engine.Options{Logs: logs}), Logs: logs, Keeper: keep})
+
+	params := json.RawMessage(`{"deviceId":"00000000-0000-4000-8000-000000000001","apiBase":"https://api.example.test"}`)
+	if got, err := desktop(ctx, "reportAs", params); err != nil || got != nil {
+		t.Fatalf("reportAs: %v %v", got, err)
+	}
+	if _, err := desktop(ctx, "reportAs", nil); err != nil {
+		t.Fatalf("reportAs with nothing: %v", err)
+	}
+	if want := []string{string(params), ""}; !reflect.DeepEqual(keep.got, want) {
+		t.Fatalf("the keeper got %q, want %q", keep.got, want)
+	}
+	keep.err = control.Errorf(control.CodeNotConnected, "no tunnel")
+	if _, err := desktop(ctx, "reportAs", params); code(err) != control.CodeNotConnected {
+		t.Fatalf("reportAs the keeper refused: %v, want %s", err, control.CodeNotConnected)
+	}
+
+	// A run by hand sends no beats, and the iOS binding has no keeper: the
+	// app's call is unknown there, and it ignores that.
+	for _, h := range []control.Handler{handler(false), handler(true)} {
+		if _, err := h(ctx, "reportAs", params); code(err) != control.CodeUnknownMethod {
+			t.Errorf("reportAs without a keeper: %v, want %s", err, control.CodeUnknownMethod)
+		}
+	}
+}

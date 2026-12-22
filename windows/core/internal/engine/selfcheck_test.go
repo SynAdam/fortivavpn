@@ -869,3 +869,60 @@ func TestACancelEndsTheCheckAndKeepsTheTunnel(t *testing.T) {
 		t.Fatal("a cancel after the check ended reported one under way")
 	}
 }
+
+// The desktop service's keeper reads the counters as the app's heartbeat
+// does, but it is not the app: its read leaves the time the app last asked
+// as it was, which the keeper and the tunnel's own check wait on. The
+// app's read still moves it.
+func TestTheKeepersReadIsNotTheAppAsking(t *testing.T) {
+	url, addr, _ := web(t)
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	c := newClock()
+	e := New(Options{
+		VerifyURLs:    []string{url},
+		VerifyTimeout: 5 * time.Second,
+		PingURL:       url,
+		Resolve: func(context.Context, string) ([]netip.Addr, error) {
+			return nil, errors.New("no lookups in this test")
+		},
+		Clock: c.now,
+	})
+	defer e.Close()
+
+	if _, up := e.AppAsked(); up {
+		t.Fatal("AppAsked with no tunnel up says one is")
+	}
+	if e.KeeperStats() != nil {
+		t.Fatal("KeeperStats with no tunnel up answered")
+	}
+	connected(t, e, link)
+	start := c.now()
+	if asked, up := e.AppAsked(); !up || !asked.Equal(start) {
+		t.Fatalf("right after the start: %v %v, want %v", asked, up, start)
+	}
+
+	c.move(3 * time.Minute)
+	stats := e.KeeperStats()
+	if _, ok := stats["bytes_up"]; !ok {
+		t.Fatalf("the keeper's read has no bytes: %v", stats)
+	}
+	if asked, _ := e.AppAsked(); !asked.Equal(start) {
+		t.Fatalf("the keeper's read moved the app's time to %v, want %v", asked, start)
+	}
+	c.move(time.Minute)
+	e.Stats(false)
+	if asked, _ := e.AppAsked(); !asked.Equal(start.Add(4 * time.Minute)) {
+		t.Fatalf("after the app's read: %v, want %v", asked, start.Add(4*time.Minute))
+	}
+	c.move(time.Minute)
+	e.Stats(true)
+	if asked, _ := e.AppAsked(); !asked.Equal(start.Add(5 * time.Minute)) {
+		t.Fatalf("after the app's beat: %v, want %v", asked, start.Add(5*time.Minute))
+	}
+
+	e.Disconnect()
+	if _, up := e.AppAsked(); up {
+		t.Fatal("AppAsked after the disconnect says a tunnel is up")
+	}
+}

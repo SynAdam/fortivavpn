@@ -154,6 +154,9 @@ type Options struct {
 	SelfCheckURL string
 	// Runs is nil where nothing keeps the tunnel's ends.
 	Runs Runs
+	// Clock is the time the tunnel's own check reads, and so AppAsked:
+	// time.Now when nil. Tests move it.
+	Clock func() time.Time
 }
 
 // Engine is the tunnel. It is safe for concurrent use.
@@ -208,6 +211,9 @@ func New(opts Options) *Engine {
 	}
 	if opts.Logs == nil {
 		opts.Logs = NewLogSink(nil, false)
+	}
+	if opts.Clock == nil {
+		opts.Clock = time.Now
 	}
 	return &Engine{
 		opts:    opts,
@@ -710,7 +716,7 @@ func (e *Engine) commit(run *attemptRun) error {
 	e.inst, e.doors, e.release = p.inst, p.built.Doors, release
 	e.session, e.closesCopy, e.tunCopy = p.sess, p.closesCopy, p.tunCopy
 	e.tally, e.runCtx = p.tally, p.ctx
-	e.watch = newSelfWatch(time.Now, p.tally.total(p.inst.GetFeature(stats.ManagerType())))
+	e.watch = newSelfWatch(e.opts.Clock, p.tally.total(p.inst.GetFeature(stats.ManagerType())))
 	run.p, run.release = nil, nil
 	if len(p.built.Doors) > 1 {
 		e.back = startMoveBack(p.built.MoveBack, e.opts.Logs)

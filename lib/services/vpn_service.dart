@@ -280,6 +280,12 @@ class VpnService extends ChangeNotifier {
   /// service still connecting ([_serviceEndsStarts]).
   bool _watchdogWaitedForService = false;
 
+  /// Whether the tunnel service sends this app's heartbeats while the
+  /// window is closed: the desktop core, on Windows and macOS. Closing the
+  /// window quits the app and leaves the tunnel up there, as Android's
+  /// Keeper beats for a phone's app that is gone ([_reportAs]).
+  final bool _reportsToService;
+
   VpnStatus get status => _status;
   bool get awaitingPermission => _awaitingPermission;
   ConnectionInfo? get currentConnection => _currentConnection;
@@ -465,11 +471,13 @@ class VpnService extends ChangeNotifier {
     bool? android,
     bool? ios,
     @visibleForTesting bool? serviceEndsStarts,
+    @visibleForTesting bool? reportsToService,
     @visibleForTesting Future<bool> Function()? trafficCheck,
     @visibleForTesting TunnelEndStore? tunnelEnds,
   }) : _android = android ?? Platform.isAndroid,
        _ios = ios ?? Platform.isIOS,
        _serviceEndsStarts = serviceEndsStarts ?? DesktopCore.active,
+       _reportsToService = reportsToService ?? DesktopCore.active,
        _events = events ?? VpnEventReporter(),
        _diagnostics =
            diagnostics ?? ConnectDiagnostics(channel: _methodChannel),
@@ -1817,6 +1825,10 @@ class VpnService extends ChangeNotifier {
     _stall = finding;
     _tellOutcome(VpnEventType.dropped);
     unawaited(_reportStall(finding));
+    // The session ended on the backend's books, and the app sends no more
+    // beats for it ([_syncHeartbeat]): nor does the desktop service, should
+    // the window close before the tunnel is replaced or taken down.
+    if (_reportsToService) unawaited(_tellService(null));
     notifyListeners();
     try {
       onStall?.call();
@@ -3843,6 +3855,60 @@ class VpnService extends ChangeNotifier {
       prefs.setString(_prefStartTime, connection.startTime.toIso8601String()),
       prefs.setString(_prefAttempt, jsonEncode(attempt)),
     ]);
+    // The same facts for the tunnel service's heartbeats, once the window
+    // is closed.
+    await _reportAs();
+  }
+
+  /// On Windows and macOS, tells the tunnel service the attempt behind a
+  /// tunnel whose traffic was verified, so that it sends this app's
+  /// heartbeats once the window is closed (DesktopTunnel.reportAs, which
+  /// adds the device and the backend). Sent again on every change of the
+  /// attempt's facts, which [_saveConnectionInfo] keeps, but not for a
+  /// tunnel found dead ([_stalled]). Never throws.
+  Future<void> _reportAs() async {
+    final connection = _currentConnection;
+    final verified = _verifiedAt;
+    if (!_reportsToService ||
+        connection == null ||
+        verified == null ||
+        _isVerifying ||
+        _stall != null) {
+      return;
+    }
+    await _tellService({
+      'attemptId': ?_currentAttemptId,
+      'door': ?_currentDoor,
+      'strategy': ?_currentStrategy,
+      'serverHost': ?_currentServerHost,
+      'connectedMs': connection.startTime.millisecondsSinceEpoch,
+      'verifiedMs': verified.millisecondsSinceEpoch,
+      'moves': _moves,
+      'failovers': _failovers,
+    });
+  }
+
+  /// "reportAs" with [attempt]; with none, the service forgets whom its
+  /// heartbeats are for.
+  Future<void> _tellService(Map<String, Object?>? attempt) async {
+    try {
+      await _methodChannel.invokeMethod<void>('reportAs', attempt);
+    } catch (e) {
+      debugPrint('VpnService: reportAs failed (${e.runtimeType})');
+    }
+  }
+
+  /// The person turned sharing connection diagnostics on or off. The
+  /// tunnel service beats for this app only while it is on: off, it
+  /// forgets whom for at once; on again, it hears it for a tunnel that is
+  /// up, unless the account was deleted meanwhile.
+  Future<void> sharingChanged(bool on) async {
+    if (!_reportsToService) return;
+    if (on) {
+      await _saveConnectionInfo(onlyIfKept: true);
+    } else {
+      await _tellService(null);
+    }
   }
 
   Map<String, dynamic> _attemptFacts() => {

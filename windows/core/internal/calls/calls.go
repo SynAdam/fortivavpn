@@ -41,6 +41,10 @@ type Options struct {
 	// ended that the app has not filed yet (internal/tunnelend on the
 	// desktop service). Nil leaves the calls out.
 	Ends Ends
+	// Keeper answers "reportAs": whom the service's own heartbeats are
+	// for while the app is closed (internal/keeper on the desktop
+	// service). Nil leaves the call out.
+	Keeper Keeper
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
 	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
@@ -58,6 +62,14 @@ type Ends interface {
 	Unfiled() []map[string]any
 	// Filed forgets the ends of ids.
 	Filed(ids []string)
+}
+
+// Keeper sends the app's heartbeats while the app is closed
+// (keeper.Keeper).
+type Keeper interface {
+	// ReportAs takes the app's values, or forgets them when there are
+	// none. An error never quotes them.
+	ReportAs(params json.RawMessage) error
 }
 
 // Hello is the answer to "hello": the protocol, the versions and the
@@ -208,6 +220,15 @@ func desktopCall(ctx context.Context, o Options, method string, params json.RawM
 				return nil, err
 			}
 			return o.Ends.Unfiled(), nil
+		}
+
+	case "reportAs":
+		// {deviceId, apiBase, relays, appVersion, platform, osVersion?,
+		// attempt}: whom the service's heartbeats are for while the app
+		// is closed, for the tunnel up now. None, or no deviceId, forgets
+		// them. Kept in memory only, never in a file or the log.
+		if o.Keeper != nil {
+			return nil, o.Keeper.ReportAs(params)
 		}
 
 	case "tunnelEndsFiled":

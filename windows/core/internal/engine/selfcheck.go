@@ -171,6 +171,14 @@ func (w *selfWatch) noteApp() {
 	w.mu.Unlock()
 }
 
+// asked is when the app last asked for the counters (noteApp), or when the
+// tunnel came up.
+func (w *selfWatch) asked() time.Time {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.appAsked
+}
+
 // beat hands the counts since the last heartbeat to it, or nil when no
 // check fetched since. Safe on a nil watch.
 func (w *selfWatch) beat() map[string]any {

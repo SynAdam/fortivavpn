@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -225,9 +226,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // offer events among them.
     final billing = context.read<BillingState?>();
     final invites = context.read<InviteEvents?>();
+    final vpn = context.read<VpnService?>();
     await VpnEventReporter.setSharing(value);
     billing?.sharingChanged(value);
     invites?.sharingChanged(value);
+    // The desktop tunnel service's heartbeats while the window is closed.
+    unawaited(vpn?.sharingChanged(value));
     if (mounted) setState(() => _shareDiagnostics = value);
   }
 

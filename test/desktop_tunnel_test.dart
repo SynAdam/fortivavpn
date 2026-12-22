@@ -530,6 +530,87 @@ void main() {
     });
   });
 
+  group('reportAs', () {
+    // Whom the service's heartbeats are for while the window is closed
+    // (windows/core/internal/keeper). Made-up ids and documentation
+    // addresses.
+    const who = {
+      'deviceId': '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f',
+      'apiBase': 'https://api.example.test',
+      'relays': [
+        {
+          'url': 'https://192.0.2.10:8443',
+          'pin':
+              'abababababababababababababababababababababababababababababababab',
+        },
+      ],
+      'appVersion': '2.9.0',
+      'platform': 'windows',
+      'osVersion': '10.0.26100',
+    };
+    const attempt = {
+      'attemptId': 'a1b2c3d4e5f60718',
+      'door': 'reality-tcp',
+      'strategy': {'transport': 'tcp'},
+      'serverHost': '203.0.113.7',
+      'connectedMs': 1797850800000,
+      'verifiedMs': 1797850803000,
+      'moves': 0,
+      'failovers': 0,
+    };
+
+    DesktopTunnel tunnel({bool share = true}) => DesktopTunnel(
+      pipe: UnixSocketPipe(service.path),
+      sharing: () async => share,
+      reportingAs: () async => who,
+    );
+
+    test('tells the service whom its beats are for', () async {
+      service = await FakeService.start((method, params) => null);
+      final result = await tunnel().method.invokeMethod<Object?>('reportAs', {
+        ...attempt,
+        // What the app holds of an attempt besides the beat's facts stays
+        // with the app.
+        'link': 'vless://made-up@198.51.100.4:443',
+      });
+      expect(result, isNull);
+      final request = service.requests.single;
+      expect(request['method'], 'reportAs');
+      expect(request['params'], {...who, 'attempt': attempt});
+    });
+
+    test('with sharing off, or no attempt, tells it to forget them', () async {
+      service = await FakeService.start((method, params) => null);
+      await tunnel(share: false).method.invokeMethod<void>('reportAs', attempt);
+      await tunnel().method.invokeMethod<void>('reportAs');
+      expect(service.requests.map((r) => r['method']), [
+        'reportAs',
+        'reportAs',
+      ]);
+      for (final r in service.requests) {
+        expect(r['params'], anyOf(isNull, isEmpty));
+      }
+    });
+
+    test('an older service, or a tunnel that ended, is left at that', () async {
+      for (final code in ['UNKNOWN_METHOD', 'NOT_CONNECTED', 'BAD_REQUEST']) {
+        service = await FakeService.start(
+          (method, params) => throw TunnelCallException(code, method),
+        );
+        await tunnel().method.invokeMethod<void>('reportAs', attempt);
+        expect(service.requests.single['method'], 'reportAs');
+        await service.close();
+      }
+      service = await FakeService.start((method, params) => null);
+      // No service at all.
+      await DesktopTunnel(
+        pipe: UnixSocketPipe('${service.path}-none'),
+        sharing: () async => true,
+        reportingAs: () async => who,
+      ).method.invokeMethod<void>('reportAs', attempt);
+    });
+  });
+
   group('status stream', () {
     test('sends the current status, then each change', () async {
       final changes = StreamController<Map<String, Object?>>();

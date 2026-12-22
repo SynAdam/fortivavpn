@@ -60,10 +60,12 @@ func BuiltinRelays() []Relay {
 	if err := json.Unmarshal([]byte(builtinRelays), &out); err != nil {
 		return nil
 	}
-	return validRelays(out)
+	return ValidRelays(out)
 }
 
-func validRelays(in []Relay) []Relay {
+// ValidRelays keeps the relays with an https URL and a SHA-256 pin, as
+// ApiRelay.fromJson in lib/api/api_routes.dart keeps them.
+func ValidRelays(in []Relay) []Relay {
 	var out []Relay
 	for _, r := range in {
 		u, err := url.Parse(r.URL)
@@ -114,7 +116,7 @@ type API struct {
 // backend's list (/app/config api_relays) replaces the built-in one.
 func (a *API) SetRelays(relays []Relay) {
 	a.mu.Lock()
-	a.relays = validRelays(relays)
+	a.relays = ValidRelays(relays)
 	keep := map[Relay]bool{}
 	for _, r := range a.relays {
 		keep[r] = true
