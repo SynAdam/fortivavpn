@@ -78,14 +78,34 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
-        when (qsTile.state) {
-            Tile.STATE_INACTIVE -> {
+        when (tap(qsTile?.state, V2RayServiceManager.isRunning())) {
+            Tap.START -> {
                 V2RayServiceManager.startVServiceFromToggle(this)
             }
 
-            Tile.STATE_ACTIVE -> {
+            Tap.STOP -> {
                 V2RayServiceManager.stopVService(this, V2RayVpnService.REASON_USER_STOP)
             }
+
+            Tap.NOTHING -> {}
+        }
+    }
+
+    /** What a tap on the tile does. */
+    enum class Tap { START, STOP, NOTHING }
+
+    companion object {
+        /**
+         * What a tap does, by the tile's state, or null when Android gives
+         * no tile. Android can call onClick with no tile, and reading its
+         * state then ended the app. With no tile the tunnel decides, as in
+         * onStartListening: this runs in the tunnel's process.
+         */
+        fun tap(tileState: Int?, running: Boolean): Tap = when (tileState) {
+            null -> if (running) Tap.STOP else Tap.START
+            Tile.STATE_INACTIVE -> Tap.START
+            Tile.STATE_ACTIVE -> Tap.STOP
+            else -> Tap.NOTHING
         }
     }
 
