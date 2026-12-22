@@ -220,8 +220,15 @@ class DedicatedPath {
   /// busy server then starts where the backend's order starts, when that
   /// is another server (ConnectFlow, [Server.busy]). Only a `true` counts,
   /// so a door from a backend older than the field, or a malformed value,
-  /// is not busy.
+  /// is not busy. A door marked [drain] is busy too.
   final bool busy;
+
+  /// Whether the backend marks this door's server to be emptied: it is
+  /// close to the traffic it may carry this month. A tap whose remembered
+  /// door is on such a server starts where the backend's order starts on
+  /// every tap, not once a day as for [busy] (ConnectFlow, [Server.drain]).
+  /// Only a `true` counts, as for [busy].
+  final bool drain;
 
   /// Whether the backend marks this door's server a spare: Your servers
   /// does not list it (DedicatedState.shownServers), and the app dials it
@@ -242,12 +249,13 @@ class DedicatedPath {
     required this.uri,
     this.preferred = false,
     this.penaltyMs = 0,
-    this.busy = false,
+    bool busy = false,
+    this.drain = false,
     this.spare = false,
     this.outbound,
-  });
+  }) : busy = busy || drain;
 
-  /// This door, not marked [busy].
+  /// This door, marked neither [busy] nor [drain].
   DedicatedPath get notBusy => !busy
       ? this
       : DedicatedPath(
@@ -271,6 +279,7 @@ class DedicatedPath {
     preferred: json['preferred'] as bool? ?? false,
     penaltyMs: penaltyOf(json['penalty_ms']),
     busy: json['busy'] == true,
+    drain: json['drain'] == true,
     spare: json['spare'] == true,
     outbound: DoorOutbound.fromPath(json),
   );
@@ -494,8 +503,8 @@ class DedicatedConfigs {
   /// This answer with the servers [ids] as [before], an earlier answer,
   /// held them, after its own. This answer when [before] had none of them.
   /// [raw] gets them too, so an answer kept on the phone has them as well.
-  /// None of them is busy: which server was busy is a reading of the moment
-  /// [before] came.
+  /// None of them is busy or to be emptied: which server was busy is a
+  /// reading of the moment [before] came.
   DedicatedConfigs withServersOf(DedicatedConfigs before, Set<int> ids) {
     final kept = [
       for (final p in before.paths)
@@ -518,7 +527,9 @@ class DedicatedConfigs {
           ...listIn(raw, 'paths'),
           for (final p in listIn(before.raw, 'paths'))
             if (p is Map && ids.contains(p['server_id']))
-              {...p}..remove('busy'),
+              {...p}
+                ..remove('busy')
+                ..remove('drain'),
         ],
       },
     );

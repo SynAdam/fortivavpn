@@ -428,6 +428,20 @@ void main() {
       expect(await m.busySkippedLately('mobile:Irancell'), isFalse);
     });
 
+    // A tap leaves a door on a server to be emptied whatever the record
+    // says, and writes its leave down too (ConnectFlow). The day counts
+    // from the latest leave.
+    test('a later leave the same day starts the day again', () async {
+      final m = memory();
+      await m.markBusySkipped('wifi');
+      now = now.add(const Duration(hours: 20));
+      await m.markBusySkipped('wifi');
+      now = now.add(const Duration(hours: 5));
+      expect(await m.busySkippedLately('wifi'), isTrue);
+      now = now.add(const Duration(hours: 20));
+      expect(await m.busySkippedLately('wifi'), isFalse);
+    });
+
     test('leaves the remembered door and its failures alone', () async {
       final m = memory();
       await m.remember('wifi', a);

@@ -423,6 +423,131 @@ void main() {
       expect(vpn.dialled, [hel1.pathKey]);
       expect(await PathMemory().busySkippedLately(network), isFalse);
     });
+
+    test('is left on the first of two taps the same day, and dialled first '
+        'on the second', () async {
+      await PathMemory().remember(network, busy1.pathKey);
+      // The other server's doors are closed on the first tap, so it ends
+      // on the busy server again.
+      final vpn = _FakeVpn({busy1.pathKey});
+      probeResults = {busy1.pathKey: 60};
+      final f = flow(vpn);
+
+      await f.connect(order);
+      expect(probed.first, fsn1.pathKey);
+      expect(vpn.dialled, [busy1.pathKey]);
+
+      await vpn.disconnect();
+      f.reset();
+      vpn.works.add(fsn1.pathKey);
+      probeResults[fsn1.pathKey] = 90;
+      probed.clear();
+      await f.connect(order);
+
+      expect(probed, isEmpty);
+      expect(vpn.dialled, [busy1.pathKey, busy1.pathKey]);
+      expect(await PathMemory().recall(network), busy1.pathKey);
+    });
+  });
+
+  // The backend marks the doors of a server close to the traffic it may
+  // carry this month, which has to empty within hours, not a day.
+  group('a remembered door on a server to be emptied', () {
+    final drain1 = hel1.copyWith(drain: true);
+    final drain2 = hel2.copyWith(drain: true);
+    final busy1 = hel1.copyWith(busy: true);
+    final order = [fsn1, drain1, drain2];
+    const network = 'mobile:Irancell';
+
+    test('is left on every tap, also on a second tap the same day', () async {
+      await PathMemory().remember(network, drain1.pathKey);
+      // The other server's doors are closed on the first tap, so it ends
+      // on the server to be emptied again.
+      final vpn = _FakeVpn({drain1.pathKey});
+      probeResults = {drain1.pathKey: 60};
+      final f = flow(vpn);
+
+      await f.connect(order);
+      expect(probed.first, fsn1.pathKey);
+      expect(vpn.dialled, [drain1.pathKey]);
+      expect(await PathMemory().recall(network), drain1.pathKey);
+
+      await vpn.disconnect();
+      f.reset();
+      vpn.works.add(fsn1.pathKey);
+      probeResults[fsn1.pathKey] = 90;
+      probed.clear();
+      await f.connect(order);
+
+      expect(probed.first, fsn1.pathKey);
+      expect(vpn.dialled, [drain1.pathKey, fsn1.pathKey]);
+      expect(f.stage, ConnectStage.done);
+      expect(f.chosen, fsn1);
+      expect(await PathMemory().recall(network), fsn1.pathKey);
+      expect(await PathMemory().busySkippedLately(network), isTrue);
+    });
+
+    test('still counts as the day\'s leave for a server that is only busy, '
+        'on the same network', () async {
+      await PathMemory().remember(network, drain1.pathKey);
+      final vpn = _FakeVpn({fsn1.pathKey, busy1.pathKey});
+      probeResults = {fsn1.pathKey: 90};
+      final f = flow(vpn);
+
+      await f.connect(order);
+      expect(vpn.dialled, [fsn1.pathKey]);
+
+      // A later answer marks the same server only busy.
+      await vpn.disconnect();
+      f.reset();
+      await PathMemory().remember(network, busy1.pathKey);
+      probed.clear();
+      await f.connect([fsn1, busy1]);
+
+      expect(probed, isEmpty);
+      expect(vpn.dialled, [fsn1.pathKey, busy1.pathKey]);
+    });
+
+    test('of a server the user picked is dialled as before', () async {
+      await PathMemory().remember(network, drain1.pathKey);
+      final vpn = _FakeVpn({fsn1.pathKey, drain1.pathKey});
+      final f = flow(vpn);
+
+      await f.connect(order, preferred: drain1);
+
+      expect(probed, isEmpty);
+      expect(vpn.dialled, [drain1.pathKey]);
+      expect(await PathMemory().busySkippedLately(network), isFalse);
+    });
+
+    test(
+      'is dialled as before when the order starts on its own server',
+      () async {
+        await PathMemory().remember(network, drain2.pathKey);
+        final vpn = _FakeVpn({fsn1.pathKey, drain2.pathKey});
+        final f = flow(vpn);
+
+        await f.connect([drain1, drain2, fsn1]);
+
+        expect(probed, isEmpty);
+        expect(vpn.dialled, [drain2.pathKey]);
+        expect(await PathMemory().busySkippedLately(network), isFalse);
+      },
+    );
+
+    test('is dialled as before when the order starts on another server to '
+        'be emptied', () async {
+      final drainFsn = fsn1.copyWith(drain: true);
+      await PathMemory().remember(network, drain1.pathKey);
+      final vpn = _FakeVpn({fsn1.pathKey, drain1.pathKey});
+      final f = flow(vpn);
+
+      await f.connect([drainFsn, drain1, drain2]);
+
+      expect(probed, isEmpty);
+      expect(vpn.dialled, [drain1.pathKey]);
+      expect(await PathMemory().busySkippedLately(network), isFalse);
+    });
   });
 
   test('no internet: the doors are checked beside the control fetch, and '

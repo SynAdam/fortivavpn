@@ -1296,7 +1296,8 @@ class ConnectFlow extends ChangeNotifier {
   /// backend marks [remembered]'s server busy ([Server.busy]), [ordered]
   /// starts on another server, which it does not mark busy, and no tap on
   /// [network] left a door aside this way in the last
-  /// PathMemory.busySkipEvery. The leave is written down here
+  /// PathMemory.busySkipEvery, unless the backend marks [remembered]'s
+  /// server to be emptied ([Server.drain]). The leave is written down here
   /// (PathMemory.markBusySkipped), and the tap runs as one with no
   /// remembered door does: the checklist over the backend's order, in
   /// which [remembered] keeps its place, and the first door found open is
@@ -1318,6 +1319,12 @@ class ConnectFlow extends ChangeNotifier {
   /// day. A server the user picked is never left. A backend that marks no
   /// door busy, and an answer kept from an earlier run, leave every tap as
   /// it was.
+  ///
+  /// A server close to the traffic it may carry this month has to empty
+  /// within hours, not a day, so its doors are left on every tap. Such a
+  /// tap still writes the leave down, so a door on a server that is only
+  /// busy is still left once a day. A phone whose checklist ends on that
+  /// server anyway pays the checklist on each tap while the mark lasts.
   Future<bool> _leavesBusy(
     Server remembered,
     List<Server> ordered,
@@ -1327,7 +1334,9 @@ class ConnectFlow extends ChangeNotifier {
     if (preferred != null || !remembered.busy || ordered.isEmpty) return false;
     final start = ordered.first;
     if (start.busy || _sameServer(start, remembered)) return false;
-    if (await _memory.busySkippedLately(network)) return false;
+    if (!remembered.drain && await _memory.busySkippedLately(network)) {
+      return false;
+    }
     await _memory.markBusySkipped(network);
     return true;
   }
@@ -2308,8 +2317,9 @@ class ConnectFlow extends ChangeNotifier {
               .firstOrNull;
     // Nor, once a day on this network, when the backend marks the
     // remembered door's server busy and starts its order on another server
-    // ([_leavesBusy]). The checklist then checks the remembered door in its
-    // place in that order.
+    // ([_leavesBusy]), or on every tap when it marks that server to be
+    // emptied. The checklist then checks the remembered door in its place
+    // in that order.
     final first =
         recalled != null &&
             await _leavesBusy(recalled, ordered, preferred, network)

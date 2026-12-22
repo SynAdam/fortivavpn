@@ -356,6 +356,12 @@ them.
 - Sending the checks of its doors, as the app on a phone does. The router
   checks the doors while it searches and keeps the results to itself, so the
   backend orders its servers by what phones on the same network report.
+- Leaving the door that last worked when the backend marks its server
+  `busy` or `drain`, as the app on a phone does (`_leavesBusy` in
+  `lib/core/state/connect_flow.dart`): the phone then connects where the
+  backend's order starts, once a day for `busy` and on every connect for
+  `drain`. The router reads neither mark and always tries the door that last
+  worked first (`Order` in `internal/agent/doors.go`).
 - Updating itself. A router keeps its version until `install.sh` runs again.
 - The program is about 30 MB, because the core's configuration loader
   links in every protocol. Building the configuration without it would

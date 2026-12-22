@@ -298,6 +298,120 @@ void main() {
     expect(parsed.paths.map((p) => p.busy), [true, false, false, false, false]);
   });
 
+  // The backend marks the doors of a server close to the traffic it may
+  // carry this month. The connect flow then leaves them on every tap.
+  test('a path is to be emptied only when the backend says true, and is '
+      'busy then', () {
+    final parsed = DedicatedConfigs.fromJson({
+      'configs': [uri],
+      'paths': [
+        {'server_id': 7, 'door': 'tcp-reality', 'uri': uri, 'drain': true},
+        {'server_id': 7, 'door': 'ws-tls', 'uri': '$uri-cdn', 'busy': true},
+        {'server_id': 7, 'door': 'grpc-tls', 'uri': '$uri-g', 'drain': 'true'},
+        {'server_id': 7, 'door': 'xhttp-reality', 'uri': '$uri-x', 'drain': 1},
+        {'server_id': 8, 'door': 'tcp-reality', 'uri': '$uri-8'},
+      ],
+      'quota': {},
+    });
+    expect(parsed.paths.map((p) => p.drain), [
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(parsed.paths.map((p) => p.busy), [true, true, false, false, false]);
+    expect(parsed.paths.first.notBusy.drain, isFalse);
+    expect(parsed.paths.first.notBusy.busy, isFalse);
+  });
+
+  test('a door to be emptied is busy, stays so through copyWith, and is '
+      'never kept', () {
+    final s = Server.fromDedicatedPath(
+      uri: uri,
+      door: 'tcp-reality',
+      doorLabel: 'Reality',
+      serverId: 7,
+      drain: true,
+    );
+    expect(s.drain, isTrue);
+    expect(s.busy, isTrue);
+    expect(s.copyWith(penaltyMs: 300).drain, isTrue);
+    expect(s.copyWith(busy: false).busy, isTrue);
+    expect(s.toJson().containsKey('drain'), isFalse);
+    expect(Server.fromJson(s.toJson()).drain, isFalse);
+    expect(
+      Server.fromDedicatedPath(
+        uri: uri,
+        door: 'ws-tls',
+        doorLabel: 'TLS',
+      ).drain,
+      isFalse,
+    );
+  });
+
+  test('the doors a refresh adopts carry drain', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = DedicatedState();
+    await state.adoptForTest(
+      [uri],
+      const [
+        DedicatedPath(
+          serverId: 7,
+          inboundId: 1,
+          door: 'tcp-reality',
+          label: 'Reality',
+          uri: uri,
+          drain: true,
+        ),
+        DedicatedPath(
+          serverId: 8,
+          inboundId: 2,
+          door: 'tcp-reality',
+          label: 'Reality',
+          uri: '$uri-8',
+        ),
+      ],
+    );
+    expect(state.paths.map((p) => p.drain), [true, false]);
+    expect(state.paths.map((p) => p.busy), [true, false]);
+  });
+
+  // A server an earlier answer held, carried into this one, is not to be
+  // emptied: that mark was a reading of the moment the earlier answer came.
+  test('a server carried over from an earlier answer is not to be emptied', () {
+    final before = DedicatedConfigs.fromJson({
+      'configs': [uri],
+      'paths': [
+        {
+          'server_id': 7,
+          'door': 'tcp-reality',
+          'uri': uri,
+          'busy': true,
+          'drain': true,
+        },
+      ],
+      'quota': {},
+    });
+    final now = DedicatedConfigs.fromJson({
+      'configs': ['$uri-8'],
+      'paths': [
+        {'server_id': 8, 'door': 'tcp-reality', 'uri': '$uri-8'},
+      ],
+      'quota': {},
+    });
+    final both = now.withServersOf(before, {7});
+    expect(both.paths.map((p) => p.serverId), [8, 7]);
+    expect(both.paths.map((p) => p.drain), [false, false]);
+    expect(both.paths.map((p) => p.busy), [false, false]);
+    final kept = DedicatedConfigs.fromJson(
+      jsonDecode(jsonEncode(both.raw)) as Map<String, dynamic>,
+    );
+    expect(kept.paths.map((p) => p.serverId), [8, 7]);
+    expect(kept.paths.map((p) => p.drain), [false, false]);
+    expect(kept.paths.map((p) => p.busy), [false, false]);
+  });
+
   test('a busy door stays busy through copyWith, and is never kept', () {
     final s = Server.fromDedicatedPath(
       uri: uri,
@@ -362,6 +476,7 @@ void main() {
                 'uri': uri,
                 'preferred': true,
                 'busy': true,
+                'drain': true,
               },
             ],
             'quota': {
@@ -378,6 +493,7 @@ void main() {
       await state.restoreSaved();
       expect(state.paths.map((p) => p.door), ['tcp-reality']);
       expect(state.paths.single.busy, isFalse);
+      expect(state.paths.single.drain, isFalse);
     },
   );
 }

@@ -755,8 +755,9 @@ class DedicatedState extends ChangeNotifier {
   }
 
   /// [kept] is true for an answer an earlier run kept ([_restoreSaved]).
-  /// Its doors are adopted as not busy ([Server.busy]): which server was
-  /// busy is a reading of that moment, and a kept answer can be a day old.
+  /// Its doors are adopted as not busy ([Server.busy]) and not to be
+  /// emptied ([Server.drain]): which server was busy is a reading of that
+  /// moment, and a kept answer can be a day old.
   void _adoptPaths(List<DedicatedPath> paths, {bool kept = false}) {
     TlsFragment.doorSpec = _doorSplit(paths);
     DoorOutbounds.adopt({
@@ -777,6 +778,7 @@ class DedicatedState extends ChangeNotifier {
           serverId: paths[i].serverId,
           penaltyMs: paths[i].penaltyMs,
           busy: !kept && paths[i].busy,
+          drain: !kept && paths[i].drain,
           index: i,
         ),
     ];

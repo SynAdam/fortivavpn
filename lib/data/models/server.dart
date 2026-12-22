@@ -118,8 +118,18 @@ class Server {
   ///
   /// Never kept: [toJson] leaves it out, and an answer kept from an earlier
   /// run is adopted with every door not busy (DedicatedState), because it
-  /// says which server was busy then. False for every other link.
+  /// says which server was busy then. False for every other link. A door
+  /// marked [drain] is busy too.
   final bool busy;
+
+  /// Whether the backend marked this door's server to be emptied in the
+  /// answer the door came in ([DedicatedPath.drain]): it is close to the
+  /// traffic it may carry this month. The connect flow then leaves the
+  /// door remembered for the network on every tap, not once a day as for
+  /// [busy] (ConnectFlow).
+  ///
+  /// Never kept, as for [busy].
+  final bool drain;
 
   /// What the memory and the scoreboard key on: this server through this
   /// door. Two links to the same server through the same door are the same
@@ -183,8 +193,9 @@ class Server {
     this.doorLabel,
     this.serverId,
     this.penaltyMs = 0,
-    this.busy = false,
-  });
+    bool busy = false,
+    this.drain = false,
+  }) : busy = busy || drain;
 
   Server copyWith({
     String? id,
@@ -203,6 +214,7 @@ class Server {
     int? serverId,
     int? penaltyMs,
     bool? busy,
+    bool? drain,
   }) {
     return Server(
       id: id ?? this.id,
@@ -221,6 +233,7 @@ class Server {
       serverId: serverId ?? this.serverId,
       penaltyMs: penaltyMs ?? this.penaltyMs,
       busy: busy ?? this.busy,
+      drain: drain ?? this.drain,
     );
   }
 
@@ -373,6 +386,7 @@ class Server {
     int? serverId,
     int penaltyMs = 0,
     bool busy = false,
+    bool drain = false,
     int index = 0,
   }) {
     return Server.fromDedicatedUri(uri, index: index).copyWith(
@@ -381,6 +395,7 @@ class Server {
       serverId: serverId,
       penaltyMs: penaltyMs,
       busy: busy,
+      drain: drain,
     );
   }
 
