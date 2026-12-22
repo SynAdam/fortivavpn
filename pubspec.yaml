@@ -44,7 +44,7 @@ dependencies:
   # time they clear app data.
   package_info_plus: ^10.2.1
   device_info_plus: ^13.2.0
-  flutter_secure_storage: ^10.3.1
+  flutter_secure_storage: ^11.2.0
   crypto: ^3.0.6
   # The folder the backup network's server list is kept in
   # (lib/services/psiphon_entries.dart). getApplicationSupportDirectory is
