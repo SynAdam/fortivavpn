@@ -236,6 +236,14 @@ class VpnService extends ChangeNotifier {
   Timer? _connectWatchdog;
   Timer? _heartbeat;
 
+  /// The native status updates ([_listenToStatusUpdates]), cancelled by
+  /// [dispose].
+  StreamSubscription<dynamic>? _statusUpdates;
+
+  /// Set by [dispose]. The delayed checks read it and stop, because a
+  /// disposed service must not notify.
+  bool _disposed = false;
+
   /// Android's VPN permission dialog is on screen for the current attempt.
   /// Neither the watchdog here nor the connect flow's deadline counts that
   /// time: it is the user reading, not the tunnel failing to start.
@@ -1349,7 +1357,7 @@ class VpnService extends ChangeNotifier {
 
   /// Listen to native VPN status updates
   void _listenToStatusUpdates() {
-    _eventChannel.receiveBroadcastStream().listen(
+    _statusUpdates = _eventChannel.receiveBroadcastStream().listen(
       (event) => applyNativeStatus(event.toString()),
       onError: (error) {
         _errorMessage = error.toString();
@@ -1362,19 +1370,22 @@ class VpnService extends ChangeNotifier {
     // Catches cases where the initial EventChannel event was missed,
     // or where VPN status was detected but connection info wasn't restored.
     Future.delayed(const Duration(seconds: 2), () async {
+      if (_disposed) return;
       if (_status == VpnStatus.connected && _currentConnection == null) {
         // VPN detected but connection info missing — restore it
         await _restoreConnectionInfo();
+        if (_disposed) return;
         notifyListeners();
       } else if (_status == VpnStatus.disconnected) {
         try {
           final result = await _methodChannel.invokeMethod<String>('getStatus');
+          if (_disposed) return;
           // getStatus is read off the main thread, behind other reads, and
           // can answer seconds later. A connect the user started meanwhile
           // owns the status then, and this older reading must not end it.
           if (result == 'connected' && _status == VpnStatus.disconnected) {
             await _restoreConnectionInfo();
-            if (_status != VpnStatus.disconnected) return;
+            if (_disposed || _status != VpnStatus.disconnected) return;
             _status = VpnStatus.connected;
             notifyListeners();
           }
@@ -1486,7 +1497,7 @@ class VpnService extends ChangeNotifier {
       // A tunnel this run did not start is not the one found dead.
       _stall = null;
       _restoreConnectionInfo().then((_) {
-        notifyListeners();
+        if (!_disposed) notifyListeners();
       });
       unawaited(checkPrivateDns());
       return; // Don't call notifyListeners() below — the .then() handles it
@@ -3667,7 +3678,9 @@ class VpnService extends ChangeNotifier {
       // Armed before the platform is asked, so a call that never returns
       // cannot leave the screen on "Disconnecting".
       Future.delayed(const Duration(seconds: 4), () {
-        if (run == _attemptRun && _status == VpnStatus.disconnecting) {
+        if (!_disposed &&
+            run == _attemptRun &&
+            _status == VpnStatus.disconnecting) {
           _status = VpnStatus.disconnected;
           _currentConnection = null;
           notifyListeners();
@@ -3717,6 +3730,9 @@ class VpnService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    unawaited(_statusUpdates?.cancel());
+    _statusUpdates = null;
     _cancelConnectWatchdog();
     _stallWatch.dispose();
     _heartbeat?.cancel();

@@ -1240,6 +1240,12 @@ void main() {
       () async {
         // The first tap is still waiting for its shared links at its deadline,
         // stopped, while the next tap checks its doors.
+        //
+        // Its deadline is long, so it asks for the shared links before it
+        // even on a loaded machine. With the usual one, a slow first tap was
+        // cut before it asked (clients #684).
+        const deadline = Duration(seconds: 2);
+        settings = backup(after: deadline);
         final later = Completer<List<Server>>();
         for (final d in doors) {
           probeTimes[d.pathKey] = Duration.zero;
@@ -1255,11 +1261,17 @@ void main() {
           },
         );
         await until(() => asked);
+        final askedAt = DateTime.now();
         f.cancel();
 
-        // The next tap's own deadline comes after its whole search.
-        settings = backup(after: const Duration(seconds: 5));
+        // The next tap's own deadline comes after its whole search. Its
+        // first check ends only after the stopped tap's deadline has passed,
+        // so that deadline comes while this tap runs.
+        settings = backup(after: const Duration(seconds: 60));
         probeTimes.clear();
+        probeTimes[doors.first.pathKey] = askedAt
+            .add(deadline + const Duration(milliseconds: 100))
+            .difference(DateTime.now());
         probed.clear();
         await f.connect(doors);
         later.complete(const []);

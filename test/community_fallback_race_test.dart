@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/data/models/checklist_settings.dart';
@@ -110,9 +112,13 @@ void main() {
   late int most;
   late Set<String> openHere;
 
-  /// Closed links whose check waits its whole time, as one with no answer
-  /// does on a phone.
+  /// Closed links whose check waits until the test opens [gate], as one
+  /// with no answer does on a phone.
   late Set<String> slowHere;
+  late Completer<void> gate;
+
+  /// How many checks of [slowHere] links have returned.
+  late int slowDone;
   late _Kept reports;
 
   setUp(() {
@@ -122,6 +128,8 @@ void main() {
     most = 0;
     openHere = {};
     slowHere = {};
+    gate = Completer<void>();
+    slowDone = 0;
     reports = _Kept();
   });
 
@@ -134,10 +142,19 @@ void main() {
         running++;
         if (running > most) most = running;
         // An open link answers sooner than a closed one waits out its
-        // time, as on a phone.
+        // time, as on a phone. It answers at once, not after a timer: the
+        // checks of a race start one after another, and on a loaded
+        // machine a closed link's 5 ms could end before the 1 ms of an
+        // open link that started some ms after it (clients #684).
         final open = openHere.contains(p.pathKey);
-        final wait = open ? 1 : (slowHere.contains(p.pathKey) ? 300 : 5);
-        await Future.delayed(Duration(milliseconds: wait));
+        if (slowHere.contains(p.pathKey)) {
+          await gate.future;
+          slowDone++;
+        } else if (open) {
+          await Future<void>.value();
+        } else {
+          await Future.delayed(const Duration(milliseconds: 5));
+        }
         running--;
         return open ? 120 : -1;
       },
@@ -191,24 +208,29 @@ void main() {
     final vpn = _FakeVpn({community[1].pathKey, community[2].pathKey});
     final shared = <Server>[];
     final f = flow(vpn, checklist: fallback(links: 8, parallel: 4));
-    final started = DateTime.now();
+    addTearDown(() {
+      if (!gate.isCompleted) gate.complete();
+    });
 
-    await f.connect(
-      [ours],
-      preferred: ours,
-      shared: () async => community,
-      onShared: shared.add,
-    );
+    // Link 3's check returns only when the gate opens, after the test. A
+    // race that waited for it would end only when the check runs out of
+    // time.
+    await f
+        .connect(
+          [ours],
+          preferred: ours,
+          shared: () async => community,
+          onShared: shared.add,
+        )
+        .timeout(const Duration(seconds: 10));
     await pumpEventQueue();
 
+    expect(gate.isCompleted, isFalse);
+    expect(slowDone, 0);
     expect(f.stage, ConnectStage.done);
     expect(f.chosen, community[1]);
     expect(vpn.dialled, [community[1].pathKey]);
     expect(shared.single, community[1]);
-    expect(
-      DateTime.now().difference(started),
-      lessThan(const Duration(milliseconds: 300)),
-    );
     // Four checks started. The race returned once link 0 was closed and
     // link 1 open, without waiting for link 3, which still ran: on Tehran
     // day 2026-10-23 that wait cost about 3.1 seconds a race. Every check
