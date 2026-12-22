@@ -26,8 +26,9 @@ export '../data/models/billing.dart' show PremiumSource;
 /// Premium: whether this device has it and until when, its key, and the
 /// ways to buy it that the backend allows.
 ///
-/// Reached from Settings > Account, the quota card and the spent-allowance
-/// notice, as BillingState.tile and offersAllowed allow, from the offers
+/// Reached from the Premium card at the top of Settings
+/// (SettingsPremiumCard), the quota card and the spent-allowance notice, as
+/// BillingState.tile and offersAllowed allow, from the offers
 /// the backend turns on (BillingState.upsellOn), and from the Premium pill
 /// of a Premium device. Every price, length and billing period on it comes
 /// from the backend or from Google Play: the app names none of its own.

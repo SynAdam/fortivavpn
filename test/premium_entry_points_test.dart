@@ -18,22 +18,23 @@ import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/screens/settings_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:fortiva_vpn/widgets/premium_offers.dart';
+import 'package:fortiva_vpn/widgets/settings_premium_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The ways into the Premium screen: a tile in Settings > Account, and
+/// The ways into the Premium screen: the card at the top of Settings, and
 /// "Get unlimited" on the quota card and on the spent-allowance notice.
 ///
 /// Payments ship dark. A backend with sales off (the default) or one that
 /// cannot be reached shows nothing new, with one exception: a device that
-/// has Premium always gets the tile, so a paying user can read and copy
+/// has Premium always gets the card, so a paying user can read and copy
 /// their key whatever the backend has done to sales.
 ///
 /// "Get unlimited" shows only when this copy can buy something here, and
 /// never to a device that has Premium. The backend can turn sales on and
-/// offer only the code box. Then the tile reads "Enter a code" and opens
+/// offer only the code box. Then the card reads "Enter a code" and opens
 /// the code dialog straight away, with no price and no word about buying.
 /// So does a copy that cannot buy through Google Play (googleSigned false
 /// here), such as the APK posted in the Telegram channel: it is offered
@@ -321,35 +322,57 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   );
 }
 
-/// Tap a tile found after scrolling to another one. The list builds tiles
-/// a little past the bottom edge, so a tile can be found and still be off
-/// the screen. Bring it on screen first.
-Future<void> _tapTile(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
-  await tester.pumpAndSettle();
-  await tester.tap(finder);
-}
-
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  group('Settings > Account', () {
+  group('Settings, the Premium card at the top', () {
     final deleteTile = find.text('Delete account');
 
-    testWidgets('no Premium tile while sales are off', (tester) async {
+    /// [text] in the Premium card.
+    Finder inCard(String text) => find.descendant(
+      of: find.byType(SettingsPremiumCard),
+      matching: find.text(text),
+    );
+
+    /// No Premium anywhere in Settings: not at the top, where the card
+    /// would be, and not in Account at the end, where the row used to be.
+    Future<void> expectNoPremium(WidgetTester tester) async {
+      for (final where in ['top', 'Account']) {
+        expect(find.byType(SettingsPremiumCard), findsNothing, reason: where);
+        for (final text in ['Premium', 'Premium is on', 'Enter a code']) {
+          expect(find.text(text), findsNothing, reason: '$text at $where');
+        }
+        if (where == 'top') await _scrollTo(tester, deleteTile);
+      }
+    }
+
+    /// Account, at the end, has no Premium row: Premium shows once, in the
+    /// card.
+    Future<void> expectNotInAccount(WidgetTester tester) async {
+      await _scrollTo(tester, deleteTile);
+      await tester.pumpAndSettle();
+      for (final text in ['Premium', 'Premium is on', 'Enter a code']) {
+        expect(
+          find.text(text).hitTestable(),
+          findsNothing,
+          reason: '$text in Account',
+        );
+      }
+    }
+
+    testWidgets('no Premium card while sales are off', (tester) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_off)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsNothing);
+      await expectNoPremium(tester);
     });
 
-    testWidgets('with sales off, no tile shows where the backend lets the '
+    testWidgets('with sales off, no card shows where the backend lets the '
         'phone restore, even when the Google account pays for a '
         'subscription', (tester) async {
-      // The subscription is restored in the background, and the tile then
+      // The subscription is restored in the background, and the card then
       // shows because the device has Premium.
       await tester.pumpWidget(
         _app(
@@ -362,52 +385,64 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsNothing);
+      await expectNoPremium(tester);
     });
 
-    testWidgets('no Premium tile on a build without payments state', (
+    testWidgets('no Premium card on a build without payments state', (
       tester,
     ) async {
       await tester.pumpWidget(_app(const SettingsScreen()));
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsNothing);
+      await expectNoPremium(tester);
     });
 
-    testWidgets('the tile opens the Premium screen while sales are on', (
+    testWidgets('the card offers Premium and opens the Premium screen while '
+        'sales are on', (tester) async {
+      await tester.pumpWidget(
+        _app(const SettingsScreen(), billing: _FixedBilling(_on)),
+      );
+      await tester.pumpAndSettle();
+
+      // At the top, without a scroll.
+      expect(inCard('Premium').hitTestable(), findsOneWidget);
+      expect(inCard('Unlimited data with no daily limit'), findsOneWidget);
+      expect(inCard('Get unlimited'), findsOneWidget);
+
+      await tester.tap(find.byType(SettingsPremiumCard));
+      await tester.pumpAndSettle();
+      expect(find.byType(PremiumScreen), findsOneWidget);
+      expect(
+        tester.widget<PremiumScreen>(find.byType(PremiumScreen)).source,
+        PremiumSource.settings,
+      );
+    });
+
+    testWidgets('Account has no Premium row while the card offers Premium', (
       tester,
     ) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_on)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsOneWidget);
-      expect(find.text('Unlimited data with no daily limit'), findsOneWidget);
-
-      await _tapTile(tester, find.text('Premium'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PremiumScreen), findsOneWidget);
+      await expectNotInAccount(tester);
     });
 
-    testWidgets('with no offer block, the tile reads Enter a code', (
+    testWidgets('with no offer block, the card reads Enter a code', (
       tester,
     ) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_onNoBlock)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Enter a code'), findsOneWidget);
+      expect(inCard('Enter a code'), findsOneWidget);
       expect(find.text('Premium'), findsNothing);
     });
 
-    testWidgets('in a copy that cannot buy through Google Play, the tile '
+    testWidgets('in a copy that cannot buy through Google Play, the card '
         'reads Enter a code and opens the code dialog', (tester) async {
       await tester.pumpWidget(
         _app(
@@ -416,31 +451,29 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Enter a code'), findsOneWidget);
+      expect(inCard('Enter a code'), findsOneWidget);
       expect(find.text('Premium'), findsNothing);
       expect(find.text('Unlimited data with no daily limit'), findsNothing);
 
-      await _tapTile(tester, find.text('Enter a code'));
+      await tester.tap(find.byType(SettingsPremiumCard));
       await tester.pumpAndSettle();
       expect(find.byType(PremiumScreen), findsNothing);
       expect(find.byType(AlertDialog), findsOneWidget);
     });
 
-    testWidgets('where Play says it cannot sell, the tile reads Enter a '
+    testWidgets('where Play says it cannot sell, the card reads Enter a '
         'code', (tester) async {
       final billing = _FixedBilling(_on)
         ..adoptForTest(_on, playAvailable: false);
       await tester.pumpWidget(_app(const SettingsScreen(), billing: billing));
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Enter a code'), findsOneWidget);
+      expect(inCard('Enter a code'), findsOneWidget);
       expect(find.text('Premium'), findsNothing);
     });
 
-    testWidgets('a Premium device keeps its tile in a copy that cannot buy '
+    testWidgets('a Premium device keeps its card in a copy that cannot buy '
         'through Google Play', (tester) async {
       await tester.pumpWidget(
         _app(
@@ -449,10 +482,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsOneWidget);
-      expect(find.text('Premium is on'), findsOneWidget);
+      expect(inCard('Premium is on'), findsOneWidget);
+      expect(inCard('Unlimited data'), findsOneWidget);
     });
 
     testWidgets('turning off diagnostics drops the offer events waiting', (
@@ -489,23 +521,23 @@ void main() {
         _app(const SettingsScreen(), billing: _FixedBilling(_onAndPremium)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium is on'), findsOneWidget);
+      expect(inCard('Premium is on'), findsOneWidget);
+      // Status, not an offer.
+      expect(find.text('Get unlimited'), findsNothing);
+      await expectNotInAccount(tester);
     });
 
-    testWidgets('a Premium device keeps the tile and its key while sales '
+    testWidgets('a Premium device keeps the card and its key while sales '
         'are off', (tester) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_offAndPremium)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsOneWidget);
-      expect(find.text('Premium is on'), findsOneWidget);
+      expect(inCard('Premium is on'), findsOneWidget);
 
-      await _tapTile(tester, find.text('Premium'));
+      await tester.tap(find.byType(SettingsPremiumCard));
       await tester.pumpAndSettle();
       expect(find.byType(PremiumScreen), findsOneWidget);
       expect(find.text(_key), findsOneWidget);
@@ -515,20 +547,20 @@ void main() {
       expect(find.text('Choose a plan'), findsNothing);
     });
 
-    testWidgets('with only the code box on offer, the tile reads Enter a '
+    testWidgets('with only the code box on offer, the card reads Enter a '
         'code and opens the code dialog', (tester) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_codesOnly)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Enter a code'), findsOneWidget);
-      expect(find.text('A Premium key or a gift code'), findsOneWidget);
+      expect(inCard('Enter a code'), findsOneWidget);
+      expect(inCard('A Premium key or a gift code'), findsOneWidget);
       expect(find.text('Premium'), findsNothing);
       expect(find.text('Unlimited data with no daily limit'), findsNothing);
+      expect(find.text('Get unlimited'), findsNothing);
 
-      await _tapTile(tester, find.text('Enter a code'));
+      await tester.tap(find.byType(SettingsPremiumCard));
       await tester.pumpAndSettle();
       expect(find.byType(PremiumScreen), findsNothing);
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -539,6 +571,15 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Account has no Enter a code row', (tester) async {
+      await tester.pumpWidget(
+        _app(const SettingsScreen(), billing: _FixedBilling(_codesOnly)),
+      );
+      await tester.pumpAndSettle();
+
+      await expectNotInAccount(tester);
     });
 
     testWidgets('a Premium device with only the code box on offer still '
@@ -552,10 +593,9 @@ void main() {
         _app(const SettingsScreen(), billing: _FixedBilling(premiumCodesOnly)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium is on'), findsOneWidget);
-      await _tapTile(tester, find.text('Premium'));
+      expect(inCard('Premium is on'), findsOneWidget);
+      await tester.tap(find.byType(SettingsPremiumCard));
       await tester.pumpAndSettle();
       expect(find.byType(PremiumScreen), findsOneWidget);
       expect(find.text(_key), findsOneWidget);
@@ -570,7 +610,7 @@ void main() {
           ? 'the copy Google signed'
           : 'a copy Google did not sign';
       for (final codes in [true, false]) {
-        testWidgets('in $copy the Enter a code tile follows the codes rail '
+        testWidgets('in $copy the Enter a code card follows the codes rail '
             '(codes: $codes)', (tester) async {
           // Sales on with a Play plan, and no offer block.
           final info = BillingInfo(
@@ -585,32 +625,27 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await _scrollTo(tester, deleteTile);
 
-          expect(
-            find.text('Enter a code'),
-            codes ? findsOneWidget : findsNothing,
-          );
+          expect(inCard('Enter a code'), codes ? findsOneWidget : findsNothing);
           expect(find.text('Premium'), findsNothing);
+          if (!codes) await expectNoPremium(tester);
         });
       }
     }
 
-    testWidgets('with nothing on offer and no code box, there is no tile', (
+    testWidgets('with nothing on offer and no code box, there is no card', (
       tester,
     ) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_nothing)),
       );
       await tester.pumpAndSettle();
-      await _scrollTo(tester, deleteTile);
 
-      expect(find.text('Premium'), findsNothing);
-      expect(find.text('Enter a code'), findsNothing);
+      await expectNoPremium(tester);
     });
 
     for (final lang in _languages) {
-      testWidgets('[$lang] the Enter a code tile names no number and no '
+      testWidgets('[$lang] the Enter a code card names no number and no '
           'price', (tester) async {
         await tester.pumpWidget(
           _app(
@@ -621,11 +656,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         final s = lookupS(Locale(lang));
-        final tile = find.text(s.premiumEnterCode);
-        await _scrollTo(tester, tile);
 
-        expect(tile, findsOneWidget);
-        expect(find.text(s.redeemSubtitle), findsOneWidget);
+        expect(inCard(s.premiumEnterCode), findsOneWidget);
+        expect(inCard(s.redeemSubtitle), findsOneWidget);
         for (final text in [s.premiumEnterCode, s.redeemSubtitle]) {
           expect(_digit.hasMatch(text), isFalse, reason: text);
         }

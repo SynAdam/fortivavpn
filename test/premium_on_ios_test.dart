@@ -24,6 +24,7 @@ import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:fortiva_vpn/widgets/premium_offers.dart';
 import 'package:fortiva_vpn/widgets/readable_width.dart';
 import 'package:fortiva_vpn/widgets/redeem_code_dialog.dart';
+import 'package:fortiva_vpn/widgets/settings_premium_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -266,16 +267,30 @@ void main() {
     });
   });
 
-  group('Settings > Account', () {
-    testWidgets('has the Premium tile only off iOS', (tester) async {
+  group('Settings', () {
+    /// Settings shows [text] at the top, in the Premium card, only off iOS,
+    /// and never in Account at the end, where the Premium row used to be.
+    Future<void> expectCardOnlyOffIos(WidgetTester tester, String text) async {
+      expect(
+        find.descendant(
+          of: find.byType(SettingsPremiumCard),
+          matching: find.text(text),
+        ),
+        _onlyOffIos(findsOneWidget),
+      );
+      expect(find.byType(SettingsPremiumCard), _onlyOffIos(findsOneWidget));
+      await _toEnd(tester);
+      expect(find.text(text).hitTestable(), findsNothing);
+    }
+
+    testWidgets('has the Premium card only off iOS', (tester) async {
       await tester.pumpWidget(
         _app(const SettingsScreen(), billing: _FixedBilling(_on)),
       );
       await tester.pumpAndSettle();
-      await _toEnd(tester);
 
-      expect(find.text(en.premiumTitle), _onlyOffIos(findsOneWidget));
       expect(find.text(en.premiumEnterCode), findsNothing);
+      await expectCardOnlyOffIos(tester, en.premiumTitle);
     }, variant: _both);
 
     testWidgets('has Enter a code only off iOS', (tester) async {
@@ -283,12 +298,11 @@ void main() {
         _app(const SettingsScreen(), billing: _FixedBilling(_codesOnly)),
       );
       await tester.pumpAndSettle();
-      await _toEnd(tester);
 
-      expect(find.text(en.premiumEnterCode), _onlyOffIos(findsOneWidget));
+      await expectCardOnlyOffIos(tester, en.premiumEnterCode);
     }, variant: _both);
 
-    testWidgets('shows a Premium device no tile on iOS', (tester) async {
+    testWidgets('shows a Premium device no card on iOS', (tester) async {
       await tester.pumpWidget(
         _app(
           const SettingsScreen(),
@@ -296,9 +310,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _toEnd(tester);
 
-      expect(find.text(en.premiumTitle), _onlyOffIos(findsOneWidget));
+      await expectCardOnlyOffIos(tester, en.premiumTileActive);
     }, variant: _both);
   });
 

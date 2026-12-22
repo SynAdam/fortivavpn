@@ -42,7 +42,7 @@ import '../widgets/language_picker.dart';
 import '../widgets/notices_switch.dart';
 import '../widgets/outside_link.dart';
 import '../widgets/readable_width.dart';
-import '../widgets/redeem_code_dialog.dart';
+import '../widgets/settings_premium_card.dart';
 import '../widgets/support_button.dart';
 import '../widgets/tappable.dart';
 import '../widgets/ui/section_label.dart';
@@ -54,7 +54,6 @@ import 'ip_info_screen.dart';
 import 'my_servers_screen.dart';
 import 'peer_receive_screen.dart';
 import 'peer_share_screen.dart';
-import 'premium_screen.dart';
 import 'analytics_screen.dart';
 import 'speed_test_screen.dart';
 
@@ -76,9 +75,12 @@ String deleteAccountRetentionText(BuildContext context, int? days) {
   );
 }
 
-/// The Settings screen: network options, diagnostics, account, and about.
+/// The Settings screen: Premium, network options, diagnostics, account, and
+/// about.
 ///
-/// Each section is a heading over one rounded group of rows, divided by
+/// Premium comes first, as its own card above the groups
+/// (SettingsPremiumCard), when this device is shown Premium at all. Each
+/// section after it is a heading over one rounded group of rows, divided by
 /// hairlines that start under the text, so the icons stand in one column.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -248,6 +250,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = S.of(context)!;
+    final premiumCard = SettingsPremiumCard.shows(
+      context.watch<BillingState?>(),
+    );
 
     return Scaffold(
       backgroundColor: AppDesign.canvas,
@@ -267,11 +272,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const EdgeInsets.fromLTRB(16, 8, 16, 24),
         ),
         children: [
-          // Network Configuration
+          // Premium first, outside the groups, so a phone shows it without
+          // a scroll and a TV remote reaches it first. It used to be a row
+          // in Account, the fourth group, right above Delete account.
+          //
+          // The first slot is always there, empty when there is no card.
+          // The list matches its children by place, so a card that came
+          // and went with the billing answer would move every group one
+          // place. Each group would then be built again, and a TV remote
+          // would lose the row it is on.
+          if (premiumCard)
+            const Padding(
+              padding: EdgeInsets.only(top: AppDesign.space16),
+              child: SettingsPremiumCard(),
+            )
+          else
+            const SizedBox.shrink(),
+
+          // Network Configuration. With no Premium card above it, it keeps
+          // the first group's spacing.
           _buildSection(
             context,
             title: l10n.connection,
-            first: true,
+            first: !premiumCard,
             children: [
               _buildTile(
                 context,
@@ -434,12 +457,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
 
-          // Account
+          // Account. Premium is not here: it is the card at the top.
           _buildSection(
             context,
             title: l10n.account,
             children: [
-              ?_buildPremiumTile(context, l10n),
               // Hidden until the backend says the program is live, so a
               // build cannot offer a screen whose endpoints are switched
               // off.
@@ -704,37 +726,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() => _isDeletingAccount = false);
     messenger.showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  /// Premium, as BillingState.tile says: the Premium screen for a device
-  /// that has Premium (even while sales are off, so its key can be copied)
-  /// or can buy it here, a plain "Enter a code" where sales are on but
-  /// nothing can be bought, and nothing otherwise. Null hides it.
-  Widget? _buildPremiumTile(BuildContext context, S l10n) {
-    final billing = context.watch<BillingState?>();
-    switch (billing?.tile ?? PremiumTile.hidden) {
-      case PremiumTile.hidden:
-        return null;
-      case PremiumTile.premium:
-        return _buildTile(
-          context,
-          icon: Icons.workspace_premium_outlined,
-          title: l10n.premiumTitle,
-          subtitle: billing!.premium.active
-              ? l10n.premiumTileActive
-              : l10n.premiumTileSubtitle,
-          onTap: () => PremiumScreen.open(context),
-        );
-      case PremiumTile.enterCode:
-        // No price and no word about buying: nothing is on sale here.
-        return _buildTile(
-          context,
-          icon: Icons.vpn_key_outlined,
-          title: l10n.premiumEnterCode,
-          subtitle: l10n.redeemSubtitle,
-          onTap: () => showRedeemCodeDialog(context),
-        );
-    }
   }
 
   /// Contact Us opens the support chat when the backend says the chat is on

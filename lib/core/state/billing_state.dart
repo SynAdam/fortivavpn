@@ -62,7 +62,8 @@ enum RestoreOutcome {
   failed,
 }
 
-/// What Settings > Account shows for Premium (BillingState.tile).
+/// What the Premium card at the top of Settings shows (BillingState.tile,
+/// SettingsPremiumCard).
 enum PremiumTile {
   /// Nothing.
   hidden,
@@ -119,7 +120,7 @@ enum _Confirmed { yes, no, notAvailable, devicesFull }
 /// is not Premium. The backend alone decides where offers show. The phone
 /// never checks where it is for offers, so the same answer gives the same
 /// offers in every country. None of it shows on a TV. The older ways in (the quota card, the spent
-/// notice and the Settings tile) need the block too ([offersAllowed]), so
+/// notice and the Settings card) need the block too ([offersAllowed]), so
 /// with no block nothing offers Premium.
 ///
 /// What each offer did is sent to the backend only while the user shares
@@ -298,7 +299,7 @@ class BillingState extends ChangeNotifier {
 
   /// Whether this phone may be offered Premium at all: [showUpsell] and the
   /// backend sent an `upsell` block. The older ways in (the quota card and
-  /// the spent notice on My servers, and the Settings tile of a device
+  /// the spent notice on My servers, and the Settings card of a device
   /// without Premium) ask this, and so does every offer through [upsellOn].
   ///
   /// The backend leaves the block out when it wants no offer on this
@@ -338,7 +339,7 @@ class BillingState extends ChangeNotifier {
   /// connection, or seen in the allowance used so far today.
   bool get _hasWorked => _worked || (_dedicated?.quota?.usedBytes ?? 0) > 0;
 
-  /// What Settings > Account shows for Premium.
+  /// What the Premium card at the top of Settings shows.
   ///
   /// A device that has Premium always gets the tile, even while sales are
   /// off, so the user can read and copy the key. Otherwise the tile needs
