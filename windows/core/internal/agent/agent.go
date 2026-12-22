@@ -1139,17 +1139,30 @@ func (a *Agent) trimEvents() {
 	}
 }
 
-// flush sends the queued events, eventsPerBatch at a time, oldest first. It
-// keeps the ones not sent for the next try when the backend cannot be
-// reached or cannot take them now, and drops a batch the backend refuses for
-// good.
+// flushCalls is the most events calls one flush makes. The router flushes in
+// the loop that watches the tunnel, and that loop waits for it. 200 events
+// take 4 calls, so only a flush that goes one event at a time after a 422
+// gets here.
+const flushCalls = 8
+
+// flush sends the queued events, eventsPerBatch at a time, oldest first, as
+// VpnEventReporter._flushEvents does. A failed call keeps every event not
+// sent for the next try, whatever the answer, with two exceptions. A 404
+// registers the router and sends the same batch once more, once a flush. A
+// 422 refuses something in the batch, and the same batch would be refused
+// again, so the rest of this flush goes one event at a time and only the
+// events refused on their own are dropped. After flushCalls calls, the
+// events not sent wait for the next flush.
 func (a *Agent) flush(ctx context.Context) {
 	a.mu.Lock()
 	queued := a.events
 	a.events = nil
 	a.mu.Unlock()
-	for len(queued) > 0 {
-		batch := queued[:min(len(queued), eventsPerBatch)]
+	size := eventsPerBatch
+	registerTried := false
+	dropped := 0
+	for calls := 0; len(queued) > 0 && calls < flushCalls; calls++ {
+		batch := queued[:min(len(queued), size)]
 		viaTunnel := a.o.Tunnel.Status().State == engine.Connected
 		body := map[string]any{
 			"events":     batch,
@@ -1157,32 +1170,46 @@ func (a *Agent) flush(ctx context.Context) {
 			"sent_at":    time.Now().UTC().Format(time.RFC3339),
 		}
 		err := a.o.API.Post(ctx, "/api/v1/devices/"+a.DeviceID()+"/events", body, nil, false)
-		if err != nil && !refusedForGood(err) {
-			a.mu.Lock()
-			a.events = append(queued, a.events...)
-			a.trimEvents()
-			a.mu.Unlock()
-			return
+		if answered(err, http.StatusNotFound) && !registerTried {
+			// The backend does not know the router: register it and send
+			// the same batch again.
+			registerTried = true
+			if a.register(ctx) == nil {
+				continue
+			}
+		}
+		if err != nil && !answered(err, http.StatusUnprocessableEntity) {
+			break
+		}
+		if err != nil && len(batch) > 1 {
+			// Find the events it refuses: the rest of this flush goes one by
+			// one.
+			size = 1
+			continue
 		}
 		if err != nil {
-			a.o.Logf("[agent] events: the backend %s, %d dropped", describe(err), len(batch))
+			dropped++
 		}
 		queued = queued[len(batch):]
 	}
+	if len(queued) > 0 {
+		// The ones not sent go first next time, before those recorded
+		// meanwhile.
+		a.mu.Lock()
+		a.events = append(queued, a.events...)
+		a.trimEvents()
+		a.mu.Unlock()
+	}
+	if dropped > 0 {
+		a.o.Logf("[agent] events: the backend answered %d, %d dropped", http.StatusUnprocessableEntity, dropped)
+	}
 }
 
-// refusedForGood says whether the backend's answer means it would refuse the
-// same events again, as VpnEventReporter.refusedForGood: any 4xx but 404 (the
-// router is not registered yet), 408 (timed out) and 429 (too many calls).
-// Those, a 5xx (busy or failing) and no answer at all keep the events.
-func refusedForGood(err error) bool {
+// answered says whether err is the backend's answer with this status, come
+// direct or through a relay.
+func answered(err error, status int) bool {
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
-		return false
-	}
-	s := apiErr.Status
-	return s >= 400 && s < 500 && s != http.StatusNotFound &&
-		s != http.StatusRequestTimeout && s != http.StatusTooManyRequests
+	return errors.As(err, &apiErr) && apiErr.Status == status
 }
 
 // Redeem applies a Premium code to the router, then fetches its doors

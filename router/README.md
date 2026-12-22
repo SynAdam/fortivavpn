@@ -131,8 +131,11 @@ It holds two parts.
   `/configs/dedicated` around the tunnel, checks four at a time and connects
   through the first open one in the backend's order with up to four standby
   doors, sends the app's events and five-minute heartbeats with the bytes
-  the doors carried (the newest 200 wait for a later try while the backend
-  cannot take them, as on a phone), fetches the doors again every hour, and
+  the doors carried (50 a call; when a call fails, the newest 200 wait for a
+  later try, as on a phone, and only an event the backend refuses with a 422
+  on its own is dropped; one send makes at most 8 calls, because the agent
+  waits for it before it checks the tunnel again, and the rest wait for the
+  next send), fetches the doors again every hour, and
   starts over when the tunnel drops or a page stops loading through it three
   minutes in a row. The last doors are saved, so a router that restarts
   while the backend is out of reach still connects. Calls to the backend go

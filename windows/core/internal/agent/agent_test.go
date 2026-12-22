@@ -476,6 +476,9 @@ type backend struct {
 	// call carried.
 	eventAnswers []int
 	batches      []int
+	// refuse, when set, picks the events the backend refuses: a call that
+	// would be taken is answered 422 when it carries one of them.
+	refuse func(e map[string]any) bool
 	// billing is the answer to GET /devices/{id}/billing, or nil for a 404.
 	// A Premium code makes it say Premium until redeemedUntil. While
 	// holdBilling is set, those calls wait until it is closed before they
@@ -545,13 +548,19 @@ func (b *backend) handler(t *testing.T) http.Handler {
 		case strings.HasSuffix(r.URL.Path, "/events"):
 			sent := body["events"].([]any)
 			b.batches = append(b.batches, len(sent))
+			status := http.StatusOK
 			if len(b.eventAnswers) > 0 {
-				status := b.eventAnswers[0]
+				status = b.eventAnswers[0]
 				b.eventAnswers = b.eventAnswers[1:]
-				if status != http.StatusOK {
-					http.Error(w, `{"detail":"no"}`, status)
-					return
+			}
+			for _, e := range sent {
+				if status == http.StatusOK && b.refuse != nil && b.refuse(e.(map[string]any)) {
+					status = http.StatusUnprocessableEntity
 				}
+			}
+			if status != http.StatusOK {
+				http.Error(w, `{"detail":"no"}`, status)
+				return
 			}
 			for _, e := range sent {
 				b.events = append(b.events, e.(map[string]any))
@@ -617,6 +626,12 @@ func (b *backend) batchSizes() []int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return append([]int(nil), b.batches...)
+}
+
+func (b *backend) registerCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.registers)
 }
 
 func (b *backend) eventTypes() []string {
@@ -1078,47 +1093,265 @@ func (a *Agent) waiting() int {
 	return len(a.events)
 }
 
-func TestEventsWaitWhileTheBackendCannotTakeThemAndGoWhenItRefusesThem(t *testing.T) {
-	b := &backend{eventAnswers: []int{http.StatusServiceUnavailable, http.StatusTooManyRequests, http.StatusBadRequest}}
+// sentNumbers is the "n" of each event the backend took, in order.
+func sentNumbers(b *backend) []int {
+	var out []int
+	for _, e := range b.eventList() {
+		out = append(out, int(e["n"].(float64)))
+	}
+	return out
+}
+
+func TestEventsWaitWhateverTheBackendAnswersButA422(t *testing.T) {
+	// A 403 can come from the backend's CDN for a while; a 400 or a 413 is
+	// kept by the app too, which drops events only on a 422.
+	answers := []int{
+		http.StatusForbidden, http.StatusBadRequest, http.StatusRequestEntityTooLarge,
+		http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable,
+	}
+	b := &backend{eventAnswers: answers}
 	ag, _ := testAgent(t, b, "", t.TempDir())
-	ag.event("connected", nil)
+	for i := range 3 {
+		ag.event("heartbeat", map[string]any{"n": i})
+	}
 	ctx := context.Background()
 
-	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
+	for _, status := range answers {
 		ag.flush(ctx)
-		if n := ag.waiting(); n != 1 {
-			t.Fatalf("after a %d, %d events wait for the next try, not the one sent", status, n)
+		if n := ag.waiting(); n != 3 {
+			t.Fatalf("after a %d, %d events wait for the next try, want the 3 sent", status, n)
 		}
-	}
-	ag.flush(ctx)
-	if n := ag.waiting(); n != 0 {
-		t.Fatalf("after a 400, %d events wait: the backend would refuse them again", n)
-	}
-	ag.flush(ctx)
-	if got := b.batchSizes(); len(got) != 3 {
-		t.Fatalf("events calls carried %v, want three calls of the same event", got)
 	}
 	if got := b.eventList(); len(got) != 0 {
 		t.Fatalf("the backend took %d events, though it answered every call with an error", len(got))
 	}
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("%d events wait after the call was taken", n)
+	}
+	if got, want := fmt.Sprint(b.batchSizes()), "[3 3 3 3 3 3 3]"; got != want {
+		t.Fatalf("events calls carried %s, want %s: one call a flush, with every event", got, want)
+	}
+	if got, want := fmt.Sprint(sentNumbers(b)), "[0 1 2]"; got != want {
+		t.Fatalf("the backend took events %s, want %s", got, want)
+	}
+	if got := b.registerCount(); got != 0 {
+		t.Fatalf("the router registered %d times, though no call was answered 404", got)
+	}
 }
 
-func TestOnlyAnAnswerThatWouldComeBackTheSameDropsEvents(t *testing.T) {
-	for _, status := range []int{400, 401, 403, 413, 422} {
-		if !refusedForGood(&APIError{Status: status}) {
-			t.Errorf("events answered %d are kept, though the backend would refuse them again", status)
+func TestA404RegistersTheRouterAndSendsTheSameEventsOnceMore(t *testing.T) {
+	b := &backend{eventAnswers: []int{
+		http.StatusNotFound, http.StatusOK,
+		http.StatusNotFound, http.StatusNotFound,
+	}}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	ag.event("connected", nil)
+	ag.event("heartbeat", nil)
+	ctx := context.Background()
+
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("%d events wait after the router registered and sent them again", n)
+	}
+	if got := b.registerCount(); got != 1 {
+		t.Fatalf("the router registered %d times after a 404, want 1", got)
+	}
+	if got, want := fmt.Sprint(b.eventTypes()), "[connected heartbeat]"; got != want {
+		t.Fatalf("the backend took %s, want %s", got, want)
+	}
+
+	// Still unknown after it registered: one register a flush, and the
+	// events wait.
+	ag.event("disconnected", nil)
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 1 {
+		t.Fatalf("%d events wait after a second 404, want the 1 sent", n)
+	}
+	if got := b.registerCount(); got != 2 {
+		t.Fatalf("the router registered %d times in two flushes, want 2", got)
+	}
+	if got, want := fmt.Sprint(b.batchSizes()), "[2 2 1 1]"; got != want {
+		t.Fatalf("events calls carried %s, want %s", got, want)
+	}
+}
+
+func TestA422DropsOnlyTheEventTheBackendRefuses(t *testing.T) {
+	var mu sync.Mutex
+	var lines []string
+	b := &backend{refuse: func(e map[string]any) bool { return e["n"] == 1.0 }}
+	ag, _ := testAgent(t, b, "", t.TempDir(), func(o *Options) {
+		o.Logf = func(format string, args ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			lines = append(lines, fmt.Sprintf(format, args...))
+		}
+	})
+	for i := range 3 {
+		ag.event("heartbeat", map[string]any{"n": i})
+	}
+	ctx := context.Background()
+
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("%d events wait after the backend took or refused each one", n)
+	}
+	if got, want := fmt.Sprint(b.batchSizes()), "[3 1 1 1]"; got != want {
+		t.Fatalf("events calls carried %s, want %s: the batch, then one at a time", got, want)
+	}
+	if got, want := fmt.Sprint(sentNumbers(b)), "[0 2]"; got != want {
+		t.Fatalf("the backend took events %s, want %s: only the refused one is dropped", got, want)
+	}
+	mu.Lock()
+	logged := fmt.Sprint(lines)
+	mu.Unlock()
+	if want := "[[agent] events: the backend answered 422, 1 dropped]"; logged != want {
+		t.Fatalf("logged %s, want %s", logged, want)
+	}
+
+	// The next flush goes 50 at a time again.
+	for i := range 60 {
+		ag.event("heartbeat", map[string]any{"n": 3 + i})
+	}
+	ag.flush(ctx)
+	if got, want := fmt.Sprint(b.batchSizes()[4:]), "[50 10]"; got != want {
+		t.Fatalf("the next flush's calls carried %s, want %s", got, want)
+	}
+	if n := len(b.eventList()); n != 62 {
+		t.Fatalf("the backend took %d events, want 62", n)
+	}
+}
+
+// flushAll flushes until no event waits. It fails when a flush makes more
+// than flushCalls calls or leaves as many events waiting as before.
+func flushAll(t *testing.T, ag *Agent, b *backend) {
+	t.Helper()
+	for flushes := 1; ag.waiting() > 0; flushes++ {
+		before, calls := ag.waiting(), len(b.batchSizes())
+		ag.flush(context.Background())
+		if n := len(b.batchSizes()) - calls; n > flushCalls {
+			t.Fatalf("flush %d made %d events calls, want at most %d", flushes, n, flushCalls)
+		}
+		if n := ag.waiting(); n >= before {
+			t.Fatalf("flush %d left %d events waiting, from %d", flushes, n, before)
 		}
 	}
-	for _, status := range []int{404, 408, 429, 500, 502, 503, 504} {
-		if refusedForGood(&APIError{Status: status}) {
-			t.Errorf("events answered %d are dropped, though a later try can be taken", status)
-		}
+}
+
+func TestEventsQueuedBehindARefusedOneAreNotLost(t *testing.T) {
+	// A router back after hours offline holds 200 events, and the backend
+	// refuses some of them. The loop that watches the tunnel waits for each
+	// flush, so a flush makes a few calls and leaves the rest for the next.
+	for _, c := range []struct {
+		name    string
+		refused func(n int) bool
+	}{
+		{"the oldest", func(n int) bool { return n == 0 }},
+		{"one in the first call", func(n int) bool { return n == 10 }},
+		{"the last of the first call", func(n int) bool { return n == eventsPerBatch-1 }},
+		{"one in a later call", func(n int) bool { return n == 150 }},
+		{"the newest", func(n int) bool { return n == eventsKept-1 }},
+		{"every third", func(n int) bool { return n%3 == 0 }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := &backend{refuse: func(e map[string]any) bool { return c.refused(int(e["n"].(float64))) }}
+			ag, _ := testAgent(t, b, "", t.TempDir())
+			var want []int
+			for i := range eventsKept {
+				ag.event("heartbeat", map[string]any{"n": i})
+				if !c.refused(i) {
+					want = append(want, i)
+				}
+			}
+
+			flushAll(t, ag, b)
+			if got := sentNumbers(b); fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Fatalf("the backend took events %v, want every one but the refused, once each and in order: %v", got, want)
+			}
+		})
 	}
-	if !refusedForGood(fmt.Errorf("relay 1: %w", &APIError{Status: 400})) {
-		t.Error("a refusal that came through a relay keeps the events")
+}
+
+func TestAFlushStopsAfterAFewCallsAndTheRestWait(t *testing.T) {
+	b := &backend{refuse: func(e map[string]any) bool { return e["n"] == 10.0 }}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	for i := range eventsKept {
+		ag.event("heartbeat", map[string]any{"n": i})
 	}
-	if refusedForGood(errors.New("direct: timed out")) {
-		t.Error("events that got no answer are dropped")
+	ctx := context.Background()
+
+	// The first call is refused, then 7 go one at a time.
+	ag.flush(ctx)
+	if got, want := fmt.Sprint(b.batchSizes()), "[50 1 1 1 1 1 1 1]"; got != want {
+		t.Fatalf("events calls carried %s, want %s", got, want)
+	}
+	if n := ag.waiting(); n != eventsKept-7 {
+		t.Fatalf("%d events wait, want the %d not sent", n, eventsKept-7)
+	}
+	// The next flush finds the refused one, and the one after goes 50 at a
+	// time again.
+	ag.flush(ctx)
+	ag.flush(ctx)
+	if got, want := fmt.Sprint(b.batchSizes()[8:]), "[50 1 1 1 1 1 1 1 50 50 50 36]"; got != want {
+		t.Fatalf("the next flushes' calls carried %s, want %s", got, want)
+	}
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("%d events wait after three flushes", n)
+	}
+}
+
+func TestAFlushWithoutARefusalSendsAllItKeeps(t *testing.T) {
+	// A 404 and the register cost one call more, still within one flush.
+	b := &backend{eventAnswers: []int{http.StatusNotFound}}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	for i := range eventsKept {
+		ag.event("heartbeat", map[string]any{"n": i})
+	}
+
+	ag.flush(context.Background())
+	if n := ag.waiting(); n != 0 {
+		t.Fatalf("%d events wait after one flush without a refusal", n)
+	}
+	if got, want := fmt.Sprint(b.batchSizes()), "[50 50 50 50 50]"; got != want {
+		t.Fatalf("events calls carried %s, want %s", got, want)
+	}
+}
+
+func TestEventsAfterARefusedOneWaitWhenTheBackendStopsTakingThem(t *testing.T) {
+	// One at a time after the 422: the first is refused, the second taken,
+	// the third answered 503.
+	b := &backend{
+		refuse:       func(e map[string]any) bool { return e["n"] == 0.0 },
+		eventAnswers: []int{http.StatusOK, http.StatusOK, http.StatusOK, http.StatusServiceUnavailable},
+	}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	for i := range 5 {
+		ag.event("heartbeat", map[string]any{"n": i})
+	}
+	ctx := context.Background()
+
+	ag.flush(ctx)
+	if n := ag.waiting(); n != 3 {
+		t.Fatalf("%d events wait after the 503, want the 3 not sent", n)
+	}
+	ag.flush(ctx)
+	if got, want := fmt.Sprint(b.batchSizes()), "[5 1 1 1 3]"; got != want {
+		t.Fatalf("events calls carried %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(sentNumbers(b)), "[1 2 3 4]"; got != want {
+		t.Fatalf("the backend took events %s, want %s", got, want)
+	}
+}
+
+func TestA422ThroughARelayIsStillA422(t *testing.T) {
+	if !answered(fmt.Errorf("relay 1: %w", &APIError{Status: 422}), 422) {
+		t.Error("a 422 that came through a relay is not read as one")
+	}
+	if answered(&APIError{Status: 400}, 422) || answered(errors.New("direct: timed out"), 422) {
+		t.Error("another answer, or no answer, is read as a 422")
+	}
+	if answered(nil, 422) {
+		t.Error("a call that was taken is read as a 422")
 	}
 }
 
@@ -1155,33 +1388,37 @@ func TestEventsGoFiftyAtATimeAndTheOnesNotSentWait(t *testing.T) {
 }
 
 func TestEventsKeptAfterAFailedCallStayWithinTheCap(t *testing.T) {
-	b := &backend{eventAnswers: []int{http.StatusServiceUnavailable}, release: make(chan struct{})}
-	ag, _ := testAgent(t, b, "", t.TempDir())
-	for i := range eventsKept {
-		ag.event("heartbeat", map[string]any{"n": i})
-	}
-	b.holdEvents.Store(true)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		ag.flush(context.Background())
-	}()
-	waitFor(t, "the events call arrives", func() bool { return b.held.Load() == 1 })
-	// Recorded while the call is under way, then the call fails.
-	for i := range 10 {
-		ag.event("heartbeat", map[string]any{"n": eventsKept + i})
-	}
-	close(b.release)
-	<-done
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			b := &backend{eventAnswers: []int{status}, release: make(chan struct{})}
+			ag, _ := testAgent(t, b, "", t.TempDir())
+			for i := range eventsKept {
+				ag.event("heartbeat", map[string]any{"n": i})
+			}
+			b.holdEvents.Store(true)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				ag.flush(context.Background())
+			}()
+			waitFor(t, "the events call arrives", func() bool { return b.held.Load() == 1 })
+			// Recorded while the call is under way, then the call fails.
+			for i := range 10 {
+				ag.event("heartbeat", map[string]any{"n": eventsKept + i})
+			}
+			close(b.release)
+			<-done
 
-	ag.mu.Lock()
-	kept := append([]map[string]any(nil), ag.events...)
-	ag.mu.Unlock()
-	if len(kept) != eventsKept {
-		t.Fatalf("%d events wait, more than the %d a router keeps", len(kept), eventsKept)
-	}
-	if first, last := kept[0]["n"], kept[len(kept)-1]["n"]; first != 10 || last != eventsKept+9 {
-		t.Fatalf("events %v to %v wait, want the newest, 10 to %d", first, last, eventsKept+9)
+			ag.mu.Lock()
+			kept := append([]map[string]any(nil), ag.events...)
+			ag.mu.Unlock()
+			if len(kept) != eventsKept {
+				t.Fatalf("%d events wait, want the %d a router keeps", len(kept), eventsKept)
+			}
+			if first, last := kept[0]["n"], kept[len(kept)-1]["n"]; first != 10 || last != eventsKept+9 {
+				t.Fatalf("events %v to %v wait, want the newest, 10 to %d", first, last, eventsKept+9)
+			}
+		})
 	}
 }
 
