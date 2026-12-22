@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/server.dart';
 import '../utils/link_id.dart';
@@ -145,7 +148,14 @@ enum TraceOutcome {
 
   /// Nothing else connected, and the backup network did
   /// (Server.psiphon).
-  psiphon('psiphon');
+  psiphon('psiphon'),
+
+  /// The app's process ended before the run did: the user swiped the app
+  /// away, or the system ended it. The trace was filed at the next launch,
+  /// from the copy kept while the run went (ConnectTraces.saveOpen). A
+  /// backend that does not know the word yet stores the outcome as unknown
+  /// and keeps the rest of the trace.
+  abandoned('abandoned');
 
   const TraceOutcome(this.wire);
   final String wire;
@@ -278,6 +288,16 @@ class ConnectTrace {
   String? _chosen;
   TraceTrigger? _trigger;
 
+  /// The network type and the transport once their reads have answered,
+  /// for the copy kept while the tap runs, which is written before they
+  /// are known. Set by ConnectTraces.start.
+  String? _networkTypeKnown;
+  String? _transportKnown;
+
+  /// Called when a step is added or changed. ConnectTraces.start sets it
+  /// to keep the copy of the running tap.
+  void Function()? _changed;
+
   List<TraceStep> get steps => List.unmodifiable(_steps);
 
   /// What started the run, or null when nothing said. ConnectFlow sets it
@@ -314,6 +334,7 @@ class ConnectTrace {
         at: atOf(began),
       ),
     );
+    _changed?.call();
   }
 
   /// [began] in milliseconds after the tap began, or null. Null too for a
@@ -384,6 +405,7 @@ class ConnectTrace {
       return;
     }
     _steps[_steps.length - 1] = last.withReason(reason);
+    _changed?.call();
   }
 
   /// The tap ended with [outcome], on [chosen] when it ended on a door.
@@ -422,7 +444,9 @@ class ConnectTrace {
   /// [VpnEventReporter.probeUploadBytes] on their own, numbered from 0 in
   /// `part`, each carrying [head]. A trace with no steps is one item. A
   /// step that does not fit beside [head] on its own goes alone. A null
-  /// `trigger` in [head] is left out of every item.
+  /// `trigger` in [head] is left out of every item, and so is a null
+  /// `last_ms`, which only an abandoned trace has
+  /// (ConnectTraces.fileAbandoned).
   @visibleForTesting
   static List<Map<String, dynamic>> parts(
     Map<String, dynamic> head,
@@ -437,6 +461,7 @@ class ConnectTrace {
       'outcome': head['outcome'],
       'chosen': head['chosen'],
       'trigger': ?head['trigger'],
+      'last_ms': ?head['last_ms'],
       'steps': s,
     };
 
@@ -517,6 +542,12 @@ class ConnectTrace {
 /// under 1 KB per upload, kept on the phone up to
 /// [VpnEventReporter.closedProbesKeptFor], sent with the other reports,
 /// and dropped when the user turns sharing off.
+///
+/// A trace is sent when its run ends, and a run whose app was swiped away
+/// or ended by the system never ends. So while a run goes, a copy of its
+/// trace is kept on the phone ([saveOpen]), and the next launch files it
+/// as [TraceOutcome.abandoned] ([fileAbandoned]). Without it, a tap the
+/// user gave up on left no record at all.
 class ConnectTraces {
   ConnectTraces({
     ReportQueue? queue,
@@ -524,6 +555,7 @@ class ConnectTraces {
     NetworkTypeProbe? networkType,
     Future<Map<String, Object>> Function()? linkFacts,
     DateTime Function()? clock,
+    this.saveEvery = const Duration(seconds: 1),
   }) : _queue = queue ?? ReportQueue.connectTraces(),
        _enabled = enabled ?? (() => ConnectTraces.enabled),
        _networkType = networkType ?? VpnEventReporter.currentNetworkType,
@@ -534,11 +566,33 @@ class ConnectTraces {
   /// says otherwise.
   static bool enabled = false;
 
+  /// Where the copy of the running tap's trace is kept ([saveOpen]). Only
+  /// the app's main engine writes it.
+  static const openKey = 'connect_trace_open';
+
+  /// The copy keeps at most the steps that fit in this many uploads of at
+  /// most [VpnEventReporter.probeUploadBytes], as [fileAbandoned] sends it.
+  static const openParts = 4;
+
+  /// The copy is written at most this often.
+  final Duration saveEvery;
+
   final ReportQueue _queue;
   final bool Function() _enabled;
   final NetworkTypeProbe _networkType;
   final Future<Map<String, Object>> Function() _linkFacts;
   final DateTime Function() _clock;
+
+  /// The trace whose copy is kept: the latest run's, until it ends. Null
+  /// while no traced run goes.
+  ConnectTrace? _open;
+
+  /// A write of the copy that is due, and when the last one started.
+  Timer? _saveTimer;
+  DateTime? _savedAt;
+
+  /// Whether this instance has written a copy and not removed it since.
+  bool _wrote = false;
 
   /// A trace for the tap [attemptId], or null when the trace is off.
   ///
@@ -549,20 +603,269 @@ class ConnectTraces {
   /// of the app run. The network type gets [DeliveryLog.networkTimeout],
   /// the same read with the same limit as the delivery log's. [LinkFacts]
   /// has its own.
+  ///
+  /// From here until [clearOpen], a copy of the trace is kept on the phone
+  /// ([saveOpen]).
   ConnectTrace? start(String attemptId) {
     if (!_enabled()) return null;
-    return ConnectTrace(
+    final networkType = _read(
+      () => _networkType().timeout(DeliveryLog.networkTimeout),
+    );
+    final transport = _read(() async {
+      final transport = (await _linkFacts())['transport'];
+      return transport is String ? transport : null;
+    });
+    final trace = ConnectTrace(
       attemptId: attemptId,
       startedAt: _clock(),
       stepsFrom: DateTime.now(),
-      networkType: _read(
-        () => _networkType().timeout(DeliveryLog.networkTimeout),
-      ),
-      transport: _read(() async {
-        final transport = (await _linkFacts())['transport'];
-        return transport is String ? transport : null;
+      networkType: networkType,
+      transport: transport,
+    );
+    trace._changed = () => saveOpen(trace);
+    unawaited(
+      networkType.then((value) {
+        trace._networkTypeKnown = value;
+        saveOpen(trace);
       }),
     );
+    unawaited(
+      transport.then((value) {
+        trace._transportKnown = value;
+        saveOpen(trace);
+      }),
+    );
+    _open = trace;
+    saveOpen(trace);
+    return trace;
+  }
+
+  /// Keep a copy of [trace], the running tap's, on the phone, under
+  /// [openKey]: its head as far as it is known, its steps so far and
+  /// `last_ms` ([lastMs]). [start] calls it, and so does every step the
+  /// tap adds. Nothing for a trace whose run has ended ([clearOpen]) or
+  /// that a newer run's replaced.
+  ///
+  /// The copy is written after the call, never during it, so a connect
+  /// never waits on it. It is written at most once every [saveEvery]:
+  /// changes that come sooner are written together at the end of that
+  /// time. The copy keeps at most [openParts] uploads of steps
+  /// ([openSteps]). Nothing is written while the user has sharing off or
+  /// the backend has the trace off. Errors are logged, never thrown.
+  void saveOpen(ConnectTrace trace) {
+    if (!identical(trace, _open) || _saveTimer != null) return;
+    final saved = _savedAt;
+    final since = saved == null ? null : DateTime.now().difference(saved);
+    _saveTimer = Timer(
+      since == null || since >= saveEvery ? Duration.zero : saveEvery - since,
+      _saveNow,
+    );
+  }
+
+  void _saveNow() {
+    _saveTimer = null;
+    final trace = _open;
+    if (trace == null) return;
+    _savedAt = DateTime.now();
+    unawaited(_write(trace));
+  }
+
+  Future<void> _write(ConnectTrace trace) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // From the check to the write nothing waits, so a [clearOpen] cannot
+      // come between them and have its copy written back after it.
+      if (!identical(trace, _open) || !_enabled()) return;
+      if (prefs.get(VpnEventReporter.sharePrefKey) == false) return;
+      final copy = jsonEncode(openCopy(trace));
+      _wrote = true;
+      await prefs.setString(openKey, copy);
+    } catch (e) {
+      debugPrint('ConnectTraces: could not keep the open trace: $e');
+    }
+  }
+
+  /// The run of [trace] has ended, so the copy of it goes: the trace is
+  /// sent now, or it was stopped. A copy a newer run keeps stays. With no
+  /// run's copy kept, a copy this instance wrote earlier goes too, so none
+  /// is left for the next launch to file. Never throws.
+  Future<void> clearOpen(ConnectTrace trace) async {
+    final open = _open;
+    if (open != null && !identical(open, trace)) return;
+    _open = null;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!_wrote) return;
+    _wrote = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(openKey);
+    } catch (e) {
+      debugPrint('ConnectTraces: could not clear the open trace: $e');
+    }
+  }
+
+  /// File the copy an earlier run of the app left ([saveOpen]): its run
+  /// never ended, so its trace goes as [TraceOutcome.abandoned], with
+  /// `last_ms`. The copy is removed. Nothing is queued while the backend
+  /// has the trace off or the user has sharing off, or for a tap that
+  /// began more than [VpnEventReporter.closedProbesKeptFor] ago, which is
+  /// as long as a trace waits in the queue: the copy is only removed.
+  /// Never throws.
+  ///
+  /// Called once a launch, by AppConfigState, once it has put
+  /// [ConnectTraces.enabled] back as the last config left it. A run of
+  /// this launch has its own copy by then, so this is called only once.
+  /// The parts go into the queue and are sent with it, as a trace no route
+  /// carried is: the backend stores each part once.
+  Future<void> fileAbandoned() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.get(openKey);
+      if (raw == null) return;
+      final send =
+          raw is String &&
+          _enabled() &&
+          prefs.get(VpnEventReporter.sharePrefKey) != false;
+      final items = send
+          ? abandonedItems(raw, now: _clock())
+          : const <Map<String, dynamic>>[];
+      if (items.isNotEmpty) await _queue.add(items);
+      // Unless a run of this launch has written its own copy meanwhile.
+      if (prefs.get(openKey) == raw) await prefs.remove(openKey);
+      if (items.isEmpty) return;
+      debugPrint(
+        'ConnectTraces: filed a run the app was closed in, '
+        '${items.length} part(s)',
+      );
+      await _queue.flush(queued: true);
+    } catch (e) {
+      debugPrint('ConnectTraces: could not file the open trace: $e');
+    }
+  }
+
+  /// The copy [saveOpen] keeps of [trace].
+  @visibleForTesting
+  static Map<String, dynamic> openCopy(ConnectTrace trace) {
+    final copy = <String, dynamic>{
+      'attempt_id': trace.attemptId,
+      'client_ts': trace.startedAt.toUtc().toIso8601String(),
+      'network_type': trace._networkTypeKnown,
+      'transport': trace._transportKnown,
+      'trigger': trace._trigger?.wire,
+      'last_ms': lastMs(trace._steps),
+    };
+    copy['steps'] = openSteps(_abandonedHead(copy), [
+      for (final s in trace._steps) s.toJson(),
+    ]);
+    return copy;
+  }
+
+  /// The items [fileAbandoned] queues for the copy [raw], or none when it
+  /// cannot be read. With [now], none for a tap that began more than
+  /// [VpnEventReporter.closedProbesKeptFor] before it.
+  @visibleForTesting
+  static List<Map<String, dynamic>> abandonedItems(
+    String raw, {
+    DateTime? now,
+  }) {
+    try {
+      final copy = jsonDecode(raw);
+      if (copy is! Map || copy['attempt_id'] is! String) return const [];
+      final began = DateTime.tryParse('${copy['client_ts']}');
+      if (now != null &&
+          (began == null ||
+              now.difference(began) > VpnEventReporter.closedProbesKeptFor)) {
+        return const [];
+      }
+      final steps = copy['steps'];
+      return ConnectTrace.parts(_abandonedHead(copy.cast<String, dynamic>()), [
+        if (steps is List)
+          for (final s in steps)
+            if (s is Map) s.cast<String, dynamic>(),
+      ]);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// The head of an abandoned trace's items, from a copy.
+  static Map<String, dynamic> _abandonedHead(Map<String, dynamic> copy) => {
+    'attempt_id': copy['attempt_id'],
+    'client_ts': copy['client_ts'],
+    'network_type': copy['network_type'],
+    'transport': copy['transport'],
+    'outcome': TraceOutcome.abandoned.wire,
+    'chosen': null,
+    'trigger': copy['trigger'],
+    'last_ms': copy['last_ms'],
+  };
+
+  /// When the latest of [steps] ended, in milliseconds after the tap
+  /// began: its start plus how long it took. How long the user waited, at
+  /// least. Null when no step has a start.
+  @visibleForTesting
+  static int? lastMs(List<TraceStep> steps) {
+    int? last;
+    for (final s in steps) {
+      final at = s.at;
+      if (at == null) continue;
+      final end = at + max<int>(0, s.ms ?? 0);
+      if (last == null || end > last) last = end;
+    }
+    return last;
+  }
+
+  /// [steps] as the copy keeps them: no more than [ConnectTrace.parts]
+  /// cuts into [openParts] items beside [head]. The oldest skipped steps
+  /// are left out first, then the oldest of the rest. A copy kept on every
+  /// change must not grow with a run that checks hundreds of doors.
+  @visibleForTesting
+  static List<Map<String, dynamic>> openSteps(
+    Map<String, dynamic> head,
+    List<Map<String, dynamic>> steps,
+  ) {
+    bool fits(List<Map<String, dynamic>> s) =>
+        ConnectTrace.parts(head, s).length <= openParts;
+    if (steps.isEmpty) return steps;
+    // No more steps fit than the uploads hold of the smallest one, or one
+    // per upload. A run of hundreds of steps is not cut into parts whole,
+    // and the search below starts there.
+    final smallest = steps
+        .map((s) => utf8.encode(jsonEncode(s)).length)
+        .reduce(min);
+    final most = max(
+      openParts,
+      openParts * VpnEventReporter.probeUploadBytes ~/ smallest,
+    );
+    if (steps.length <= most && fits(steps)) return steps;
+    // The order steps are left out in.
+    final skipped = TraceResult.skipped.wire;
+    final order = [
+      for (var i = 0; i < steps.length; i++)
+        if (steps[i]['result'] == skipped) i,
+      for (var i = 0; i < steps.length; i++)
+        if (steps[i]['result'] != skipped) i,
+    ];
+    List<Map<String, dynamic>> without(int n) {
+      final out = order.take(n).toSet();
+      return [
+        for (var i = 0; i < steps.length; i++)
+          if (!out.contains(i)) steps[i],
+      ];
+    }
+
+    var low = max(1, steps.length - most);
+    var high = steps.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (fits(without(mid))) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
+    }
+    return without(high);
   }
 
   /// Send [trace] now, the moment its tap has ended. Nothing is sent or

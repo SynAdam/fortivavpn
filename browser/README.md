@@ -522,6 +522,11 @@ do (above):
   Until then the backend orders a browser's servers by what phones on the
   same network report. The extension can report only on its own proxies,
   because a browser cannot dial a server's other doors.
+- Sending the trace of each connect (`/devices/{id}/connect-traces`), as
+  the app does: the proxies it tried, in order, and how the connect ended.
+  The app also keeps a copy while a connect runs and, when it was closed
+  before the connect ended, sends it at its next start as `abandoned`
+  (`ConnectTraces` in `lib/services/connect_trace.dart`).
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
 - A first-run screen, as the apps have, that says in plain words what the

@@ -43,12 +43,14 @@ class AppConfigState extends ChangeNotifier {
     this.retryGaps = const [Duration(seconds: 5), Duration(seconds: 20)],
     DateTime Function()? now,
     PsiphonEntries? psiphonEntries,
+    ConnectTraces Function()? connectTraces,
   }) : _fetch = fetch ?? AppConfigService().getAppConfig,
        _fallbackFile = fallbackFile ?? AppConfigService().getFallbackFile,
        _fallbackFileV2 = fallbackFileV2 ?? AppConfigService().getFallbackFileV2,
        _bootstrap = bootstrap ?? Bootstrap.instance,
        _now = now ?? DateTime.now,
-       _psiphonEntries = psiphonEntries ?? PsiphonEntries.instance;
+       _psiphonEntries = psiphonEntries ?? PsiphonEntries.instance,
+       _connectTraces = connectTraces ?? ConnectTraces.new;
 
   /// Where the backend's last TLS hello spec is kept between launches.
   static const tlsFragmentKey = 'remote_tls_fragment';
@@ -116,6 +118,14 @@ class AppConfigState extends ChangeNotifier {
   /// force. Told after the saved settings are restored and after every
   /// fetch that lands, and never waited for.
   final PsiphonEntries _psiphonEntries;
+
+  /// Files the trace of a run the last launch left open
+  /// (ConnectTraces.fileAbandoned). Tests pass their own.
+  final ConnectTraces Function() _connectTraces;
+
+  /// Whether this launch has filed it. Only the first load does: a run of
+  /// this launch keeps its own copy, which a later load would read.
+  bool _abandonedFiled = false;
 
   /// How long to wait before each further try after a failed fetch.
   ///
@@ -489,6 +499,10 @@ class AppConfigState extends ChangeNotifier {
   /// we most need are on a line that blocks our calls, and there the fetch
   /// fails too. Nothing saved leaves the trace as it is, which is off on a
   /// phone the backend has never answered.
+  ///
+  /// Then, on the first load of a launch, the trace of a run the last
+  /// launch left open is filed as abandoned, or dropped while the trace is
+  /// off. Not waited for, so the fetch does not wait on it.
   Future<void> _restoreConnectTrace() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -496,6 +510,9 @@ class AppConfigState extends ChangeNotifier {
     } catch (e) {
       debugPrint('AppConfigState: could not read the connect trace ($e)');
     }
+    if (_abandonedFiled) return;
+    _abandonedFiled = true;
+    unawaited(_connectTraces().fileAbandoned());
   }
 
   Future<void> _keepConnectTrace(bool on) async {

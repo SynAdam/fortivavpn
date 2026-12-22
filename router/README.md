@@ -359,6 +359,12 @@ them.
 - Sending the checks of its doors, as the app on a phone does. The router
   checks the doors while it searches and keeps the results to itself, so the
   backend orders its servers by what phones on the same network report.
+- Sending the trace of each connect (`/devices/{id}/connect-traces`), as
+  the app does: the doors it tried, in order, and how the connect ended.
+  The app also keeps a copy while a connect runs and, when it was closed
+  before the connect ended, sends it at its next start as `abandoned`
+  (`ConnectTraces` in `lib/services/connect_trace.dart`). The router would
+  send one after a restart in the middle of a connect.
 - Leaving the door that last worked when the backend marks its server
   `busy` or `drain`, as the app on a phone does (`_leavesBusy` in
   `lib/core/state/connect_flow.dart`): the phone then connects where the

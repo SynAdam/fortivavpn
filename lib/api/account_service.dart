@@ -149,6 +149,9 @@ class AccountService {
     // What this device's connect taps did, waiting to be reported. It
     // names this device's doors and attempts, like the door checks above.
     'fortiva_connect_traces_queue',
+    // The copy of the trace of a tap still running (ConnectTraces.openKey),
+    // which the next launch sends as abandoned. The same kind of record.
+    'connect_trace_open',
     // The rating card asks waiting to be reported. They name this device's
     // asks, so they go with the account. The record of the asks themselves
     // (review_prompt_state) is kept, so a new account is not asked again,

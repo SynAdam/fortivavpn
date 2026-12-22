@@ -919,6 +919,10 @@ class ConnectFlow extends ChangeNotifier {
     }
     _fastFailed = null;
     _cancelled = true;
+    // A stopped run ends as stopped, even when the app is closed before
+    // the run gets to its end: its copy goes now.
+    final trace = _trace;
+    if (trace != null) unawaited(_traces.clearOpen(trace));
     _afterStall = false;
     // A stopped tap takes the slot no more ([_tapDial]).
     _tapDial = false;
@@ -2151,6 +2155,10 @@ class ConnectFlow extends ChangeNotifier {
         trace.end(TraceOutcome.failed);
       }
       recentTaps.ended(tap, trace.outcome ?? TraceOutcome.stopped);
+      // The run ended, so the next launch must not file its copy as
+      // abandoned. Before the send, and for a run that kept only its
+      // outcome too, so no copy is left behind.
+      unawaited(_traces.clearOpen(trace));
       if (sent != null) unawaited(_traces.send(sent));
     }
   }
