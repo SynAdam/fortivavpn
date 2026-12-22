@@ -6,7 +6,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/tags"><img alt="Latest release" src="https://img.shields.io/github/v/tag/SynAdam/fortivavpn?sort=semver&style=flat-square&label=release&labelColor=1B2127&color=6CD5B3"></a>
   <a href="LICENSING.md"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-C8452B?style=flat-square&labelColor=1B2127"></a>
   <img alt="Platforms: Android, Android TV, iOS, Windows, macOS, Chrome and Firefox" src="https://img.shields.io/badge/platforms-Android%20%7C%20Android%20TV%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS%20%7C%20Chrome%20%7C%20Firefox-30363C?style=flat-square&labelColor=1B2127">
-  <img alt="Built with Flutter" src="https://img.shields.io/badge/Flutter-3.38-02569B?style=flat-square&logo=flutter&logoColor=white&labelColor=1B2127">
+  <img alt="Built with Flutter" src="https://img.shields.io/badge/Flutter-3.47-02569B?style=flat-square&logo=flutter&logoColor=white&labelColor=1B2127">
   <img alt="18 languages" src="https://img.shields.io/badge/languages-18-30363C?style=flat-square&labelColor=1B2127">
 </p>
 
@@ -218,7 +218,7 @@ app, with the tunnel service from `windows/core/` in it.
 
 ### How releases are built
 
-Each release is built from its tagged commit with Flutter 3.38.7:
+Each release is built from its tagged commit with Flutter 3.47.9:
 
 - The Google Play bundle: `flutter build appbundle --release`.
 - The APK on the [Releases](../../releases) page, fortivavpn.com and the
