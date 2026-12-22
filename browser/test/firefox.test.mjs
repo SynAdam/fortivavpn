@@ -32,7 +32,7 @@ async function firefox(data, { alive = [NEW.host], answer = { proxies: [NEW], qu
       getBrowserInfo() {},
       getManifest: () => ({ version: '2.3.0' }),
       onInstalled: { addListener() {} },
-      onStartup: { addListener() {} },
+      onStartup: { addListener: (f) => (ff.on.startup = f) },
       onMessage: { addListener: (f) => (ff.on.message = f) },
     },
     storage: {
@@ -272,6 +272,34 @@ test('Firefox: session events go only with the person\'s leave, through the prox
   await yes.send({ type: 'disconnect' });
   await yes.until(() => yes.events.length > 1);
   assert.deepEqual(yes.events.map((e) => e.type), ['connected', 'disconnected']);
+});
+
+test('Firefox: a session open when the browser closed ends as closed when it starts again', async () => {
+  // The browser was on and closed 3 minutes ago. The stored rules are the
+  // full ones, so it is on again as it starts.
+  const alive = Date.now() - 3 * 60e3;
+  const ff = await firefox(
+    {
+      deviceId: '11111111-2222-4333-8444-555555555555',
+      registeredVersion: '2.3.0',
+      wanted: true,
+      status: 'on',
+      proxies: [NEW],
+      route: { mode: 'full', proxies: [NEW] },
+      fetchedAt: Date.now(),
+      refreshAfterS: 3600,
+      sessionEvents: true,
+      session: { startedAt: alive - 20 * 60e3, beatAt: alive, aliveAt: alive },
+    },
+    { dataCollection: ['technicalAndInteraction'] },
+  );
+  ff.on.startup();
+  await ff.until(() => ff.events.length > 1);
+  assert.deepEqual(ff.events.map((e) => [e.type, e.client_ts, e.duration_seconds, e.diag]), [
+    ['disconnected', new Date(alive).toISOString(), 1200, { reason: 'closed' }],
+    ['connected', ff.events[1] && ff.events[1].client_ts, undefined, undefined],
+  ], ff.log.join('\n'));
+  assert.ok(Date.parse(ff.events[1].client_ts) > alive);
 });
 
 test('Firefox: the popup asks about Premium through the background, once a minute at most', async () => {

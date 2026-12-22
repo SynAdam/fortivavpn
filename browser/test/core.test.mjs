@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { ApiError } from '../src/api.js';
@@ -41,7 +42,8 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     other,
     answer: () => ({ proxies, quota, refresh_after_s: 3600, ...(sessionEvents && { session_events: true }) }),
     // The session events the backend took, each call's batch, and the
-    // answer the next calls get: an error to throw, or null to take them.
+    // answer the next calls get: an error to throw, null to take them, or
+    // a function of the batch that gives either.
     batches: [],
     eventsAnswer: null,
     // The answer to the Premium call: data, an error to throw, or a
@@ -89,7 +91,8 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
       },
       async events(id, events, sentAt) {
         w.calls.push('events');
-        if (w.eventsAnswer) throw w.eventsAnswer;
+        const a = typeof w.eventsAnswer === 'function' ? w.eventsAnswer(events) : w.eventsAnswer;
+        if (a) throw a;
         w.batches.push({ id, events: structuredClone(events), sentAt });
       },
       async billing(id) {
@@ -1553,6 +1556,61 @@ test('a session open when the browser closed ended when it was last seen', async
   ]);
 });
 
+test('a connect made while on that fails ends the session with why', async () => {
+  const cases = [
+    // No proxy passed its check.
+    ['unreachable', (w) => { w.healthy = false; }],
+    // No answer from the backend, and the saved proxies failed their check.
+    ['network', (w) => { w.answer = () => new ApiError(0, 'network'); w.healthy = false; }],
+    // The backend refused the call.
+    ['server', (w) => { w.answer = () => new ApiError(403); }],
+    // No server takes browsers now.
+    ['no_servers', (w) => { w.answer = () => ({ proxies: [], quota: QUOTA, refresh_after_s: 3600, session_events: true }); }],
+  ];
+  for (const [reason, fail] of cases) {
+    const w = world({ proxies: [A, B], sessionEvents: true });
+    w.data.deviceId = EVEN_ID;
+    await w.controller.connect();
+    assert.equal(w.applied[0].label, 'One');
+    w.clock += 2 * MIN;
+    fail(w);
+    // The person picks the other location.
+    await w.controller.setLocation('Two');
+    await w.controller.send();
+    assert.equal(w.data.status, Status.FAILED, reason);
+    assert.deepEqual(sentEvents(w).map(brief), [
+      ['connected', iso(w.clock - 2 * MIN), undefined, undefined],
+      ['disconnected', iso(w.clock), 120, { reason }],
+    ]);
+  }
+});
+
+// Every reason a session can end with (diag.reason), as browser/README.md
+// lists them in its section "Session events".
+const END_REASONS = ['asleep', 'closed', 'network', 'no_servers', 'other_controls', 'out_of_data', 'server', 'stopped', 'unreachable'];
+
+test('the README lists every reason a session can end with, and the code sends no other', () => {
+  const code = readFileSync(new URL('../src/core.js', import.meta.url), 'utf8');
+  const literals = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  // endReason passes on the error code stored with the status, and names
+  // out_of_data itself. started and sessions name closed and asleep.
+  const stored = [...code.matchAll(/\berror: ([^,}]+)/g)].flatMap((m) => literals(m[1]));
+  const named = [...code.matchAll(/this\.ended\([^;]*?\)/g)].flatMap((m) => literals(m[0]));
+  const own = literals(/function endReason\(s\) \{([\s\S]*?)\n\}/.exec(code)[1]);
+  const sent = [...new Set([...stored, ...named, ...own])].sort();
+  assert.deepEqual(sent, END_REASONS, 'a new reason goes in README.md, section "Session events", and in END_REASONS');
+  // With no error code stored, endReason would pass on the status. A
+  // failed or other_controls status is never stored without one.
+  const failures = [...code.matchAll(/set\(\{([^}]*Status\.(?:FAILED|OTHER)[^}]*)\}\)/g)];
+  assert.ok(failures.length >= 5, String(failures.length));
+  for (const m of failures) assert.match(m[1], /\berror: /, m[0]);
+
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const section = readme.split(/^## /m).find((s) => s.startsWith('Session events\n'));
+  const listed = [...section.matchAll(/^ {2}- `([a-z_]+)`:/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(listed, END_REASONS);
+});
+
 test('where the browser asks, session events go only with the person\'s leave for technical data', async () => {
   for (const leave of [false, null]) {
     const w = world({ sessionEvents: true });
@@ -1584,33 +1642,82 @@ test('where the browser asks, session events go only with the person\'s leave fo
   assert.equal(w.data.session, null);
 });
 
-test('events the backend did not take wait for the next try, and ones it refuses for good are dropped', async () => {
+test('events the backend did not take wait for the next try, whatever it answered but a 422', async () => {
   const w = world({ sessionEvents: true });
   w.eventsAnswer = new ApiError(0, 'network');
   await w.controller.connect();
   await w.controller.send();
   assert.equal(w.data.eventQueue.length, 1);
-  for (const status of [404, 408, 429, 503]) {
+  // A 403 from something in front of the backend, a 404 before the
+  // browser registers again, and the rest, as in the app.
+  for (const status of [400, 401, 403, 404, 408, 409, 413, 429, 500, 503]) {
     w.eventsAnswer = new ApiError(status);
-    w.clock += MIN / 2;
+    w.clock += MIN / 6;
     await w.controller.tick();
     await w.controller.send();
     assert.equal(w.data.eventQueue.length, 1, String(status));
   }
   // The next check sends them.
   w.eventsAnswer = null;
-  w.clock += MIN / 2;
+  w.clock += MIN / 6;
   await w.controller.tick();
   await w.controller.send();
   assert.deepEqual(sentEvents(w).map((e) => e.type), ['connected']);
   assert.deepEqual(w.data.eventQueue, []);
-  // A batch the backend refuses as it is would stay at the head for good.
+  // An event the backend refuses as it is would stay at the head for good.
   w.eventsAnswer = new ApiError(422);
   w.clock += 5 * MIN;
   await w.controller.tick();
   await w.controller.send();
   assert.deepEqual(w.data.eventQueue, []);
   assert.equal(sentEvents(w).length, 1);
+});
+
+test('a 422 drops only the event the backend refuses, and the events behind it are sent', async () => {
+  for (const [name, at] of [['the oldest', 0], ['one in the first call', 10], ['the last of the first call', 49], ['one in a later call', 75], ['the newest', 119]]) {
+    const w = world({ sessionEvents: true });
+    w.eventsAnswer = new ApiError(503);
+    // 60 sessions of a minute: 120 events.
+    for (let i = 0; i < 60; i++) {
+      w.clock += MIN;
+      await w.controller.connect();
+      w.clock += MIN;
+      await w.controller.disconnect();
+    }
+    await w.controller.send();
+    const queued = w.data.eventQueue;
+    assert.equal(queued.length, 120);
+    const bad = JSON.stringify(queued[at]);
+    w.eventsAnswer = (batch) => (batch.some((e) => JSON.stringify(e) === bad) ? new ApiError(422) : null);
+    const want = queued.filter((e, i) => i !== at);
+    // A sending makes at most 8 calls, and the events it did not get to
+    // wait for the next one, in their order.
+    for (let sends = 1; w.data.eventQueue.length; sends++) {
+      assert.ok(sends <= 10, `${name}: still ${w.data.eventQueue.length} waiting`);
+      const before = w.calls.filter((c) => c === 'events').length;
+      await w.controller.send();
+      assert.ok(w.calls.filter((c) => c === 'events').length - before <= 8, name);
+    }
+    assert.deepEqual(sentEvents(w), want, name);
+  }
+
+  // The refused call, then seven events one at a time.
+  const w = world({ sessionEvents: true });
+  w.eventsAnswer = new ApiError(503);
+  for (let i = 0; i < 30; i++) {
+    w.clock += MIN;
+    await w.controller.connect();
+    w.clock += MIN;
+    await w.controller.disconnect();
+  }
+  await w.controller.send();
+  const bad = JSON.stringify(w.data.eventQueue[10]);
+  w.eventsAnswer = (batch) => (batch.some((e) => JSON.stringify(e) === bad) ? new ApiError(422) : null);
+  const calls = w.calls.length;
+  await w.controller.send();
+  assert.equal(w.calls.length - calls, 8);
+  assert.deepEqual(w.batches.map((b) => b.events.length), [1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(w.data.eventQueue.length, 60 - 7);
 });
 
 test('the backend turning the events off drops the session and what waits', async () => {

@@ -49,17 +49,23 @@ const GAP_MS = 10 * 60 * 1000;
 // carries at most this many (the backend's limit), as in the app.
 const EVENTS_KEPT = 200;
 const EVENTS_PER_CALL = 50;
+// The most events calls one sending makes (send), as on the router. 200
+// events take 4. Only a sending that goes one event at a time after a 422
+// gets here, and the events not sent wait for the next one.
+const CALLS_PER_SEND = 8;
 
 // The least time between two asks for Premium and the ways to get it
 // (billing). The popup asks each time it opens.
 const BILLING_MS = 60 * 1000;
 
-// Whether the backend would refuse the same events again, as the app's
-// VpnEventReporter.refusedForGood says: any 4xx but 404 (not registered
-// yet), 408 and 429. Those, a 5xx and no answer keep the events.
-function refusedForGood(e) {
-  const s = e instanceof ApiError ? e.status : 0;
-  return s >= 400 && s < 500 && s !== 404 && s !== 408 && s !== 429;
+// Whether the backend refuses the events as they are (422), so the same
+// call would be refused again, as the app's VpnEventReporter._flushEvents
+// reads it. Every other failure keeps the events for the next try: a 403
+// from something in front of the backend, a 5xx, no answer, and a 404 too,
+// because the browser registers again at its next fetch of the proxies
+// (fetchConfigs).
+function invalid(e) {
+  return e instanceof ApiError && e.status === 422;
 }
 
 // Why a session ended, as diag.reason: none when the person turned it off,
@@ -1038,9 +1044,11 @@ export class Controller {
 
   // send sends the waiting events, EVENTS_PER_CALL in a call, oldest first,
   // through the rules in effect. One run at a time, beside the other work,
-  // so a backend that is slow to answer holds nothing up. An answer the
-  // same events could get later (refusedForGood) keeps them for the next
-  // try, after the next check.
+  // so a backend that is slow to answer holds nothing up. A failed call
+  // keeps the events for the next try, after the next check, unless the
+  // backend refuses them as they are (invalid). Then the rest of this run
+  // goes one event at a time, and only an event refused on its own is
+  // dropped, so one bad event does not take the others with it.
   send() {
     if (!this.sending) {
       this.sending = this.sendWaiting()
@@ -1055,15 +1063,21 @@ export class Controller {
   async sendWaiting() {
     const { deviceId, sessionEvents } = await this.env.store.get(['deviceId', 'sessionEvents']);
     if (sessionEvents !== true || typeof deviceId !== 'string' || !UUID_RE.test(deviceId)) return;
-    for (let round = 0; round <= EVENTS_KEPT / EVENTS_PER_CALL; round++) {
+    let size = EVENTS_PER_CALL;
+    for (let calls = 0; calls < CALLS_PER_SEND; calls++) {
       // Read again each round: events kept meanwhile are in storage.
       const { eventQueue } = await this.env.store.get(['eventQueue']);
-      const batch = (Array.isArray(eventQueue) ? eventQueue : []).slice(0, EVENTS_PER_CALL);
+      const batch = (Array.isArray(eventQueue) ? eventQueue : []).slice(0, size);
       if (!batch.length || !(await this.sharing())) return;
       try {
         await this.env.api.events(deviceId, batch, this.now());
       } catch (e) {
-        if (!refusedForGood(e)) return;
+        if (!invalid(e)) return;
+        if (batch.length > 1) {
+          // Find the event it refuses: the rest go one by one.
+          size = 1;
+          continue;
+        }
       }
       const sent = new Set(batch.map((e) => JSON.stringify(e)));
       await this.withQueue((queue) => ({ eventQueue: queue.filter((e) => !sent.has(JSON.stringify(e))) }));

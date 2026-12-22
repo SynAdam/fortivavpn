@@ -20,7 +20,7 @@ async function chrome(data) {
       id: 'fortiva',
       getManifest: () => ({ version: '2.3.0' }),
       onInstalled: listener,
-      onStartup: listener,
+      onStartup: { addListener: (f) => (cr.on.startup = f) },
       onMessage: listener,
     },
     storage: {
@@ -59,10 +59,13 @@ async function chrome(data) {
     privacy: { network: { webRTCIPHandlingPolicy: { async set() {}, async clear() {} } } },
   };
   // The backend and the check page, as answer says. checkPasses is whether
-  // a check through the proxy works.
+  // a check through the proxy works. events holds the session events the
+  // backend took.
   cr.calls = [];
-  globalThis.fetch = async (url) => {
+  cr.events = [];
+  globalThis.fetch = async (url, init) => {
     cr.calls.push(new URL(url).pathname);
+    if (url.endsWith('/events')) cr.events.push(...JSON.parse(init.body).events);
     if (url.includes('generate_204')) {
       if (cr.checkPasses) return new Response(null, { status: 204 });
       throw new TypeError('Failed to fetch');
@@ -157,4 +160,30 @@ test('Chrome: a tunnel that failed during a connect does not hold back the next 
   cr.on.error({ url: 'https://example.org/', error: 'net::ERR_TUNNEL_CONNECTION_FAILED' });
   for (let i = 0; i < 400 && cr.calls.length === 0; i++) await turn();
   assert.deepEqual(cr.calls, ['/generate_204']);
+});
+
+test('Chrome: a session open when the browser closed ends as closed when it starts again', async () => {
+  // The browser was on and closed 3 minutes ago. Its proxy setting stays,
+  // so it is on again as it starts.
+  const alive = Date.now() - 3 * 60e3;
+  const cr = await chrome({
+    deviceId: '11111111-2222-4333-8444-555555555555',
+    registeredVersion: '2.3.0',
+    wanted: true,
+    status: 'on',
+    proxies: [NEW],
+    route: { mode: 'full', proxies: [NEW] },
+    fetchedAt: Date.now(),
+    refreshAfterS: 3600,
+    sessionEvents: true,
+    session: { startedAt: alive - 20 * 60e3, beatAt: alive, aliveAt: alive },
+  });
+  cr.checkPasses = true;
+  cr.on.startup();
+  for (let i = 0; i < 400 && cr.events.length < 2; i++) await turn();
+  assert.deepEqual(cr.events.map((e) => [e.type, e.client_ts, e.duration_seconds, e.diag]), [
+    ['disconnected', new Date(alive).toISOString(), 1200, { reason: 'closed' }],
+    ['connected', cr.events[1] && cr.events[1].client_ts, undefined, undefined],
+  ]);
+  assert.ok(Date.parse(cr.events[1].client_ts) > alive);
 });

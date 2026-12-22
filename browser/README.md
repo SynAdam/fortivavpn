@@ -163,12 +163,32 @@ While they are on:
   first check at least 5 minutes after the beat before. The checks run
   every two minutes, so the beats come 5 to 7 minutes apart, never sooner,
   because the backend counts each beat as the 5 minutes before it online.
-- `disconnected`, with the session's length, and why in `diag.reason`
-  unless the person turned it off: `stopped` (no proxy carried the check),
-  `out_of_data`, `no_servers`, `other_controls`, `closed` (the browser was
-  closed; sent when it starts again) or `asleep` (not seen for 10 minutes,
-  as when the computer slept). The last two end the session when it was
-  last seen. A browser that is on again after them is in a new session.
+- `disconnected`, with the session's length, and why in `diag.reason`.
+  When the person turned it off there is no reason, as the app sends none.
+  Otherwise the reason is one of the list below, and the extension sends
+  no other. `test/core.test.mjs` reads every reason `src/core.js` can send
+  and fails until this list has it.
+  - `stopped`: no proxy carried the check while on, and none passed its
+    own check after that.
+  - `out_of_data`: the allowance ran out.
+  - `no_servers`: the backend sent no proxy, and the allowance is not
+    used up.
+  - `other_controls`: another extension took the proxy setting.
+  - `unreachable`: a connect made while on got proxies from the backend,
+    and none passed its check.
+  - `network`: a connect made while on got no answer from the backend and
+    had no saved proxy, or got no answer, a 5xx or an answer it could not
+    read, and no saved proxy passed its check.
+  - `server`: a connect made while on got a 4xx from the backend, or a 5xx
+    or an answer it could not read with no saved proxy to ask through.
+  - `closed`: the browser was closed. It is sent when the browser starts
+    again.
+  - `asleep`: not seen for 10 minutes, as when the computer slept.
+
+  A connect runs while on when the person picks another location, and when
+  a check starts again a connect or a recovery the browser stopped in the
+  middle. `closed` and `asleep` end the session when it was last seen. A
+  browser that is on again after them is in a new session.
 
 A check, or a move to another proxy, while on is part of the session.
 
@@ -181,11 +201,17 @@ when it goes direct, so the backend files no carrier and no country from
 the address it came from.
 
 The events wait in storage (`eventQueue`, at most 200, the oldest dropped
-first) and go 50 to a call after each change and each check. An answer that
-could change later (none, 404, 408, 429 or 5xx) keeps them for the next
-try; any other refusal drops that call's events, as the app does. When the
-backend turns the events off, or Firefox has no leave for technical data,
-the session and the waiting events are dropped.
+first) and go 50 to a call after each change and each check. A failed call
+keeps them for the next try, whatever the answer, as the app does: none, a
+403 from something in front of the backend, a 404 (the browser registers
+again at its next fetch of `configs/browser`), a 5xx. The one exception is
+422, the backend refusing something in the call. Sending the same call
+again could never work, so the rest of that sending goes one event at a
+time and only an event refused on its own is dropped. A sending makes at
+most 8 calls, as on the router; the events it did not get to wait for the
+next one, in their order. When the backend turns the events off, or Firefox
+has no leave for technical data, the session and the waiting events are
+dropped.
 
 Before the backend turns them on, three things have to change:
 
