@@ -1618,6 +1618,7 @@ class _HomeScreenState extends State<HomeScreen> {
     FailureVerdict.blockedTls => l10n.diagVerdictBlockedTls,
     FailureVerdict.throttled => l10n.diagVerdictThrottled,
     FailureVerdict.noWayThrough => l10n.diagVerdictNoWayThrough,
+    FailureVerdict.noInterface => l10n.diagVerdictNoInterface,
     // Nothing useful to say beyond what the platform already said.
     FailureVerdict.unknown => l10n.diagTryAnotherServer,
   };

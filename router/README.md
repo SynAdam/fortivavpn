@@ -341,6 +341,11 @@ them.
   version 1 again after its first version 2 file. Go's standard library
   has both signatures (`crypto/ed25519`, and `crypto/mldsa` from Go 1.27;
   the cores build with 1.26 today).
+- Telling a door that failed from an interface that could not be made. The
+  Android app marks no door failed when the VPN interface could not be
+  made, and stops dialling at the second such dial. The agent notes the
+  door as failed when the engine reports `adapter`, and goes on to the
+  next door (`connect` in `internal/agent/agent.go`).
 
 ## What the router cannot do that phones do
 

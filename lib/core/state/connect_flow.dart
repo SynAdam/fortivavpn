@@ -377,6 +377,39 @@ class ConnectFlow extends ChangeNotifier {
   /// for it again.
   bool _permissionRefused = false;
 
+  /// How many dials of this tap, its tries after a wait included, failed
+  /// because the device could not make the VPN interface
+  /// (VpnService.failedOnInterface). See [interfaceFailuresEndTap].
+  int _interfaceFailures = 0;
+
+  /// The doors whose latest dial in this run failed that way. None of them
+  /// is marked failed in the door memory ([_markFailed]): the door is not
+  /// at fault.
+  final Set<String> _interfaceFailed = {};
+
+  /// How many dials of one tap may fail because the device could not make
+  /// the VPN interface before the tap ends there ([_noInterface]): no other
+  /// door, shared link or backup network is dialled, no try follows, and
+  /// the error stays on screen with its own verdict
+  /// (FailureVerdict.noInterface). Counted over the tap's tries after a
+  /// wait too, since a try can make a single dial.
+  ///
+  /// Some TV boxes throw from Android's VpnService.Builder.establish() on
+  /// every dial. In the 14 days to 2026-12-21 that was 407 failed dials on
+  /// 14 Android devices, 12 of them TVs, in 190 taps. None of the 175 taps
+  /// with two or more connected, and 1 of the 15 with one did, so the
+  /// first one changes nothing.
+  static const interfaceFailuresEndTap = 2;
+
+  /// Whether this tap has had [interfaceFailuresEndTap] such dials.
+  bool get _noInterface => _interfaceFailures >= interfaceFailuresEndTap;
+
+  /// Whether this run dials nothing more: the VPN permission was refused or
+  /// is held by another app ([_permissionRefused]), or the device could not
+  /// make the VPN interface again ([_noInterface]). Every other route needs
+  /// the same, and the error on screen says what to do.
+  bool get _dialsOver => _permissionRefused || _noInterface;
+
   /// Whether this try's dial of the backup network ran out of time
   /// ([FailureVerdict.noWayThrough]). See [noWayThrough].
   bool _backupNoWay = false;
@@ -997,6 +1030,7 @@ class ConnectFlow extends ChangeNotifier {
     if (isBusy || paths.isEmpty) return;
     picked = _usable(picked);
     _retries = 0;
+    _interfaceFailures = 0;
     _afterStall = afterStall;
     _latestDoors = latest;
     final armed = _armTapDial(afterStall);
@@ -1102,8 +1136,9 @@ class ConnectFlow extends ChangeNotifier {
   /// community links were cut too, and the user had to tap again. Psiphon
   /// and Lantern keep trying with a fresh list instead, and so does this,
   /// with longer and longer waits ([RetrySettings.waitBefore]) until data
-  /// flows. Not after a stop, a spent allowance or a refused VPN
-  /// permission: none of those is helped by waiting.
+  /// flows. Not after a stop, a spent allowance, a refused VPN permission
+  /// or a device that could not make the VPN interface ([_dialsOver]):
+  /// none of those is helped by waiting.
   ///
   /// Also after a cut way abroad ([ConnectStage.cutOff]) and after no
   /// internet, since 1.9.0. Before, a tap stopped there for good, and in a
@@ -1138,7 +1173,7 @@ class ConnectFlow extends ChangeNotifier {
   ) {
     _stopWatchingNetwork();
     final retry = _checklist()?.retry;
-    if (retry == null || _cancelled || _permissionRefused) return;
+    if (retry == null || _cancelled || _dialsOver) return;
     if (!_tryAgainAfter.contains(_stage)) return;
     final wait = retry.waitBefore(_retries);
     if (wait == null) return;
@@ -1454,6 +1489,7 @@ class ConnectFlow extends ChangeNotifier {
     if (isBusy) return;
     picked = _usable(picked);
     _retries = 0;
+    _interfaceFailures = 0;
     _afterStall = afterStall;
     _latestDoors = own;
     final armed = _armTapDial(afterStall);
@@ -1591,9 +1627,10 @@ class ConnectFlow extends ChangeNotifier {
         return;
       }
       if (_stale(run)) return;
-      // The VPN permission was refused or is held by another app: no other
-      // link needs anything else, and the error on screen says what to do.
-      if (_permissionRefused) {
+      // The VPN permission was refused or is held by another app, or the
+      // device could not make the VPN interface again: no other link needs
+      // anything else, and the error on screen says what to do.
+      if (_dialsOver) {
         _finish(ConnectStage.failed, picked, run);
         return;
       }
@@ -1605,7 +1642,7 @@ class ConnectFlow extends ChangeNotifier {
       _vpn.clearError();
       // A pick found closed is written down by its check ([_checkPick]).
       if (picked != null && pickOpen) {
-        await _memory.markFailed(await networkKey, picked.pathKey);
+        await _markFailed(await networkKey, picked.pathKey);
       }
       if (_halted(run)) return;
       return handOver(paths);
@@ -1654,15 +1691,16 @@ class ConnectFlow extends ChangeNotifier {
     // at the back for the day on this network. A pick found closed was not
     // dialled, and its check wrote it down ([_checkPick]).
     if (online && picked != null && pickOpen) {
-      await _memory.markFailed(network, picked.pathKey);
+      await _markFailed(network, picked.pathKey);
     }
     if (how == _Fallback.ended || _halted(run)) return;
     // The device's own servers arrived during the race: they get their
     // turn now, rather than after the retry wait or never.
     final arrived = own?.call() ?? const <Server>[];
-    // Not after a refused VPN permission: the error says what to do, and a
-    // door of ours would ask for the same permission again.
-    if (arrived.isNotEmpty && !_permissionRefused) {
+    // Not after a refused VPN permission or a second failure to make the
+    // VPN interface: the error says what to do, and a door of ours would
+    // need the same again.
+    if (arrived.isNotEmpty && !_dialsOver) {
       _vpn.clearError();
       return handOver(arrived);
     }
@@ -1727,8 +1765,9 @@ class ConnectFlow extends ChangeNotifier {
   /// - the allowance is not spent, asked of the backend once more, and
   ///   when it cannot be asked, as the phone last heard it. Nothing meters
   ///   the backup network, so a spent allowance would mean no limit;
-  /// - the VPN permission was not refused on this tap: the network needs
-  ///   the same permission;
+  /// - the VPN permission was not refused on this tap, and the device did
+  ///   not fail to make the VPN interface twice ([_dialsOver]): the network
+  ///   needs the same permission and the same interface;
   /// - the try ended on a stage the settings name, it was not stopped or
   ///   replaced, and its round is one the settings allow.
   ///
@@ -1802,9 +1841,10 @@ class ConnectFlow extends ChangeNotifier {
     // Read before the error is cleared, since the verdict goes with it.
     _backupNoWay = _vpn.failureVerdict == FailureVerdict.noWayThrough;
     // The failure is reported already. Left on screen, it would name a
-    // network the user never chose. A refused VPN permission stays, since
-    // its message says what to do.
-    if (!_permissionRefused) _vpn.clearError();
+    // network the user never chose. A refused VPN permission stays, and so
+    // does a second failure to make the VPN interface, since their messages
+    // say what to do.
+    if (!_dialsOver) _vpn.clearError();
     endAsBefore();
     if (_permissionRefused) trace?.reword(_outcomeOf(ended));
   }
@@ -1814,7 +1854,7 @@ class ConnectFlow extends ChangeNotifier {
   /// [run] that ended on [ended], or null when one is closed. The same
   /// gates decide whether the try may be cut short for it ([_armCut]).
   PsiphonSettings? _backupGates(int run, ConnectStage ended) {
-    if (_stale(run) || _permissionRefused || _tunnelCarries) return null;
+    if (_stale(run) || _dialsOver || _tunnelCarries) return null;
     final word = _endingWords[ended];
     if (word == null) return null;
     final settings = _psiphon();
@@ -1916,11 +1956,11 @@ class ConnectFlow extends ChangeNotifier {
   }
 
   /// Whether the search of [run] was cut ([_cutSearch]) and the cut holds:
-  /// the run is not stale, has not ended, and has had no VPN permission
-  /// refused. After a refusal the try ends as before: the backup network
-  /// needs the same permission, so it would not be dialled.
+  /// the run is not stale, has not ended, and dials on ([_dialsOver]).
+  /// After a refusal the try ends as before: the backup network needs the
+  /// same permission and the same interface, so it would not be dialled.
   bool _cutHere(int run) =>
-      run == _cutRun && _endedRun != run && !_permissionRefused && !_stale(run);
+      run == _cutRun && _endedRun != run && !_dialsOver && !_stale(run);
 
   /// Whether [run] is to start no further check, race or dial: it was
   /// stopped or replaced ([_stale]), or its search was cut ([_cutHere])
@@ -2066,6 +2106,7 @@ class ConnectFlow extends ChangeNotifier {
     _onShared = onShared;
     _onMovedBack = onMovedBack;
     _permissionRefused = false;
+    _interfaceFailed.clear();
     _backupNoWay = false;
     _startStages();
     final started = _tapStartedAt = DateTime.now();
@@ -2219,7 +2260,7 @@ class ConnectFlow extends ChangeNotifier {
         await _rememberShared(picked);
         return;
       }
-      if (_stale(run)) return;
+      if (_stale(run) || _endOnNoInterface(picked, run)) return;
       // The failure is already reported. Left on screen, it would tell the
       // user to try another server while the app is doing exactly that.
       _vpn.clearError();
@@ -2228,7 +2269,7 @@ class ConnectFlow extends ChangeNotifier {
     final network = await _networkKey();
     _reportNetwork = network;
     if (picked != null && !pickCheckedClosed) {
-      await _memory.markFailed(network, picked.pathKey);
+      await _markFailed(network, picked.pathKey);
     }
     if (_halted(run)) return;
     final ordered = _ordered(paths, preferred);
@@ -2371,7 +2412,7 @@ class ConnectFlow extends ChangeNotifier {
     // before this point forgot the door instead ([cancel]).
     if (_fastFailed?.run == run) _fastFailed = null;
     if (fastPathFailed && finding.internet && !_stale(run)) {
-      await _memory.markFailed(network, first!.pathKey);
+      await _markFailed(network, first!.pathKey);
     }
     // The own rows. Later findings can hold the shared links' rows too.
     final ownRows = finding.checks;
@@ -2476,13 +2517,13 @@ class ConnectFlow extends ChangeNotifier {
     // others was never checked alone. The tap ended at "All routes are
     // blocked" where door_parallel 1 connected through it in about 6
     // seconds. Not after a refused VPN permission, which no other door
-    // needs asked again.
+    // needs asked again, nor once the run dials no more ([_dialsOver]).
     //
     // [checksAgain] says whether that round runs after [found]. Asked
     // before the shared links too, for their stage on screen.
     bool checksAgain(PathFinding found) =>
         doorChecks.parallel > 1 &&
-        !_permissionRefused &&
+        !_dialsOver &&
         found.open == null &&
         !found.cancelled &&
         !(alone.isNotEmpty && aloneSpent >= aloneFor) &&
@@ -2588,7 +2629,7 @@ class ConnectFlow extends ChangeNotifier {
         // the memory sent the stopped tap back to its own doors, and its
         // stage stayed at "diagnosing" after it returned.
         if (_stale(run) || endedByCut()) return;
-        if (_permissionRefused) {
+        if (_dialsOver) {
           _finish(
             how == _Fallback.failed
                 ? ConnectStage.failed
@@ -2890,7 +2931,7 @@ class ConnectFlow extends ChangeNotifier {
       // does not move to it.
       if (how == _Fallback.ended || _halted(run, open)) return;
       // The same reason the fallback gives for not asking again.
-      if (_permissionRefused) {
+      if (_dialsOver) {
         _finish(
           how == _Fallback.failed
               ? ConnectStage.failed
@@ -2923,7 +2964,7 @@ class ConnectFlow extends ChangeNotifier {
       _sweepAfter(paths, network);
       return;
     }
-    if (_stale(run)) return;
+    if (_stale(run) || _endOnNoInterface(open, run)) return;
     // Read before anything else dials: the next connect resets both.
     final starved = _vpn.failedAfterUp;
     final leftOn = _vpn.activeDoor;
@@ -2938,7 +2979,7 @@ class ConnectFlow extends ChangeNotifier {
     // the cut, as it does when the dial of any other door fails then.
     if (wasSkipped) {
       final verdict = await settled;
-      if (!_offline(verdict)) await _memory.markFailed(network, open.pathKey);
+      if (!_offline(verdict)) await _markFailed(network, open.pathKey);
       if (_halted(run)) return;
       _endAfterDial(verdict, open, run);
       return;
@@ -2958,7 +2999,7 @@ class ConnectFlow extends ChangeNotifier {
       if (_stale(run)) return;
       if (next != null) {
         // A door answered, so the phone has internet and [open] failed.
-        await _memory.markFailed(network, open.pathKey);
+        await _markFailed(network, open.pathKey);
         marked = true;
         if (_halted(run, next)) return;
         _set(ConnectStage.connecting, next);
@@ -2970,10 +3011,10 @@ class ConnectFlow extends ChangeNotifier {
           _sweepAfter(paths, network);
           return;
         }
-        if (_stale(run)) return;
+        if (_stale(run) || _endOnNoInterface(next, run)) return;
         if (await _spent(allowanceSpent, run, afterDial: true)) return;
         if (_stale(run)) return;
-        await _memory.markFailed(network, next.pathKey);
+        await _markFailed(network, next.pathKey);
         open = next;
       }
     }
@@ -2983,7 +3024,7 @@ class ConnectFlow extends ChangeNotifier {
     // was waited for.
     final verdict = marked ? null : await settled;
     if (!marked && !_offline(verdict)) {
-      await _memory.markFailed(network, open.pathKey);
+      await _markFailed(network, open.pathKey);
     }
     if (how == _Fallback.ended || _halted(run)) return;
     if (how == _Fallback.failed) {
@@ -3086,11 +3127,19 @@ class ConnectFlow extends ChangeNotifier {
     if (left) await _forgetFirst(network, first.pathKey);
     if (_stale(run)) return null;
     if (left) return (failed: false, search: beside);
+    // The device could not make the VPN interface again: the run ends here,
+    // and the search beside the dial with it.
+    if (_noInterface && beside != null) _finder.cancel();
+    if (_endOnNoInterface(first, run)) return null;
     // The dial failed by itself. From here a stop or a pick forgets the
     // door ([cancel]), also while the allowance question below runs. Found
     // in review on 2026-10-24: set only after this question, which waits
-    // up to 4 seconds, a stop during it kept the dead door first.
-    _fastFailed = (run: run, network: network, key: first.pathKey);
+    // up to 4 seconds, a stop during it kept the dead door first. Not when
+    // the device could not make the VPN interface: the door is not at
+    // fault, and stays the one to try first.
+    if (!_interfaceFailed.contains(first.pathKey)) {
+      _fastFailed = (run: run, network: network, key: first.pathKey);
+    }
     // Asked before the door is marked failed: a door the backend turned
     // off for this device is not a door that stopped working here. So it
     // is not forgotten either.
@@ -3667,11 +3716,11 @@ class ConnectFlow extends ChangeNotifier {
       _sweepAfter(paths, network);
       return null;
     }
-    if (_stale(run)) return null;
+    if (_stale(run) || _endOnNoInterface(open, run)) return null;
     // Left on screen, the failure would end the dial of the pick before it
     // starts.
     _vpn.clearError();
-    await _memory.markFailed(network, open.pathKey);
+    await _markFailed(network, open.pathKey);
     // A stop while the failure was written. The caller would otherwise set
     // the stage of a tap the user stopped, and it stayed busy, so the next
     // tap on the button only stopped it. Found 2026-10-12 in review; 1.7.0
@@ -3711,6 +3760,8 @@ class ConnectFlow extends ChangeNotifier {
   /// Not run once the user refused the VPN permission on this tap, or
   /// another app holds it: a shared link needs the same permission, and
   /// asking again right after a "no" is the opposite of what they chose.
+  /// Nor once the device could not make the VPN interface twice
+  /// ([_noInterface]): a shared link needs the same interface.
   ///
   /// These rows are not reported as door checks. The scoreboard is about
   /// this device's own doors, and a shared link says nothing about them.
@@ -3739,7 +3790,7 @@ class ConnectFlow extends ChangeNotifier {
     ConnectTrace? trace,
     Future<bool> control,
   ) async {
-    if (_permissionRefused) return (_Fallback.nothingOpen, null);
+    if (_dialsOver) return (_Fallback.nothingOpen, null);
     // A cut search asks for no links ([_cutSearch]): [shared] can wait on
     // a fetch.
     if (_cutHere(run)) return (_Fallback.nothingOpen, null);
@@ -3860,7 +3911,9 @@ class ConnectFlow extends ChangeNotifier {
       return (_Fallback.ended, null);
     }
     if (_stale(run)) return (_Fallback.ended, null);
-    await _memory.markFailed(network, open.pathKey);
+    // A second failure to make the VPN interface ends the run at the
+    // caller, which sees [_dialsOver].
+    await _markFailed(network, open.pathKey);
     // A stop while the failure was written. The caller would otherwise
     // carry on with a tap the user stopped. After a cut the caller ends
     // the try at the cut.
@@ -4215,6 +4268,29 @@ class ConnectFlow extends ChangeNotifier {
     _ => TraceOutcome.allClosed,
   };
 
+  /// Ends [run] at failed on [path], the door just dialled, once the tap's
+  /// dials have failed [interfaceFailuresEndTap] times because the device
+  /// could not make the VPN interface ([_noInterface]). True when it did,
+  /// and the caller returns. The failure stays on screen with its verdict
+  /// (FailureVerdict.noInterface), and the trace says failed, as for any
+  /// failed dial. Nothing follows: no other door, shared link or backup
+  /// network ([_dialsOver]), and no try later ([_retryLater]).
+  bool _endOnNoInterface(Server path, int run) {
+    if (!_noInterface) return false;
+    _finish(ConnectStage.failed, path, run);
+    return true;
+  }
+
+  /// Writes down that the tunnel through the door with [key] failed on
+  /// [network] (PathMemory.markFailed). Not when its latest dial in this
+  /// run failed because the device could not make the VPN interface
+  /// ([_interfaceFailed]): the door is not at fault, and three marks in a
+  /// day skip it (PathMemory.skippable).
+  Future<void> _markFailed(String network, String key) async {
+    if (_interfaceFailed.contains(key)) return;
+    await _memory.markFailed(network, key);
+  }
+
   /// Records what a verified tunnel taught, and returns the door it is on.
   ///
   /// That is [dialled], unless the core held standby doors and left it.
@@ -4480,8 +4556,11 @@ class ConnectFlow extends ChangeNotifier {
     final outcome = _outcome(timeout ?? attemptTimeout);
     if (takeSlot) _vpn.allowTakingSlot();
     // For the failure's verdict: an answer from our API since the tap began
-    // says the phone had internet (VpnService.tapStarted).
+    // says the phone had internet (VpnService.tapStarted), and a failure to
+    // make the VPN interface after one earlier in the tap has its own
+    // (VpnService.interfaceFailedInTap).
     _vpn.tapStarted = _tapStartedAt;
+    _vpn.interfaceFailedInTap = _interfaceFailures > 0;
     // Not awaited: the service reports through its status, and its own
     // call can outlive the attempt (a platform that never answers is one
     // of the failures the watchdog exists for). The outcome is the truth.
@@ -4510,6 +4589,16 @@ class ConnectFlow extends ChangeNotifier {
     // Read before anyone clears the error: the flow clears it after a
     // failed pick, and with it the reason.
     if (!ok && _vpn.failedOnPermission) _permissionRefused = true;
+    // The device could not make the VPN interface: counted towards ending
+    // the run ([interfaceFailuresEndTap]), and the door is not at fault
+    // ([_markFailed]). A later dial of the same door that fails another way
+    // is its fault again.
+    if (!ok && _vpn.failedOnInterface) {
+      _interfaceFailures++;
+      _interfaceFailed.add(path.pathKey);
+    } else {
+      _interfaceFailed.remove(path.pathKey);
+    }
     // Another VPN app holds the slot, and this dial was not allowed to take
     // it: the user has switched to that app. The tap ends here as a stop
     // ends it, with no next door, no retry and no failure reported.

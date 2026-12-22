@@ -1492,6 +1492,10 @@ class SZh extends S {
       '目前在此网络上找不到可以通过的线路。请稍后再试，或换用其他网络连接，例如移动数据或 Wi-Fi。';
 
   @override
+  String get diagVerdictNoInterface =>
+      '此设备没有让 Fortiva 建立 VPN 连接。请重启设备，然后再试一次。如果仍然不行，此设备可能不允许 VPN 应用。';
+
+  @override
   String get diagCheckInternet => '检查您的网络';
 
   @override

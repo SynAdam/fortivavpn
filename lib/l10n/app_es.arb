@@ -413,6 +413,7 @@
   "diagVerdictBlockedTls": "La conexión con este servidor se corta mientras se está estableciendo. Así se ve el filtrado.",
   "diagVerdictThrottled": "El servidor respondió a todas las pruebas y aun así el túnel no transportó nada. La conexión está siendo frenada.",
   "diagVerdictNoWayThrough": "Ahora mismo no hay forma de conectarse a través de esta red. Inténtalo más tarde o conéctate desde otra red, como los datos móviles o el wifi.",
+  "diagVerdictNoInterface": "Este dispositivo no permitió que Fortiva iniciara una conexión VPN. Reinicia el dispositivo y vuelve a intentarlo. Si eso no ayuda, es posible que este dispositivo no permita apps de VPN.",
   "diagCheckInternet": "Revisa tu internet",
   "diagTryServer": "Nueva búsqueda con {server}",
   "diagTryAnotherServer": "Probar otro servidor",

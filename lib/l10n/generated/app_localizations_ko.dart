@@ -1514,6 +1514,10 @@ class SKo extends S {
       '지금 이 네트워크에서는 연결할 수 있는 경로를 찾지 못했습니다. 나중에 다시 시도하거나 모바일 데이터나 Wi-Fi 같은 다른 네트워크로 연결하세요.';
 
   @override
+  String get diagVerdictNoInterface =>
+      '이 기기가 Fortiva의 VPN 연결을 허용하지 않았습니다. 기기를 재시작한 후 다시 시도하세요. 그래도 해결되지 않으면 이 기기에서는 VPN 앱을 사용할 수 없을 수도 있습니다.';
+
+  @override
   String get diagCheckInternet => '인터넷 확인하기';
 
   @override

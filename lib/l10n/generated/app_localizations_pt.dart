@@ -1616,6 +1616,10 @@ class SPt extends S {
       'Nenhum caminho foi encontrado por esta rede agora. Tente de novo mais tarde ou conecte por outra rede, como os dados móveis ou o Wi-Fi.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Este dispositivo não deixou o Fortiva iniciar uma conexão VPN. Reinicie o dispositivo e tente de novo. Se isso não resolver, talvez este dispositivo não permita aplicativos de VPN.';
+
+  @override
   String get diagCheckInternet => 'Verifique sua internet';
 
   @override

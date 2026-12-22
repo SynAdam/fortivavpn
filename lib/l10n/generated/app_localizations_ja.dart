@@ -1515,6 +1515,10 @@ class SJa extends S {
       '現在、このネットワークでは通り抜けられる経路が見つかりませんでした。しばらくしてからもう一度お試しいただくか、モバイルデータや Wi-Fi など別のネットワークで接続してください。';
 
   @override
+  String get diagVerdictNoInterface =>
+      'このデバイスでは Fortiva が VPN 接続を開始できませんでした。デバイスを再起動してから、もう一度お試しください。それでも解決しない場合、このデバイスでは VPN アプリを使えない可能性があります。';
+
+  @override
   String get diagCheckInternet => 'インターネット接続を確認';
 
   @override

@@ -413,6 +413,7 @@
   "diagVerdictBlockedTls": "Bu serverga ulanish oʻrnatilayotgan paytda uzilmoqda. Filtrlash aynan shunday koʻrinadi.",
   "diagVerdictThrottled": "Server har bir tekshiruvga javob berdi, lekin tunel baribir hech narsa oʻtkazmadi. Ulanish sekinlashtirilmoqda.",
   "diagVerdictNoWayThrough": "Hozir bu tarmoq orqali oʻtadigan yoʻl topilmadi. Keyinroq qayta urinib koʻring yoki boshqa tarmoq, masalan, mobil internet yoki Wi-Fi orqali ulaning.",
+  "diagVerdictNoInterface": "Bu qurilma Fortiva ilovasiga VPN ulanishini boshlashga ruxsat bermadi. Qurilmani qayta ishga tushiring, soʻng qayta urinib koʻring. Agar bu yordam bermasa, bu qurilma VPN ilovalariga ruxsat bermasligi mumkin.",
   "diagCheckInternet": "Internetingizni tekshiring",
   "diagTryServer": "{server} bilan yangi qidiruv",
   "diagTryAnotherServer": "Boshqa serverni sinab koʻring",

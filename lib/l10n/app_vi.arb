@@ -413,6 +413,7 @@
   "diagVerdictBlockedTls": "Kết nối đến máy chủ này bị cắt ngay trong lúc đang thiết lập. Đó là dấu hiệu của việc lọc chặn.",
   "diagVerdictThrottled": "Máy chủ đã phản hồi mọi kiểm tra nhưng đường hầm vẫn không truyền được gì. Kết nối đang bị làm chậm.",
   "diagVerdictNoWayThrough": "Hiện chưa tìm được đường đi qua mạng này. Hãy thử lại sau, hoặc kết nối bằng mạng khác, như dữ liệu di động hoặc Wi-Fi.",
+  "diagVerdictNoInterface": "Thiết bị này không cho phép Fortiva bắt đầu kết nối VPN. Hãy khởi động lại thiết bị rồi thử lại. Nếu vẫn không được, thiết bị này có thể không cho phép ứng dụng VPN.",
   "diagCheckInternet": "Kiểm tra Internet của bạn",
   "diagTryServer": "Tìm kiếm mới với {server}",
   "diagTryAnotherServer": "Thử máy chủ khác",

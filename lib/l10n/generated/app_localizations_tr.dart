@@ -1581,6 +1581,10 @@ class STr extends S {
       'Şu anda bu ağ üzerinden geçecek bir yol bulunamadı. Daha sonra yeniden deneyin ya da mobil veri veya Wi-Fi gibi başka bir ağdan bağlanın.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Bu cihaz Fortiva\'nın VPN bağlantısı başlatmasına izin vermedi. Cihazı yeniden başlatıp tekrar deneyin. Bu işe yaramazsa, bu cihaz VPN uygulamalarına izin vermiyor olabilir.';
+
+  @override
   String get diagCheckInternet => 'İnternetinizi kontrol edin';
 
   @override

@@ -1617,6 +1617,10 @@ class SDe extends S {
       'Über dieses Netz kommt gerade keine Verbindung durch. Versuche es später erneut oder verbinde dich über ein anderes Netz, etwa mobile Daten oder WLAN.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Dieses Gerät hat Fortiva keine VPN-Verbindung starten lassen. Starte das Gerät neu und versuche es dann erneut. Wenn das nicht hilft, erlaubt dieses Gerät vielleicht keine VPN-Apps.';
+
+  @override
   String get diagCheckInternet => 'Internetverbindung prüfen';
 
   @override

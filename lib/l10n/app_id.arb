@@ -413,6 +413,7 @@
   "diagVerdictBlockedTls": "Koneksi ke server ini diputus saat sedang disiapkan. Seperti itulah ciri penyaringan.",
   "diagVerdictThrottled": "Server menjawab semua pemeriksaan, tetapi tunnel tetap tidak membawa apa pun. Koneksinya sedang diperlambat.",
   "diagVerdictNoWayThrough": "Saat ini tidak ada jalan tembus di jaringan ini. Coba lagi nanti, atau hubungkan lewat jaringan lain, seperti data seluler atau Wi-Fi.",
+  "diagVerdictNoInterface": "Perangkat ini tidak mengizinkan Fortiva memulai koneksi VPN. Mulai ulang perangkat, lalu coba lagi. Jika itu tidak membantu, perangkat ini mungkin tidak mengizinkan aplikasi VPN.",
   "diagCheckInternet": "Periksa internet Anda",
   "diagTryServer": "Pencarian baru dengan {server}",
   "diagTryAnotherServer": "Coba server lain",

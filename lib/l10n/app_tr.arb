@@ -413,6 +413,7 @@
   "diagVerdictBlockedTls": "Bu sunucuya bağlantı, kurulurken kesiliyor. Filtreleme tam olarak böyle görünür.",
   "diagVerdictThrottled": "Sunucu her kontrole yanıt verdi ama tünelden yine de hiçbir şey geçmedi. Bağlantı yavaşlatılıyor.",
   "diagVerdictNoWayThrough": "Şu anda bu ağ üzerinden geçecek bir yol bulunamadı. Daha sonra yeniden deneyin ya da mobil veri veya Wi-Fi gibi başka bir ağdan bağlanın.",
+  "diagVerdictNoInterface": "Bu cihaz Fortiva'nın VPN bağlantısı başlatmasına izin vermedi. Cihazı yeniden başlatıp tekrar deneyin. Bu işe yaramazsa, bu cihaz VPN uygulamalarına izin vermiyor olabilir.",
   "diagCheckInternet": "İnternetinizi kontrol edin",
   "diagTryServer": "{server} ile yeni arama",
   "diagTryAnotherServer": "Başka bir sunucu deneyin",

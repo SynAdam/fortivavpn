@@ -680,3 +680,14 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   "Share connection diagnostics" setting (clients #583, option 2).
 - The service's stop closes the pipe before the tunnel reports `killed`, so
   the app files a stop as a plain disconnect.
+- Ending a tap when the adapter cannot be made. Android ends a tap at the
+  second dial that cannot make the VPN interface, shows its own message,
+  and marks no door failed for it (`interfaceFailuresEndTap` in
+  `lib/core/state/connect_flow.dart`). The service reports such a failure
+  as `adapter`, but `DesktopTunnel.statusLine` leaves out the reason of a
+  failure, so the app dials every other door, the shared links and the
+  backup network, marks each door failed, and tries again after a wait.
+  Android's rule cannot be copied as it is, because most PCs with an
+  adapter refusal connected on a later try (see "When Windows refuses the
+  adapter"). It needs PC numbers on which refusals come back on every try,
+  and the reason passed to the app.

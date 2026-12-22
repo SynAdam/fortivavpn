@@ -50,6 +50,14 @@ enum FailureVerdict {
   /// way out, and nothing on the phone is at fault.
   noWayThrough,
 
+  /// The device could not make the VPN interface, for the second time in
+  /// one tap ([interfaceFailed]). Read from the platform's words, and only
+  /// for the screen and the support chat. Some TV boxes do this on every
+  /// dial: in the 14 days to 2026-12-21, 175 taps had two or more such
+  /// failures and none of them connected. The phone's network and our
+  /// doors are not at fault.
+  noInterface,
+
   /// A diagnosis that fits none of the rows above.
   unknown,
 }
@@ -77,6 +85,14 @@ bool backupTimedOut(Map<String, String> native) =>
     native['native_step'] == 'psiphon' &&
     _backupTimeouts.contains(native['native_reason']);
 
+/// Whether [native] is the device refusing to make the VPN interface:
+/// "failed:interface:establish_error", which Android sends when
+/// VpnService.Builder.establish() throws (StartFailure on Android). A null
+/// from establish() is another word ("failed:slot_taken").
+bool interfaceFailed(Map<String, String> native) =>
+    native['native_step'] == 'interface' &&
+    native['native_reason'] == 'establish_error';
+
 /// Read one failure's diagnosis.
 ///
 /// Returns null when there is nothing to read: no diagnosis was collected,
@@ -93,17 +109,31 @@ bool backupTimedOut(Map<String, String> native) =>
 /// answering.
 ///
 /// [native] is what the platform said about a failed start
-/// (nativeStartFailure in vpn_service.dart). Only [backupTimedOut] reads
-/// it, after no internet, a cut way abroad and a missing permission and
-/// before everything else. Those three keep their verdict, so the connect
-/// flow ends a try as it did and the support chat gets the same kind of
-/// problem. Before everything else, so it needs no diagnosis at all.
+/// (nativeStartFailure in vpn_service.dart). Only [backupTimedOut] and
+/// [interfaceFailed] read it. [backupTimedOut] comes after no internet, a
+/// cut way abroad and a missing permission and before everything else.
+/// Those three keep their verdict, so the connect flow ends a try as it did
+/// and the support chat gets the same kind of problem. Before everything
+/// else, so it needs no diagnosis at all.
+///
+/// [interfaceFailedBefore] is whether a dial of the same tap has already
+/// failed because the device could not make the VPN interface
+/// (VpnService.interfaceFailedInTap). Only a second such failure is
+/// [FailureVerdict.noInterface], and it comes first of all: the connect
+/// flow ends the tap on it (ConnectFlow.interfaceFailuresEndTap), and no
+/// network fixes a device that will not make the interface. The first one
+/// reads as it did.
 FailureVerdict? verdictFor({
   Map<String, dynamic>? diag,
   String? error,
   bool online = false,
   Map<String, String> native = const {},
+  bool interfaceFailedBefore = false,
 }) {
+  if (interfaceFailedBefore && interfaceFailed(native)) {
+    return FailureVerdict.noInterface;
+  }
+
   final d = diag ?? const <String, dynamic>{};
   final control = d['control'];
 
@@ -173,5 +203,8 @@ FailureAction actionFor(FailureVerdict verdict) => switch (verdict) {
   // Another server is no help on this network. The sentence names what
   // is: trying again later, or on another network.
   FailureVerdict.noWayThrough => FailureAction.none,
+  // Neither another server nor the VPN settings help. The sentence says
+  // what might: restarting the device.
+  FailureVerdict.noInterface => FailureAction.none,
   FailureVerdict.unknown => FailureAction.none,
 };

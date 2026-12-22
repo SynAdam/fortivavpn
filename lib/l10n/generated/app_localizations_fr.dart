@@ -1630,6 +1630,10 @@ class SFr extends S {
       'Aucun chemin n\'a été trouvé à travers ce réseau pour le moment. Réessayez plus tard, ou connectez-vous depuis un autre réseau, comme les données mobiles ou le Wi-Fi.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Cet appareil n\'a pas laissé Fortiva démarrer une connexion VPN. Redémarrez l\'appareil, puis réessayez. Si cela ne suffit pas, cet appareil n\'autorise peut-être pas les applications VPN.';
+
+  @override
   String get diagCheckInternet => 'Vérifier votre connexion Internet';
 
   @override

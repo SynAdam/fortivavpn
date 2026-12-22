@@ -413,6 +413,7 @@
   "diagVerdictBlockedTls": "このサーバーへの接続が、確立の途中で切断されています。これはフィルタリングの特徴です。",
   "diagVerdictThrottled": "サーバーはすべての確認に応答しましたが、トンネルには何も通りませんでした。接続速度が制限されています。",
   "diagVerdictNoWayThrough": "現在、このネットワークでは通り抜けられる経路が見つかりませんでした。しばらくしてからもう一度お試しいただくか、モバイルデータや Wi-Fi など別のネットワークで接続してください。",
+  "diagVerdictNoInterface": "このデバイスでは Fortiva が VPN 接続を開始できませんでした。デバイスを再起動してから、もう一度お試しください。それでも解決しない場合、このデバイスでは VPN アプリを使えない可能性があります。",
   "diagCheckInternet": "インターネット接続を確認",
   "diagTryServer": "{server} で新しく検索",
   "diagTryAnotherServer": "別のサーバーを試す",

@@ -308,6 +308,89 @@ void main() {
     });
   });
 
+  group('the device not making the VPN interface', () {
+    // "failed:interface:establish_error": Android's
+    // VpnService.Builder.establish() threw. The connect flow says whether
+    // a dial of the same tap failed that way already.
+    const establish = {
+      'native_step': 'interface',
+      'native_reason': 'establish_error',
+    };
+    const unreachable = {
+      'control': 'ok',
+      'dns': 'ok',
+      'tcp': 'timeout',
+      'tls': 'skipped',
+    };
+
+    test('the first one in a tap reads as it did', () {
+      expect(verdictFor(native: establish), isNull);
+      expect(
+        verdictFor(diag: {'control': 'ok'}, native: establish),
+        FailureVerdict.unknown,
+      );
+      expect(
+        verdictFor(diag: unreachable, native: establish),
+        FailureVerdict.serverUnreachable,
+      );
+      expect(
+        verdictFor(diag: {'control': 'fail'}, native: establish),
+        FailureVerdict.noInternet,
+      );
+    });
+
+    test('the second one has a verdict of its own, whatever the diagnosis '
+        'found', () {
+      for (final diag in <Map<String, dynamic>?>[
+        null,
+        {'control': 'ok'},
+        unreachable,
+        {'control': 'fail'},
+        {'control': 'fail', 'control_home': 'ok'},
+        {'control': 'ok', 'vpn_permission': false},
+      ]) {
+        expect(
+          verdictFor(
+            diag: diag,
+            error: 'The tunnel did not start. Try another location.',
+            native: establish,
+            interfaceFailedBefore: true,
+          ),
+          FailureVerdict.noInterface,
+          reason: '$diag',
+        );
+      }
+    });
+
+    test('any other failure after one reads as it did', () {
+      expect(interfaceFailed(establish), isTrue);
+      for (final (native, verdict) in <(Map<String, String>, FailureVerdict?)>[
+        (const {}, null),
+        (const {'native_reason': 'establish_error'}, null),
+        (const {'native_step': 'interface', 'native_reason': 'crashed'}, null),
+        (
+          const {'native_step': 'core', 'native_reason': 'startup_failed'},
+          null,
+        ),
+        (
+          const {'native_step': 'tun2socks', 'native_reason': 'process_error'},
+          null,
+        ),
+        (
+          const {'native_step': 'psiphon', 'native_reason': 'timeout'},
+          FailureVerdict.noWayThrough,
+        ),
+      ]) {
+        expect(interfaceFailed(native), isFalse, reason: '$native');
+        expect(
+          verdictFor(native: native, interfaceFailedBefore: true),
+          verdict,
+          reason: '$native',
+        );
+      }
+    });
+  });
+
   group('the action that fits', () {
     test('each verdict leads somewhere the user can act', () {
       expect(actionFor(FailureVerdict.noInternet), FailureAction.checkInternet);
@@ -331,6 +414,9 @@ void main() {
       // Another server does not help on a network that lets nothing
       // through. The sentence says what does.
       expect(actionFor(FailureVerdict.noWayThrough), FailureAction.none);
+      // Neither another server nor the VPN settings help a device that
+      // will not make the VPN interface. The sentence says to restart it.
+      expect(actionFor(FailureVerdict.noInterface), FailureAction.none);
     });
 
     test('every verdict has an action, so none can be added silently', () {

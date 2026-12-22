@@ -1601,6 +1601,10 @@ class SUz extends S {
       'Hozir bu tarmoq orqali oʻtadigan yoʻl topilmadi. Keyinroq qayta urinib koʻring yoki boshqa tarmoq, masalan, mobil internet yoki Wi-Fi orqali ulaning.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Bu qurilma Fortiva ilovasiga VPN ulanishini boshlashga ruxsat bermadi. Qurilmani qayta ishga tushiring, soʻng qayta urinib koʻring. Agar bu yordam bermasa, bu qurilma VPN ilovalariga ruxsat bermasligi mumkin.';
+
+  @override
   String get diagCheckInternet => 'Internetingizni tekshiring';
 
   @override

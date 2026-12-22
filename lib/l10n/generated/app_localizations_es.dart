@@ -1616,6 +1616,10 @@ class SEs extends S {
       'Ahora mismo no hay forma de conectarse a través de esta red. Inténtalo más tarde o conéctate desde otra red, como los datos móviles o el wifi.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Este dispositivo no permitió que Fortiva iniciara una conexión VPN. Reinicia el dispositivo y vuelve a intentarlo. Si eso no ayuda, es posible que este dispositivo no permita apps de VPN.';
+
+  @override
   String get diagCheckInternet => 'Revisa tu internet';
 
   @override

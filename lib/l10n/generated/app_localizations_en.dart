@@ -1603,6 +1603,10 @@ class SEn extends S {
       'No way through was found on this network right now. Try again later, or connect on another network, such as mobile data or Wi-Fi.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'This device did not let Fortiva start a VPN connection. Restart the device, then try again. If that does not help, this device may not allow VPN apps.';
+
+  @override
   String get diagCheckInternet => 'Check your internet';
 
   @override

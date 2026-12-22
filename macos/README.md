@@ -243,6 +243,11 @@ installs it itself.
   ([windows/core README](../windows/core/README.md#tunnels-that-end-while-the-app-is-closed)),
   but sends nothing itself. Not yet tried on a Mac: the Go and Dart tests
   cover it.
+- **Ending a tap when the utun interface cannot be made**, as Android ends
+  a tap at the second dial that cannot make the VPN interface. The daemon
+  reports such a failure as `adapter`, as the Windows service does, and
+  the app does not read it yet
+  ([windows/core README](../windows/core/README.md), "Not done yet").
 
 ## What macOS cannot do that phones do
 

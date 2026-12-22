@@ -1320,6 +1320,10 @@
   "@diagVerdictNoWayThrough": {
     "description": "Error bar text, and the line under the connect button after a search ended, when the backup network found no way through the phone's network in its time. The network blocks the way out, and nothing on the phone is wrong. Says what the user can do: try again later, or use another network. Do not name the backup network."
   },
+  "diagVerdictNoInterface": "This device did not let Fortiva start a VPN connection. Restart the device, then try again. If that does not help, this device may not allow VPN apps.",
+  "@diagVerdictNoInterface": {
+    "description": "Error bar after a connect ended because this device twice would not let the app start its VPN connection (Android could not create the VPN interface). Seen mostly on some TV boxes. Says what the person can try: restart the device, then try again. Not about the VPN permission request (vpnPermissionUnavailable is). Do not name technical parts such as the interface."
+  },
   "diagCheckInternet": "Check your internet",
   "diagTryServer": "Start a new search on {server}",
   "diagTryAnotherServer": "Try another server",

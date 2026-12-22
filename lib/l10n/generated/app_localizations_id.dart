@@ -1580,6 +1580,10 @@ class SId extends S {
       'Saat ini tidak ada jalan tembus di jaringan ini. Coba lagi nanti, atau hubungkan lewat jaringan lain, seperti data seluler atau Wi-Fi.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Perangkat ini tidak mengizinkan Fortiva memulai koneksi VPN. Mulai ulang perangkat, lalu coba lagi. Jika itu tidak membantu, perangkat ini mungkin tidak mengizinkan aplikasi VPN.';
+
+  @override
   String get diagCheckInternet => 'Periksa internet Anda';
 
   @override

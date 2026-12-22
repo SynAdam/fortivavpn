@@ -2607,6 +2607,12 @@ abstract class S {
   /// **'No way through was found on this network right now. Try again later, or connect on another network, such as mobile data or Wi-Fi.'**
   String get diagVerdictNoWayThrough;
 
+  /// Error bar after a connect ended because this device twice would not let the app start its VPN connection (Android could not create the VPN interface). Seen mostly on some TV boxes. Says what the person can try: restart the device, then try again. Not about the VPN permission request (vpnPermissionUnavailable is). Do not name technical parts such as the interface.
+  ///
+  /// In en, this message translates to:
+  /// **'This device did not let Fortiva start a VPN connection. Restart the device, then try again. If that does not help, this device may not allow VPN apps.'**
+  String get diagVerdictNoInterface;
+
   /// No description provided for @diagCheckInternet.
   ///
   /// In en, this message translates to:

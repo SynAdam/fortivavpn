@@ -1577,6 +1577,10 @@ class SVi extends S {
       'Hiện chưa tìm được đường đi qua mạng này. Hãy thử lại sau, hoặc kết nối bằng mạng khác, như dữ liệu di động hoặc Wi-Fi.';
 
   @override
+  String get diagVerdictNoInterface =>
+      'Thiết bị này không cho phép Fortiva bắt đầu kết nối VPN. Hãy khởi động lại thiết bị rồi thử lại. Nếu vẫn không được, thiết bị này có thể không cho phép ứng dụng VPN.';
+
+  @override
   String get diagCheckInternet => 'Kiểm tra Internet của bạn';
 
   @override

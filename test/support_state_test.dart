@@ -1531,6 +1531,12 @@ void main() {
         SupportState.problemCategory(FailureVerdict.noWayThrough),
         'unclear',
       );
+      // A device that could not make the VPN interface is not a missing
+      // permission, and the backend has no word of its own for it.
+      expect(
+        SupportState.problemCategory(FailureVerdict.noInterface),
+        'unclear',
+      );
     });
 
     test('client ids are version 4 UUIDs', () {

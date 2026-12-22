@@ -221,6 +221,7 @@ class VpnService extends ChangeNotifier {
   bool _isEnablingVpn = false; // true while switching from proxy → VPN mode
   bool _errorNeedsVpnSettings = false;
   bool _failedOnPermission = false;
+  bool _failedOnInterface = false;
   PermissionFailure? _permissionFailure;
   bool _lostSlot = false;
   bool _mayTakeSlot = false;
@@ -314,6 +315,13 @@ class VpnService extends ChangeNotifier {
   /// not cleared with the error, so the connect flow can still tell after
   /// it has cleared the message off the screen.
   bool get failedOnPermission => _failedOnPermission;
+
+  /// Whether the last connect failed because Android could not make the
+  /// VPN interface ("failed:interface:establish_error", interfaceFailed in
+  /// failure_verdict.dart). Kept until the next connect, like
+  /// [failedOnPermission]. The connect flow counts these per tap
+  /// (ConnectFlow.interfaceFailuresEndTap). Never on another platform.
+  bool get failedOnInterface => _failedOnInterface;
 
   /// The VPN permission stop the error on screen is about, for the screen
   /// to say in the user's language (PermissionFailure.sentence). Null while
@@ -964,9 +972,20 @@ class VpnService extends ChangeNotifier {
   /// it fails: the backup network running out of time (backupTimedOut) is
   /// [FailureVerdict.noWayThrough] at once. That is also the only verdict
   /// a start nobody tapped for can get, since no diagnosis runs for it
-  /// ([_failConnect]).
+  /// ([_failConnect]). So is the second failure of a tap whose device could
+  /// not make the VPN interface ([FailureVerdict.noInterface]).
   FailureVerdict? get failureVerdict =>
-      _failureVerdict ?? verdictFor(native: _startFailure);
+      _failureVerdict ??
+      verdictFor(
+        native: _startFailure,
+        interfaceFailedBefore: _interfaceBefore,
+      );
+
+  /// Whether a dial of the tap had already failed because the device could
+  /// not make the VPN interface when the failure on screen came
+  /// ([interfaceFailedInTap]), for its verdict. False for a failure no
+  /// connect waited for, and on any platform but Android.
+  bool _interfaceBefore = false;
 
   /// Remember what a failure's checks found, and what they mean.
   ///
@@ -981,7 +1000,9 @@ class VpnService extends ChangeNotifier {
   /// before the diagnosis, because the next dial replaces it.
   ///
   /// [native] is what the platform said about a failed start
-  /// ([nativeStartFailure]).
+  /// ([nativeStartFailure]), and [interfaceBefore] whether a dial of the
+  /// same tap had already failed to make the VPN interface
+  /// ([interfaceFailedInTap]), read before the diagnosis too.
   ///
   /// [shown] is [_failureShown] when the failure was put on screen. The
   /// screen keeps the diagnosis only while that failure is still the one
@@ -996,6 +1017,7 @@ class VpnService extends ChangeNotifier {
     Completer<FailureVerdict?>? ready,
     DateTime? since, {
     Map<String, String> native = const {},
+    bool interfaceBefore = false,
     required int shown,
   }) {
     final verdict = verdictFor(
@@ -1003,6 +1025,7 @@ class VpnService extends ChangeNotifier {
       error: error,
       online: since != null && ApiClient.answeredSince(since),
       native: native,
+      interfaceFailedBefore: interfaceBefore,
     );
     if (ready != null && !ready.isCompleted) ready.complete(verdict);
     if (shown != _failureShown) return;
@@ -1020,6 +1043,7 @@ class VpnService extends ChangeNotifier {
     _lastDiagnosis = null;
     _failureVerdict = null;
     _startFailure = const {};
+    _interfaceBefore = false;
     _failureShown++;
   }
 
@@ -1035,6 +1059,16 @@ class VpnService extends ChangeNotifier {
   /// than an argument of [connect], so the test doubles that override
   /// [connect] keep their shape.
   DateTime? tapStarted;
+
+  /// Whether a dial of the tap the next [connect] belongs to has already
+  /// failed because the device could not make the VPN interface
+  /// ([failedOnInterface]). Set and taken like [tapStarted]. A second such
+  /// failure in the tap has a verdict of its own (verdictFor,
+  /// FailureVerdict.noInterface); the first reads as it always did.
+  bool interfaceFailedInTap = false;
+
+  /// [interfaceFailedInTap] as the current attempt took it.
+  bool _interfaceFailedInTap = false;
 
   /// The link behind the current attempt. Kept because a diagnosis needs the
   /// port and the Reality SNI, and only the link carries them; the host on
@@ -2825,7 +2859,8 @@ class VpnService extends ChangeNotifier {
     // A new failure on screen. A second "failed" while the first is still
     // on screen keeps the first one's diagnosis.
     if (_status != VpnStatus.error || _errorMessage == null) _failureShown++;
-    if (_connectRunning) {
+    final running = _connectRunning;
+    if (running) {
       _verdictReady = Completer<FailureVerdict?>();
       unawaited(
         reportConnectFailure(
@@ -2848,9 +2883,12 @@ class VpnService extends ChangeNotifier {
     // The error text stays [reason], the text the report files, so counts
     // by error do not move. The screen shows the verdict's sentence when
     // there is one ([failureVerdict]), and [native] gives one at once for
-    // the backup network running out of time.
+    // the backup network running out of time and for a tap's second
+    // failure to make the VPN interface.
     _errorMessage = reason;
     _startFailure = native;
+    _failedOnInterface = _android && interfaceFailed(native);
+    _interfaceBefore = running && _android && _interfaceFailedInTap;
     _errorNeedsVpnSettings = false;
     _permissionFailure = null;
     _status = VpnStatus.error;
@@ -3135,6 +3173,8 @@ class VpnService extends ChangeNotifier {
     final ready = _verdictReady;
     final since = _tapStartedAt;
     final shown = _failureShown;
+    // For the verdict only: nothing about it goes into the row.
+    final interfaceBefore = _android && _interfaceFailedInTap;
     // On iOS, what the native side knows about the start that failed:
     // iOS's error code, whether the extension wrote a record for it, and
     // the core's build. Taken before the diagnosis, while it is still this
@@ -3144,7 +3184,15 @@ class VpnService extends ChangeNotifier {
     // Awaited only when asked, and before the verdict, so the row is still
     // recorded in the same turn as the verdict, as before.
     final facts = start == null ? const <String, Object>{} : await start;
-    _keepDiagnosis(diag, reason, ready, since, native: native, shown: shown);
+    _keepDiagnosis(
+      diag,
+      reason,
+      ready,
+      since,
+      native: native,
+      interfaceBefore: interfaceBefore,
+      shown: shown,
+    );
     await _events.record(
       VpnEventType.connectFailed,
       door: door,
@@ -3252,6 +3300,8 @@ class VpnService extends ChangeNotifier {
     // Taken before the first wait, so a later dial's value is never read.
     _tapStartedAt = tapStarted ?? DateTime.now();
     tapStarted = null;
+    _interfaceFailedInTap = interfaceFailedInTap;
+    interfaceFailedInTap = false;
     _timeline.clear();
     _throughputTaken = false;
     _throughputTimer?.cancel();
@@ -3311,6 +3361,7 @@ class VpnService extends ChangeNotifier {
     _errorNeedsVpnSettings = false;
     _permissionFailure = null;
     _failedOnPermission = false;
+    _failedOnInterface = false;
     _lostSlot = false;
     _failedAfterUp = false;
     _cancelConnectWatchdog();
