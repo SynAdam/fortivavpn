@@ -10,6 +10,7 @@ import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
 import 'package:fortiva_vpn/api/support_service.dart';
 import 'package:fortiva_vpn/core/design_system.dart';
+import 'package:fortiva_vpn/core/form_factor.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
@@ -376,6 +377,7 @@ void main() {
     Future<void> Function(Uri url)? open,
     DateTime Function()? clock,
     bool connected = false,
+    TransitionBuilder? builder,
   }) async {
     final state = _chatWith(backend, clock: clock, connected: connected);
     await state.checkStatus(force: true);
@@ -390,6 +392,7 @@ void main() {
           theme: appThemeFor(locale),
           localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
+          builder: builder,
           home: SupportScreen(open: open),
         ),
       ),
@@ -2611,6 +2614,108 @@ void main() {
         TargetPlatform.iOS,
       }),
     );
+
+    group('on a TV', () {
+      setUp(() {
+        FormFactor.isTvForTest = true;
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+      });
+
+      tearDown(() {
+        FormFactor.isTvForTest = false;
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic;
+      });
+
+      /// A TV's 960 by 540 screen, with the ring and the first focus the
+      /// app gives a TV.
+      Future<void> pumpTv(WidgetTester tester, String text) async {
+        tester.view.physicalSize = const Size(1920, 1080);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        await pumpChat(
+          tester,
+          _Backend(messages: [wire(1, text: text)]),
+          open: (url) async {},
+          builder: (context, child) => FocusRing(child: child!),
+        );
+        // The first focus waits a turn of the event loop.
+        await tester.pump(Duration.zero);
+        await tester.pump(Duration.zero);
+      }
+
+      Finder linkButtons() => find.descendant(
+        of: find.byType(LinkedMessageText),
+        matching: find.byType(Tappable),
+      );
+
+      /// The focus of the [n]th link button.
+      FocusNode link(WidgetTester tester, int n) => Focus.of(
+        tester.element(
+          find
+              .descendant(
+                of: linkButtons().at(n),
+                matching: find.byType(Container),
+              )
+              .first,
+        ),
+      );
+
+      FocusNode button(WidgetTester tester, String tooltip) => Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byTooltip(tooltip),
+            matching: find.byType(Icon),
+          ),
+        ),
+      );
+
+      const links = 'Read fortivavpn.com/faq or fortivavpn.com/help.';
+
+      testWidgets('the remote reaches the links of an answer first, then '
+          'Copy and the thumbs', (tester) async {
+        await pumpTv(tester, links);
+        expect(linkButtons(), findsNWidgets(2));
+        final order = [
+          link(tester, 0),
+          link(tester, 1),
+          button(tester, 'Copy'),
+          button(tester, 'Helpful'),
+          button(tester, 'Not helpful'),
+        ];
+        order.first.requestFocus();
+        await tester.pump();
+        for (final next in order.skip(1)) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(next.hasPrimaryFocus, isTrue, reason: '$next');
+        }
+
+        // Up from the row under the answer is a link, and down from a link
+        // is that row.
+        final row = order.skip(2).toList();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        expect(link(tester, 0).hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(row.any((n) => n.hasPrimaryFocus), isTrue);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
+      testWidgets('the chat still starts on New conversation, not on a '
+          'link', (tester) async {
+        await pumpTv(tester, links);
+        expect(linkButtons(), findsNWidgets(2));
+        // Where it starts with no link in the chat too.
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'support new conversation',
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
   });
 
   group('chatbot button', () {

@@ -4,7 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 
+import '../core/design_system.dart';
+import '../core/form_factor.dart';
 import 'message_dialog.dart';
+import 'tappable.dart';
 
 /// A web address in the text of a message.
 @immutable
@@ -440,6 +443,10 @@ enum _Form { whole, breakable, breakHost }
 /// A touch on the message takes the focus only to select: a tap that
 /// selects nothing leaves it where it was, so the box a reply is typed in
 /// keeps it and the keyboard stays up.
+///
+/// On a TV each address that opens is also a button under the text, one
+/// for each address, in the order they are written. A remote cannot move
+/// to an address inside the text, but it can move to a button.
 class LinkedMessageText extends StatefulWidget {
   const LinkedMessageText(
     this.text, {
@@ -455,8 +462,9 @@ class LinkedMessageText extends StatefulWidget {
   final String language;
   final TextStyle? style;
 
-  /// Opens an address that was tapped. Null: no address in the message
-  /// opens, and none is underlined.
+  /// Opens an address that was tapped, or whose button was pressed on a
+  /// TV. Null: no address in the message opens, none is underlined, and a
+  /// TV shows no button.
   final void Function(Uri url)? onOpen;
 
   @override
@@ -557,7 +565,7 @@ class _LinkedMessageTextState extends State<LinkedMessageText> {
     final direction = MessageText.isRtl(widget.language)
         ? TextDirection.rtl
         : TextDirection.ltr;
-    return SelectionArea(
+    final message = SelectionArea(
       focusNode: _focus,
       onSelectionChanged: _selectionChanged,
       child: Listener(
@@ -586,6 +594,40 @@ class _LinkedMessageTextState extends State<LinkedMessageText> {
         ),
       ),
     );
+    final open = widget.onOpen;
+    if (!FormFactor.isTv || open == null) return message;
+    // One button for each address, the first time it is written.
+    final seen = <Uri>{};
+    final buttons = [
+      for (final link in _links)
+        if (link.opens && seen.add(link.url))
+          _LinkButton(
+            written: widget.text.substring(link.start, link.end),
+            link: link,
+            style: style,
+            onTap: () => open(link.url),
+          ),
+    ];
+    if (buttons.isEmpty) return message;
+    // Outside the selection, so a selection never copies them. In the
+    // message's own direction: from the right in Persian.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      textDirection: direction,
+      children: [
+        message,
+        const SizedBox(height: AppDesign.space8),
+        Directionality(
+          textDirection: direction,
+          child: Wrap(
+            spacing: AppDesign.space8,
+            runSpacing: AppDesign.space8,
+            children: buttons,
+          ),
+        ),
+      ],
+    );
   }
 
   InlineSpan _span(MessagePart part, TextStyle style) {
@@ -607,6 +649,83 @@ class _LinkedMessageTextState extends State<LinkedMessageText> {
               decoration: TextDecoration.underline,
               decorationColor: style.color,
             ),
+    );
+  }
+}
+
+/// A button under a message on a TV that opens one of its addresses. It
+/// shows the address as the message shows it: whole on one line when it
+/// fits, and broken only where the message would break it.
+class _LinkButton extends StatelessWidget {
+  const _LinkButton({
+    required this.written,
+    required this.link,
+    required this.style,
+    required this.onTap,
+  });
+
+  /// The address as written in the message.
+  final String written;
+  final MessageLink link;
+  final TextStyle style;
+  final VoidCallback onTap;
+
+  static const double _iconSize = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: Tappable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 12, 6),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppDesign.outline),
+            borderRadius: BorderRadius.circular(AppDesign.radiusMedium),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.open_in_new_rounded,
+                size: _iconSize,
+                color: AppDesign.textTertiary,
+              ),
+              const SizedBox(width: AppDesign.space8),
+              Flexible(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // The address alone, laid out as the message lays out
+                    // its addresses, for the room the button has.
+                    final part = MessageLinks.layOut(
+                      context,
+                      written,
+                      [
+                        MessageLink(
+                          start: 0,
+                          end: written.length,
+                          url: link.url,
+                          opens: link.opens,
+                        ),
+                      ],
+                      style,
+                      constraints.maxWidth,
+                      Directionality.of(context),
+                    ).single;
+                    return Text(
+                      part.shown,
+                      style: style,
+                      // A screen reader gets the address as written.
+                      semanticsLabel: written,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
