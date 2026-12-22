@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "As compras de Premium que você faz no app",
   "firstRunDataDiagnosticsOn": "Vem ativado. Você pode desativar a qualquer momento nas Configurações.",
   "firstRunDataContinue": "Continuar",
+  "firstRunDataTerms": "Ao continuar, você concorda com os {terms}",
+  "firstRunDataTermsLink": "Termos de Uso",
   "security": "Segurança",
   "privacyDashboard": "Painel de Privacidade",
   "privacyDashboardSubtitle": "Seu endereço IP e o local dele",

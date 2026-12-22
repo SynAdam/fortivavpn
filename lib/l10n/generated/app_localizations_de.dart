@@ -407,6 +407,14 @@ class SDe extends S {
   String get firstRunDataContinue => 'Weiter';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Wenn du fortfährst, stimmst du den $terms zu';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Nutzungsbedingungen';
+
+  @override
   String get security => 'Sicherheit';
 
   @override

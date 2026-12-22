@@ -405,6 +405,14 @@ class SEn extends S {
   String get firstRunDataContinue => 'Continue';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'By continuing you agree to the $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Terms';
+
+  @override
   String get security => 'Compliance';
 
   @override

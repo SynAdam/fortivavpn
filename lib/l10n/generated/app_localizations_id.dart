@@ -407,6 +407,14 @@ class SId extends S {
   String get firstRunDataContinue => 'Lanjutkan';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Dengan melanjutkan, Anda menyetujui $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Ketentuan Layanan';
+
+  @override
   String get security => 'Kepatuhan';
 
   @override

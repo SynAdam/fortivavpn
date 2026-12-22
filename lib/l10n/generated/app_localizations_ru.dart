@@ -405,6 +405,14 @@ class SRu extends S {
   String get firstRunDataContinue => 'Продолжить';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Продолжая, вы принимаете $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Условия использования';
+
+  @override
   String get security => 'Безопасность';
 
   @override

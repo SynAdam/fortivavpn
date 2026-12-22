@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "ऐप में की गई आपकी प्रीमियम खरीदारी",
   "firstRunDataDiagnosticsOn": "यह शुरू से चालू रहता है। आप इसे कभी भी सेटिंग्स में बंद कर सकते हैं।",
   "firstRunDataContinue": "जारी रखें",
+  "firstRunDataTerms": "जारी रखकर, आप {terms} स्वीकार करते हैं",
+  "firstRunDataTermsLink": "सेवा की शर्तें",
   "security": "सुरक्षा",
   "privacyDashboard": "गोपनीयता डैशबोर्ड",
   "privacyDashboardSubtitle": "आपका IP पता और उसकी जगह",

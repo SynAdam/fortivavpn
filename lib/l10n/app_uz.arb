@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Ilovada qilgan Premium xaridlaringiz",
   "firstRunDataDiagnosticsOn": "Standart holatda yoqilgan. Uni istalgan vaqtda Sozlamalarda oʻchirishingiz mumkin.",
   "firstRunDataContinue": "Davom etish",
+  "firstRunDataTerms": "Davom etish orqali siz {terms}ga rozilik bildirasiz",
+  "firstRunDataTermsLink": "Foydalanish shartlari",
   "security": "Muvofiqlik",
   "privacyDashboard": "Ulanish nuqtasi tahlili",
   "privacyDashboardSubtitle": "IP manzilingiz va uning joylashuvi",

@@ -873,6 +873,18 @@ abstract class S {
   /// **'Continue'**
   String get firstRunDataContinue;
 
+  /// One line just above the Continue button of the first-run screen about what the app collects (firstRunDataContinue): pressing Continue means the person agrees to the terms of service. {terms} is replaced by firstRunDataTermsLink, the words that open the website's terms of service page. Keep {terms} once, where this language's word order puts it, and write the sentence so the words around it fit the linked words as they are.
+  ///
+  /// In en, this message translates to:
+  /// **'By continuing you agree to the {terms}'**
+  String firstRunDataTerms(String terms);
+
+  /// The linked words inside firstRunDataTerms, which open the website's terms of service page. Use the title of that page in this language, so the reader sees the same words when it opens. In English the title is Terms of Service, shortened here to Terms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get firstRunDataTermsLink;
+
   /// No description provided for @security.
   ///
   /// In en, this message translates to:

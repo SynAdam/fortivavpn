@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "خریدهای پریمیومی که در برنامه انجام می‌دهید",
   "firstRunDataDiagnosticsOn": "به‌طور پیش‌فرض روشن است. هر وقت بخواهید می‌توانید آن را در تنظیمات خاموش کنید.",
   "firstRunDataContinue": "ادامه",
+  "firstRunDataTerms": "با ادامه دادن، {terms} را می‌پذیرید",
+  "firstRunDataTermsLink": "شرایط استفاده از خدمات",
   "security": "امنیت",
   "privacyDashboard": "داشبورد حریم خصوصی",
   "privacyDashboardSubtitle": "آدرس آی‌پی شما و موقعیت آن",

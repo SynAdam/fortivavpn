@@ -238,6 +238,19 @@
   "@firstRunDataContinue": {
     "description": "The one button of the first-run screen about what the app collects. Goes on to the app's home screen."
   },
+  "firstRunDataTerms": "By continuing you agree to the {terms}",
+  "@firstRunDataTerms": {
+    "description": "One line just above the Continue button of the first-run screen about what the app collects (firstRunDataContinue): pressing Continue means the person agrees to the terms of service. {terms} is replaced by firstRunDataTermsLink, the words that open the website's terms of service page. Keep {terms} once, where this language's word order puts it, and write the sentence so the words around it fit the linked words as they are.",
+    "placeholders": {
+      "terms": {
+        "type": "String"
+      }
+    }
+  },
+  "firstRunDataTermsLink": "Terms",
+  "@firstRunDataTermsLink": {
+    "description": "The linked words inside firstRunDataTerms, which open the website's terms of service page. Use the title of that page in this language, so the reader sees the same words when it opens. In English the title is Terms of Service, shortened here to Terms."
+  },
   "security": "Compliance",
   "privacyDashboard": "Endpoint Analysis",
   "privacyDashboardSubtitle": "Your IP address and its location",

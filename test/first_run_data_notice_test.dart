@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/desktop_core.dart';
@@ -20,8 +21,9 @@ import 'helpers/app_theme.dart';
 /// (lib/screens/data_notice_screen.dart) and the first run it is part of
 /// (lib/screens/first_run.dart): shown once after the language list on a
 /// new install, on every platform, with the text true for that platform; a
-/// privacy policy link; one Continue button that always moves on and is
-/// kept; and never shown to an install that finished its first run before.
+/// privacy policy link; a line that continuing agrees to the terms, which
+/// opens them; one Continue button that always moves on and is kept; and
+/// never shown to an install that finished its first run before.
 void main() {
   final en = lookupS(const Locale('en'));
 
@@ -118,6 +120,34 @@ void main() {
 
   /// What a closed run left: the notice is due, the language chosen.
   const closedOnNotice = {'pref_locale': 'en', DataNotice.prefKey: 'due'};
+
+  /// The text's scroll, and the one the two links have under it.
+  final textScroll = find.byType(Scrollable).first;
+  final linksScroll = find.byType(Scrollable).last;
+
+  /// The terms line as it reads, with its linked words in place.
+  String termsLine(S l10n) =>
+      l10n.firstRunDataTerms(l10n.firstRunDataTermsLink);
+
+  /// The terms line's text on screen.
+  RenderParagraph termsParagraph(WidgetTester tester, S l10n) =>
+      tester.renderObject<RenderParagraph>(find.text(termsLine(l10n)));
+
+  /// Where the linked words of the terms line are on screen, from the text
+  /// before them in the sentence.
+  Rect termsLinkRect(WidgetTester tester, S l10n) {
+    final paragraph = termsParagraph(tester, l10n);
+    final start = l10n.firstRunDataTerms('\uE000').indexOf('\uE000');
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(
+        baseOffset: start,
+        extentOffset: start + l10n.firstRunDataTermsLink.length,
+      ),
+    );
+    expect(boxes, isNotEmpty);
+    final rect = boxes.first.toRect();
+    return MatrixUtils.transformRect(paragraph.getTransformTo(null), rect);
+  }
 
   group('who sees it', () {
     test('an install that finished its first run before this screen does '
@@ -266,6 +296,52 @@ void main() {
         expect(run.opened, [Uri.parse(page)], reason: language);
       }
     });
+
+    testWidgets('a tap on the linked words opens the terms in the reader\'s '
+        'language, and stays on the screen', (tester) async {
+      screen(tester, const Size(360, 800));
+      // The site names Arabic by its region, ar-ae. site_links_test checks
+      // every language.
+      for (final (language, page) in [
+        ('en', 'https://fortivavpn.com/terms'),
+        ('fa', 'https://fortivavpn.com/fa/terms'),
+        ('ar', 'https://fortivavpn.com/ar-ae/terms'),
+      ]) {
+        final locale = Locale(language);
+        final run = await pumpFirstRun(
+          tester,
+          prefs: {...closedOnNotice, 'pref_locale': language},
+          locale: locale,
+        );
+        await tester.tapAt(termsLinkRect(tester, lookupS(locale)).center);
+        await tester.pump();
+        expect(run.opened, [Uri.parse(page)], reason: language);
+        expect(run.done, isEmpty, reason: language);
+        expect(find.byType(DataNoticeScreen), findsOneWidget);
+      }
+    });
+
+    testWidgets('a screen reader reads the terms line as one link it can '
+        'open', (tester) async {
+      final semantics = tester.ensureSemantics();
+      screen(tester, const Size(360, 800));
+      final run = await pumpFirstRun(tester, prefs: closedOnNotice);
+      final node = tester.getSemantics(find.text(termsLine(en)));
+      expect(
+        node,
+        matchesSemantics(
+          label: termsLine(en),
+          isLink: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+      tester.semantics.tap(find.semantics.byLabel(termsLine(en)));
+      await tester.pump();
+      expect(run.opened, [Uri.parse('https://fortivavpn.com/terms')]);
+      semantics.dispose();
+    });
   });
 
   group('after the splash', () {
@@ -366,10 +442,23 @@ void main() {
         en.shareDiagnosticsTitle,
         en.firstRunDataDiagnosticsOn,
         en.privacyPolicy,
+        termsLine(en),
         en.firstRunDataContinue,
       ]) {
         expect(find.text(line), findsOneWidget, reason: line);
       }
+      // The terms line sits between the privacy policy and Continue.
+      final terms = tester.getRect(find.text(termsLine(en)));
+      expect(
+        terms.top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.text(en.privacyPolicy)).bottom,
+        ),
+      );
+      expect(
+        terms.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(FilledButton)).top),
+      );
       expect(find.byType(FilledButton), findsOneWidget);
     }
 
@@ -453,18 +542,18 @@ void main() {
     String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
 
     double offset(WidgetTester tester) =>
-        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels;
+        tester.state<ScrollableState>(textScroll).position.pixels;
 
-    testWidgets('the remote reads the text first, then reaches the link and '
-        'Continue, and the centre key continues', (tester) async {
+    testWidgets('the remote reads the text first, then reaches the privacy '
+        'policy, the terms and Continue, and the centre key continues', (
+      tester,
+    ) async {
       FormFactor.isTvForTest = true;
       screen(tester, const Size(960, 540));
       final run = await pumpFirstRun(tester, prefs: closedOnNotice);
 
       // More text than fits: the remote starts on it.
-      final position = tester
-          .state<ScrollableState>(find.byType(Scrollable))
-          .position;
+      final position = tester.state<ScrollableState>(textScroll).position;
       expect(position.maxScrollExtent, greaterThan(0));
       expect(focused(), 'data notice text');
 
@@ -484,14 +573,18 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
+      expect(focused(), 'data notice terms');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
       expect(focused(), 'data notice continue');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(run.done, [1]);
     });
 
-    testWidgets('up from Continue goes back through the link to the text, '
-        'which scrolls back up', (tester) async {
+    testWidgets('up from Continue goes back through the terms and the '
+        'privacy policy to the text, which scrolls back up', (tester) async {
       FormFactor.isTvForTest = true;
       screen(tester, const Size(960, 540));
       final run = await pumpFirstRun(tester, prefs: closedOnNotice);
@@ -503,10 +596,20 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pumpAndSettle();
+      expect(focused(), 'data notice terms');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(run.opened, [Uri.parse('https://fortivavpn.com/terms')]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
       expect(focused(), 'data notice policy');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
-      expect(run.opened, [Uri.parse('https://fortivavpn.com/privacy')]);
+      expect(run.opened, [
+        Uri.parse('https://fortivavpn.com/terms'),
+        Uri.parse('https://fortivavpn.com/privacy'),
+      ]);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pumpAndSettle();
@@ -526,10 +629,7 @@ void main() {
       screen(tester, const Size(960, 900));
       final run = await pumpFirstRun(tester, prefs: closedOnNotice);
       expect(
-        tester
-            .state<ScrollableState>(find.byType(Scrollable))
-            .position
-            .maxScrollExtent,
+        tester.state<ScrollableState>(textScroll).position.maxScrollExtent,
         0,
       );
       expect(focused(), 'data notice continue');
@@ -578,6 +678,64 @@ void main() {
       );
     });
 
+    for (final code in ['ar', 'fa', 'ur']) {
+      testWidgets('[$code] the terms line reads from the right, with the '
+          'linked words where the sentence puts them', (tester) async {
+        // Wide enough, and the text small enough, for the line to be one
+        // line, so every part of it can be placed against the linked words.
+        // The test font draws every letter as wide as it is high.
+        screen(tester, const Size(700, 1400));
+        final locale = Locale(code);
+        await pumpFirstRun(
+          tester,
+          prefs: {...closedOnNotice, 'pref_locale': code},
+          locale: locale,
+          textScale: 0.75,
+        );
+        final l10n = lookupS(locale);
+        final paragraph = termsParagraph(tester, l10n);
+        expect(paragraph.textDirection, TextDirection.rtl);
+        final line = tester.getRect(find.text(termsLine(l10n)));
+        final link = termsLinkRect(tester, l10n);
+        final whole = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: termsLine(l10n).length),
+        );
+        expect(whole.map((box) => box.top).toSet(), hasLength(1));
+        // The line starts at the right edge, where the privacy policy's
+        // icon does.
+        expect(line.right, moreOrLessEquals(700 - 16 - 12, epsilon: 1));
+
+        // What comes before the linked words is right of them, and what
+        // comes after is left of them.
+        final parts = l10n.firstRunDataTerms('\uE000').split('\uE000');
+        expect(parts, hasLength(2));
+        Rect partRect(int start, int end) => MatrixUtils.transformRect(
+          paragraph.getTransformTo(null),
+          paragraph
+              .getBoxesForSelection(
+                TextSelection(baseOffset: start, extentOffset: end),
+              )
+              .map((box) => box.toRect())
+              .reduce((a, b) => a.expandToInclude(b)),
+        );
+        final before = parts.first.trim();
+        if (before.isNotEmpty) {
+          final rect = partRect(0, parts.first.trimRight().length);
+          expect(rect.left, greaterThanOrEqualTo(link.right - 1));
+        }
+        final after = parts.last.trim();
+        if (after.isNotEmpty) {
+          final start =
+              parts.first.length +
+              l10n.firstRunDataTermsLink.length +
+              (parts.last.length - parts.last.trimLeft().length);
+          final rect = partRect(start, start + after.length);
+          expect(rect.right, lessThanOrEqualTo(link.left + 1));
+        }
+        expect(before.isNotEmpty || after.isNotEmpty, isTrue);
+      });
+    }
+
     for (final code in LocaleState.supportedLanguages.keys) {
       testWidgets('[$code] a small phone at twice the text size: nothing '
           'overflows, Continue stays on screen and every line can be '
@@ -597,12 +755,27 @@ void main() {
           tester.getRect(find.text(l10n.privacyPolicy)).top,
           lessThan(568),
         );
+        // The terms line comes after the privacy policy, and the links'
+        // own scroll brings all of it above Continue.
+        expect(
+          tester.getRect(find.text(termsLine(l10n))).top,
+          greaterThanOrEqualTo(
+            tester.getRect(find.text(l10n.privacyPolicy)).bottom,
+          ),
+        );
+        final links = tester.state<ScrollableState>(linksScroll).position;
+        links.jumpTo(links.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.text(termsLine(l10n))).bottom,
+          lessThanOrEqualTo(button.top),
+        );
+        links.jumpTo(0);
+        await tester.pumpAndSettle();
 
         // The text keeps room to be read between the title bar and the
         // two buttons.
-        final position = tester
-            .state<ScrollableState>(find.byType(Scrollable))
-            .position;
+        final position = tester.state<ScrollableState>(textScroll).position;
         expect(position.viewportDimension, greaterThan(200));
         position.jumpTo(position.maxScrollExtent);
         await tester.pumpAndSettle();
@@ -629,6 +802,8 @@ void main() {
       'firstRunDataPurchases',
       'firstRunDataDiagnosticsOn',
       'firstRunDataContinue',
+      'firstRunDataTerms',
+      'firstRunDataTermsLink',
     ];
     final english = read('en');
 
@@ -661,6 +836,52 @@ void main() {
           for (final word in android) {
             expect(value.contains(word), isFalse, reason: '$lang $key $word');
           }
+        }
+      }
+    });
+
+    test('the English terms line is the one approved on 2026-12-21', () {
+      expect(termsLine(en), 'By continuing you agree to the Terms');
+    });
+
+    // The title of the website's terms page in each language, as the site
+    // had it on 2026-12-22 (terms.heading in the backend's src/locales).
+    // English shortens Terms of Service to Terms, as approved.
+    const termsTitle = {
+      'ar': 'شروط الخدمة',
+      'de': 'Nutzungsbedingungen',
+      'en': 'Terms',
+      'es': 'Términos de servicio',
+      'fa': 'شرایط استفاده از خدمات',
+      'fr': "Conditions d'utilisation",
+      'hi': 'सेवा की शर्तें',
+      'id': 'Ketentuan Layanan',
+      'ja': '利用規約',
+      'ko': '이용약관',
+      'pt': 'Termos de Uso',
+      'ru': 'Условия использования',
+      'tr': 'Hizmet Koşulları',
+      'uk': 'Умови використання',
+      'ur': 'سروس کی شرائط',
+      'uz': 'Foydalanish shartlari',
+      'vi': 'Điều khoản dịch vụ',
+      'zh': '服务条款',
+    };
+
+    test('in every language the terms line has its linked words once, and '
+        'they are the title of the page they open', () {
+      expect(
+        termsTitle.keys.toSet(),
+        LocaleState.supportedLanguages.keys.toSet(),
+      );
+      for (final lang in LocaleState.supportedLanguages.keys) {
+        final arb = read(lang);
+        final line = arb['firstRunDataTerms'] as String;
+        expect('{terms}'.allMatches(line), hasLength(1), reason: lang);
+        expect(arb['firstRunDataTermsLink'], termsTitle[lang], reason: lang);
+        // Persian and Urdu write ی and ک, never the Arabic letters.
+        if (lang == 'fa' || lang == 'ur') {
+          expect(line, isNot(matches(RegExp('[يك]'))), reason: lang);
         }
       }
     });

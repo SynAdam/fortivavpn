@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Uygulamada yaptığınız Premium satın alımları",
   "firstRunDataDiagnosticsOn": "Varsayılan olarak açıktır. İstediğiniz zaman Ayarlar'dan kapatabilirsiniz.",
   "firstRunDataContinue": "Devam",
+  "firstRunDataTerms": "Devam ederek {terms}'nı kabul etmiş olursunuz",
+  "firstRunDataTermsLink": "Hizmet Koşulları",
   "security": "Güvenlik",
   "privacyDashboard": "Gizlilik Panosu",
   "privacyDashboardSubtitle": "IP adresiniz ve konumu",

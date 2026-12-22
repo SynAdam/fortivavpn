@@ -410,6 +410,14 @@ class SFr extends S {
   String get firstRunDataContinue => 'Continuer';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'En continuant, vous acceptez les $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Conditions d\'utilisation';
+
+  @override
   String get security => 'Sécurité';
 
   @override

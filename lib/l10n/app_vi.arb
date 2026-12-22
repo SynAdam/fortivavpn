@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Các giao dịch mua Premium bạn thực hiện trong ứng dụng",
   "firstRunDataDiagnosticsOn": "Mặc định là bật. Bạn có thể tắt bất cứ lúc nào trong Cài đặt.",
   "firstRunDataContinue": "Tiếp tục",
+  "firstRunDataTerms": "Bằng việc tiếp tục, bạn đồng ý với {terms}",
+  "firstRunDataTermsLink": "Điều khoản dịch vụ",
   "security": "Tuân thủ",
   "privacyDashboard": "Phân tích điểm cuối",
   "privacyDashboardSubtitle": "Địa chỉ IP và vị trí của bạn",

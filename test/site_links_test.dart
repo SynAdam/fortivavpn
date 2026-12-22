@@ -5,7 +5,8 @@ import 'package:fortiva_vpn/utils/site_links.dart';
 void main() {
   // Where the site serves each language of the app. English is at the root.
   // The site names ar, fr, pt and zh by region. Every one of these answered
-  // for the home page and the privacy policy on 2026-12-05.
+  // for the home page and the privacy policy on 2026-12-05, and for the
+  // terms on 2026-12-22.
   const prefixes = {
     'en': '',
     'ar': '/ar-ae',
@@ -31,7 +32,7 @@ void main() {
     expect(prefixes.keys.toSet(), LocaleState.supportedLanguages.keys.toSet());
   });
 
-  group('the home page and the privacy policy', () {
+  group('the home page, the privacy policy and the terms', () {
     for (final MapEntry(key: code, value: prefix) in prefixes.entries) {
       test('[$code] open in the language, at fortivavpn.com$prefix/', () {
         expect(
@@ -42,6 +43,10 @@ void main() {
           sitePage('/privacy', code).toString(),
           'https://fortivavpn.com$prefix/privacy',
         );
+        expect(
+          sitePage('/terms', code).toString(),
+          'https://fortivavpn.com$prefix/terms',
+        );
       });
     }
 
@@ -50,6 +55,10 @@ void main() {
       expect(
         sitePage('/privacy', 'sv').toString(),
         'https://fortivavpn.com/privacy',
+      );
+      expect(
+        sitePage('/terms', 'sv').toString(),
+        'https://fortivavpn.com/terms',
       );
     });
   });

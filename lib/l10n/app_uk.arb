@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Покупки Преміуму, які ви робите в застосунку",
   "firstRunDataDiagnosticsOn": "Увімкнено за замовчуванням. Це можна будь-коли вимкнути в налаштуваннях.",
   "firstRunDataContinue": "Продовжити",
+  "firstRunDataTerms": "Продовжуючи, ви приймаєте {terms}",
+  "firstRunDataTermsLink": "Умови використання",
   "security": "Відповідність",
   "privacyDashboard": "Аналіз кінцевої точки",
   "privacyDashboardSubtitle": "Ваша IP-адреса та її розташування",

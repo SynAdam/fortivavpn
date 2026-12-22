@@ -404,6 +404,14 @@ class SUr extends S {
   String get firstRunDataContinue => 'جاری رکھیں';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'جاری رکھ کر، آپ $terms سے اتفاق کرتے ہیں';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'سروس کی شرائط';
+
+  @override
   String get security => 'سیکیورٹی';
 
   @override

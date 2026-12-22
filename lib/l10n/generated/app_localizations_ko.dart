@@ -399,6 +399,14 @@ class SKo extends S {
   String get firstRunDataContinue => '계속';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return '계속하면 $terms에 동의하게 됩니다';
+  }
+
+  @override
+  String get firstRunDataTermsLink => '이용약관';
+
+  @override
   String get security => '보안';
 
   @override

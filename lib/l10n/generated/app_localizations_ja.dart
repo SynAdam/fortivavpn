@@ -399,6 +399,14 @@ class SJa extends S {
   String get firstRunDataContinue => '続ける';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return '続けると、$termsに同意したことになります';
+  }
+
+  @override
+  String get firstRunDataTermsLink => '利用規約';
+
+  @override
   String get security => 'セキュリティ';
 
   @override

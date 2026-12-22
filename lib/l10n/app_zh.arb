@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "您在应用内购买高级版的记录",
   "firstRunDataDiagnosticsOn": "默认开启。您可以随时在设置中关闭。",
   "firstRunDataContinue": "继续",
+  "firstRunDataTerms": "继续即表示您同意《{terms}》",
+  "firstRunDataTermsLink": "服务条款",
   "security": "合规",
   "privacyDashboard": "端点分析",
   "privacyDashboardSubtitle": "您的 IP 地址及其位置",

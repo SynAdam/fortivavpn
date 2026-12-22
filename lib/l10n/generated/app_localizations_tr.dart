@@ -405,6 +405,14 @@ class STr extends S {
   String get firstRunDataContinue => 'Devam';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Devam ederek $terms\'nı kabul etmiş olursunuz';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Hizmet Koşulları';
+
+  @override
   String get security => 'Güvenlik';
 
   @override

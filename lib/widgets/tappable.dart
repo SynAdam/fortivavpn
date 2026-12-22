@@ -12,17 +12,23 @@ class Tappable extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.behavior,
+    this.focusNode,
   });
 
   /// Null leaves the control untappable and out of the remote's way.
   final VoidCallback? onTap;
   final HitTestBehavior? behavior;
+
+  /// The control's focus, for a screen that moves the remote to it or
+  /// checks where it is. Null: the control makes its own.
+  final FocusNode? focusNode;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final onTap = this.onTap;
     return FocusableActionDetector(
+      focusNode: focusNode,
       enabled: onTap != null,
       actions: {
         if (onTap != null)

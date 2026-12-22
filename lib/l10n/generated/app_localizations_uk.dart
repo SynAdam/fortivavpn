@@ -406,6 +406,14 @@ class SUk extends S {
   String get firstRunDataContinue => 'Продовжити';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Продовжуючи, ви приймаєте $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Умови використання';
+
+  @override
   String get security => 'Відповідність';
 
   @override

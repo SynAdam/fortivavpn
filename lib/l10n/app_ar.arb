@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "مشتريات بريميوم التي تجريها داخل التطبيق",
   "firstRunDataDiagnosticsOn": "مفعّل افتراضيًا. يمكنك إيقافه في أي وقت من الإعدادات.",
   "firstRunDataContinue": "متابعة",
+  "firstRunDataTerms": "بالمتابعة، فإنك توافق على {terms}",
+  "firstRunDataTermsLink": "شروط الخدمة",
   "security": "الأمان",
   "privacyDashboard": "لوحة الخصوصية",
   "privacyDashboardSubtitle": "عنوان IP الخاص بك وموقعه",

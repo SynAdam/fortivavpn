@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Les achats Premium que vous faites dans l'application",
   "firstRunDataDiagnosticsOn": "Activé par défaut. Vous pouvez le désactiver à tout moment dans les Paramètres.",
   "firstRunDataContinue": "Continuer",
+  "firstRunDataTerms": "En continuant, vous acceptez les {terms}",
+  "firstRunDataTermsLink": "Conditions d'utilisation",
   "security": "Sécurité",
   "privacyDashboard": "Tableau de bord de confidentialité",
   "privacyDashboardSubtitle": "Votre adresse IP et son emplacement",

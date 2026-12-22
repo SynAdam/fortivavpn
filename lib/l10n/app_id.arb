@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Pembelian Premium yang Anda lakukan di aplikasi",
   "firstRunDataDiagnosticsOn": "Aktif secara bawaan. Anda dapat menonaktifkannya kapan saja di Pengaturan.",
   "firstRunDataContinue": "Lanjutkan",
+  "firstRunDataTerms": "Dengan melanjutkan, Anda menyetujui {terms}",
+  "firstRunDataTermsLink": "Ketentuan Layanan",
   "security": "Kepatuhan",
   "privacyDashboard": "Analisis Endpoint",
   "privacyDashboardSubtitle": "Alamat IP Anda dan lokasinya",

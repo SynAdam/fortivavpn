@@ -407,6 +407,14 @@ class SEs extends S {
   String get firstRunDataContinue => 'Continuar';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Al continuar, aceptas los $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Términos de servicio';
+
+  @override
   String get security => 'Cumplimiento';
 
   @override

@@ -556,7 +556,8 @@ do (above):
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
 - A first-run screen, as the apps have, that says in plain words what the
-  extension sends, links the privacy policy and has one Continue button.
+  extension sends, links the privacy policy, says that continuing agrees to
+  the Terms with a link to them, and has one Continue button.
 
 ## Publishing
 

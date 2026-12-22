@@ -407,6 +407,14 @@ class SVi extends S {
   String get firstRunDataContinue => 'Tiếp tục';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Bằng việc tiếp tục, bạn đồng ý với $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Điều khoản dịch vụ';
+
+  @override
   String get security => 'Tuân thủ';
 
   @override

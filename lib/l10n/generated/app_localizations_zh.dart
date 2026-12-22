@@ -398,6 +398,14 @@ class SZh extends S {
   String get firstRunDataContinue => '继续';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return '继续即表示您同意《$terms》';
+  }
+
+  @override
+  String get firstRunDataTermsLink => '服务条款';
+
+  @override
   String get security => '合规';
 
   @override

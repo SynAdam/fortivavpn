@@ -403,6 +403,14 @@ class SAr extends S {
   String get firstRunDataContinue => 'متابعة';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'بالمتابعة، فإنك توافق على $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'شروط الخدمة';
+
+  @override
   String get security => 'الأمان';
 
   @override

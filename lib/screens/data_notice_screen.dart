@@ -11,6 +11,7 @@ import '../core/store_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/site_links.dart';
 import '../widgets/outside_link.dart';
+import '../widgets/tappable.dart';
 
 /// Whether this install still has to see what the app collects, kept in the
 /// app's preferences.
@@ -92,12 +93,13 @@ abstract final class DataNotice {
   ];
 }
 
-/// What the app collects, in plain words, with a link to the privacy policy
+/// What the app collects, in plain words, with a link to the privacy policy,
+/// a line that says continuing agrees to the terms, with a link to them,
 /// and one Continue button. Shown once on a new install, right after the
 /// language list and before the home screen, on every platform.
 ///
-/// It makes no network call of its own. The privacy policy opens outside
-/// the app, as it does from Settings.
+/// It makes no network call of its own. The privacy policy and the terms
+/// open outside the app, as the policy does from Settings.
 class DataNoticeScreen extends StatefulWidget {
   const DataNoticeScreen({
     super.key,
@@ -108,7 +110,7 @@ class DataNoticeScreen extends StatefulWidget {
   /// Called when Continue is pressed.
   final VoidCallback onContinue;
 
-  /// Opens the privacy policy. Tests pass their own.
+  /// Opens the privacy policy and the terms. Tests pass their own.
   final Future<bool> Function(Uri url) openLink;
 
   /// Whether this screen showed in this run of the app, with or without
@@ -132,6 +134,7 @@ class _DataNoticeScreenState extends State<DataNoticeScreen> {
   /// phone scrolls it by touch, and a computer by its mouse or touchpad.
   final _textFocus = FocusNode(debugLabel: 'data notice text');
   final _policyFocus = FocusNode(debugLabel: 'data notice policy');
+  final _termsFocus = FocusNode(debugLabel: 'data notice terms');
   final _continueFocus = FocusNode(debugLabel: 'data notice continue');
 
   @override
@@ -156,6 +159,7 @@ class _DataNoticeScreenState extends State<DataNoticeScreen> {
     _scroll.dispose();
     _textFocus.dispose();
     _policyFocus.dispose();
+    _termsFocus.dispose();
     _continueFocus.dispose();
     super.dispose();
   }
@@ -196,6 +200,11 @@ class _DataNoticeScreenState extends State<DataNoticeScreen> {
   void _openPolicy() {
     final language = Localizations.localeOf(context).languageCode;
     unawaited(widget.openLink(sitePage('/privacy', language)));
+  }
+
+  void _openTerms() {
+    final language = Localizations.localeOf(context).languageCode;
+    unawaited(widget.openLink(sitePage('/terms', language)));
   }
 
   @override
@@ -260,51 +269,151 @@ class _DataNoticeScreenState extends State<DataNoticeScreen> {
       // The language list's color, which this screen follows.
       backgroundColor: AppDesign.canvas,
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Focus(
-                focusNode: _textFocus,
-                canRequestFocus: FormFactor.isTv,
-                skipTraversal: !FormFactor.isTv,
-                onKeyEvent: _scrollByKey,
-                child: content,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            children: [
+              Expanded(
+                child: Focus(
+                  focusNode: _textFocus,
+                  canRequestFocus: FormFactor.isTv,
+                  skipTraversal: !FormFactor.isTv,
+                  onKeyEvent: _scrollByKey,
+                  child: content,
+                ),
               ),
+              // The two links take at most a third of the height. On a
+              // small phone with large text they would leave the text no
+              // room to be read, so past that they scroll on their own.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: constraints.maxHeight / 3,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppDesign.space16,
+                          AppDesign.space8,
+                          AppDesign.space16,
+                          0,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            focusNode: _policyFocus,
+                            onPressed: _openPolicy,
+                            icon: const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                            ),
+                            label: Text(l10n.privacyPolicy),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDesign.space16,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _TermsLine(
+                            focusNode: _termsFocus,
+                            onOpen: _openTerms,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDesign.space16,
+                  AppDesign.space8,
+                  AppDesign.space16,
+                  AppDesign.space20,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    focusNode: _continueFocus,
+                    onPressed: widget.onContinue,
+                    child: Text(l10n.firstRunDataContinue),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the linked words go in the terms line, filled once the sentence
+/// is built.
+const String _slot = '\uE000';
+
+/// The line above Continue: continuing agrees to the terms. The words that
+/// name them look like a link, and the whole line opens them, so a finger
+/// has a target the size of the line. A TV remote or a keyboard stops on it
+/// once, between the privacy policy and Continue, and a screen reader reads
+/// it as one link.
+class _TermsLine extends StatelessWidget {
+  const _TermsLine({required this.focusNode, required this.onOpen});
+
+  final FocusNode focusNode;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = S.of(context)!;
+    // Each language puts the linked words where its word order needs them.
+    final parts = l10n.firstRunDataTerms(_slot).split(_slot);
+    return Semantics(
+      container: true,
+      link: true,
+      child: Tappable(
+        focusNode: focusNode,
+        onTap: onOpen,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            // The words start where the privacy policy's icon does.
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDesign.space12,
+              vertical: AppDesign.space4,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDesign.space16,
-                AppDesign.space8,
-                AppDesign.space16,
-                0,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  focusNode: _policyFocus,
-                  onPressed: _openPolicy,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: Text(l10n.privacyPolicy),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    for (var i = 0; i < parts.length; i++) ...[
+                      if (i > 0)
+                        TextSpan(
+                          text: l10n.firstRunDataTermsLink,
+                          mouseCursor: SystemMouseCursors.click,
+                          // The colour of the privacy policy link above.
+                          style: const TextStyle(
+                            color: AppDesign.brandBright,
+                            decoration: TextDecoration.underline,
+                            decorationColor: AppDesign.brandBright,
+                          ),
+                        ),
+                      TextSpan(text: parts[i]),
+                    ],
+                  ],
+                ),
+                style: AppDesign.textTheme.bodyMedium?.copyWith(
+                  color: AppDesign.textSecondary,
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDesign.space16,
-                AppDesign.space8,
-                AppDesign.space16,
-                AppDesign.space20,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  focusNode: _continueFocus,
-                  onPressed: widget.onContinue,
-                  child: Text(l10n.firstRunDataContinue),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

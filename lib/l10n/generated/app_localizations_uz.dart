@@ -407,6 +407,14 @@ class SUz extends S {
   String get firstRunDataContinue => 'Davom etish';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Davom etish orqali siz ${terms}ga rozilik bildirasiz';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Foydalanish shartlari';
+
+  @override
   String get security => 'Muvofiqlik';
 
   @override

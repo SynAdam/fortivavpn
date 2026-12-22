@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "ایپ میں کی گئی آپ کی پریمیم خریداریاں",
   "firstRunDataDiagnosticsOn": "یہ شروع سے آن رہتا ہے۔ آپ اسے کسی بھی وقت ترتیبات میں بند کر سکتے ہیں۔",
   "firstRunDataContinue": "جاری رکھیں",
+  "firstRunDataTerms": "جاری رکھ کر، آپ {terms} سے اتفاق کرتے ہیں",
+  "firstRunDataTermsLink": "سروس کی شرائط",
   "security": "سیکیورٹی",
   "privacyDashboard": "پرائیویسی ڈیش بورڈ",
   "privacyDashboardSubtitle": "آپ کا IP ایڈریس اور اس کا مقام",

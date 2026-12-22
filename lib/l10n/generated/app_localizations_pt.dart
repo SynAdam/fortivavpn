@@ -407,6 +407,14 @@ class SPt extends S {
   String get firstRunDataContinue => 'Continuar';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'Ao continuar, você concorda com os $terms';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'Termos de Uso';
+
+  @override
   String get security => 'Segurança';
 
   @override

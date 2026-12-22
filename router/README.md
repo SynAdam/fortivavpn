@@ -380,8 +380,9 @@ them.
   first question and its contact button. Until then the LuCI page links
   the website's support page.
 - A first-run notice on the LuCI page, as the apps have, that says in
-  plain words what the router sends, links the privacy policy and has one
-  Continue button.
+  plain words what the router sends, links the privacy policy, says that
+  continuing agrees to the Terms with a link to them, and has one Continue
+  button.
 - The fallback file: the signed list of relays, links and hosts the app
   reads from public hosts when the backend is out of reach
   (`lib/api/bootstrap.dart`). The router needs both versions, as the app

@@ -404,6 +404,14 @@ class SHi extends S {
   String get firstRunDataContinue => 'जारी रखें';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'जारी रखकर, आप $terms स्वीकार करते हैं';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'सेवा की शर्तें';
+
+  @override
   String get security => 'सुरक्षा';
 
   @override

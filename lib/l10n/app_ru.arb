@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "Покупки Премиума, которые вы делаете в приложении",
   "firstRunDataDiagnosticsOn": "Включено по умолчанию. Это можно выключить в настройках в любой момент.",
   "firstRunDataContinue": "Продолжить",
+  "firstRunDataTerms": "Продолжая, вы принимаете {terms}",
+  "firstRunDataTermsLink": "Условия использования",
   "security": "Безопасность",
   "privacyDashboard": "Панель конфиденциальности",
   "privacyDashboardSubtitle": "Ваш IP-адрес и его местоположение",

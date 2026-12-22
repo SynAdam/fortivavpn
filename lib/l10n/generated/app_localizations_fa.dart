@@ -407,6 +407,14 @@ class SFa extends S {
   String get firstRunDataContinue => 'ادامه';
 
   @override
+  String firstRunDataTerms(String terms) {
+    return 'با ادامه دادن، $terms را می‌پذیرید';
+  }
+
+  @override
+  String get firstRunDataTermsLink => 'شرایط استفاده از خدمات';
+
+  @override
   String get security => 'امنیت';
 
   @override

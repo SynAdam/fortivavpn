@@ -124,6 +124,8 @@
   "firstRunDataPurchases": "アプリ内でのプレミアムの購入",
   "firstRunDataDiagnosticsOn": "最初はオンになっています。設定でいつでもオフにできます。",
   "firstRunDataContinue": "続ける",
+  "firstRunDataTerms": "続けると、{terms}に同意したことになります",
+  "firstRunDataTermsLink": "利用規約",
   "security": "セキュリティ",
   "privacyDashboard": "プライバシーダッシュボード",
   "privacyDashboardSubtitle": "IPアドレスとその場所",
