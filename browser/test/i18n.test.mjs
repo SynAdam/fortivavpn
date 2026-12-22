@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { browserLanguage, cityName, formatBytes, LANGUAGES, NAMES, pickLanguage, resetText, t } from '../src/i18n.js';
-import { PLACES, STRINGS } from '../src/strings.gen.js';
-import { build, FROM_APP, places } from '../tool/strings.mjs';
+import { browserLanguage, cityName, formatBytes, formatDate, LANGUAGES, NAMES, pickLanguage, resetText, t } from '../src/i18n.js';
+import { PLACES, SITE, STRINGS } from '../src/strings.gen.js';
+import { SITE_BASE } from '../src/view.js';
+import { build, FROM_APP, places, site } from '../tool/strings.mjs';
 
 test('the extension has the app\'s 18 languages, each with every string', () => {
   assert.equal(LANGUAGES.length, 18);
@@ -76,4 +77,30 @@ test('a city reads as the app names it, and an unknown one as it arrived', () =>
   assert.equal(cityName('Atlantis', 'fa'), 'Atlantis');
   assert.equal(cityName('', 'fa'), '');
   assert.equal(t('fa', 'placeCityCountry', { city: 'A', country: 'B' }), 'A، B');
+});
+
+test('the website\'s languages are the app\'s table, read from site_links.dart', () => {
+  // The generated file is what the tool reads from the app's table today.
+  const read = site();
+  assert.deepEqual({ prefixes: read.prefixes, pages: read.pages }, SITE);
+  // The extension's one copy of the address is the app's.
+  assert.equal(read.base, SITE_BASE);
+  const dart = readFileSync(new URL('../../lib/utils/site_links.dart', import.meta.url), 'utf8');
+  const table = dart.match(/^const _sitePrefixes = \{\n([\s\S]*?)^\};$/m)[1];
+  assert.equal(Object.keys(SITE.prefixes).length, table.split('\n').filter((l) => l.trim()).length);
+  for (const [lang, prefix] of Object.entries(SITE.prefixes)) assert.ok(table.includes(`  '${lang}': '${prefix}',`), lang);
+  assert.equal(SITE.prefixes.ar, 'ar-ae');
+  assert.equal(SITE.prefixes.zh, 'zh-hans');
+  assert.equal('en' in SITE.prefixes, false);
+  assert.ok(SITE.pages.includes('/premium'));
+});
+
+test('a date reads as the app writes it', () => {
+  assert.equal(formatDate('2027-01-21T12:00:00Z', 'en'), 'Jan 21, 2027');
+  assert.equal(formatDate('2027-01-21T12:00:00Z', 'fa'), '۱ بهمن ۱۴۰۵');
+  assert.doesNotMatch(formatDate('2027-01-21T12:00:00Z', 'ar'), /[0-9]/);
+  assert.match(formatDate('2027-01-21T12:00:00Z', 'ur'), /۲۱/);
+  assert.equal(formatDate('', 'en'), '');
+  assert.equal(formatDate(null, 'en'), '');
+  assert.equal(formatDate('soon', 'en'), '');
 });

@@ -81,6 +81,18 @@ export function formatBytes(bytes, lang) {
   return localizeDigits(text, lang, true);
 }
 
+// formatDate is a day as the app writes it (appDate in
+// lib/utils/app_date.dart): the language's short date with the month's
+// name, on this computer's calendar, in the language's own digits. Persian
+// is on the Iranian calendar, as in the app. '' for no date.
+export function formatDate(when, lang) {
+  const at = Date.parse(when);
+  if (!Number.isFinite(at)) return '';
+  const locale = lang === 'fa' ? 'fa-u-ca-persian' : lang;
+  const text = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }).format(at);
+  return localizeDigits(text, lang);
+}
+
 // resetText is when the allowance resets, in the app's words; empty when
 // the backend did not say.
 export function resetText(resetsAt, lang, now = Date.now()) {

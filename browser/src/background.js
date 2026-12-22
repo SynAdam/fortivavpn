@@ -9,7 +9,7 @@
 // are added at the top level, so a browser that stopped the background
 // starts it again for them.
 
-import { API_BASE, Api } from './api.js';
+import { API_BASE, Api, onThisComputer } from './api.js';
 import { Controller, Status, TICK_MINUTES } from './core.js';
 import { PROBE_HOST, firefoxAnswer, pacScript, probePacScript } from './pac.js';
 import { browserLanguage } from './i18n.js';
@@ -285,11 +285,11 @@ async function shareTechnical() {
 
 // A backend on this computer, for tests and development, set with
 // chrome.storage.local.set({apiBase: "http://127.0.0.1:8080"}). Nothing
-// else is accepted, so the setting cannot send the extension's calls to
-// another host.
+// else is accepted (onThisComputer), so the setting cannot send the
+// extension's calls to another host.
 const api = new Api({ version: manifest.version });
 function useApiBase(value) {
-  api.base = typeof value === 'string' && /^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/.test(value) ? value : API_BASE;
+  api.base = onThisComputer(value) ? value : API_BASE;
 }
 store.get(['apiBase']).then((s) => useApiBase(s.apiBase));
 
@@ -366,6 +366,7 @@ ext.runtime.onMessage.addListener((msg, sender, respond) => {
     connect: () => controller.connect(),
     disconnect: () => controller.disconnect(),
     redeem: () => controller.redeem(msg.code || ''),
+    billing: () => controller.billing(),
     language: () => controller.setLanguage(msg.code || '').then(() => controller.snapshot()),
     location: () => controller.setLocation(typeof msg.label === 'string' ? msg.label : ''),
   }[msg && msg.type];

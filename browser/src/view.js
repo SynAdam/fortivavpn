@@ -1,8 +1,13 @@
 // What the popup shows, worked out from the background's snapshot, apart
 // from any page, so it is tested in Node: the shield's face, the names of
-// the locations, and the code field's rules.
+// the locations, the code field's rules, and Premium.
 
-import { cityName, t } from './i18n.js';
+import { cityName, formatDate, t } from './i18n.js';
+import { SITE } from './strings.gen.js';
+
+// The website. Its address is written here and nowhere else in the
+// extension.
+export const SITE_BASE = 'https://fortivavpn.com';
 
 // The shield's face, as the app's power button draws it
 // (lib/widgets/power_face.dart): dark eyes while off, a steel light that
@@ -103,6 +108,34 @@ export function cleanCode(text) {
 // codeReady says whether a code has enough letters and digits to send.
 export function codeReady(code) {
   return String(code || '').replace(/[^0-9A-Z]/gi, '').length >= SHORTEST_CODE;
+}
+
+// sitePage is the website's address of one of its pages in lang, as the
+// app's sitePage writes it (lib/utils/site_links.dart, read at build time
+// by tool/strings.mjs): a page the site has in every language opens under
+// the language's prefix, and English, a language the site lacks and any
+// other page open at the root. path starts with a slash. base is a website
+// on this computer, for tests.
+export function sitePage(path, lang, base = SITE_BASE) {
+  const prefix = SITE.pages.includes(path) && Object.hasOwn(SITE.prefixes, lang) ? SITE.prefixes[lang] : '';
+  return `${base}${prefix ? `/${prefix}` : ''}${path}`;
+}
+
+// buysOnWebsite says whether the code sheet offers "Buy on the website", as
+// the Windows and Mac apps do (BillingState.buysOnWebsite): the backend's
+// last answer about Premium says sales are on and it takes keys, because
+// the website sells a key that goes in this sheet. Never without an answer.
+export function buysOnWebsite(billing) {
+  return !!billing && billing.enabled === true && billing.codes === true;
+}
+
+// unlimitedLine is the allowance line of a browser with no limit. With
+// Premium on and its end in the last answer, it is the line of the app's
+// Premium card ("Unlimited data until {date}"); otherwise "Unlimited".
+export function unlimitedLine(billing, lang) {
+  const premium = billing && billing.premium;
+  const date = premium && premium.active === true ? formatDate(premium.until, lang) : '';
+  return date ? t(lang, 'premiumActiveUntil', { date }) : t(lang, 'quotaUnlimited');
 }
 
 // The share of the allowance left, from 0 to 100, for the bar.

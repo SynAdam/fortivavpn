@@ -20,7 +20,8 @@ let loaded = 0;
 // firefox starts a background with data in storage. Only the proxies in
 // alive carry a request; the others fail as a dead server does.
 // dataCollection is what the person allowed at install.
-async function firefox(data, { alive = [NEW.host], answer = { proxies: [NEW], quota: QUOTA, refresh_after_s: 3600 }, dataCollection = [] } = {}) {
+// billing is the backend's answer about Premium.
+async function firefox(data, { alive = [NEW.host], answer = { proxies: [NEW], quota: QUOTA, refresh_after_s: 3600 }, dataCollection = [], billing = {} } = {}) {
   // webrtc is the WebRTC policy the extension set, or null. registered
   // holds the bodies of the register calls.
   // events holds the session events the backend took.
@@ -86,6 +87,10 @@ async function firefox(data, { alive = [NEW.host], answer = { proxies: [NEW], qu
     if (way !== 'direct' && !alive.includes(way.split(',')[0])) throw new TypeError('NetworkError when attempting to fetch resource.');
     if (url === PROBE) return new Response(null, { status: 204 });
     if (url.endsWith('/configs/browser')) return Response.json(answer);
+    if (url.endsWith('/billing')) {
+      ff.billingAsks = (ff.billingAsks || []).concat({ method: init.method, headers: init.headers });
+      return Response.json(billing);
+    }
     return Response.json({});
   };
   // A new copy of the module for each test, as a background that starts.
@@ -267,4 +272,19 @@ test('Firefox: session events go only with the person\'s leave, through the prox
   await yes.send({ type: 'disconnect' });
   await yes.until(() => yes.events.length > 1);
   assert.deepEqual(yes.events.map((e) => e.type), ['connected', 'disconnected']);
+});
+
+test('Firefox: the popup asks about Premium through the background, once a minute at most', async () => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  const ff = await firefox(
+    { deviceId: id, registeredVersion: '2.3.0' },
+    { billing: { enabled: true, premium: { active: true, until: '2027-01-21T12:00:00Z', code: 'AAAA-BBBB-CCCC-DDDD' }, rails: { codes: true } } },
+  );
+  const snap = await ff.send({ type: 'billing' });
+  assert.deepEqual(snap.billing, { enabled: true, codes: true, premium: { active: true, until: '2027-01-21T12:00:00Z' } });
+  assert.deepEqual(ff.log, [`/api/v1/devices/${id}/billing via direct`]);
+  assert.equal(ff.billingAsks[0].method, 'GET');
+  assert.equal(ff.billingAsks[0].headers['X-App-Platform'], 'browser');
+  assert.equal((await ff.send({ type: 'billing' })).billing.codes, true);
+  assert.equal(ff.billingAsks.length, 1);
 });

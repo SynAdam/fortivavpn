@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { ApiError } from '../src/api.js';
-import { Controller, Status, arrange, locationsOf, namesOf, rotate, spread } from '../src/core.js';
+import { Controller, Status, arrange, billingOf, locationsOf, namesOf, rotate, spread } from '../src/core.js';
 
 const PASSWORD = '11111111-2222-3333-4444-555555555555';
 const PROXY = { server_id: 7, host: 'p.example.com', port: 8443, label: 'Germany', username: 'fortiva', password: PASSWORD };
@@ -44,6 +44,9 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     // answer the next calls get: an error to throw, or null to take them.
     batches: [],
     eventsAnswer: null,
+    // The answer to the Premium call: data, an error to throw, or a
+    // function that gives either.
+    billingAnswer: null,
   };
   w.env = {
     now: () => w.clock,
@@ -88,6 +91,12 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
         w.calls.push('events');
         if (w.eventsAnswer) throw w.eventsAnswer;
         w.batches.push({ id, events: structuredClone(events), sentAt });
+      },
+      async billing(id) {
+        w.calls.push('billing');
+        const a = typeof w.billingAnswer === 'function' ? await w.billingAnswer() : w.billingAnswer;
+        if (a instanceof Error) throw a;
+        return a;
       },
       async redeem(id, code) {
         w.calls.push('redeem');
@@ -1661,4 +1670,122 @@ test('a recovery the browser stopped in the middle is still part of the session'
   await w.controller.send();
   assert.equal(w.data.status, Status.ON);
   assert.deepEqual(sentEvents(w).map((e) => e.type), ['connected']);
+});
+
+// --- Premium and the website that sells it ------------------------------------
+
+// The backend's answer to GET devices/{id}/billing, with a made-up key.
+const BILLING = {
+  enabled: true,
+  premium: { active: true, until: '2027-01-21T12:00:00Z', plan: 'premium_monthly', source: 'voucher', auto_renewing: null, code: 'AAAA-BBBB-CCCC-DDDD' },
+  plans: [{ code: 'premium_monthly', days: 30 }],
+  rails: { google_play: true, crypto: false, telegram: false, codes: true, play_restore: true },
+  networks: [],
+  move_limit: 3,
+  move_window_days: 30,
+};
+const asked = (w) => w.calls.filter((c) => c === 'billing').length;
+
+test('the Premium answer keeps whether keys are sold and the day Premium ends, and never the key', async () => {
+  const w = world();
+  w.billingAnswer = BILLING;
+  await w.controller.refreshQuota();
+  const snap = await w.controller.billing();
+  assert.deepEqual(snap.billing, { enabled: true, codes: true, premium: { active: true, until: '2027-01-21T12:00:00Z' } });
+  assert.deepEqual(w.data.billing, snap.billing);
+  assert.doesNotMatch(JSON.stringify(w.data), /AAAA-BBBB/);
+  // Google Play is not a way this browser can pay.
+  assert.deepEqual(billingOf({ enabled: true, rails: { google_play: true } }), { enabled: true, codes: false, premium: { active: false, until: '' } });
+  assert.deepEqual(billingOf({ enabled: 'yes', rails: { codes: 1 }, premium: { active: true, until: 'soon' } }), { enabled: false, codes: false, premium: { active: true, until: '' } });
+  assert.equal(billingOf(null), null);
+  assert.equal(billingOf('enabled'), null);
+});
+
+test('Premium is asked about at most once a minute, and two popups at once make one call', async () => {
+  const w = world();
+  w.billingAnswer = BILLING;
+  await w.controller.refreshQuota();
+  await w.controller.billing();
+  await w.controller.billing();
+  w.clock += 59 * 1000;
+  assert.equal((await w.controller.billing()).billing.codes, true);
+  assert.equal(asked(w), 1);
+  w.clock += 2 * 1000;
+  w.billingAnswer = { ...BILLING, rails: { codes: false } };
+  assert.equal((await w.controller.billing()).billing.codes, false);
+  assert.equal(asked(w), 2);
+  w.clock += 61 * 1000;
+  await Promise.all([w.controller.billing(), w.controller.billing()]);
+  assert.equal(asked(w), 3);
+});
+
+test('a Premium call that fails leaves no answer, and the next one waits its minute too', async () => {
+  const w = world();
+  w.billingAnswer = BILLING;
+  await w.controller.refreshQuota();
+  assert.ok((await w.controller.billing()).billing);
+  for (const error of [new ApiError(0, 'network'), new ApiError(404, ''), new ApiError(429, 'rate_limited'), new ApiError(503, '')]) {
+    w.clock += 61 * 1000;
+    w.billingAnswer = BILLING;
+    assert.ok((await w.controller.billing()).billing);
+    w.clock += 61 * 1000;
+    w.billingAnswer = error;
+    assert.equal((await w.controller.billing()).billing, null, String(error.status));
+  }
+  w.clock += 30 * 1000;
+  w.billingAnswer = BILLING;
+  assert.equal((await w.controller.billing()).billing, null);
+  w.clock += 31 * 1000;
+  assert.ok((await w.controller.billing()).billing);
+});
+
+test('a browser with no device id yet asks nothing about Premium and makes no id', async () => {
+  const w = world();
+  w.billingAnswer = BILLING;
+  assert.equal((await w.controller.billing()).billing, null);
+  assert.deepEqual(w.calls, []);
+  assert.equal(w.data.deviceId, undefined);
+});
+
+test('a Premium call does not hold up a connect, nor a connect it', async () => {
+  const w = world();
+  await w.controller.refreshQuota();
+  const late = (what) => new Promise((_, no) => setTimeout(() => no(new Error(what)), 2000));
+  let answer;
+  w.billingAnswer = () => new Promise((r) => (answer = r));
+  const asking = w.controller.billing();
+  const snap = await Promise.race([w.controller.connect(), late('the connect waited for the Premium call')]);
+  assert.equal(snap.status, Status.ON);
+  answer(BILLING);
+  assert.equal((await asking).billing.codes, true);
+  // A connect whose check hangs does not hold up the Premium call.
+  await w.controller.disconnect();
+  let pass;
+  w.env.health = () => new Promise((r) => (pass = r));
+  const connecting = w.controller.connect();
+  w.clock += 61 * 1000;
+  w.billingAnswer = { ...BILLING, enabled: false };
+  assert.equal((await Promise.race([w.controller.billing(), late('the Premium call waited for the connect')])).billing.enabled, false);
+  while (!pass) await new Promise((r) => setTimeout(r, 1));
+  pass(true);
+  assert.equal((await connecting).status, Status.ON);
+  // Neither a connect nor a check asks about Premium.
+  assert.equal(asked(w), 2);
+});
+
+test('a key applied shows the day Premium ends at once, with no other call', async () => {
+  const w = world();
+  w.billingAnswer = { ...BILLING, premium: { active: false, until: null } };
+  await w.controller.refreshQuota();
+  await w.controller.billing();
+  w.env.api.redeem = async () => ({
+    kind: 'premium',
+    moved: false,
+    premium: { active: true, until: '2027-02-01T12:00:00Z', code: 'AAAA-BBBB-CCCC-DDDD' },
+    quota: { ...QUOTA, unlimited: true },
+  });
+  assert.equal((await w.controller.redeem('AAAA-BBBB-CCCC-DDDD')).ok, true);
+  assert.deepEqual(w.data.billing, { enabled: true, codes: true, premium: { active: true, until: '2027-02-01T12:00:00Z' } });
+  assert.doesNotMatch(JSON.stringify(w.data.billing), /AAAA/);
+  assert.equal(asked(w), 1);
 });

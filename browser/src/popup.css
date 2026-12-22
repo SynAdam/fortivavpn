@@ -383,6 +383,16 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .btn.primary:disabled { background: var(--surface-highest); color: var(--text-3); cursor: default; }
 .btn.quiet { background: transparent; color: var(--text-2); }
 .btn.quiet:hover { background: var(--surface-high); }
+/* Buy on the website: the width of the field, the hint under it. */
+.buy { display: flex; flex-direction: column; gap: 6px; }
+.buy .muted { font-size: 12px; line-height: 1.4; }
+.btn.outline {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%;
+  border: 1px solid var(--outline-variant); background: var(--surface-high); color: var(--text);
+}
+.btn.outline:hover { background: var(--surface-highest); }
+.btn .out { flex: none; width: 15px; height: 15px; }
+[dir="rtl"] .btn .out { transform: scaleX(-1); }
 /* While the code is sent: a spinner in place of the word. */
 .btn.busy { color: transparent !important; }
 .btn.busy::after {

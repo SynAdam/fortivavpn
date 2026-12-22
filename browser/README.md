@@ -2,8 +2,8 @@
 
 A browser extension for Chrome, Edge, Brave, Opera and Firefox. One button,
 the app's shield, connects the browser through Fortiva; the popup shows the
-location and the allowance, takes a Premium code and offers the app's 18
-languages. Only the browser's own
+location and the allowance, takes a Premium code, offers the website that
+sells one, and offers the app's 18 languages. Only the browser's own
 traffic goes through Fortiva. The Windows app covers every app on a PC.
 
 ## How it connects
@@ -129,11 +129,23 @@ off, only the check through one proxy, or the full rules. Firefox answers
 every request from it, so a background that the browser stopped and
 started again takes up the same rules.
 
-The extension makes three calls: `devices/register`, `configs/browser` and
-`devices/{id}/billing/redeem`. It makes a fourth, `devices/{id}/events`,
-only while the backend turns the session events on (below). It sends no
-other event, because the backend's alerts and dashboards read those rows as
-a phone's.
+The extension makes four calls: `devices/register`, `configs/browser`,
+`devices/{id}/billing` and `devices/{id}/billing/redeem`. It makes a fifth,
+`devices/{id}/events`, only while the backend turns the session events on
+(below). It sends no other event, because the backend's alerts and
+dashboards read those rows as a phone's.
+
+`GET devices/{id}/billing` is the call the app's Premium screen makes. The
+popup makes it after its refresh, at most once a minute, and it never waits
+in the queue a connect or a check waits in, nor they behind it (`billing` in
+`src/core.js`). A browser with no device id yet makes none. Of the answer
+the extension keeps three things in storage (`billing`, `billingOf`):
+whether Premium is on sale (`enabled`), whether the backend takes keys
+(`rails.codes`), and this browser's Premium (`premium.active` and
+`premium.until`). It does not keep the key itself or the plans. A call that
+fails leaves no answer, so the popup offers nothing it cannot stand behind.
+A key applied in the popup updates the kept Premium from the redeem answer,
+with no second call.
 
 ## Session events
 
@@ -224,6 +236,28 @@ spaces, up to 32, in capitals, with Persian and Arabic digits made Latin
 first answer is on its way, the location and the allowance show
 placeholders; when the backend cannot be reached, they are left out.
 
+Under the code field, the sheet offers "Buy on the website" with the app's
+hint under it ("Pay on our website to get a Premium key, then enter it
+here."), as the Premium screen of the Windows and Mac apps does since
+2026-12-17 (`StoreRules.buysOnWebsite` and `BillingState.buysOnWebsite` in
+the app). The website sells a key, which goes in the field above. The
+button shows only while the backend's last answer says Premium is on sale
+and it takes keys (`buysOnWebsite` in `src/view.js`). It is hidden while
+there is no answer, after a call that failed, and when either is false. The
+button opens the website's Premium page in a new tab
+(`tabs.create`, which needs no permission), in the popup's language. The
+site's prefix for each language is the app's table in
+`lib/utils/site_links.dart` (ar is `ar-ae`, fr is `fr-fr`, pt is `pt-br`,
+zh is `zh-hans`, English at the root), which `tool/strings.mjs` reads at
+build time, as it reads the city names. The website's address is written
+once in the extension: `SITE_BASE` in `src/view.js`.
+
+With Premium on, the allowance says what the app's Premium card says,
+"Unlimited data until {date}", with the date in the popup's language
+(`formatDate` in `src/i18n.js`, Persian on the Iranian calendar as in the
+app). When the answer names no end, or there is no answer, it says
+"Unlimited data".
+
 In Chrome, the note on private windows opens the browser's page for this
 extension (`chrome://extensions/?id=...`), where they are allowed. Firefox
 lets no extension open `about:addons`, so there the note only says where to
@@ -289,6 +323,10 @@ To Fortiva's backend:
   `Chrome 131`), the system (`Windows`, `macOS` and so on) and the
   language. Firefox sends these only with the person's leave (below).
 - A Premium key or gift code, when the person types one.
+- Nothing new when the popup asks about Premium (`devices/{id}/billing`):
+  the call carries only the device id and the headers every call carries.
+  "Buy on the website" sends nothing either: it opens the website's page in
+  a new tab, and the address names only the language.
 - The server of the location the person chose, with every call for the
   proxies while one is chosen (`picked_server_id`), so the backend keeps
   that location in the list. It is sent with or without the leave below.
@@ -372,6 +410,7 @@ chrome.storage.local.set({ apiBase: 'http://127.0.0.1:8080' })
 ```
 
 Only `http://127.0.0.1:<port>` and `http://localhost:<port>` are accepted.
+`siteBase` does the same for the website that "Buy on the website" opens.
 
 ## Tests
 
@@ -400,7 +439,12 @@ while the backend has not turned them on, that with them on a connect and a
 stop send the session's start and end, and the popup in Persian. While connecting, the button must offer to stop. Last,
 it clears the storage as for a new install and checks that the popup's
 first open shows the allowance and the location, with a placeholder while
-the answer is on its way, and turns nothing on. It needs Playwright and its Chromium (`npx playwright install
+the answer is on its way, and turns nothing on. Before that, it checks "Buy
+on the website": the code sheet has none while the backend's answer about
+Premium takes no keys, and has one once it does, and a click opens a tab at
+a fake website's Premium page, in English and in Persian (`/fa/premium`).
+With Premium, the allowance must say "Unlimited data until" the day it
+ends. It needs Playwright and its Chromium (`npx playwright install
 chromium`); `PLAYWRIGHT` and `CHROMIUM` point it at copies installed
 elsewhere, and `SCREENSHOTS=<dir>` keeps pictures of the popup.
 
@@ -427,20 +471,27 @@ where to get each, and none of them has to be installed for the whole
 system. It has passed on Firefox 140.0, the least version, on 149.0.2 and
 on 160.0.
 
+## What a browser cannot do
+
+These are the differences a browser itself forces. They are not on the list
+below, because nothing can be built for them.
+
+- It cannot run Xray or speak VLESS (see "How it connects").
+- It cannot buy through Google Play. Google Play hands a purchase only to
+  the copy of the app it installed on an Android device, so a Google Play
+  purchase does not reach the extension. The extension takes a key, and
+  "Buy on the website" leads to one, as on Windows and Mac.
+- Google Play's in-app rating card does not exist in a browser, so the
+  extension never asks for it and sends no rating asks.
+
 ## Not done yet
 
 What the app has and the extension does not, besides what a browser cannot
-do (it cannot run Xray or speak VLESS, see "How it connects", and Google
-Play's in-app rating card does not exist in a browser, so the extension
-never asks for it and sends no rating asks):
+do (above):
 
 - Invite codes: entering a friend's code, and the invite screen with the
   data a person's invites earn. The code sheet takes Premium keys and gift
   codes only (`/billing/redeem`).
-- Buying Premium. The extension takes a key bought elsewhere. A Google Play
-  purchase does not reach it, and that one is a limit of the platform:
-  Google Play hands a purchase only to the copy of the app it installed on
-  an Android device.
 - Blocking adult content, the app's switch in Settings. The proxy rules see
   the name of every site, so they can refuse one by answering with a proxy
   that leads nowhere (`pacScript`, `firefoxProxies`). It needs the list in

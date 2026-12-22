@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Api } from '../src/api.js';
+import { Api, ApiError, onThisComputer } from '../src/api.js';
 
 // An Api whose calls are kept, and answered with data.
 function api(data = { proxies: [], quota: {} }) {
@@ -44,4 +44,61 @@ test('session events go to the device\'s events, as sent through the proxies, wi
       body: { events: [{ type: 'connected' }], via_tunnel: true, sent_at: '2026-12-21T08:00:00.000Z' },
     },
   ]);
+});
+
+// An Api whose calls are kept whole, url and init, and answered by answer.
+function raw(answer = () => Response.json({}), timeoutMs = 10000) {
+  const sent = [];
+  const a = new Api({
+    version: '9.9.9',
+    base: 'http://127.0.0.1:1',
+    timeoutMs,
+    fetchImpl: async (url, init) => {
+      sent.push({ url, init });
+      return answer(init);
+    },
+  });
+  return { a, sent };
+}
+
+test('the Premium call is a GET with the headers every call carries, and no body', async () => {
+  const { a, sent } = raw(() => Response.json({ enabled: true, rails: { codes: true } }));
+  assert.deepEqual(await a.billing('made-up-id'), { enabled: true, rails: { codes: true } });
+  assert.equal(sent.length, 1);
+  const { url, init } = sent[0];
+  assert.equal(url, 'http://127.0.0.1:1/api/v1/devices/made-up-id/billing');
+  assert.equal(init.method, 'GET');
+  assert.deepEqual(init.headers, { Accept: 'application/json', 'X-App-Version': '9.9.9', 'X-App-Platform': 'browser' });
+  assert.equal('body' in init, false);
+  assert.equal(init.cache, 'no-store');
+  assert.equal(init.credentials, 'omit');
+  assert.ok(init.signal instanceof AbortSignal);
+  // A POST still says what its body is.
+  await a.redeem('made-up-id', 'K7QD');
+  assert.equal(sent[1].init.method, 'POST');
+  assert.equal(sent[1].init.headers['Content-Type'], 'application/json');
+  assert.equal(sent[1].init.headers['X-App-Platform'], 'browser');
+  assert.equal(sent[1].init.body, '{"code":"K7QD"}');
+});
+
+test('a GET that is refused, gets no answer or takes too long fails as a POST does', async () => {
+  const refused = raw(() => Response.json({ detail: { reason: 'rate_limited' } }, { status: 429 }));
+  await assert.rejects(refused.a.billing('made-up-id'), (e) => e instanceof ApiError && e.status === 429 && e.reason === 'rate_limited');
+  const missing = raw(() => new Response('not json', { status: 404 }));
+  await assert.rejects(missing.a.billing('made-up-id'), (e) => e instanceof ApiError && e.status === 404 && e.reason === '');
+  const none = raw(() => {
+    throw new TypeError('Failed to fetch');
+  });
+  await assert.rejects(none.a.billing('made-up-id'), (e) => e instanceof ApiError && e.status === 0 && e.reason === 'network');
+  // The call is given up after the timeout, as the app's is.
+  const slow = raw((init) => new Promise((_, no) => init.signal.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError')))), 20);
+  await assert.rejects(slow.a.billing('made-up-id'), (e) => e instanceof ApiError && e.status === 0);
+});
+
+test('only an address on this computer can stand in for the backend or the website', () => {
+  assert.equal(onThisComputer('http://127.0.0.1:8080'), true);
+  assert.equal(onThisComputer('http://localhost:5'), true);
+  for (const v of ['https://127.0.0.1:8080', 'http://127.0.0.1', 'http://192.0.2.1:80', 'http://localhost.example.com:80', 'http://127.0.0.1:80/x', '', null, 8080]) {
+    assert.equal(onThisComputer(v), false, String(v));
+  }
 });

@@ -50,6 +50,10 @@ const GAP_MS = 10 * 60 * 1000;
 const EVENTS_KEPT = 200;
 const EVENTS_PER_CALL = 50;
 
+// The least time between two asks for Premium and the ways to get it
+// (billing). The popup asks each time it opens.
+const BILLING_MS = 60 * 1000;
+
 // Whether the backend would refuse the same events again, as the app's
 // VpnEventReporter.refusedForGood says: any 4xx but 404 (not registered
 // yet), 408 and 429. Those, a 5xx and no answer keep the events.
@@ -203,6 +207,26 @@ export function outOfData(quota) {
   return quota.blocked === true || (!quota.unlimited && quota.limit_bytes > 0 && quota.remaining_bytes <= 0);
 }
 
+// premiumOf is this browser's Premium from a backend answer: whether it is
+// on, and the day it ends ('' when the answer names none).
+function premiumOf(p) {
+  const until = p && typeof p.until === 'string' && Number.isFinite(Date.parse(p.until)) ? p.until : '';
+  return { active: !!p && p.active === true, until };
+}
+
+// billingOf is what is kept of the backend's billing answer: whether
+// Premium is on sale here (enabled), whether the backend takes keys
+// (rails.codes), and this browser's Premium. The key itself
+// (premium.code) and the plans are not kept. null for no answer.
+export function billingOf(data) {
+  if (!data || typeof data !== 'object') return null;
+  return {
+    enabled: data.enabled === true,
+    codes: !!data.rails && data.rails.codes === true,
+    premium: premiumOf(data.premium),
+  };
+}
+
 // waitsForReset says whether a browser out of data has nothing to try
 // before its allowance resets: the quota says it is used up, and the reset
 // is still ahead.
@@ -230,6 +254,8 @@ export class Controller {
     // waiting events, one at a time (withQueue).
     this.sending = null;
     this.queueLock = Promise.resolve();
+    // The ask for Premium under way (billing).
+    this.asking = null;
   }
 
   get stopping() {
@@ -256,6 +282,7 @@ export class Controller {
       'deviceId', 'wanted', 'status', 'error', 'proxies', 'route', 'quota', 'fetchedAt',
       'refreshAfterS', 'registeredVersion', 'misses', 'lastTryAt', 'language',
       'chosenLocation', 'ordered', 'pickedServerId', 'pickWaits', 'pickAsking', 'otherPlaces',
+      'billing',
     ]);
   }
 
@@ -302,6 +329,8 @@ export class Controller {
       names,
       pickAsking: asking,
       pickWaits: waits,
+      // The last answer about Premium (billingOf), or null.
+      billing: s.billing || null,
     };
   }
 
@@ -795,6 +824,9 @@ export class Controller {
         return { ok: false, reason: e.reason || (e.status === 0 ? 'network' : ''), status: e.status || 0 };
       }
       const s = await this.read();
+      // The answer names this browser's Premium now, so the allowance line
+      // shows the day it ends without another ask.
+      if (s.billing && res && res.premium) await this.env.store.set({ billing: { ...s.billing, premium: premiumOf(res.premium) } });
       try {
         if (s.status === Status.ON) await this.refreshWhileOn(id);
         else await this.fetchConfigs(id);
@@ -804,6 +836,39 @@ export class Controller {
       await this.resumeIfData();
       return { ok: true, kind: res && res.kind || 'premium', moved: !!(res && res.moved) };
     });
+  }
+
+  // billing asks the backend about Premium (Api.billing), as the app's
+  // Premium screen does, for the popup's code sheet and allowance line,
+  // and keeps the answer (billingOf). It asks at most once a minute, and a
+  // call that fails leaves no answer. It returns the snapshot. It does not
+  // wait its turn behind a connect or a check (serial), nor they behind
+  // it: it changes nothing they read. A browser with no device id yet has
+  // nothing to ask about; the popup's refresh makes the id first.
+  billing() {
+    if (!this.asking) {
+      this.asking = this.askBilling()
+        .catch(() => {})
+        .finally(() => {
+          this.asking = null;
+        });
+    }
+    return this.asking.then(() => this.snapshot());
+  }
+
+  async askBilling() {
+    const { deviceId, billingAt } = await this.env.store.get(['deviceId', 'billingAt']);
+    if (typeof deviceId !== 'string' || !UUID_RE.test(deviceId)) return;
+    const now = this.now();
+    if (Number.isFinite(billingAt) && now >= billingAt && now - billingAt < BILLING_MS) return;
+    await this.env.store.set({ billingAt: now });
+    let billing = null;
+    try {
+      billing = billingOf(await this.env.api.billing(deviceId));
+    } catch {
+      // No answer: the popup offers nothing and shows no end day.
+    }
+    await this.env.store.set({ billing });
   }
 
   async setLanguage(code) {

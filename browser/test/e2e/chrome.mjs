@@ -3,7 +3,7 @@
 // HTTPS proxy asking for credentials and getting them, a page loaded
 // through the proxy that works while the first one answers 502, WebRTC kept
 // to the proxies, the tries after a failure, a location fetched by name, a
-// used-up allowance, and turning it off.
+// used-up allowance, turning it off, and Buy on the website.
 //
 //   node browser/build.mjs && node browser/test/e2e/chrome.mjs
 //
@@ -135,6 +135,11 @@ const backend = {
   delay: 0,
   // Whether its answers turn the session events on.
   sessionEvents: false,
+  // Its answer about Premium (GET devices/{id}/billing): sales on, and no
+  // keys taken until the test says so.
+  billing: { enabled: true, premium: { active: false, until: null }, rails: { google_play: true, codes: false } },
+  // Whether the browser has Premium: no limit on its allowance.
+  premium: false,
 };
 // The session events it took.
 const events = [];
@@ -153,6 +158,9 @@ const api = http.createServer((req, res) => {
       registers.push(data);
       return send({});
     }
+    if (req.method === 'GET' && /^\/api\/v1\/devices\/[0-9a-f-]{36}\/billing$/.test(req.url)) {
+      return send(backend.billing);
+    }
     if (req.url === `/api/v1/devices/${DEVICE}/events`) {
       events.push(...data.events);
       return send({ accepted: data.events.length });
@@ -170,7 +178,9 @@ const api = http.createServer((req, res) => {
       }
       return send({
         proxies: backend.proxies(),
-        quota: { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false },
+        quota: backend.premium
+          ? { unlimited: true, limit_bytes: 0, used_bytes: 0, remaining_bytes: 0, blocked: false }
+          : { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false },
         refresh_after_s: 3600,
         ...(backend.sessionEvents && { session_events: true }),
         ...backend.more(data),
@@ -182,6 +192,16 @@ const api = http.createServer((req, res) => {
 });
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const apiBase = `http://127.0.0.1:${api.address().port}`;
+
+// --- a fake website: the pages Buy on the website opens ---------------------------
+const sitePaths = [];
+const site = http.createServer((req, res) => {
+  sitePaths.push(req.url);
+  res.writeHead(200, { 'Content-Type': 'text/html' });
+  res.end('<!doctype html><title>Premium</title>');
+});
+await new Promise((r) => site.listen(0, '127.0.0.1', r));
+const siteBase = `http://127.0.0.1:${site.address().port}`;
 
 // --- the browser --------------------------------------------------------------
 const context = await chromium.launchPersistentContext(join(work, 'profile'), {
@@ -410,6 +430,64 @@ if (!(events[1].duration_seconds >= 2) || 'diag' in events[1]) fail(`the session
 backend.sessionEvents = false;
 backend.proxies = proxiesBefore;
 
+// Buy on the website, in the code sheet, as the Windows and Mac apps show
+// it. The popup asked about Premium when it opened, and the backend took no
+// keys, so the sheet has no button.
+const billingCalls = () => calls.filter((u) => u.endsWith('/billing')).length;
+if (!billingCalls()) fail(`the popup never asked about Premium: ${calls}`);
+await popup.click('#codeRow');
+await popup.waitForSelector('#codeSheet[open]');
+if (!(await popup.isHidden('#buy'))) fail('the code sheet offers Buy on the website while the backend takes no keys');
+await popup.click('#codeCancel');
+// Now the backend takes keys. The popup asks at most once a minute, so the
+// test forgets when it last asked, and opens the popup again.
+backend.billing = { ...backend.billing, rails: { google_play: true, codes: true } };
+await worker.evaluate((base) => chrome.storage.local.remove('billingAt').then(() => chrome.storage.local.set({ siteBase: base })), siteBase);
+const asksBefore = billingCalls();
+async function buyFrom(want) {
+  const shop = await context.newPage();
+  await shop.setViewportSize({ width: 360, height: 600 });
+  await shop.goto(`chrome-extension://${id}/popup.html`);
+  await shop.click('#codeRow');
+  try {
+    await shop.waitForSelector('#buy:not([hidden])', { timeout: 15000 });
+  } catch {
+    fail(`the code sheet never offered Buy on the website: billing ${JSON.stringify((await stored()).billing)}`);
+  }
+  const words = await shop.evaluate(() => [document.querySelector('#buyText').textContent, document.querySelector('#buyHint').textContent]);
+  if (shots) {
+    // After the sheet's rise.
+    await new Promise((r) => setTimeout(r, 400));
+    await shop.screenshot({ path: join(shots, `popup-buy-${want.lang}.png`), fullPage: true });
+  }
+  const [tab] = await Promise.all([context.waitForEvent('page', { timeout: 10000 }), shop.click('#buyButton')]);
+  await tab.waitForLoadState().catch(() => {});
+  if (tab.url() !== `${siteBase}${want.path}`) fail(`Buy on the website opened ${tab.url()}, not ${siteBase}${want.path}`);
+  if (!sitePaths.includes(want.path)) fail(`the website was asked for ${JSON.stringify(sitePaths)}, not ${want.path}`);
+  await tab.close();
+  if (!shop.isClosed()) await shop.close();
+  return words;
+}
+const [buyText, buyHint] = await buyFrom({ lang: 'en', path: '/premium' });
+if (buyText !== 'Buy on the website') fail(`the button says ${buyText}`);
+if (buyHint !== 'Pay on our website to get a Premium key, then enter it here.') fail(`the hint says ${buyHint}`);
+if (billingCalls() !== asksBefore + 1) fail(`the popup asked about Premium ${billingCalls() - asksBefore} times, not once`);
+
+// A browser with Premium: the allowance names the day it ends, as the app's
+// Premium card does.
+backend.premium = true;
+backend.billing = { ...backend.billing, premium: { active: true, until: '2027-01-21T12:00:00Z' } };
+await worker.evaluate(() => chrome.storage.local.remove('billingAt'));
+await popup.reload();
+try {
+  await popup.waitForFunction(() => document.querySelector('#quotaLine').textContent === 'Unlimited data until Jan 21, 2027', null, { timeout: 15000 });
+} catch {
+  fail(`with Premium, the allowance says ${await text('#quotaLine')}`);
+}
+if (shots) await popup.screenshot({ path: join(shots, 'popup-premium-en.png'), fullPage: true });
+backend.premium = false;
+backend.billing = { ...backend.billing, premium: { active: false, until: null } };
+
 // The popup in Persian: right to left, the app's words.
 await worker.evaluate(() => chrome.storage.local.set({ language: 'fa' }));
 await popup.reload();
@@ -417,6 +495,9 @@ await popup.waitForSelector('html[dir="rtl"]');
 const fa = await text('#status');
 if (shots) await popup.screenshot({ path: join(shots, 'popup-off-fa.png'), fullPage: true });
 if (fa !== 'وصل نیست' && !/[؀-ۿ]/.test(fa)) fail(`the Persian popup says ${fa}`);
+// The website's Persian page, from the app's table of the site's languages.
+const [buyFa] = await buyFrom({ lang: 'fa', path: '/fa/premium' });
+if (buyFa !== 'خرید از سایت') fail(`the Persian button says ${buyFa}`);
 
 // A new install: the popup's first open shows the allowance and the
 // location before any connect, and turns nothing on. Until 2026-11-16 it
@@ -446,5 +527,6 @@ good.server.close();
 bad.server.close();
 far.server.close();
 api.close();
-console.log(`passed: good proxy challenged ${good.challenged}, tunnels ${[...new Set(good.tunnels)].join(', ')}; 502 proxy saw ${bad.tunnels.join(', ')}; calls ${[...new Set(calls)].join(', ')}; session events ${events.map((e) => `${e.type}${e.duration_seconds === undefined ? '' : ` ${e.duration_seconds} s`}`).join(', ')}`);
+site.close();
+console.log(`passed: good proxy challenged ${good.challenged}, tunnels ${[...new Set(good.tunnels)].join(', ')}; 502 proxy saw ${bad.tunnels.join(', ')}; calls ${[...new Set(calls)].join(', ')}; session events ${events.map((e) => `${e.type}${e.duration_seconds === undefined ? '' : ` ${e.duration_seconds} s`}`).join(', ')}; website pages ${sitePaths.join(', ')}`);
 process.exit(0);

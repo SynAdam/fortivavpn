@@ -5,6 +5,15 @@
 
 export const API_BASE = 'https://api.fortivavpn.com';
 
+// onThisComputer says whether value is an address on this computer, as the
+// tests and development set in storage for the backend (apiBase,
+// background.js) and the website (siteBase, popup.js). Nothing else is
+// taken, so neither setting can send the extension's calls or the person
+// to another host.
+export function onThisComputer(value) {
+  return typeof value === 'string' && /^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/.test(value);
+}
+
 // The app gives one call 10 seconds (ApiConfig.timeout).
 const TIMEOUT_MS = 10000;
 
@@ -28,21 +37,31 @@ export class Api {
     this.timeoutMs = timeoutMs;
   }
 
-  async post(path, body) {
+  post(path, body) {
+    return this.call('POST', path, body);
+  }
+
+  get(path) {
+    return this.call('GET', path);
+  }
+
+  // call sends one request and returns the answer's JSON. A GET has no body
+  // and so no Content-Type.
+  async call(method, path, body) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
     let res;
     try {
       res = await this.fetch(this.base + path, {
-        method: 'POST',
+        method,
         headers: {
-          'Content-Type': 'application/json',
+          ...(body !== undefined && { 'Content-Type': 'application/json' }),
           Accept: 'application/json',
           // The headers every app call carries (ApiClient in the app).
           'X-App-Version': this.version,
           'X-App-Platform': 'browser',
         },
-        body: JSON.stringify(body),
+        ...(body !== undefined && { body: JSON.stringify(body) }),
         cache: 'no-store',
         credentials: 'omit',
         signal: ctrl.signal,
@@ -88,6 +107,13 @@ export class Api {
 
   redeem(deviceId, code) {
     return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/billing/redeem`, { code });
+  }
+
+  // Premium and the ways to get it, as the app's Premium screen asks
+  // (BillingState). The popup reads whether sales are on, whether the
+  // backend takes keys (rails.codes), and this browser's Premium.
+  billing(deviceId) {
+    return this.get(`/api/v1/devices/${encodeURIComponent(deviceId)}/billing`);
   }
 
   // A batch of session events, as the app sends its own. via_tunnel is

@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, labelParts, leftShare, placeName } from '../src/view.js';
+import {
+  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, labelParts, leftShare,
+  placeName, sitePage, unlimitedLine,
+} from '../src/view.js';
 
 const snap = (o) => ({ status: 'off', wanted: false, error: '', ...o });
 
@@ -94,4 +97,51 @@ test('the shield is drawn from the app\'s own pictures', () => {
     assert.ok(html.includes(`hero/${file}`) || css.includes(`hero/${file}`), file);
     assert.ok(build.includes(`'${file}'`), `build.mjs copies ${file}`);
   }
+});
+
+// What core.js keeps of the backend's answer about Premium (billingOf).
+const billing = (o = {}) => ({ enabled: true, codes: true, premium: { active: false, until: '' }, ...o });
+
+test('Buy on the website shows only while sales are on and keys are taken, as on the Windows and Mac apps', () => {
+  assert.equal(buysOnWebsite(billing()), true);
+  assert.equal(buysOnWebsite(billing({ codes: false })), false);
+  assert.equal(buysOnWebsite(billing({ enabled: false })), false);
+  assert.equal(buysOnWebsite(billing({ enabled: false, codes: false })), false);
+  // No answer, as when the call failed or was never made.
+  assert.equal(buysOnWebsite(null), false);
+  assert.equal(buysOnWebsite(undefined), false);
+  // Premium on does not hide it: a key bought on the site adds days.
+  assert.equal(buysOnWebsite(billing({ premium: { active: true, until: '2027-01-21T12:00:00Z' } })), true);
+});
+
+test('the website\'s Premium page opens in the popup\'s language, as the app opens it', () => {
+  assert.equal(SITE_BASE, 'https://fortivavpn.com');
+  assert.equal(sitePage('/premium', 'en'), 'https://fortivavpn.com/premium');
+  assert.equal(sitePage('/premium', 'fa'), 'https://fortivavpn.com/fa/premium');
+  // The site names these by region.
+  assert.equal(sitePage('/premium', 'ar'), 'https://fortivavpn.com/ar-ae/premium');
+  assert.equal(sitePage('/premium', 'pt'), 'https://fortivavpn.com/pt-br/premium');
+  assert.equal(sitePage('/premium', 'zh'), 'https://fortivavpn.com/zh-hans/premium');
+  assert.equal(sitePage('/premium', 'fr'), 'https://fortivavpn.com/fr-fr/premium');
+  // A language the site lacks gets the English page at the root.
+  assert.equal(sitePage('/premium', 'it'), 'https://fortivavpn.com/premium');
+  assert.equal(sitePage('/premium', 'constructor'), 'https://fortivavpn.com/premium');
+  // A page the site does not have in every language opens in English.
+  assert.equal(sitePage('/download', 'fa'), 'https://fortivavpn.com/download');
+  // A test's website on this computer.
+  assert.equal(sitePage('/premium', 'fa', 'http://127.0.0.1:4000'), 'http://127.0.0.1:4000/fa/premium');
+});
+
+test('with Premium, the allowance names the day it ends, as the app\'s Premium card does', () => {
+  const until = '2027-01-21T12:00:00Z';
+  const on = billing({ premium: { active: true, until } });
+  assert.equal(unlimitedLine(on, 'en'), 'Unlimited data until Jan 21, 2027');
+  // Persian on the Iranian calendar, with Persian digits: 1 Bahman 1405.
+  assert.equal(unlimitedLine(on, 'fa'), 'حجم نامحدود تا ۱ بهمن ۱۴۰۵');
+  assert.match(unlimitedLine(on, 'ar'), /^بيانات غير محدودة حتى ٢١ .+ ٢٠٢٧$/);
+  assert.equal(unlimitedLine(on, 'de'), 'Unbegrenztes Datenvolumen bis 21. Jan. 2027');
+  // Without an end, with Premium off, or with no answer: Unlimited.
+  assert.equal(unlimitedLine(billing({ premium: { active: true, until: '' } }), 'en'), 'Unlimited data');
+  assert.equal(unlimitedLine(billing({ premium: { active: false, until } }), 'en'), 'Unlimited data');
+  assert.equal(unlimitedLine(null, 'en'), 'Unlimited data');
 });

@@ -1,5 +1,6 @@
 // Writes browser/src/strings.gen.js: every string the extension shows, in
-// the app's 18 languages, and the app's city names.
+// the app's 18 languages, the app's city names, and the website's
+// language prefixes.
 //
 //   node browser/tool/strings.mjs
 //
@@ -11,6 +12,10 @@
 //
 // The city names are the app's table, read from lib/data/place_names.dart,
 // so a place reads the same in the popup as on the app's home card.
+//
+// The website's prefix for each language, and the pages it has in every
+// language, are the app's table in lib/utils/site_links.dart, so "Buy on
+// the website" opens the page the Windows and Mac apps open.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -38,6 +43,7 @@ export const FROM_APP = [
   'redeemNetwork', 'redeemFailed', 'redeemPromoNoAmount', 'premiumNowOn',
   'redeemSubtitle', 'redeemCancel', 'myServersMoved', 'settings', 'close',
   'placeCityCountry', 'myServersPlaceUnavailable', 'myServersRetry',
+  'premiumBuyOnWebsite', 'premiumBuyOnWebsiteHint', 'premiumActiveUntil',
 ];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
@@ -101,17 +107,48 @@ export function places() {
   return out;
 }
 
+// site reads the app's website table (lib/utils/site_links.dart): the
+// address, the prefix of each language (_sitePrefixes) and the pages the
+// site has in every language (_pagesInEveryLanguage). The file is in dart
+// format's shape, one language a line, and this refuses a file it cannot
+// read whole: a line of the table it did not take, a language the app does
+// not have, or no address.
+export function site() {
+  const dart = readFileSync(join(root, 'lib', 'utils', 'site_links.dart'), 'utf8');
+  const problems = [];
+  const table = dart.match(/^const _sitePrefixes = \{\n([\s\S]*?)^\};$/m);
+  const lines = table ? table[1].split('\n').filter((l) => l.trim()) : [];
+  const prefixes = {};
+  for (const line of lines) {
+    const m = /^  '([a-z]{2})': '([a-z]{2}(?:-[a-z]+)?)',$/.exec(line);
+    if (!m) problems.push(`a line of _sitePrefixes not read: ${line.trim()}`);
+    else if (!LANGUAGES.includes(m[1])) problems.push(`${m[1]} is not a language of the app`);
+    else prefixes[m[1]] = m[2];
+  }
+  if (!Object.keys(prefixes).length) problems.push('no _sitePrefixes table');
+  const set = dart.match(/^const _pagesInEveryLanguage = \{([^}]*)\};$/m);
+  const pages = set ? [...set[1].matchAll(/'(\/[^']*)'/g)].map((m) => m[1]) : [];
+  if (!pages.length) problems.push('no _pagesInEveryLanguage');
+  const base = dart.match(/Uri\.parse\(\s*'(https:\/\/[a-z0-9.-]+)\$\{prefix/);
+  if (!base) problems.push('no address in sitePage');
+  if (problems.length) throw new Error('site:\n  ' + problems.join('\n  '));
+  return { base: base[1], prefixes, pages };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const strings = build();
   const cities = places();
+  const { prefixes, pages } = site();
   const body =
-    '// Written by browser/tool/strings.mjs from lib/l10n, browser/messages\n' +
-    '// and lib/data/place_names.dart. Do not edit; run the tool.\n' +
+    '// Written by browser/tool/strings.mjs from lib/l10n, browser/messages,\n' +
+    '// lib/data/place_names.dart and lib/utils/site_links.dart. Do not edit;\n' +
+    '// run the tool.\n' +
     `export const STRINGS = ${JSON.stringify(strings, null, 1)};\n` +
-    `export const PLACES = ${JSON.stringify(cities, null, 1)};\n`;
+    `export const PLACES = ${JSON.stringify(cities, null, 1)};\n` +
+    `export const SITE = ${JSON.stringify({ prefixes, pages }, null, 1)};\n`;
   writeFileSync(join(browser, 'src', 'strings.gen.js'), body);
   console.log(
     `strings: ${Object.keys(strings.en).length} strings in ${LANGUAGES.length} languages, ` +
-      `${Object.keys(cities).length} cities`,
+      `${Object.keys(cities).length} cities, ${Object.keys(prefixes).length} site languages`,
   );
 }

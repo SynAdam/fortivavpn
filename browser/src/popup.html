@@ -108,6 +108,16 @@
       <p id="codeSubtitle" class="muted"></p>
       <input id="code" type="text" dir="ltr" spellcheck="false" autocapitalize="characters" autocomplete="off" maxlength="40" aria-describedby="codeResult">
       <p id="codeResult" class="result" hidden></p>
+      <!-- The website sells a key for this field, as the Windows and Mac
+           apps say. Only while the backend's last answer says sales are on
+           and it takes keys (buysOnWebsite in view.js). -->
+      <div id="buy" class="buy" hidden>
+        <button id="buyButton" class="btn outline" type="button">
+          <span id="buyText"></span>
+          <svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+        </button>
+        <p id="buyHint" class="muted"></p>
+      </div>
       <div class="actions">
         <button id="codeCancel" class="btn quiet" type="button" data-close></button>
         <button id="codeApply" class="btn primary" type="submit" disabled></button>

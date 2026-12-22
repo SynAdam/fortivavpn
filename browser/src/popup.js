@@ -1,10 +1,14 @@
 // The popup: the shield that connects, what the extension is doing, the
-// location, the allowance, a Premium code and the language. Everything it
-// shows comes from the background (core.js snapshot), and every number
-// from the backend.
+// location, the allowance, a Premium code, the website that sells one, and
+// the language. Everything it shows comes from the background (core.js
+// snapshot), and every number from the backend.
 
+import { onThisComputer } from './api.js';
 import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from './i18n.js';
-import { cleanCode, clickConnects, codeReady, faceOf, flagOf, labelParts, leftShare, placeName } from './view.js';
+import {
+  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, labelParts, leftShare,
+  placeName, sitePage, unlimitedLine,
+} from './view.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
 const firefox = typeof globalThis.browser !== 'undefined' && typeof browser.runtime.getBrowserInfo === 'function';
@@ -202,7 +206,8 @@ function render(snap) {
   message.dataset.tone = face === 'waiting' ? 'warning' : face === 'failed' || face === 'spent' ? 'error' : '';
 
   renderPlaces(snap, face);
-  renderQuota(snap.quota);
+  renderQuota(snap.quota, snap.billing);
+  renderBuy(snap.billing);
 
   $('codeRowTitle').textContent = t(lang, 'redeemTitle');
   $('codeRowSub').textContent = t(lang, 'redeemSubtitle');
@@ -239,7 +244,7 @@ function show(snap) {
   render(snap);
 }
 
-function renderQuota(q) {
+function renderQuota(q, billing) {
   const box = $('quota');
   const line = $('quotaLine');
   const reset = $('quotaReset');
@@ -256,7 +261,7 @@ function renderQuota(q) {
   }
   box.hidden = false;
   if (q.unlimited) {
-    line.textContent = t(lang, 'quotaUnlimited');
+    line.textContent = unlimitedLine(billing, lang);
     reset.textContent = '';
     bar.hidden = true;
     return;
@@ -271,6 +276,15 @@ function renderQuota(q) {
   reset.textContent = resetText(q.resets_at, lang);
   bar.hidden = !(q.limit_bytes > 0);
   $('barFill').style.width = `${leftShare(q)}%`;
+}
+
+// "Buy on the website" in the code sheet, with its hint, while the
+// backend's last answer about Premium says the website sells keys
+// (buysOnWebsite). Hidden with no answer.
+function renderBuy(billing) {
+  $('buy').hidden = !buysOnWebsite(billing);
+  $('buyText').textContent = t(lang, 'premiumBuyOnWebsite');
+  $('buyHint').textContent = t(lang, 'premiumBuyOnWebsiteHint');
 }
 
 // The location row: what the browser connects to, and the way to choose.
@@ -507,6 +521,26 @@ $('codeForm').addEventListener('submit', async (ev) => {
   show(await send('state'));
 });
 
+// The website's Premium page in the popup's language, in a new tab, as the
+// Windows and Mac apps open it. It sells a key for the field above. A test
+// sets siteBase in storage to a website on this computer; nothing else is
+// taken (onThisComputer).
+$('buyButton').addEventListener('click', async () => {
+  let base = SITE_BASE;
+  try {
+    const { siteBase } = await ext.storage.local.get(['siteBase']);
+    if (onThisComputer(siteBase)) base = siteBase;
+  } catch {
+    // The website itself.
+  }
+  try {
+    await ext.tabs.create({ url: sitePage('/premium', lang, base) });
+    window.close();
+  } catch {
+    // Nothing opened, and the sheet stays.
+  }
+});
+
 // --- the rest -----------------------------------------------------------------------
 
 $('private').addEventListener('click', async () => {
@@ -525,7 +559,7 @@ $('languageSelect').addEventListener('change', async (ev) => {
 // The background can change the state while the popup is open, after a
 // check or when the allowance runs out.
 ext.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && ('status' in changes || 'quota' in changes || 'proxies' in changes)) send('state').then(show);
+  if (area === 'local' && ('status' in changes || 'quota' in changes || 'proxies' in changes || 'billing' in changes)) send('state').then(show);
 });
 
 try {
@@ -538,3 +572,7 @@ const fresh = await send('refresh');
 loading = false;
 if (fresh.status) show(fresh);
 else if (last) render(last);
+// Premium and the ways to get it, after the refresh, which makes the
+// device id on a new install. The background asks at most once a minute.
+const priced = await send('billing');
+if (priced.status) show(priced);
