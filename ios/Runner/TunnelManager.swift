@@ -52,9 +52,13 @@ struct StatusTracker {
             if connected { return nil }
             return emit("connecting")
         case .connected:
+            // Connected after down ends a stop the app made before. A
+            // repeat of connected while up does not: a manager object the
+            // app's own stop loads can post it, and the stop still waits
+            // for its down. A new start of the app clears it in beginStart.
+            if !connected { userStop = false }
             connected = true
             startSince = nil
-            userStop = false
             return emit("connected")
         case .reasserting:
             return nil
@@ -747,9 +751,10 @@ enum OnDemand {
     /// The event of a new status while the app runs, or nil. `record` is
     /// state.json when the tunnel went down; `appStart` says a start the app
     /// made waits to connect; `appStopping` that the app is stopping the
-    /// tunnel itself; `wasUp` that the tunnel was up.
+    /// tunnel itself; `wasUp` that the tunnel was up; `newStart` the start
+    /// the down can end, nil when this run saw none (newStart(startSince:)).
     static func event(for status: NEVPNStatus, record: TunnelRecord?, appStart: Bool, appStopping: Bool,
-                      wasUp: Bool) -> Event? {
+                      wasUp: Bool, newStart: NewStart?) -> Event? {
         switch status {
         case .connected:
             return appStart ? .appStartConnected : nil
@@ -758,11 +763,60 @@ enum OnDemand {
             if let record = record, record.state == TunnelRecord.State.stopped, let code = record.stopCode {
                 return .stoppedOutsideApp(code: code)
             }
-            if !wasUp { return appStart ? nil : .outsideStartFailed }
-            return .endedWithoutStop
+            if wasUp { return .endedWithoutStop }
+            if appStart { return nil }
+            switch newStart {
+            case nil:
+                // A down with no start since repeats a down the app knows,
+                // so it is no failed start.
+                return nil
+            case .endedWithoutStop?:
+                // That start connected while the app did not see it, so it
+                // is the tunnel Connect On Demand brings back.
+                return .endedWithoutStop
+            case .notUp?:
+                return .outsideStartFailed
+            }
         default:
             return nil
         }
+    }
+
+    /// A start a down can end that the tracker never saw up
+    /// (newStart(startSince:)).
+    enum NewStart: Equatable {
+        /// State.json does not say it was up: it failed, or it ended before
+        /// the extension wrote its record. The down is a failed start.
+        case notUp
+        /// Its record says it was up and ended with no stop
+        /// (TunnelRecord.endedWithoutStop): iOS ended it, or it crashed.
+        case endedWithoutStop
+    }
+
+    /// The start a down can end, which this run saw and which has not ended
+    /// yet, or nil: the tracker took a "connecting" since the tunnel was
+    /// last down (`startSince`), or state.json holds a start newer than
+    /// every record this run has read (`newestRead`). Without one, a down
+    /// only repeats what the app knows. iOS posts the status of every
+    /// manager object the app loads, the one it holds too: the object the
+    /// launch holds posts the down of a tunnel iOS ended while the app was
+    /// away, and after a drop the held object can post the same down that
+    /// another object's post already reported. Read as a failed start, such
+    /// a down turned Connect On Demand off, and the tunnel iOS ended never
+    /// came back.
+    ///
+    /// The start's own record tells whether it was up. With `startSince`,
+    /// that is a record dated from the start on, as failedStart reads it: an
+    /// older one says nothing of this start, which can end before the
+    /// extension writes any. Without it, the newer record is the start's.
+    static func newStart(startSince: Int64?, record: TunnelRecord?, newestRead: Int64?) -> NewStart? {
+        if let since = startSince {
+            guard let record = record, record.startId >= since - StatusTracker.recordSlackMs else { return .notUp }
+            return record.endedWithoutStop ? .endedWithoutStop : .notUp
+        }
+        guard let record = record else { return nil }
+        if let newest = newestRead, record.startId <= newest { return nil }
+        return record.endedWithoutStop ? .endedWithoutStop : .notUp
     }
 
     /// Whether a start the app made still waits to connect after `status`.
@@ -1261,6 +1315,9 @@ final class TunnelManager: TunnelControlling {
     /// The facts of the last start of the app that failed, until Dart takes
     /// them or the next connect begins (takeStartFailure).
     private var startFailure: [String: Any]?
+    /// The newest start id of the records this run has read, at launch and
+    /// at each status change (OnDemand.newStart).
+    private var newestStartId: Int64?
     /// Connect On Demand in iOS's saved configuration when the app learned
     /// of the last end, read before any save of the app's since: the end's
     /// on_demand fact. Nil when there was none to read.
@@ -1311,6 +1368,7 @@ final class TunnelManager: TunnelControlling {
             let status = ours.map { self.system.status(of: $0) } ?? .invalid
             self.status = status
             let record = self.system.readRecord()
+            self.noteRead(record)
             let boot = BootTime.ms()
             // Read before a connect can start a new record.
             self.flow.noteLaunch(status: status, record: record, bootMs: boot)
@@ -1424,7 +1482,10 @@ final class TunnelManager: TunnelControlling {
     ///
     /// A restart after a stop for an internal error that iOS ended once it
     /// was seen turns Connect On Demand off, as any failed start from
-    /// outside the app does, so iOS does not try that start again.
+    /// outside the app does, so iOS does not try that start again. A down
+    /// with no start since, from any object, is no failed start, and
+    /// neither is the end of a start whose record says it was up
+    /// (OnDemand.newStart).
     func apply(_ status: NEVPNStatus, from source: ObjectIdentifier? = nil) {
         let down = status == .disconnected || status == .invalid
         switch startWatch.verdict(status, from: source) {
@@ -1481,12 +1542,17 @@ final class TunnelManager: TunnelControlling {
         let appStart = appStartWaits
         // When the start that this change may fail was made.
         let since = flow.tracker.startSince
+        // The start this down can end: asked before this record counts as
+        // read.
+        let newStart = OnDemand.newStart(startSince: since, record: record, newestRead: newestStartId)
+        noteRead(record)
         // Before any save this change queues.
         if flow.tracker.isDrop(status) { readOnDemandAtEnd() }
         let outcome = restart.changed(to: status)
         let event = InternalStopRestart.event(OnDemand.event(
             for: status, record: down ? record : nil, appStart: appStartWaits,
-            appStopping: flow.tracker.userStop || flow.tracker.restarting, wasUp: flow.tracker.connected
+            appStopping: flow.tracker.userStop || flow.tracker.restarting, wasUp: flow.tracker.connected,
+            newStart: newStart
         ), after: outcome)
         if outcome == .connected {
             os_log("restart connected", log: log, type: .default)
@@ -1548,6 +1614,12 @@ final class TunnelManager: TunnelControlling {
             return false
         }
         return ![.disconnected, .invalid].contains(system.status(of: held))
+    }
+
+    /// Raises newestStartId to the start id of `record`.
+    private func noteRead(_ record: TunnelRecord?) {
+        guard let record = record else { return }
+        newestStartId = max(newestStartId ?? record.startId, record.startId)
     }
 
     private func checkStartLater() {

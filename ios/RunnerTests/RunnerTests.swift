@@ -485,6 +485,27 @@ final class StatusTests: XCTestCase {
         XCTAssertEqual(tracker.line(for: .disconnected, record: old, now: now), "failed:session:ended")
     }
 
+    /// A repeat of connected while up, as from a manager object the app's
+    /// own stop loads, leaves that stop as it is: its down is the stop and
+    /// no drop. Connected after down still ends an earlier stop.
+    func testARepeatedConnectedKeepsTheAppsStop() {
+        var tracker = StatusTracker()
+        _ = tracker.line(for: .connected, record: nil, now: now)
+        tracker.userStop = true
+        XCTAssertNil(tracker.line(for: .connected, record: nil, now: now))
+        XCTAssertTrue(tracker.userStop)
+        XCTAssertFalse(tracker.isDrop(.disconnected))
+        XCTAssertEqual(tracker.line(for: .disconnected, record: record("running"), now: now), "disconnected")
+
+        // The app's stop found the tunnel down, and a start from Settings
+        // connected later: that tunnel's end is a drop.
+        var later = StatusTracker()
+        later.userStop = true
+        XCTAssertEqual(later.line(for: .connected, record: nil, now: now), "connected")
+        XCTAssertFalse(later.userStop)
+        XCTAssertTrue(later.isDrop(.disconnected))
+    }
+
     func testARestartIsNotNews() {
         var tracker = StatusTracker()
         _ = tracker.line(for: .connected, record: nil, now: now)
@@ -810,8 +831,8 @@ final class StatusTests: XCTestCase {
 /// Connect On Demand (OnDemand): on while the person wants Fortiva on, so a
 /// tunnel iOS ended comes back, and off for every stop on purpose.
 final class OnDemandTests: XCTestCase {
-    func record(_ state: String, stopCode: Int? = nil) -> TunnelRecord {
-        var record = TunnelRecord(startId: 1_700_000_000_000, state: state)
+    func record(_ state: String, startId: Int64 = 1_700_000_000_000, stopCode: Int? = nil) -> TunnelRecord {
+        var record = TunnelRecord(startId: startId, state: state)
         record.stopCode = stopCode
         if let code = stopCode { record.stopReason = StopReason.word(rawValue: code) }
         return record
@@ -819,12 +840,14 @@ final class OnDemandTests: XCTestCase {
 
     func testOnlyAStartTheAppMadeTurnsItOn() {
         XCTAssertEqual(OnDemand.wanted(after: .appStartConnected), true)
-        XCTAssertEqual(OnDemand.event(for: .connected, record: nil, appStart: true, appStopping: false, wasUp: false),
-                       .appStartConnected)
+        XCTAssertEqual(OnDemand.event(for: .connected, record: nil, appStart: true, appStopping: false, wasUp: false,
+                                      newStart: .notUp), .appStartConnected)
         // A start iOS made on demand, or the person in Settings: left as it is.
-        XCTAssertNil(OnDemand.event(for: .connected, record: nil, appStart: false, appStopping: false, wasUp: false))
+        XCTAssertNil(OnDemand.event(for: .connected, record: nil, appStart: false, appStopping: false, wasUp: false,
+                                    newStart: .notUp))
         for status in [NEVPNStatus.connecting, .reasserting, .disconnecting] {
-            XCTAssertNil(OnDemand.event(for: status, record: nil, appStart: true, appStopping: false, wasUp: true))
+            XCTAssertNil(OnDemand.event(for: status, record: nil, appStart: true, appStopping: false, wasUp: true,
+                                        newStart: .notUp))
         }
     }
 
@@ -910,7 +933,7 @@ final class OnDemandTests: XCTestCase {
         // The status changes of the app's own stop decide nothing more.
         let stopped = record("stopped", stopCode: 1)
         XCTAssertNil(OnDemand.event(for: .disconnected, record: stopped, appStart: false, appStopping: true,
-                                    wasUp: true))
+                                    wasUp: true, newStart: .notUp))
     }
 
     /// The person turned the VPN off in Settings (iOS's userInitiated, 1),
@@ -918,7 +941,7 @@ final class OnDemandTests: XCTestCase {
     func testTheSwitchInSettingsTurnsItOff() {
         let settings = record("stopped", stopCode: 1)
         let event = OnDemand.event(for: .disconnected, record: settings, appStart: false, appStopping: false,
-                                   wasUp: true)
+                                   wasUp: true, newStart: nil)
         XCTAssertEqual(event, .stoppedOutsideApp(code: 1))
         XCTAssertEqual(OnDemand.wanted(after: .stoppedOutsideApp(code: 1)), false)
         XCTAssertEqual(OnDemand.launchEvent(status: .disconnected, record: settings, enabled: true),
@@ -941,9 +964,9 @@ final class OnDemandTests: XCTestCase {
     /// a lost network or any stop iOS makes for its own reasons.
     func testAnEndIOSMadeLeavesItOn() {
         XCTAssertEqual(OnDemand.event(for: .disconnected, record: record("running"), appStart: false,
-                                      appStopping: false, wasUp: true), .endedWithoutStop)
-        XCTAssertEqual(OnDemand.event(for: .invalid, record: nil, appStart: false, appStopping: false, wasUp: true),
-                       .endedWithoutStop)
+                                      appStopping: false, wasUp: true, newStart: nil), .endedWithoutStop)
+        XCTAssertEqual(OnDemand.event(for: .invalid, record: nil, appStart: false, appStopping: false, wasUp: true,
+                                      newStart: nil), .endedWithoutStop)
         XCTAssertNil(OnDemand.wanted(after: .endedWithoutStop))
         for code in [0, 2, 3, 4, 6, 7, 8, 14, 15, 16, 17] {
             XCTAssertNil(OnDemand.wanted(after: .stoppedOutsideApp(code: code)), "\(code)")
@@ -960,11 +983,89 @@ final class OnDemandTests: XCTestCase {
     func testAFailedStartFromOutsideTheAppTurnsItOff() {
         let failed = record("failed")
         XCTAssertEqual(OnDemand.event(for: .disconnected, record: failed, appStart: false, appStopping: false,
-                                      wasUp: false), .outsideStartFailed)
+                                      wasUp: false, newStart: .notUp), .outsideStartFailed)
         XCTAssertEqual(OnDemand.wanted(after: .outsideStartFailed), false)
         XCTAssertNil(OnDemand.event(for: .disconnected, record: failed, appStart: true, appStopping: false,
-                                    wasUp: false))
+                                    wasUp: false, newStart: .notUp))
         XCTAssertEqual(OnDemand.launchEvent(status: .invalid, record: failed, enabled: true), .outsideStartFailed)
+    }
+
+    /// A down with no start since repeats a down the app knows, as the
+    /// launch's own manager object posts it after iOS ended the tunnel: no
+    /// failed start, so Connect On Demand stays on and brings that tunnel
+    /// back.
+    func testADownWithNoStartSinceIsNoFailedStart() {
+        for record in [record("running"), record("failed"), nil] as [TunnelRecord?] {
+            for status in [NEVPNStatus.disconnected, .invalid] {
+                XCTAssertNil(OnDemand.event(for: status, record: record, appStart: false, appStopping: false,
+                                            wasUp: false, newStart: nil), record?.state ?? "no record")
+            }
+        }
+    }
+
+    /// A start this run saw: a "connecting" the tracker took, or state.json
+    /// holding a start newer than every record read so far. Nothing else.
+    func testANewStartIsOneThisRunSaw() {
+        let read: Int64 = 1_700_000_000_000
+        XCTAssertEqual(OnDemand.newStart(startSince: read + 5, record: nil, newestRead: read), .notUp,
+                       "connecting taken")
+        XCTAssertEqual(OnDemand.newStart(startSince: 0, record: nil, newestRead: nil), .notUp, "connecting at launch")
+        XCTAssertEqual(OnDemand.newStart(startSince: nil, record: TunnelRecord(startId: read + 1, state: "failed"),
+                                         newestRead: read), .notUp, "a newer record")
+        XCTAssertEqual(OnDemand.newStart(startSince: nil, record: TunnelRecord(startId: read, state: "failed"),
+                                         newestRead: nil), .notUp, "a record where the launch found none")
+        XCTAssertNil(OnDemand.newStart(startSince: nil, record: TunnelRecord(startId: read, state: "running"),
+                                       newestRead: read), "the record read already")
+        XCTAssertNil(OnDemand.newStart(startSince: nil, record: TunnelRecord(startId: read - 1, state: "failed"),
+                                       newestRead: read), "an older record")
+        XCTAssertNil(OnDemand.newStart(startSince: nil, record: nil, newestRead: read), "no record")
+        XCTAssertNil(OnDemand.newStart(startSince: nil, record: nil, newestRead: nil), "no record ever")
+    }
+
+    /// A new start whose own record says running with no stop was up: it
+    /// connected while the app did not see it. Any other record of it, or a
+    /// record older than the start the tracker took, says it never was up.
+    func testANewStartWhoseRecordSaysRunningWasUp() {
+        let read: Int64 = 1_700_000_000_000
+        for state in ["starting", "failed"] {
+            XCTAssertEqual(OnDemand.newStart(startSince: nil, record: TunnelRecord(startId: read + 1, state: state),
+                                             newestRead: read), .notUp, "a newer record, \(state)")
+        }
+        XCTAssertEqual(OnDemand.newStart(startSince: nil, record: record("running", startId: read + 1),
+                                         newestRead: read), .endedWithoutStop, "a newer record, running")
+        XCTAssertEqual(OnDemand.newStart(startSince: nil, record: record("running", startId: read),
+                                         newestRead: nil), .endedWithoutStop, "where the launch found none")
+        XCTAssertEqual(OnDemand.newStart(startSince: nil, record: record("running", startId: read + 1, stopCode: 1),
+                                         newestRead: read), .notUp, "running, with a stop code")
+        // Connecting taken: the start's own record, dated from it on.
+        let since = read + 60_000
+        XCTAssertEqual(OnDemand.newStart(startSince: since, record: record("running", startId: since + 5),
+                                         newestRead: read), .endedWithoutStop, "the start's record")
+        XCTAssertEqual(OnDemand.newStart(startSince: since,
+                                         record: record("running", startId: since - StatusTracker.recordSlackMs),
+                                         newestRead: read), .endedWithoutStop, "the start's record, written first")
+        // A record from before it: the start ended before the extension
+        // wrote one, so it failed.
+        XCTAssertEqual(OnDemand.newStart(startSince: since, record: record("running", startId: read),
+                                         newestRead: read), .notUp, "an older record")
+        XCTAssertEqual(OnDemand.newStart(startSince: since, record: record("running", startId: read + 30_000),
+                                         newestRead: read), .notUp, "a newer record from before the start")
+    }
+
+    /// A down that ends a start the app did not see up, whose record says
+    /// it was up: an end with no stop, which leaves Connect On Demand on,
+    /// as the launch reads such a record. A start of the app's own is still
+    /// the connect's to handle.
+    func testTheEndOfAStartThatWasUpUnseenIsNoFailedStart() {
+        for status in [NEVPNStatus.disconnected, .invalid] {
+            let event = OnDemand.event(for: status, record: record("running"), appStart: false, appStopping: false,
+                                       wasUp: false, newStart: .endedWithoutStop)
+            XCTAssertEqual(event, .endedWithoutStop)
+            XCTAssertNil(OnDemand.wanted(after: event!))
+            XCTAssertNil(OnDemand.event(for: status, record: record("running"), appStart: true, appStopping: false,
+                                        wasUp: false, newStart: .endedWithoutStop))
+        }
+        XCTAssertNil(OnDemand.launchEvent(status: .disconnected, record: record("running"), enabled: true))
     }
 
     /// One rule, connect on any network, and the switch.
@@ -1481,7 +1582,7 @@ final class InternalStopTests: XCTestCase {
         XCTAssertEqual(OnDemand.wanted(after: .internalStopRestart), true)
         XCTAssertEqual(OnDemand.Event.internalStopRestart.number, 5)
         XCTAssertEqual(OnDemand.event(for: .disconnected, record: stopped(17), appStart: false, appStopping: false,
-                                      wasUp: true), .stoppedOutsideApp(code: 17))
+                                      wasUp: true, newStart: nil), .stoppedOutsideApp(code: 17))
         XCTAssertNil(OnDemand.wanted(after: .stoppedOutsideApp(code: 17)))
     }
 
@@ -1531,7 +1632,8 @@ final class InternalStopTests: XCTestCase {
         // holds the stop it restarted after, whose own event leaves Connect
         // On Demand on.
         let old = stopped(17)
-        let event = OnDemand.event(for: .disconnected, record: old, appStart: false, appStopping: false, wasUp: false)
+        let event = OnDemand.event(for: .disconnected, record: old, appStart: false, appStopping: false, wasUp: false,
+                                   newStart: nil)
         XCTAssertEqual(event, .stoppedOutsideApp(code: 17))
         XCTAssertNil(OnDemand.wanted(after: event!))
 
@@ -1707,14 +1809,25 @@ final class FakeSystem: TunnelSystem {
     /// posted.
     var freshLoads = false
     var posted: ((NETunnelProviderManager) -> Void)?
+    /// With freshLoads: an object that the app reloads posts after the
+    /// answer to its first reload, once the app can hold it, instead of
+    /// before. An object not reloaded posts as before.
+    var postAfterReload = false
+    /// The fresh objects whose post has not run, and those whose reload
+    /// was asked for.
+    private var unposted: [ObjectIdentifier: NETunnelProviderManager] = [:]
+    private var reloadAsked: Set<ObjectIdentifier> = []
+    /// The status iOS read for each fresh object at its load, which its
+    /// first post can carry (statusAtLoad).
+    private var loadStatus: [ObjectIdentifier: NEVPNStatus] = [:]
     /// The loads asked for. Past `loadLimit` a load gets no answer, so a
     /// loop of loads ends the test instead of running on.
     private(set) var loads = 0
     let loadLimit = 50
     var loadLimitReached: Bool { loads > loadLimit }
-    /// The manager objects the fresh loads gave, kept so none is freed and
-    /// its ObjectIdentifier given to another.
-    private var given: [NETunnelProviderManager] = []
+    /// The manager objects the fresh loads gave, in order, kept so none is
+    /// freed and its ObjectIdentifier given to another.
+    private(set) var given: [NETunnelProviderManager] = []
     private var answers: [() -> Void] = []
     private var timers: [(seconds: TimeInterval, block: () -> Void)] = []
 
@@ -1770,12 +1883,35 @@ final class FakeSystem: TunnelSystem {
                 return done(self.ours, nil)
             }
             let fresh = NETunnelProviderManager()
+            let id = ObjectIdentifier(fresh)
             fresh.protocolConfiguration = ours.protocolConfiguration
             self.loaded(fresh)
             self.given.append(fresh)
+            self.unposted[id] = fresh
+            self.loadStatus[id] = self.status
             done(fresh, nil)
-            self.answers.append { [unowned self] in self.posted?(fresh) }
+            self.answers.append { [unowned self] in
+                // A reload asked for meanwhile posts it after its answer.
+                if self.postAfterReload, self.reloadAsked.contains(id) { return }
+                self.post(id)
+            }
         }
+    }
+
+    /// The posts made.
+    private(set) var posts = 0
+
+    /// Posts the status of the fresh object `id`, once.
+    private func post(_ id: ObjectIdentifier) {
+        guard let fresh = unposted.removeValue(forKey: id) else { return }
+        posts += 1
+        posted?(fresh)
+    }
+
+    /// The status iOS read for `manager` at its load, or the status now for
+    /// an object no fresh load gave.
+    func statusAtLoad(of manager: NETunnelProviderManager) -> NEVPNStatus {
+        loadStatus[ObjectIdentifier(manager)] ?? status
     }
 
     func status(of manager: NETunnelProviderManager) -> NEVPNStatus { status }
@@ -1811,9 +1947,14 @@ final class FakeSystem: TunnelSystem {
     }
 
     func reload(_ manager: NETunnelProviderManager, _ done: @escaping (Error?) -> Void) {
+        let id = ObjectIdentifier(manager)
+        reloadAsked.insert(id)
         answers.append { [unowned self] in
             self.loaded(manager)
             done(nil)
+            if self.postAfterReload, self.unposted[id] != nil {
+                self.answers.append { [unowned self] in self.post(id) }
+            }
         }
     }
 
@@ -2920,6 +3061,36 @@ final class TunnelManagerStartTests: XCTestCase {
         XCTAssertEqual(lines.last, "disconnected:killed")
     }
 
+    /// The tunnel is up after the app's start, and iOS ends the extension
+    /// with no stop. Both the manager object the app holds and another one
+    /// post the down, the other one first. Its down is the drop. The held
+    /// object's repeat of it is no failed start, so Connect On Demand stays
+    /// on and brings the tunnel back, and one drop goes out.
+    func testTheSameDownFromTwoConnectionsIsOneDrop() throws {
+        try launchAndConnect()
+        let written = TunnelRecord.nowMs()
+        system.status = .connecting
+        system.record = record(TunnelRecord.State.starting, startId: written)
+        tunnel.apply(.connecting, from: ours)
+        system.status = .connected
+        system.record = record(TunnelRecord.State.running, startId: written)
+        tunnel.apply(.connected, from: ours)
+        system.settle()
+        XCTAssertTrue(system.onDemand)
+        let saved = system.savedOnDemand
+        XCTAssertEqual(saved.last, true)
+
+        system.status = .disconnected
+        tunnel.apply(.disconnected, from: other)
+        tunnel.apply(.disconnected, from: ours)
+        system.settle()
+        XCTAssertEqual(lines.filter { $0.hasPrefix("disconnected:") }, ["disconnected:killed"])
+        XCTAssertEqual(failures, [])
+        XCTAssertTrue(system.onDemand)
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.savedOnDemand, saved, "nothing saved at the drop")
+    }
+
     /// The person's stop while up counts from any connection, as before.
     func testAStopThePersonMakesWhileUpIsTakenFromAnyConnection() throws {
         try launchAndConnect()
@@ -3321,6 +3492,320 @@ final class TunnelManagerEchoTests: XCTestCase {
         system.settle()
         XCTAssertEqual(lines.last, "failed:session:ended")
         XCTAssertFalse(system.loadLimitReached)
+    }
+
+    /// One run of the app on a fake of its own that loads as iOS does, for
+    /// a test that tries both orders of the posts. With `afterReload`, an
+    /// object the app reloads posts after that reload's answer, once the
+    /// app can hold it (FakeSystem.postAfterReload); without it, before.
+    /// With `atLoad`, each object posts the status iOS read for it at its
+    /// load, which a stop made since has not reached.
+    final class Run {
+        let system = FakeSystem()
+        let kept = MemoryOnDemand()
+        var lines: [String] = []
+        lazy var tunnel: TunnelManager = {
+            let tunnel = TunnelManager(system: system,
+                                       flow: StatusFlow(reported: MemoryReportedStart(), kept: MemoryKeptEnds()),
+                                       onDemandKept: kept)
+            tunnel.onLine = { [unowned self] line in self.lines.append(line) }
+            return tunnel
+        }()
+
+        init(afterReload: Bool, atLoad: Bool = false) {
+            system.freshLoads = true
+            system.postAfterReload = afterReload
+            system.posted = { [unowned self] manager in
+                let status = atLoad ? self.system.statusAtLoad(of: manager) : self.system.status
+                self.tunnel.apply(status, from: ObjectIdentifier(manager))
+            }
+        }
+    }
+
+    /// Connect On Demand is on, and iOS ended the tunnel while the app was
+    /// away, with no stop: state.json still says running, or holds no
+    /// record the app can read. The manager object the launch holds then
+    /// posts that down. It repeats what the launch read, so it is no failed
+    /// start, and Connect On Demand stays on to bring the tunnel back.
+    func testALaunchAfterIOSEndedTheTunnelKeepsConnectOnDemandOn() {
+        for afterReload in [false, true] {
+            for record in [TunnelRecord(startId: start, state: TunnelRecord.State.running), nil] as [TunnelRecord?] {
+                let name = "\(record?.state ?? "no record"), post after reload \(afterReload)"
+                let run = Run(afterReload: afterReload)
+                run.kept.wish = true
+                run.system.onDemand = true
+                run.system.status = .disconnected
+                run.system.record = record
+                run.tunnel.launch()
+                run.system.settle()
+                XCTAssertEqual(run.system.posts, 1, "the held object posted: \(name)")
+                XCTAssertFalse(run.system.savedOnDemand.contains(false), name)
+                XCTAssertTrue(run.system.onDemand, name)
+                XCTAssertEqual(run.kept.wish, true, name)
+                XCTAssertEqual(run.system.loads, 1, "nothing to save: \(name)")
+                XCTAssertEqual(run.lines.first, record == nil ? "disconnected" : "disconnected:killed", name)
+            }
+        }
+    }
+
+    /// The rule for a failed start stays: after that launch, a start iOS
+    /// made on demand ends before it connects, and state.json holds its
+    /// newer record, which says failed. The app never saw its "connecting",
+    /// and the held object posts only the down. Connect On Demand goes off,
+    /// so iOS does not try that start over and over.
+    func testAStartIOSMadeThatFailsUnseenStillTurnsConnectOnDemandOff() {
+        for afterReload in [false, true] {
+            let name = "post after reload \(afterReload)"
+            let run = Run(afterReload: afterReload)
+            run.kept.wish = true
+            run.system.onDemand = true
+            run.system.status = .disconnected
+            run.system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+            run.tunnel.launch()
+            run.system.settle()
+            XCTAssertTrue(run.system.onDemand, name)
+
+            var failed = TunnelRecord(startId: start + 600_000, state: TunnelRecord.State.failed)
+            failed.step = "core"
+            failed.reason = "verify_failed"
+            run.system.record = failed
+            run.tunnel.apply(.disconnected, from: ObjectIdentifier(run.system.given[0]))
+            run.system.settle()
+            XCTAssertEqual(run.system.savedOnDemand, [false], name)
+            XCTAssertFalse(run.system.onDemand, name)
+            XCTAssertEqual(run.kept.wish, false, name)
+            XCTAssertFalse(run.system.loadLimitReached, name)
+        }
+    }
+
+    /// After that launch the app is suspended. iOS starts the tunnel on
+    /// demand, it connects, and iOS ends it again with no stop: state.json
+    /// holds its newer record, which still says running. The app comes to
+    /// the front, and the held object posts the down. That start was up, so
+    /// the down is no failed start, and Connect On Demand stays on to bring
+    /// the tunnel back.
+    func testAStartIOSMadeThatWasUpUnseenKeepsConnectOnDemandOn() {
+        for afterReload in [false, true] {
+            let name = "post after reload \(afterReload)"
+            let run = Run(afterReload: afterReload)
+            run.kept.wish = true
+            run.system.onDemand = true
+            run.system.status = .disconnected
+            run.system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+            run.tunnel.launch()
+            run.system.settle()
+            XCTAssertTrue(run.system.onDemand, name)
+
+            run.system.record = TunnelRecord(startId: start + 300_000, state: TunnelRecord.State.running)
+            run.tunnel.resumed()
+            run.system.settle()
+            run.tunnel.apply(.disconnected, from: ObjectIdentifier(run.system.given[0]))
+            run.system.settle()
+            XCTAssertFalse(run.system.savedOnDemand.contains(false), name)
+            XCTAssertTrue(run.system.onDemand, name)
+            XCTAssertEqual(run.kept.wish, true, name)
+            XCTAssertFalse(run.system.loadLimitReached, name)
+        }
+    }
+
+    /// The same start is still up when the app comes to the front, and no
+    /// post tells the app of it, so the tracker never has it up. Later, with
+    /// the app in front, iOS ends it with no stop, and the held object posts
+    /// the down. Connect On Demand stays on.
+    func testAStartIOSMadeThatEndsAfterTheAppResumedKeepsConnectOnDemandOn() {
+        for afterReload in [false, true] {
+            let name = "post after reload \(afterReload)"
+            let run = Run(afterReload: afterReload)
+            run.kept.wish = true
+            run.system.onDemand = true
+            run.system.status = .disconnected
+            run.system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+            run.tunnel.launch()
+            run.system.settle()
+
+            run.system.status = .connected
+            run.system.record = TunnelRecord(startId: start + 300_000, state: TunnelRecord.State.running)
+            run.tunnel.resumed()
+            run.system.settle()
+            run.system.status = .disconnected
+            run.tunnel.apply(.disconnected, from: ObjectIdentifier(run.system.given[0]))
+            run.system.settle()
+            XCTAssertFalse(run.system.savedOnDemand.contains(false), name)
+            XCTAssertTrue(run.system.onDemand, name)
+            XCTAssertEqual(run.kept.wish, true, name)
+            XCTAssertFalse(run.system.loadLimitReached, name)
+        }
+    }
+
+    /// Only the start's own record says it was up. With the app in front,
+    /// the tracker takes the "connecting" of a start iOS made on demand,
+    /// and the start ends before the extension writes a record: state.json
+    /// still holds the older tunnel's, which says running. That start was
+    /// never up, so Connect On Demand goes off. Had the start written its
+    /// own record, running, it was up, and Connect On Demand stays on.
+    func testOnlyTheStartsOwnRecordSaysItWasUp() {
+        for own in [false, true] {
+            let name = own ? "the start's own record" : "the older record"
+            let run = Run(afterReload: false)
+            run.kept.wish = true
+            run.system.onDemand = true
+            run.system.status = .disconnected
+            run.system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+            run.tunnel.launch()
+            run.system.settle()
+            let held = ObjectIdentifier(run.system.given[0])
+
+            run.system.status = .connecting
+            run.tunnel.apply(.connecting, from: held)
+            if own {
+                run.system.record = TunnelRecord(startId: TunnelRecord.nowMs(), state: TunnelRecord.State.running)
+            }
+            run.system.status = .disconnected
+            run.tunnel.apply(.disconnected, from: held)
+            run.system.settle()
+            XCTAssertEqual(run.system.onDemand, own, name)
+            XCTAssertEqual(run.kept.wish, own, name)
+            XCTAssertEqual(run.system.savedOnDemand, own ? [] : [false], name)
+            XCTAssertFalse(run.system.loadLimitReached, name)
+        }
+    }
+
+    /// The app stops the tunnel while it is up. The sync before the stop
+    /// loads, saves, reloads and holds a new manager object, whose post
+    /// says "connected", the status iOS read for it before the stop. Before
+    /// the app holds it, that post repeats what the app holds and is left
+    /// out; after, it is taken, and it must not end the app's stop. The
+    /// stop's down is then the app's own stop, with no reason, and no drop.
+    func testAConnectedFromTheHeldObjectDuringTheAppsStopIsNoDrop() {
+        for afterReload in [false, true] {
+            let name = "post after reload \(afterReload)"
+            let run = Run(afterReload: afterReload, atLoad: true)
+            run.kept.wish = true
+            run.system.onDemand = true
+            run.system.status = .connected
+            run.system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+            run.tunnel.launch()
+            run.system.settle()
+            XCTAssertEqual(run.lines, ["connected"], name)
+
+            run.tunnel.disconnect(reason: .user) {}
+            run.system.settle()
+            XCTAssertEqual(run.system.stops, 1, name)
+            // The stop's own down.
+            run.tunnel.apply(.disconnected)
+            run.system.settle()
+            XCTAssertEqual(run.lines, ["connected", "disconnected"], name)
+            var end: [String: Any]?
+            run.tunnel.takeEnd { end = $0 }
+            run.system.settle()
+            XCTAssertNil(end, "no drop: \(name)")
+            XCTAssertFalse(run.system.onDemand, name)
+            XCTAssertEqual(run.kept.wish, false, name)
+        }
+    }
+
+    // The loads of the app's own paths. Each load is named in the test's
+    // comment, so one more means a status was read as news.
+
+    /// A connect that connects: Connect On Demand's sync before the start,
+    /// the connect's own load, and the sync after it connects.
+    func testAConnectThatConnectsLoadsThreeTimes() throws {
+        system.status = .disconnected
+        system.record = stopped(1)
+        tunnel.launch()
+        system.settle()
+        let atLaunch = system.loads
+        tunnel.connect(try XCTUnwrap(TunnelPayload(arguments: dartConnectArguments()))) { XCTAssertNil($0) }
+        system.settle()
+        XCTAssertEqual(system.starts, 1)
+        let own = ObjectIdentifier(try XCTUnwrap(system.given.last))
+        let written = TunnelRecord.nowMs()
+        system.status = .connecting
+        system.record = TunnelRecord(startId: written, state: TunnelRecord.State.starting)
+        tunnel.apply(.connecting, from: own)
+        system.status = .connected
+        system.record = TunnelRecord(startId: written, state: TunnelRecord.State.running)
+        tunnel.apply(.connected, from: own)
+        system.settle()
+        system.fire()
+        XCTAssertEqual(Array(lines.suffix(2)), ["connecting", "connected"])
+        XCTAssertTrue(system.onDemand)
+        XCTAssertEqual(system.loads - atLaunch, 3)
+    }
+
+    /// The restart after a stop for an internal error: the read of Connect
+    /// On Demand for the drop, the restart's own load after its wait, and
+    /// the sync of Connect On Demand before its start.
+    func testTheRestartAfterAnInternalErrorLoadsThreeTimes() {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        tunnel.launch()
+        system.settle()
+        let atLaunch = system.loads
+        system.status = .disconnected
+        system.record = stopped(17)
+        tunnel.apply(.disconnected, from: ObjectIdentifier(system.given[0]))
+        system.settle()
+        XCTAssertEqual(lines.last, "disconnected:killed")
+        system.fire()
+        XCTAssertEqual(system.starts, 1)
+        system.status = .connecting
+        tunnel.apply(.connecting)
+        system.status = .connected
+        system.record = TunnelRecord(startId: start + 400_000, state: TunnelRecord.State.running)
+        tunnel.apply(.connected)
+        system.settle()
+        system.fire()
+        XCTAssertEqual(lines.last, "connected")
+        XCTAssertTrue(system.onDemand)
+        XCTAssertEqual(kept.wish, true)
+        XCTAssertEqual(system.loads - atLaunch, 3)
+    }
+
+    /// The account's deletion with the tunnel up: the sync of Connect On
+    /// Demand before the stop, and the load the stop and the save of the
+    /// configuration without its payload are made on.
+    func testForgettingThePayloadLoadsTwice() {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        tunnel.launch()
+        system.settle()
+        let atLaunch = system.loads
+        var answer: FlutterError??
+        tunnel.forgetPayload { answer = $0 }
+        system.settle()
+        XCTAssertEqual(answer.map { $0?.code }, .some(nil))
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertEqual(lines.last, "disconnected")
+        XCTAssertFalse(system.onDemand)
+        XCTAssertEqual(system.loads - atLaunch, 2)
+    }
+
+    /// The app's stop with the tunnel up while iOS refuses every save: the
+    /// sync of Connect On Demand, whose save fails, and the load the stop
+    /// is made on. The failed save is kept for the next launch.
+    func testAStopWhoseSaveFailsLoadsTwice() {
+        kept.wish = true
+        system.onDemand = true
+        system.status = .connected
+        system.record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        tunnel.launch()
+        system.settle()
+        let atLaunch = system.loads
+        system.saveError = NEVPNError(.configurationReadWriteFailed)
+        var stopped = false
+        tunnel.disconnect(reason: .user) { stopped = true }
+        system.settle()
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertEqual(lines.last, "disconnected")
+        XCTAssertEqual(kept.wish, false)
+        XCTAssertEqual(kept.saveError, NEVPNError.Code.configurationReadWriteFailed.rawValue)
+        XCTAssertEqual(system.loads - atLaunch, 2)
     }
 }
 

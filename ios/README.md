@@ -217,8 +217,17 @@ status stays `disconnected`, and the app shows its error bar.
   iOS's own pause of it ends in under a second (device test L7). A start
   from those places turns it on once it is connected, as the app's connect
   does, and the app takes that as its own wish when it next sees the
-  tunnel or iOS's switch (`OnDemand.launchWish`). Another VPN configuration and a failed start the app did not make
-  turn it off while the app runs or at its next launch. The rules are
+  tunnel or iOS's switch (`OnDemand.launchWish`). Another VPN
+  configuration and a failed start the app did not make turn it off while
+  the app runs or at its next launch. A down with no start since is no
+  failed start (`OnDemand.newStart`). Every copy of the configuration
+  the app loads posts the tunnel's status, the copy it holds too. Read as
+  a failed start, that repeat of a down turned Connect On Demand off, and
+  a tunnel iOS ended did not come back. A start whose own record in
+  state.json says running with no stop was up, even when the app did not
+  see it connect, as while the app was suspended: its end is an end with
+  no stop, not a failed start. An older record says nothing of a start
+  that ended before the extension wrote one. The rules are
   `OnDemand` in `Runner/TunnelManager.swift` and `OnDemandSwitch` in
   `Shared/OnDemandSwitch.swift`, and [DEVICE-TESTS.md](DEVICE-TESTS.md) has
   their device tests.
