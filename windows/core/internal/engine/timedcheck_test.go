@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 )
 
 // The timed door check (Check.Timed): two requests, the faster of the two
@@ -199,6 +201,57 @@ func TestAnAnswerAfterTheWaitIsLate(t *testing.T) {
 	}
 	if field(t, detail, "coldMs") < 0 {
 		t.Errorf("the first request was answered, so coldMs: %v", detail)
+	}
+}
+
+// lateTimer is a context whose deadline is at but which does not end
+// there. A context's own timer can run late on a busy machine, so its Err
+// is still nil a moment after the deadline. The HTTP client's timeouts,
+// which fetch sets from the deadline, then fire first. Here the context
+// never ends, so they always do.
+type lateTimer struct {
+	context.Context
+	at time.Time
+}
+
+func (c lateTimer) Deadline() (time.Time, bool) { return c.at, true }
+
+// When the HTTP client's own timeout fires before the check's context
+// ends, the check reads the same as when the context ended first: the
+// wait's words, and phase "late" because an answer had come (issue #701).
+func TestAClientTimeoutBeforeTheDeadlineIsLate(t *testing.T) {
+	release := make(chan struct{})
+	url, addr := webAnswering(t, func(n int32, w http.ResponseWriter) {
+		if n%2 == 0 {
+			<-release
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Before the web server closes, which waits for the held answer.
+	t.Cleanup(func() { close(release) })
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	e := testEngine(url)
+
+	cfg, err := config.PingAt(link, netip.Addr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl := &timeline{}
+	inst, err := tl.boot(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wait = 2000 * time.Millisecond
+	ctx := lateTimer{context.Background(), time.Now().Add(wait)}
+	out := map[string]any{"ms": int64(-1)}
+	e.measure(ctx, ctx, inst, "", 0, url, wait, false, out, tl)
+	tl.write(out)
+	if field(t, out, "ms") >= 0 || out["error"] != "no answer in 2000 ms" || out["phase"] != "late" {
+		t.Fatalf("want a closed door, the wait's words and phase late: %v", out)
+	}
+	if field(t, out, "coldMs") < 0 || field(t, out, "replyMs") < 0 {
+		t.Errorf("the first request was answered, so coldMs and replyMs: %v", out)
 	}
 }
 

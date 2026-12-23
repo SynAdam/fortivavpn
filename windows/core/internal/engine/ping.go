@@ -341,22 +341,30 @@ func (e *Engine) fetch(ctx context.Context, inst *core.Instance, target string, 
 	if coldOK {
 		warm, err = fetchOnce(reqCtx, client, target)
 	}
+	// Read once, so the error and the timeline's phase say the same.
+	ranOut := waitRanOut(ctx, err)
 	if tl != nil {
 		reply.Lock()
 		replied := reply.at
 		reply.Unlock()
-		tl.fetched(trace.end(), first, replied, cold, coldOK, ctx.Err() != nil)
+		tl.fetched(trace.end(), first, replied, cold, coldOK, ranOut)
 	}
 	if err != nil {
-		// The HTTP client's own timeouts are the same wait, and one of them
-		// can fire a moment before the deadline does.
-		var netErr net.Error
-		if ctx.Err() != nil || errors.As(err, &netErr) && netErr.Timeout() {
+		if ranOut {
 			return -1, fmt.Errorf("no answer in %d ms", wait.Milliseconds())
 		}
 		return -1, err
 	}
 	return min(cold, warm).Milliseconds(), nil
+}
+
+// waitRanOut is whether a check's requests ended because its wait ran out:
+// ctx's deadline passed, or err is a timeout. The HTTP client's own
+// timeouts are the same wait, and on a busy machine one of them can fire
+// before ctx's timer has ended ctx.
+func waitRanOut(ctx context.Context, err error) bool {
+	var netErr net.Error
+	return ctx.Err() != nil || errors.As(err, &netErr) && netErr.Timeout()
 }
 
 // fetchOnce fetches url with client and returns how long it took. Only 204
