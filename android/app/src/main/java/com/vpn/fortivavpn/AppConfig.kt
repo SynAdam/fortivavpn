@@ -269,6 +269,14 @@ object AppConfig {
     // heartbeat does, while the app's own engine is gone. Its asks do not
     // count as the app's (Keeper.noteAppAsked).
     const val TRAFFIC_KEEPER = "keeper"
+    // Each question carries its number as a Long extra (TrafficQuestions),
+    // and the answer carries it back, with when the tunnel got the question
+    // and when it sent the answer, on SystemClock.elapsedRealtime, which
+    // both processes share. The app hands an answer only to the question
+    // with its number (TrafficPairing).
+    const val TRAFFIC_NUMBER = "number"
+    const val TRAFFIC_GOT_AT = "got_at"
+    const val TRAFFIC_SENT_AT = "sent_at"
     const val MSG_STATS_UPDATE = 73
     // Post the tunnel's notification again. Sent after the user allows
     // notifications: on Android 13 and later a foreground notification

@@ -256,13 +256,20 @@ class Keeper {
   static const startTimeKey = 'vpn_connected_start_time';
 
   Future<void> run() async {
+    // The app came back while this started: it reads its own from here.
+    // Asked before the read, because the read takes the bytes and closes
+    // the session readings' interval (issue #696). It used to be asked after
+    // the read, and a run that stopped there lost that block and its bytes.
+    if (await _appRunning()) return;
     final stats = await _stats();
     if (stats == null) return;
     final up = (stats['bytes_up'] as num?)?.toInt();
     final down = (stats['bytes_down'] as num?)?.toInt();
     if (up == null || down == null) return;
-    // The app came back while this started: it reads its own from here.
-    if (await _appRunning()) return;
+    // The app came back during the read. The beat still goes, because only
+    // it can report what the read took, and the app's own next beat starts
+    // after it. The tunnel is not checked: the app watches it now.
+    final appBack = await _appRunning();
 
     // Before the heartbeat goes: our API answering it on the phone's own
     // network shows the phone is online ([_check]).
@@ -302,6 +309,7 @@ class Keeper {
     // No network at all: nothing could carry, and the next run looks again.
     final noNetwork = stats['network'] == 'none';
     if (watch &&
+        !appBack &&
         !stalledBefore &&
         !noNetwork &&
         up >= StallWatch.minUp &&

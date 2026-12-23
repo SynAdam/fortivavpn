@@ -55,6 +55,7 @@ import com.vpn.fortivavpn.service.NoticeJobs
 import com.vpn.fortivavpn.service.NoticeNotifier
 import com.vpn.fortivavpn.service.PsiphonSession
 import com.vpn.fortivavpn.service.SessionSettings
+import com.vpn.fortivavpn.service.TrafficQuestions
 import com.vpn.fortivavpn.service.TunnelEnds
 import com.vpn.fortivavpn.service.V2RayServiceManager
 import com.vpn.fortivavpn.service.VpnSlot
@@ -326,6 +327,11 @@ class MainActivity : FlutterActivity() {
                 "connect" -> {
                     // A first status still being read is stale now (AppEngine.tunnelCommand).
                     AppEngine.tunnelCommand()
+                    // Dart counts the bytes of a new connect from zero, so
+                    // traffic answers kept from the tunnel before are dropped
+                    // (TrafficPairing.forget). Its answers that come later
+                    // are dropped at its stop message (TrafficPairing.heard).
+                    TrafficQuestions.forget()
                     val link = call.argument<String>("link")
                     if (link != null) {
                         // Other doors to hold next to this one. Absent on an
@@ -372,6 +378,7 @@ class MainActivity : FlutterActivity() {
 
                 "connectPsiphon" -> {
                     AppEngine.tunnelCommand()
+                    TrafficQuestions.forget()
                     // The backup network, which the app starts only when a
                     // whole round of doors and community links ended
                     // without a tunnel. `config` is the network's config as

@@ -2,13 +2,9 @@ package com.vpn.fortivavpn.service
 
 import android.app.job.JobParameters
 import android.app.job.JobService
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.vpn.fortivavpn.AppConfig
 import com.vpn.fortivavpn.MainActivity
@@ -16,7 +12,6 @@ import com.vpn.fortivavpn.handler.LocalSocks
 import com.vpn.fortivavpn.handler.NetworkTypes
 import com.vpn.fortivavpn.handler.SettingsManager
 import com.vpn.fortivavpn.handler.TunnelProbe
-import com.vpn.fortivavpn.util.MessageUtil
 import com.vpn.fortivavpn.util.FlutterFonts
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
@@ -47,21 +42,13 @@ class KeeperJobService : JobService() {
     private val main = Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
     private var params: JobParameters? = null
-    private var pendingStats: MethodChannel.Result? = null
-    private var receiverRegistered = false
+
+    /** The number of the traffic question in flight (TrafficQuestions), 0 when none. */
+    private var pendingStats = 0L
 
     private val overBudget = Runnable {
         Log.w(TAG, "the keeper ran out of time")
         finish()
-    }
-
-    private val statsTimedOut = Runnable { answerStats(null) }
-
-    private val replies = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.getIntExtra("key", 0) != AppConfig.MSG_STATS_UPDATE) return
-            answerStats(intent.getStringExtra("content"))
-        }
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -146,38 +133,26 @@ class KeeperJobService : JobService() {
     /**
      * The tunnel's counters since they were last read, as MainActivity's
      * tunnelStats gives them, or null. Asked as the keeper, which reads them
-     * as a heartbeat does and does not count as the app being there.
+     * as a heartbeat does and does not count as the app being there. The
+     * question is numbered and paired with its own answer, as the app's
+     * are, and it gets what the app's questions left kept (TrafficPairing).
      */
     private fun askStats(result: MethodChannel.Result) {
+        // Dart stops waiting 5 s after about now (TrafficQuestions).
+        val askedAt = SystemClock.elapsedRealtime()
         if (!TunnelProbe.vpnUp(applicationContext)) {
             result.success(null)
             return
         }
-        pendingStats?.success(null)
-        pendingStats = result
-        if (!receiverRegistered) {
-            val filter = IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(replies, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                registerReceiver(replies, filter)
-            }
-            receiverRegistered = true
+        // Dart asks one at a time, so it gave up on an earlier question
+        // still waiting. Its answer, when it comes, is kept.
+        TrafficQuestions.drop(pendingStats)
+        pendingStats = TrafficQuestions.ask(applicationContext, AppConfig.TRAFFIC_KEEPER, askedAt) { stats ->
+            result.success(
+                stats?.plus(TunnelProbe.networkFacts(applicationContext))
+                    ?.plus("tunnel" to TunnelProbe.vpnId(applicationContext)),
+            )
         }
-        main.removeCallbacks(statsTimedOut)
-        main.postDelayed(statsTimedOut, STATS_TIMEOUT_MS)
-        MessageUtil.sendMsg2Service(applicationContext, AppConfig.MSG_MEASURE_TRAFFIC, AppConfig.TRAFFIC_KEEPER)
-    }
-
-    private fun answerStats(payload: String?) {
-        main.removeCallbacks(statsTimedOut)
-        val result = pendingStats ?: return
-        pendingStats = null
-        val stats = StatsPayload.parse(payload)
-        result.success(
-            stats?.plus(TunnelProbe.networkFacts(applicationContext))
-                ?.plus("tunnel" to TunnelProbe.vpnId(applicationContext)),
-        )
     }
 
     /** The core's SOCKS port when something listens on it, else null. */
@@ -197,16 +172,8 @@ class KeeperJobService : JobService() {
 
     private fun stopEngine() {
         main.removeCallbacks(overBudget)
-        main.removeCallbacks(statsTimedOut)
-        pendingStats?.success(null)
-        pendingStats = null
-        if (receiverRegistered) {
-            try {
-                unregisterReceiver(replies)
-            } catch (_: Exception) {
-            }
-            receiverRegistered = false
-        }
+        TrafficQuestions.drop(pendingStats)
+        pendingStats = 0L
         try {
             engine?.destroy()
         } catch (e: Exception) {
@@ -252,7 +219,6 @@ class KeeperJobService : JobService() {
          */
         private val BUDGET_MS = TimeUnit.SECONDS.toMillis(100)
 
-        private const val STATS_TIMEOUT_MS = 3000L
         private const val KNOCK_MS = 300
     }
 }

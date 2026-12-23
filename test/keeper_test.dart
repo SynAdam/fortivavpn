@@ -52,6 +52,7 @@ void main() {
   final now = DateTime.utc(2026, 10, 16, 18);
   late _Recorder recorder;
   late Map<String, dynamic>? stats;
+  late int reads;
   late List<bool> probes;
   late int probesMade;
   late bool appBack;
@@ -64,7 +65,10 @@ void main() {
 
   Keeper keeper() => Keeper(
     reporter: recorder,
-    stats: () async => stats,
+    stats: () async {
+      reads++;
+      return stats;
+    },
     probe: () async {
       probesMade++;
       return probes.isEmpty ? true : probes.removeAt(0);
@@ -107,6 +111,7 @@ void main() {
       'network': 'mobile',
       'session': {'samples': 60},
     };
+    reads = 0;
     probes = [];
     probesMade = 0;
     appBack = false;
@@ -147,6 +152,55 @@ void main() {
     await keeper().run();
     expect(recorder.events, isEmpty);
     expect(probesMade, 0);
+  });
+
+  test('with the app back, the counters are left for the app\'s own '
+      'heartbeat', () async {
+    // A read takes the bytes and closes the session readings' interval,
+    // so a run that sends no beat must not read (issue #696).
+    appBack = true;
+    await keeper().run();
+    expect(reads, 0);
+    expect(recorder.events, isEmpty);
+  });
+
+  test('the app coming back during the read: the beat still carries what '
+      'the read took, and the tunnel is left to the app', () async {
+    stats = {
+      'bytes_up': 50000,
+      'bytes_down': 0,
+      'network': 'mobile',
+      'session': {'samples': 60},
+    };
+    final k = Keeper(
+      reporter: recorder,
+      stats: () async {
+        reads++;
+        appBack = true;
+        return stats;
+      },
+      probe: () async {
+        probesMade++;
+        return false;
+      },
+      reach: () async => 'control',
+      answeredSince: (_) => false,
+      tunnelUp: () async => true,
+      appRunning: () async => appBack,
+      notify: (language) async => notified.add(language),
+      clear: () async => cleared++,
+      wait: (_) async {},
+      now: () => now,
+    );
+    await k.run();
+    expect(reads, 1);
+    final beat = recorder.events.single;
+    expect(beat.type, VpnEventType.heartbeat);
+    expect((beat.up, beat.down), (50000, 0));
+    expect(beat.diag?['session'], {'samples': 60});
+    expect(probesMade, 0);
+    expect(notified, isEmpty);
+    expect(recorder.flushes, 1);
   });
 
   test('a tunnel that answers a check is not called dead', () async {
@@ -419,8 +473,8 @@ void main() {
       'it', () async {
     stats = {'bytes_up': 50000, 'bytes_down': 0};
     probes = [false, false, false];
-    // Asked once before the checks and once after each of them; the app is
-    // back on the next question, after the online check.
+    // Asked once before the read, once after it and once after each check;
+    // the app is back on the next question, after the online check.
     var asked = 0;
     final k = Keeper(
       reporter: recorder,
@@ -432,7 +486,7 @@ void main() {
       },
       answeredSince: (_) => false,
       tunnelUp: () async => true,
-      appRunning: () async => ++asked > Keeper.checks + 1,
+      appRunning: () async => ++asked > Keeper.checks + 2,
       notify: (language) async => notified.add(language),
       clear: () async => cleared++,
       wait: (_) async {},

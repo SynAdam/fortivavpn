@@ -8,14 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.vpn.fortivavpn.handler.NetworkWatch
 import com.vpn.fortivavpn.handler.TunnelProbe
-import com.vpn.fortivavpn.service.StatsPayload
+import com.vpn.fortivavpn.service.TrafficQuestions
 import com.vpn.fortivavpn.service.VpnSlot
-import com.vpn.fortivavpn.util.MessageUtil
 import com.vpn.fortivavpn.util.OffMain
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -37,10 +35,10 @@ import io.flutter.plugin.common.MethodChannel
  * and the Dart app carries on where the last activity left it, as it does
  * after Back (MainActivity.popSystemNavigator).
  *
- * The status stream and the traffic answers are here, not in the activity,
- * because Dart listens to the stream once per engine. A receiver that an
- * activity registered stopped with that activity and was never registered
- * again.
+ * The status stream is here, not in the activity, because Dart listens to
+ * the stream once per engine. A receiver that an activity registered
+ * stopped with that activity and was never registered again. The traffic
+ * answers have a receiver of their own (TrafficQuestions).
  *
  * Without an activity the engine leaves the tunnel to the keeper, as when
  * it ended with the activity: see [shown].
@@ -50,11 +48,6 @@ import io.flutter.plugin.common.MethodChannel
 object AppEngine {
     private const val TAG = "FortivaVPN"
     private const val EVENT_CHANNEL = "fortiva/tunnel/status"
-
-    // A cross-process broadcast round trip takes milliseconds. Anything
-    // beyond this is the service being gone, and the caller skips a beat
-    // rather than waiting on it.
-    private const val STATS_TIMEOUT_MS = 3000L
 
     private var engine: FlutterEngine? = null
     private var app: Context? = null
@@ -96,19 +89,11 @@ object AppEngine {
     // while the state was read (see statusStream).
     private var statusTurn = 0
 
-    // A traffic query in flight. The counters live in the daemon process, so
-    // the answer arrives as a broadcast rather than as a return value, and
-    // the Flutter result waits here until it does or until it times out.
-    private var pendingStats: MethodChannel.Result? = null
-
-    // The network facts read for that query (TunnelProbe.networkFacts),
-    // attached to its answer in deliverStats.
-    private var pendingFacts: Map<String, Any?> = emptyMap()
-    private val main = Handler(Looper.getMainLooper())
-    private val statsTimedOut = Runnable {
-        pendingStats?.success(null)
-        pendingStats = null
-    }
+    // The number of the traffic question in flight (TrafficQuestions), 0
+    // when none. The counters live in the daemon process, so the answer
+    // arrives as a broadcast rather than as a return value, and the Flutter
+    // result waits for it until it comes or the wait ends.
+    private var pendingStats = 0L
 
     // Broadcast receiver for service status updates
     private val receiver = object : BroadcastReceiver() {
@@ -125,7 +110,6 @@ object AppEngine {
                 // ("failed:core:port_in_use", see StartFailure).
                 AppConfig.MSG_STATE_START_FAILURE -> send(withReason("failed", intent))
                 AppConfig.MSG_STATE_STOP_SUCCESS -> send(withReason("disconnected", intent))
-                AppConfig.MSG_STATS_UPDATE -> deliverStats(intent.getStringExtra("content"))
             }
         }
     }
@@ -219,21 +203,32 @@ object AppEngine {
      *
      * The core's counters are in the daemon process, so this broadcasts the
      * question and parks the Flutter result until MSG_STATS_UPDATE comes back
-     * (see deliverStats). The counters reset on every read, which is exactly
+     * (TrafficQuestions). The counters reset on every read, which is exactly
      * what a heartbeat wants and why nothing else may ask. [beat] says the
      * heartbeat asks: while the session readings run, only its answer
-     * carries the session block.
+     * carries the session block. The answer gets the network facts read
+     * with the question.
      *
-     * Answers null when there is no tunnel, when the service does not reply,
-     * when the core is not counting, or when no activity shows the engine
-     * ([shown]). Null means "no reading", never "no bytes": the difference is
-     * the whole point of the call.
+     * Each question has a number, and only its own answer is handed to it.
+     * One that comes late is kept, and its bytes and its session block go
+     * with a later answer (TrafficPairing).
+     *
+     * Answers null when there is no tunnel, when the service does not reply
+     * and nothing is kept, when the core is not counting, or when no
+     * activity shows the engine ([shown]). Null means "no reading", never
+     * "no bytes": the difference is the whole point of the call. A malformed
+     * answer never becomes zero bytes either: a beat that reports zero says
+     * the tunnel carried nothing, which is a finding, and it must never be
+     * manufactured out of a lost message.
      */
     fun tunnelStats(context: Context, result: MethodChannel.Result, beat: Boolean) {
         if (!shown) {
             result.success(null)
             return
         }
+        // Dart stops waiting 5 s after about now, so the wait for the answer
+        // ends before that, however long the reads below take.
+        val askedAt = SystemClock.elapsedRealtime()
         // Whether the tunnel is up, and the network facts the answer carries,
         // are binder calls (VpnSlot.ownUp, TunnelProbe.networkFacts), which
         // have taken longer than Android's 5 s limit on the main thread. So
@@ -247,15 +242,17 @@ object AppEngine {
             if (!shown || facts == null) {
                 result.success(null)
             } else {
-                // An earlier question that was never answered. Complete it so its
-                // Dart future resolves instead of hanging on a reply meant for this
-                // one; its counters were never read, so nothing was lost with it.
-                pendingStats?.success(null)
-                pendingStats = result
-                pendingFacts = facts
-                main.removeCallbacks(statsTimedOut)
-                main.postDelayed(statsTimedOut, STATS_TIMEOUT_MS)
-                MessageUtil.sendMsg2Service(context, AppConfig.MSG_MEASURE_TRAFFIC, if (beat) AppConfig.TRAFFIC_BEAT else "")
+                // An earlier question still waiting. Dart asks one at a time,
+                // so it already gave up on that one. Its Dart future resolves
+                // with null. Its answer, when it comes, is kept: the tunnel
+                // may have read and reset the counters for it already.
+                TrafficQuestions.drop(pendingStats)
+                val kind = if (beat) AppConfig.TRAFFIC_BEAT else ""
+                pendingStats = TrafficQuestions.ask(context, kind, askedAt) { stats ->
+                    // The facts were read with the question, off the main
+                    // thread, because they are binder calls.
+                    result.success(stats?.plus(facts))
+                }
             }
         }
     }
@@ -273,31 +270,6 @@ object AppEngine {
     private fun withReason(status: String, intent: Intent?): String {
         val reason = intent?.getStringExtra("content")?.takeIf { it.isNotBlank() }
         return if (reason == null) status else "$status:$reason"
-    }
-
-    /**
-     * Hands a traffic answer from the daemon process to the waiting caller,
-     * with the network facts read with the question attached. See
-     * StatsPayload for what the answer holds.
-     *
-     * A malformed or missing payload resolves to null rather than to zero
-     * bytes: a beat that reports zero says the tunnel carried nothing, which
-     * is a finding, and it must never be manufactured out of a lost message.
-     */
-    private fun deliverStats(payload: String?) {
-        main.removeCallbacks(statsTimedOut)
-        val result = pendingStats ?: return
-        pendingStats = null
-        val facts = pendingFacts
-        pendingFacts = emptyMap()
-        val stats = StatsPayload.parse(payload)
-        if (stats == null) {
-            result.success(null)
-            return
-        }
-        // The facts were read with the question (tunnelStats), off the main
-        // thread, because they are binder calls.
-        result.success(stats + facts)
     }
 
     private fun register(context: Context) {
@@ -322,9 +294,8 @@ object AppEngine {
     }
 
     private fun ended() {
-        main.removeCallbacks(statsTimedOut)
-        pendingStats?.success(null)
-        pendingStats = null
+        TrafficQuestions.drop(pendingStats)
+        pendingStats = 0L
         eventSink = null
         unregister()
         engine = null

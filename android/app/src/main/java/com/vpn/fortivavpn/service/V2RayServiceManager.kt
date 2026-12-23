@@ -401,12 +401,16 @@ object V2RayServiceManager {
      * channel the status messages use. Nothing is sent when the figures
      * cannot be had: the caller would rather skip a beat than record a
      * healthy tunnel as one carrying nothing.
+     *
+     * The answer carries the question's [number] back, with when the
+     * question came ([gotAt]) and when the answer left, so the app hands it
+     * only to that question (TrafficPairing).
      */
-    private fun reportTraffic(beat: Boolean) {
+    private fun reportTraffic(beat: Boolean, number: Long, gotAt: Long) {
         val service = getService() ?: return
         if (!coreController.isRunning) return
         meter?.let {
-            reportFromMeter(service, it, beat)
+            reportFromMeter(service, it, beat, number, gotAt)
             return
         }
         val (up, down) = proxyTraffic() ?: return
@@ -423,7 +427,17 @@ object V2RayServiceManager {
             PsiphonCore.region(),
             PsiphonCore.upgrade(),
         )
-        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATS_UPDATE, payload)
+        answerTraffic(service, payload, number, gotAt)
+    }
+
+    /** Sends a traffic answer, with the question's number and the two times. */
+    private fun answerTraffic(service: Service, payload: String, number: Long, gotAt: Long) {
+        val extras = mapOf(
+            AppConfig.TRAFFIC_NUMBER to number,
+            AppConfig.TRAFFIC_GOT_AT to gotAt,
+            AppConfig.TRAFFIC_SENT_AT to SystemClock.elapsedRealtime(),
+        )
+        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATS_UPDATE, payload, extras)
     }
 
     /**
@@ -433,7 +447,7 @@ object V2RayServiceManager {
      * second ago (see SessionSettings.MIN_SAMPLE_MS). One JSON object goes
      * back instead of the comma-separated text (StatsPayload).
      */
-    private fun reportFromMeter(service: Service, meter: SessionMeter, beat: Boolean) {
+    private fun reportFromMeter(service: Service, meter: SessionMeter, beat: Boolean, number: Long, gotAt: Long) {
         if (meter.readingDue()) readMeter(meter)
         // As in proxyTraffic: before the core has counted anything, an empty
         // answer cannot be told from a core that is not counting.
@@ -446,7 +460,7 @@ object V2RayServiceManager {
             PsiphonCore.region(),
             PsiphonCore.upgrade(),
         )
-        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATS_UPDATE, payload)
+        answerTraffic(service, payload, number, gotAt)
     }
 
     /**
@@ -846,11 +860,18 @@ object V2RayServiceManager {
                 }
 
                 AppConfig.MSG_MEASURE_TRAFFIC -> {
-                    val content = intent?.getStringExtra("content")
+                    // When the question came, on the clock both processes
+                    // share, for the answer to carry back.
+                    val gotAt = SystemClock.elapsedRealtime()
+                    val content = intent.getStringExtra("content")
                     // The keeper asks when the app's engine is gone; only
                     // the app's own asks say it is there.
                     if (content == AppConfig.TRAFFIC_KEEPER) Keeper.noteKeeperAsked() else Keeper.noteAppAsked()
-                    reportTraffic(content == AppConfig.TRAFFIC_BEAT || content == AppConfig.TRAFFIC_KEEPER)
+                    reportTraffic(
+                        content == AppConfig.TRAFFIC_BEAT || content == AppConfig.TRAFFIC_KEEPER,
+                        intent.getLongExtra(AppConfig.TRAFFIC_NUMBER, 0L),
+                        gotAt,
+                    )
                 }
 
                 AppConfig.MSG_REPOST_NOTIFICATION -> {
