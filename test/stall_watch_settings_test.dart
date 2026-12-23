@@ -16,6 +16,8 @@ void main() {
     expect(s.probeBytes, 0);
     expect(s.throttle, isFalse);
     expect(s.keeperOfflineSkips, 6);
+    // The keeper checks no quiet tunnel until the backend asks.
+    expect(s.keeperQuietEvery, 0);
   });
 
   test('a block is read in full', () {
@@ -34,6 +36,7 @@ void main() {
       'throttle_min_normal_bytes': 100000,
       'throttle_cooldown_seconds': 0,
       'keeper_offline_skip_runs': 0,
+      'keeper_quiet_every': 3,
     });
     expect(s.interval, const Duration(seconds: 30));
     expect(s.checks, 2);
@@ -50,6 +53,7 @@ void main() {
     expect(s.throttleCooldown, Duration.zero);
     // 0 is a value of its own: the keeper reports at once.
     expect(s.keeperOfflineSkips, 0);
+    expect(s.keeperQuietEvery, 3);
   });
 
   test('a bad value falls back to its built-in number', () {
@@ -61,6 +65,7 @@ void main() {
       'probe_timeout_ms': -1,
       'throttle': 'yes',
       'keeper_offline_skip_runs': -1,
+      'keeper_quiet_every': -3,
     });
     expect(s.interval, const Duration(minutes: 1));
     expect(s.checks, 3);
@@ -69,6 +74,7 @@ void main() {
     expect(s.probeTimeout, const Duration(seconds: 5));
     expect(s.throttle, isFalse);
     expect(s.keeperOfflineSkips, 6);
+    expect(s.keeperQuietEvery, 0);
   });
 
   test('what is saved reads back the same', () {
@@ -78,9 +84,11 @@ void main() {
       throttle: true,
       throttleRatio: 0.25,
       keeperOfflineSkips: 2,
+      keeperQuietEvery: 3,
     );
     final back = StallWatchSettings.fromJson(s.toJson());
     expect(back.toJson(), s.toJson());
+    expect(back.keeperQuietEvery, 3);
   });
 
   test('the app config carries the block', () {

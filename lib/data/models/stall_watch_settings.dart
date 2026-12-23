@@ -25,6 +25,10 @@
 ///   outside it either. The next such run reports it anyway, because some
 ///   phones fail those checks while they are online. 0 reports at once,
 ///   as the keeper did before 2026-10-27.
+/// - [keeperQuietEvery]: also check a tunnel the keeper reads as quiet
+///   (under [minUp] sent and under [minDown] back, with a network), on the
+///   1st quiet run in a row and then every [keeperQuietEvery] runs while it
+///   stays quiet (#506). 0 is off, as the keeper was before it.
 ///
 /// [builtIn] holds the numbers the app was built with before this block
 /// existed, with the download check and the throttle trigger off, so a
@@ -47,6 +51,7 @@ class StallWatchSettings {
     this.throttleMinNormal = 65536,
     this.throttleCooldown = const Duration(minutes: 5),
     this.keeperOfflineSkips = 6,
+    this.keeperQuietEvery = 0,
   });
 
   final Duration interval;
@@ -63,6 +68,7 @@ class StallWatchSettings {
   final int throttleMinNormal;
   final Duration throttleCooldown;
   final int keeperOfflineSkips;
+  final int keeperQuietEvery;
 
   static const builtIn = StallWatchSettings();
 
@@ -92,6 +98,8 @@ class StallWatchSettings {
           b.throttleCooldown,
       keeperOfflineSkips:
           _count(json['keeper_offline_skip_runs']) ?? b.keeperOfflineSkips,
+      keeperQuietEvery:
+          _count(json['keeper_quiet_every']) ?? b.keeperQuietEvery,
     );
   }
 
@@ -134,5 +142,6 @@ class StallWatchSettings {
     'throttle_min_normal_bytes': throttleMinNormal,
     'throttle_cooldown_seconds': throttleCooldown.inSeconds,
     'keeper_offline_skip_runs': keeperOfflineSkips,
+    'keeper_quiet_every': keeperQuietEvery,
   };
 }

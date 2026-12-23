@@ -178,6 +178,18 @@ abstract final class KeeperChannel {
 ///   fail, because the line can come back during the last one.
 /// - A tunnel stopped while it was checked is not reported.
 ///
+/// A tunnel whose doors take no new connection counts nothing at all, so
+/// it reads 0 sent and 0 back however hard the phone's apps try, as an
+/// idle phone does (#506). It also reads so from the run after one in
+/// which it died while carrying (#507). With
+/// StallWatchSettings.keeperQuietEvery above 0, such a quiet run (under
+/// [StallWatch.minUp] sent, under [StallWatch.minDown] back, with a
+/// network) is checked the same way on the 1st quiet run in a row, then
+/// every keeperQuietEvery runs while it stays quiet ([quietRunsKey]). One
+/// difference: a phone whose own network has no way out reads quiet too,
+/// so a quiet tunnel is never reported unless the phone shows it is
+/// online, however many runs go by. Its report says `keeper_quiet`.
+///
 /// The mark that a tunnel was reported names the attempt and the tunnel
 /// ([stalledTunnelKey]): one started again from the quick settings tile or
 /// the widget, without the app, keeps the app's attempt or has none, and
@@ -250,6 +262,10 @@ class Keeper {
   /// phone looked offline, with the attempt and tunnel they were for.
   static const offlineSkipsKey = 'keeper_offline_skips';
 
+  /// Quiet runs in a row the keeper could check, with the attempt and
+  /// tunnel they were for. Kept only while the quiet check is on.
+  static const quietRunsKey = 'keeper_quiet_runs';
+
   /// The attempt VpnService saves for an app reopened over its tunnel, and
   /// when the connection began.
   static const attemptKey = 'vpn_connected_attempt';
@@ -308,13 +324,28 @@ class Keeper {
     final watch = prefs.getBool(AppConfigState.stallWatchOffKey) != true;
     // No network at all: nothing could carry, and the next run looks again.
     final noNetwork = stats['network'] == 'none';
-    if (watch &&
-        !appBack &&
-        !stalledBefore &&
-        !noNetwork &&
-        up >= StallWatch.minUp &&
-        down < StallWatch.minDown) {
+    final watched = watch && !appBack && !stalledBefore && !noNetwork;
+    // Nothing sent and nothing back (#506). Counted before any check,
+    // which can run past the budget.
+    final quietCheck = await _quietRun(
+      prefs,
+      attemptId,
+      tunnel,
+      quiet: watched && up < StallWatch.minUp && down < StallWatch.minDown,
+    );
+    if (watched && up >= StallWatch.minUp && down < StallWatch.minDown) {
       await _check(prefs, stats, attempt, up, down, started, skips);
+    } else if (quietCheck) {
+      await _check(
+        prefs,
+        stats,
+        attempt,
+        up,
+        down,
+        started,
+        skips,
+        quiet: true,
+      );
     }
     await _reporter.flush();
   }
@@ -363,9 +394,17 @@ class Keeper {
     SharedPreferences prefs,
     String? attemptId,
     String? tunnel,
+  ) => _runs(prefs, offlineSkipsKey, attemptId, tunnel);
+
+  /// The count saved under [key] for this attempt and tunnel, else 0.
+  static int _runs(
+    SharedPreferences prefs,
+    String key,
+    String? attemptId,
+    String? tunnel,
   ) {
     try {
-      final saved = jsonDecode(prefs.getString(offlineSkipsKey) ?? '');
+      final saved = jsonDecode(prefs.getString(key) ?? '');
       if (saved is Map &&
           saved['for'] == _skipsFor(attemptId, tunnel) &&
           saved['runs'] is int) {
@@ -375,20 +414,45 @@ class Keeper {
     return 0;
   }
 
-  /// The backend's StallWatchSettings.keeperOfflineSkips, as the app saved
-  /// it, or the built-in number.
-  static int _skipLimit(SharedPreferences prefs) {
-    try {
-      final saved = prefs.getString(AppConfigState.stallWatchSettingsKey);
-      if (saved != null) {
-        return StallWatchSettings.fromJson(
-          jsonDecode(saved),
-        ).keeperOfflineSkips;
-      }
-    } catch (_) {}
-    return StallWatchSettings.builtIn.keeperOfflineSkips;
+  /// Whether this run checks a quiet tunnel: its 1st [quiet] run in a row,
+  /// then every StallWatchSettings.keeperQuietEvery runs. Any other run,
+  /// or the check turned off, starts the count again.
+  static Future<bool> _quietRun(
+    SharedPreferences prefs,
+    String? attemptId,
+    String? tunnel, {
+    required bool quiet,
+  }) async {
+    final every = quiet ? _settings(prefs).keeperQuietEvery : 0;
+    if (every <= 0) {
+      if (prefs.containsKey(quietRunsKey)) await prefs.remove(quietRunsKey);
+      return false;
+    }
+    final runs = _runs(prefs, quietRunsKey, attemptId, tunnel) + 1;
+    await prefs.setString(
+      quietRunsKey,
+      jsonEncode({'for': _skipsFor(attemptId, tunnel), 'runs': runs}),
+    );
+    return (runs - 1) % every == 0;
   }
 
+  /// The backend's StallWatchSettings.keeperOfflineSkips, as the app saved
+  /// it, or the built-in number.
+  static int _skipLimit(SharedPreferences prefs) =>
+      _settings(prefs).keeperOfflineSkips;
+
+  /// The backend's StallWatchSettings, as the app saved them, or the
+  /// built-in ones.
+  static StallWatchSettings _settings(SharedPreferences prefs) {
+    try {
+      final saved = prefs.getString(AppConfigState.stallWatchSettingsKey);
+      if (saved != null) return StallWatchSettings.fromJson(jsonDecode(saved));
+    } catch (_) {}
+    return StallWatchSettings.builtIn;
+  }
+
+  /// [quiet]: the run read nothing sent and nothing back, and only a phone
+  /// that shows it is online gets the tunnel reported.
   Future<void> _check(
     SharedPreferences prefs,
     Map<String, dynamic> stats,
@@ -396,8 +460,9 @@ class Keeper {
     int up,
     int down,
     DateTime started,
-    int skips,
-  ) async {
+    int skips, {
+    bool quiet = false,
+  }) async {
     for (var i = 0; i < checks; i++) {
       if (i > 0) await _wait(checkGap);
       if (await _probe()) {
@@ -412,6 +477,10 @@ class Keeper {
     final reached = _answeredSince(started)
         ? 'api'
         : await _reach() ?? (_answeredSince(started) ? 'api' : null);
+    // A phone whose own network has no way out reads quiet too: a quiet
+    // tunnel is never reported on a phone that cannot show it is online.
+    // The skip limit is not for it, and the run is not counted as a skip.
+    if (quiet && (reached == null || reached == 'error')) return;
     if (reached == null && skips < _skipLimit(prefs)) {
       // The phone's own network looks down: the next run looks again.
       await prefs.setString(
@@ -441,7 +510,7 @@ class Keeper {
       error: 'stalled',
       diag: {
         ..._network(stats),
-        'stall_trigger': 'keeper',
+        'stall_trigger': quiet ? 'keeper_quiet' : 'keeper',
         'stall_probes': checks + 1,
         // How the phone showed it is online (api, control, home, error),
         // or skip_limit when it never did.

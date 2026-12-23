@@ -513,4 +513,203 @@ void main() {
       isTrue,
     );
   });
+
+  group('a quiet tunnel, nothing sent and nothing back (#506)', () {
+    Map<String, dynamic> quiet() => {
+      'bytes_up': 0,
+      'bytes_down': 0,
+      'network': 'wifi',
+      'tunnel': '101',
+    };
+
+    Future<void> settings(Map<String, dynamic> block) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        AppConfigState.stallWatchSettingsKey,
+        jsonEncode(block),
+      );
+    }
+
+    /// The runs of [readings], one each, and whether each was checked.
+    Future<List<bool>> checked(List<Map<String, dynamic>> readings) async {
+      final out = <bool>[];
+      for (final reading in readings) {
+        final before = probesMade;
+        stats = reading;
+        await keeper().run();
+        out.add(probesMade > before);
+      }
+      return out;
+    }
+
+    test('a quiet run on a phone with a network is checked', () async {
+      await settings({'keeper_quiet_every': 3});
+      stats = quiet();
+      await keeper().run();
+      expect(probesMade, 1);
+      expect(recorder.events.map((e) => e.type), [VpnEventType.heartbeat]);
+      expect(notified, isEmpty);
+    });
+
+    test('the 2nd and 3rd quiet runs are not checked, the 4th and 7th '
+        'are', () async {
+      await settings({'keeper_quiet_every': 3});
+      expect(await checked(List.generate(8, (_) => quiet())), [
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+      ]);
+    });
+
+    test('a quiet tunnel that fails every check on a phone that shows it is '
+        'online is reported as keeper_quiet, and the user told', () async {
+      await settings({'keeper_quiet_every': 3});
+      stats = quiet();
+      probes = [false, false, false, false];
+      await keeper().run();
+      expect(recorder.events.map((e) => e.type), [
+        VpnEventType.heartbeat,
+        VpnEventType.dropped,
+      ]);
+      final dropped = recorder.events.last;
+      expect(dropped.error, 'stalled');
+      expect(dropped.attemptId, 'tap-7');
+      expect(dropped.diag, containsPair('stall_trigger', 'keeper_quiet'));
+      expect(dropped.diag, containsPair('stall_online', 'control'));
+      expect(dropped.diag, containsPair('stall_probes', Keeper.checks + 1));
+      expect(dropped.diag, containsPair('stall_up_bytes', 0));
+      expect(dropped.diag, containsPair('stall_down_bytes', 0));
+      expect(dropped.diag, containsPair('drop_reason', 'stalled'));
+      expect(dropped.diag, containsPair('keeper', true));
+      expect(probesMade, Keeper.checks + 1);
+      expect(notified, ['fa']);
+
+      // Reported once: later quiet runs send nothing and check nothing.
+      recorder.events.clear();
+      expect(await checked([quiet(), quiet(), quiet(), quiet()]), [
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(recorder.events, isEmpty);
+      expect(notified, hasLength(1));
+    });
+
+    test('a tunnel that carried and then reads 0 and 0 is checked on its '
+        'first quiet run (#507)', () async {
+      await settings({'keeper_quiet_every': 3});
+      stats = {...quiet(), 'bytes_up': 80000, 'bytes_down': 2000000};
+      await keeper().run();
+      expect(probesMade, 0);
+
+      stats = quiet();
+      probes = [false, false, false, false];
+      await keeper().run();
+      expect(recorder.events.last.type, VpnEventType.dropped);
+      expect(
+        recorder.events.last.diag,
+        containsPair('stall_trigger', 'keeper_quiet'),
+      );
+      expect(notified, ['fa']);
+    });
+
+    test('a carrying run, a "sent, little back" run and a run with no '
+        'network each start the count again', () async {
+      await settings({'keeper_quiet_every': 3});
+      final prefs = await SharedPreferences.getInstance();
+      for (final other in <Map<String, dynamic>>[
+        {...quiet(), 'bytes_up': 80000, 'bytes_down': 2000000},
+        {...quiet(), 'bytes_up': 50000, 'bytes_down': 100},
+        {...quiet(), 'network': 'none'},
+      ]) {
+        expect(await checked([quiet(), quiet()]), [true, false]);
+        await checked([other]);
+        expect(prefs.containsKey(Keeper.quietRunsKey), isFalse);
+        expect(await checked([quiet(), quiet()]), [true, false]);
+        await checked([
+          {...quiet(), 'bytes_up': 80000, 'bytes_down': 2000000},
+        ]);
+      }
+      // A new tunnel counts on its own.
+      expect(await checked([quiet()]), [true]);
+      expect(
+        await checked([
+          {...quiet(), 'tunnel': '102'},
+        ]),
+        [true],
+      );
+    });
+
+    test('no network: a quiet run is not checked', () async {
+      await settings({'keeper_quiet_every': 1});
+      expect(
+        await checked([
+          {...quiet(), 'network': 'none'},
+        ]),
+        [false],
+      );
+      expect(onlineAsked, 0);
+      expect(notified, isEmpty);
+    });
+
+    test('a quiet tunnel on a phone that cannot show it is online is never '
+        'reported, also past the skip limit', () async {
+      await settings({'keeper_quiet_every': 1, 'keeper_offline_skip_runs': 2});
+      final prefs = await SharedPreferences.getInstance();
+      for (final answer in [null, 'error']) {
+        reached = answer;
+        for (var run = 0; run < 5; run++) {
+          probes = [false, false, false, false];
+          stats = quiet();
+          await keeper().run();
+        }
+        expect(
+          recorder.events.map((e) => e.type),
+          everyElement(VpnEventType.heartbeat),
+        );
+        expect(notified, isEmpty);
+        // The skips the "sent, little back" check counts stay its own.
+        expect(prefs.containsKey(Keeper.offlineSkipsKey), isFalse);
+        expect(prefs.containsKey(Keeper.stalledKey), isFalse);
+      }
+      expect(onlineAsked, 10);
+    });
+
+    test('0, or nothing saved, means no quiet check', () async {
+      final prefs = await SharedPreferences.getInstance();
+      expect(await checked([quiet(), quiet()]), [false, false]);
+      await settings({'keeper_quiet_every': 0});
+      expect(await checked([quiet(), quiet()]), [false, false]);
+      expect(prefs.containsKey(Keeper.quietRunsKey), isFalse);
+      expect(onlineAsked, 0);
+    });
+
+    test('no quiet check while the backend has the dead tunnel check '
+        'off', () async {
+      await settings({'keeper_quiet_every': 1});
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(AppConfigState.stallWatchOffKey, true);
+      expect(await checked([quiet(), quiet()]), [false, false]);
+    });
+
+    test('with the quiet check on, a "sent, little back" run is still '
+        'reported as keeper, with its skip limit', () async {
+      await settings({'keeper_quiet_every': 3, 'keeper_offline_skip_runs': 0});
+      stats = {...quiet(), 'bytes_up': 50000, 'bytes_down': 100};
+      probes = [false, false, false, false];
+      reached = null;
+      await keeper().run();
+      final dropped = recorder.events.last;
+      expect(dropped.type, VpnEventType.dropped);
+      expect(dropped.diag, containsPair('stall_trigger', 'keeper'));
+      expect(dropped.diag, containsPair('stall_online', 'skip_limit'));
+      expect(notified, ['fa']);
+    });
+  });
 }
