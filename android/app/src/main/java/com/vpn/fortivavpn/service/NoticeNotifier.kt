@@ -58,6 +58,24 @@ object NoticeNotifier {
     }
 
     /**
+     * "granted" when message notifications would show. "ask" when Android 13
+     * or later has not granted POST_NOTIFICATIONS: its dialog may still show,
+     * or may not, because Android shows none after the user refused twice.
+     * "denied" when the permission is not the problem: Android 12 or earlier,
+     * or the app's or this channel's notifications are off in the system
+     * settings, which only the user can change there.
+     */
+    fun permission(context: Context): String {
+        if (allowed(context)) return "granted"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "denied"
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        // Allowed, but the app's notifications or this channel are off in the
+        // system settings. Only the user can turn them back on there.
+        return if (granted) "denied" else "ask"
+    }
+
+    /**
      * Post message [id]. Returns whether it was posted. A second post for the
      * same id replaces the first rather than adding one.
      *

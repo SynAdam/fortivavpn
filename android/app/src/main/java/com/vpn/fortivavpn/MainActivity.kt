@@ -50,7 +50,6 @@ import com.vpn.fortivavpn.handler.TestLink
 import com.vpn.fortivavpn.handler.TlsFragment
 import com.vpn.fortivavpn.handler.TunnelProbe
 import com.vpn.fortivavpn.handler.V2rayConfigManager
-import com.vpn.fortivavpn.service.NoticeJobService
 import com.vpn.fortivavpn.service.NoticeJobs
 import com.vpn.fortivavpn.service.NoticeNotifier
 import com.vpn.fortivavpn.service.PsiphonSession
@@ -293,6 +292,7 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         AppEngine.shown = false
+        if (AppEngine.noticeScreen === noticeAnswers) AppEngine.noticeScreen = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -738,28 +738,32 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NoticeJobService.CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "opened" -> {
-                    // The message a tapped notification is for, once.
-                    result.success(openedNotice)
-                    openedNotice = null
-                }
-                "permission" -> result.success(notificationPermission())
-                "askPermission" -> askNotificationPermission(result)
-                "rationale" -> result.success(
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS),
-                )
-                "openSettings" -> openNotificationSettings(result)
-                // Binder calls, so off the main thread (OffMain).
-                "background" -> OffMain.reads.answer(result) { backgroundFacts() }
-                "openBackground" -> openBackgroundSettings(result)
-                else -> result.notImplemented()
-            }
-        }
 
+        // The notices channel is the engine's, because the check for
+        // messages asks on it with no activity too (AppEngine.noticeScreen).
+        AppEngine.noticeScreen = noticeAnswers
+    }
+
+    /** This activity's answers on the notices channel, while it shows the engine. */
+    private val noticeAnswers = MethodChannel.MethodCallHandler { call, result ->
+        when (call.method) {
+            "opened" -> {
+                // The message a tapped notification is for, once.
+                result.success(openedNotice)
+                openedNotice = null
+            }
+            "permission" -> result.success(notificationPermission())
+            "askPermission" -> askNotificationPermission(result)
+            "rationale" -> result.success(
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS),
+            )
+            "openSettings" -> openNotificationSettings(result)
+            // Binder calls, so off the main thread (OffMain).
+            "background" -> OffMain.reads.answer(result) { NoticeJobs.backgroundFacts(this) }
+            "openBackground" -> openBackgroundSettings(result)
+            else -> result.notImplemented()
+        }
     }
 
     /**
@@ -1335,23 +1339,8 @@ class MainActivity : FlutterActivity() {
         return if (doors.any { it.isNotEmpty() && it != guid }) doors.joinToString(",") else ""
     }
 
-    /**
-     * "granted" when message notifications would show. "ask" when Android 13
-     * or later has not granted POST_NOTIFICATIONS: its dialog may still show,
-     * or may not, because Android shows none after the user refused twice.
-     * "denied" when the permission is not the problem: Android 12 or earlier,
-     * or the app's or this channel's notifications are off in the system
-     * settings, which only the user can change there.
-     */
-    private fun notificationPermission(): String {
-        if (NoticeNotifier.allowed(this)) return "granted"
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "denied"
-        val granted = checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        // Allowed, but the app's notifications or this channel are off in the
-        // system settings. Only the user can turn them back on there.
-        return if (granted) "denied" else "ask"
-    }
+    /** See NoticeNotifier.permission. */
+    private fun notificationPermission(): String = NoticeNotifier.permission(this)
 
     /**
      * Show Android's dialog for POST_NOTIFICATIONS, and answer with
@@ -1403,44 +1392,6 @@ class MainActivity : FlutterActivity() {
             }
         }
         result.success(false)
-    }
-
-    /**
-     * What on this phone may stop the background checks for messages:
-     * the maker, whether battery optimization applies to the app, whether
-     * the user restricted its background use, its standby bucket (45 is
-     * "restricted") and whether Data Saver blocks its background data.
-     * System reads only; nothing here leaves the phone.
-     */
-    private fun backgroundFacts(): Map<String, Any?> {
-        val out = HashMap<String, Any?>()
-        out["brand"] = Build.MANUFACTURER?.lowercase()
-        // When the phone last started, so a gap in the checks from a phone
-        // that was off, or rebooted and not opened, is not blamed on its
-        // battery settings.
-        out["booted_at"] = System.currentTimeMillis() - SystemClock.elapsedRealtime()
-        try {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            out["optimized"] = !pm.isIgnoringBatteryOptimizations(packageName)
-        } catch (_: Exception) {}
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
-                val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                out["restricted"] = am.isBackgroundRestricted
-            } catch (_: Exception) {}
-            try {
-                val usage = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
-                out["bucket"] = usage.appStandbyBucket
-            } catch (_: Exception) {}
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try {
-                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                out["data_saver"] = cm.restrictBackgroundStatus ==
-                    ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-            } catch (_: Exception) {}
-        }
-        return out
     }
 
     /**

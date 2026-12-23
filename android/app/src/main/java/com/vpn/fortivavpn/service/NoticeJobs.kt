@@ -1,5 +1,6 @@
 package com.vpn.fortivavpn.service
 
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.job.JobInfo
@@ -7,12 +8,14 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.tencent.mmkv.MMKV
@@ -336,6 +339,45 @@ object NoticeJobs {
             ticker.removeCallbacks(tick)
             tickContext = null
         }
+    }
+
+    /**
+     * What on this phone may stop the background checks for messages:
+     * the maker, whether battery optimization applies to the app, whether
+     * the user restricted its background use, its standby bucket (45 is
+     * "restricted") and whether Data Saver blocks its background data.
+     * System reads only; nothing here leaves the phone. Binder calls, so
+     * off the main thread.
+     */
+    fun backgroundFacts(context: Context): Map<String, Any?> {
+        val out = HashMap<String, Any?>()
+        out["brand"] = Build.MANUFACTURER?.lowercase()
+        // When the phone last started, so a gap in the checks from a phone
+        // that was off, or rebooted and not opened, is not blamed on its
+        // battery settings.
+        out["booted_at"] = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            out["optimized"] = !pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                out["restricted"] = am.isBackgroundRestricted
+            } catch (_: Exception) {}
+            try {
+                val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+                out["bucket"] = usage.appStandbyBucket
+            } catch (_: Exception) {}
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                out["data_saver"] = cm.restrictBackgroundStatus ==
+                    ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            } catch (_: Exception) {}
+        }
+        return out
     }
 
     private fun scheduler(context: Context): JobScheduler? =

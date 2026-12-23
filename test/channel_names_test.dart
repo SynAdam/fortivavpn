@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/services/app_notice_check.dart';
 import 'package:fortiva_vpn/services/network_types.dart';
 import 'package:fortiva_vpn/services/tunnel_channels.dart';
 
@@ -29,7 +30,10 @@ void main() {
       File('$android/MainActivity.kt').readAsStringSync(),
       contains('private val CHANNEL = NetworkTypes.TUNNEL_CHANNEL'),
     );
-    expect(namesIn('$android/AppEngine.kt'), {TunnelChannels.statusName});
+    expect(namesIn('$android/AppEngine.kt'), {
+      TunnelChannels.statusName,
+      AppNoticeCheck.channelName,
+    });
   });
 
   test('Android registers the channel of the network changes', () {
@@ -58,6 +62,18 @@ void main() {
     expect(namesIn('$android/service/NoticeJobService.kt'), notices);
   });
 
+  test('Android registers the message check in the app\'s engine', () {
+    // The check's own channel, and the notices channel, whose answers the
+    // app's engine gives as the check's own engine does (NoticeAnswers).
+    final check = namesIn('lib/services/app_notice_check.dart');
+    expect(check, {AppNoticeCheck.channelName});
+    expect(namesIn('$android/AppEngine.kt'), containsAll(check));
+    expect(
+      File('$android/AppEngine.kt').readAsStringSync(),
+      contains('NoticeJobService.CHANNEL)'),
+    );
+  });
+
   test('macOS registers the daemon channel', () {
     final daemon = namesIn('lib/services/mac_daemon.dart');
     expect(daemon, hasLength(1));
@@ -74,6 +90,7 @@ void main() {
       NetworkTypes.changesChannel.name,
       ...namesIn('lib/services/keeper.dart'),
       ...namesIn('lib/services/notice_channel.dart'),
+      ...namesIn('lib/services/app_notice_check.dart'),
       ...namesIn('lib/services/mac_daemon.dart'),
     };
     final mocked = RegExp(

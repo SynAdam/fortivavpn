@@ -12,6 +12,10 @@ import android.os.SystemClock
 import android.util.Log
 import com.vpn.fortivavpn.handler.NetworkWatch
 import com.vpn.fortivavpn.handler.TunnelProbe
+import com.vpn.fortivavpn.service.NoticeAnswers
+import com.vpn.fortivavpn.service.NoticeJobService
+import com.vpn.fortivavpn.service.NoticeJobs
+import com.vpn.fortivavpn.service.NoticeNotifier
 import com.vpn.fortivavpn.service.TrafficQuestions
 import com.vpn.fortivavpn.service.VpnSlot
 import com.vpn.fortivavpn.util.OffMain
@@ -49,8 +53,30 @@ object AppEngine {
     private const val TAG = "FortivaVPN"
     private const val EVENT_CHANNEL = "fortiva/tunnel/status"
 
+    /**
+     * The check for messages in this engine ([runCheck]). Shared with
+     * lib/services/app_notice_check.dart.
+     */
+    private const val CHECK_CHANNEL = "fortiva/notices/check"
+
     private var engine: FlutterEngine? = null
     private var app: Context? = null
+
+    private var checks: MethodChannel? = null
+
+    // What runs when the Dart app takes up the check asked last (runCheck).
+    private var checkTaken: (() -> Unit)? = null
+
+    /**
+     * The app's own questions on the notices channel (opened, askPermission
+     * and the rest, lib/services/notice_channel.dart), answered by the
+     * activity that shows the engine. MainActivity sets it in
+     * configureFlutterEngine and clears it in cleanUpFlutterEngine. A
+     * channel keeps only the last handler set on it, and the check for
+     * messages asks on the same channel, also with no activity, so the
+     * channel's handler is the engine's (get) and hands these on.
+     */
+    var noticeScreen: MethodChannel.MethodCallHandler? = null
 
     /**
      * Whether an activity shows the engine. MainActivity sets it in
@@ -175,8 +201,55 @@ object AppEngine {
         // on the main thread (NetworkWatch).
         EventChannel(started.dartExecutor.binaryMessenger, NetworkWatch.CHANNEL)
             .setStreamHandler(NetworkWatch(appContext))
+        // The check's questions get the same answers as in the check's own
+        // engine, with or without an activity (NoticeAnswers).
+        MethodChannel(started.dartExecutor.binaryMessenger, NoticeJobService.CHANNEL).setMethodCallHandler(
+            NoticeAnswers.of(appContext).appEngine(
+                screen = { noticeScreen },
+                noScreen = NoticeAnswers.noScreen(
+                    permission = { NoticeNotifier.permission(appContext) },
+                    facts = { NoticeJobs.backgroundFacts(appContext) },
+                    offMain = OffMain.reads,
+                ),
+            ),
+        )
+        checks = MethodChannel(started.dartExecutor.binaryMessenger, CHECK_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "checking") {
+                    checkTaken?.invoke()
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         engine = started
         return started
+    }
+
+    /**
+     * The engine if there is one, else null. Never makes one: the check for
+     * messages (NoticeJobService) runs in it while it lives, rather than
+     * building a second engine beside it.
+     */
+    fun existing(): FlutterEngine? = engine
+
+    /**
+     * Ask the Dart app to run one check for messages (NoticeJobService), on
+     * [CHECK_CHANNEL]. Dart says "checking" when it takes the check up, which
+     * runs [taken], and answers [answer] once the check is over. It answers
+     * NoticeJobService.LATE, and runs nothing, when it got the ask after
+     * [startBy] (milliseconds since the epoch). False when there is no
+     * engine to ask.
+     *
+     * Asks nothing of the tunnel: its process must keep hearing nothing from
+     * the app while no activity shows the engine (see [shown]).
+     */
+    fun runCheck(startBy: Long, taken: () -> Unit, answer: MethodChannel.Result): Boolean {
+        val channel = checks ?: return false
+        checkTaken = taken
+        channel.invokeMethod("runCheck", mapOf("startBy" to startBy), answer)
+        return true
     }
 
     /** A status only the activity knows, such as "awaiting_permission". */
@@ -299,6 +372,9 @@ object AppEngine {
         eventSink = null
         unregister()
         engine = null
+        checks = null
+        checkTaken = null
+        noticeScreen = null
         shown = false
         frameworkHandlesBack = false
     }

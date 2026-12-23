@@ -35,6 +35,7 @@ import 'api/api_client.dart';
 import 'api/api_routes.dart';
 import 'api/bootstrap.dart';
 import 'api/size_cut.dart';
+import 'services/app_notice_check.dart';
 import 'services/community_checks.dart';
 import 'services/delivery_log.dart';
 import 'services/door_refresh.dart';
@@ -102,6 +103,9 @@ void main() async {
   // The iOS tunnel's licence notices, on the licences page. Read only when
   // the page opens.
   TunnelNotices.register();
+  // On Android, the background check for messages runs in this engine
+  // while it lives without a screen (AppNoticeCheck).
+  AppNoticeCheck.instance.listen();
 
   runApp(FortivaVpnApp(localeState: localeState));
 }
@@ -480,6 +484,13 @@ class _AppBootstrapState extends State<_AppBootstrap> {
         _billing((b) => b.resumed());
       },
     );
+    // A check for messages that ran in this engine with no screen saved
+    // what it found through this engine's stored values. The list takes it
+    // up as it does what a check in another engine saved.
+    AppNoticeCheck.instance.afterCheck = () async {
+      if (!mounted) return;
+      await context.read<MessageState>().adoptBackground();
+    };
     // Already on screen, so no resume comes for the activity showing it now.
     final state = WidgetsBinding.instance.lifecycleState;
     if (state == AppLifecycleState.resumed ||
@@ -785,6 +796,7 @@ class _AppBootstrapState extends State<_AppBootstrap> {
 
   @override
   void dispose() {
+    AppNoticeCheck.instance.afterCheck = null;
     _lifecycle.dispose();
     _reportSchedule?.dispose();
     _doorRefresh?.dispose();

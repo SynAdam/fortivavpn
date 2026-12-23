@@ -26,12 +26,13 @@ enum NoticePermission {
 /// The Android side of messages as notifications: the background check
 /// (NoticeJobService), the notification itself (NoticeNotifier), and what
 /// the app asks of both (MainActivity). The same channel name on both
-/// engines, the app's and the background check's; each answers only the
-/// calls its side has.
+/// engines, the app's and the background check's own. The check runs in
+/// either (AppNoticeCheck), and both answer its calls the same way
+/// (NoticeAnswers). Only the app's engine answers the app's calls.
 abstract final class NoticeChannel {
   static const _channel = MethodChannel('fortiva/notices');
 
-  // ── the background check's engine ──────────────────────────────────
+  // ── the background check, in either engine ─────────────────────────
 
   /// The tunnel's SOCKS port and its credentials while a tunnel is up,
   /// else null.
@@ -81,7 +82,7 @@ abstract final class NoticeChannel {
     }
   }
 
-  /// Tell the background check's engine it can stop.
+  /// Tell the background check's own engine it can stop.
   static Future<void> done() async {
     try {
       await _channel.invokeMethod<void>('done');
