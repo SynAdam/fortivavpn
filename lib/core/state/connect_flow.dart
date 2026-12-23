@@ -24,6 +24,7 @@ import '../../services/ipv6_reach.dart';
 import '../../services/network_keys.dart';
 import '../../services/path_memory.dart';
 import '../../services/recent_taps.dart';
+import '../../services/search_notice.dart';
 import '../../services/tunnel_channels.dart';
 import '../../utils/shared_link.dart';
 import '../../utils/standby_doors.dart';
@@ -206,8 +207,10 @@ class ConnectFlow extends ChangeNotifier {
     bool Function()? tv,
     bool Function(DateTime since)? answeredSince,
     RecentTaps? recentTaps,
+    SearchNotice? searchNotice,
   }) : _vpn = vpn,
        recentTaps = recentTaps ?? RecentTaps(),
+       _searchNotice = searchNotice ?? SearchNotice.platform(),
        _answeredSince = answeredSince ?? ApiClient.answeredSince,
        _psiphon = psiphon ?? _currentPsiphon,
        _psiphonDevice = psiphonDevice ?? _noPsiphonDevice,
@@ -538,6 +541,22 @@ class ConnectFlow extends ChangeNotifier {
   /// many tries the tap has made. See [_retryLater].
   Timer? _retry;
   int _retries = 0;
+
+  /// Tells the platform while the search waits for its next try with no
+  /// tunnel up, so it goes on after the app is closed ([SearchNotice]).
+  /// main.dart leaves it to the platform's.
+  final SearchNotice _searchNotice;
+
+  /// Whether [_searchNotice] was last told on.
+  bool _searchOn = false;
+
+  /// Tells [_searchNotice] that the search goes on, or that it is over.
+  /// Only a change is told, so one on covers all the waits of a search.
+  void _noticeSearch(bool on) {
+    if (on == _searchOn) return;
+    _searchOn = on;
+    unawaited(on ? _searchNotice.on() : _searchNotice.off());
+  }
 
   /// Running since the latest try began: a tap, or a try after a wait. A
   /// try the wait's timer starts while the phone has no network waits for
@@ -960,6 +979,8 @@ class ConnectFlow extends ChangeNotifier {
     _retry?.cancel();
     _retry = null;
     _stopWatchingNetwork();
+    // Also the end of a search for another VPN app ([_giveWay]).
+    _noticeSearch(false);
     _finder.cancel();
     _trying = false;
     _fastDoor = null;
@@ -1177,6 +1198,11 @@ class ConnectFlow extends ChangeNotifier {
   /// cut like Iran's of June 2025 that was every tap: the control sites
   /// abroad fail first, while a way through can open at any hour.
   ///
+  /// The first wait tells the platform that the search goes on
+  /// ([SearchNotice.on]), so it lives on after the app is closed, and the
+  /// end of the search tells it that it is over: here when no try is left,
+  /// and in [cancel], [_finish] and [_endOnAllowance].
+  ///
   /// The waits past the backend's list are spread by up to a fifth either
   /// way, so phones cut off by the same event do not all try at the same
   /// moment once it ends. A change of the phone's network ends the wait
@@ -1205,10 +1231,19 @@ class ConnectFlow extends ChangeNotifier {
   ) {
     _stopWatchingNetwork();
     final retry = _checklist()?.retry;
-    if (retry == null || _cancelled || _dialsOver) return;
-    if (!_tryAgainAfter.contains(_stage)) return;
-    final wait = retry.waitBefore(_retries);
-    if (wait == null) return;
+    if (_cancelled || !_tryAgainAfter.contains(_stage)) {
+      // Stopped, connected, or the allowance is spent: the search is over.
+      // Not when a newer run is under way, whose search this is now.
+      if (!isBusy) _noticeSearch(false);
+      return;
+    }
+    final wait = retry?.waitBefore(_retries);
+    if (retry == null || _dialsOver || wait == null) {
+      // No try is left: the waits are used up, the VPN permission was
+      // refused, or the device could not make the VPN interface.
+      _noticeSearch(false);
+      return;
+    }
     final spread = _retries < retry.after.length ? wait : _spread(wait);
     final waitIndex = _retries;
     _retries++;
@@ -1285,6 +1320,10 @@ class ConnectFlow extends ChangeNotifier {
     _retryAt = DateTime.now().add(spread);
     _retryStarting = false;
     _set(ConnectStage.waiting);
+    // The search goes on after the app is closed, unless the backend says
+    // not to ([RetrySettings.background]). A dead tunnel the search after a
+    // stall leaves up for its first wait (StallRecovery) carries nothing.
+    _noticeSearch(retry.background && !_tunnelCarries);
     _retry = Timer(spread, timed);
     _watchNetwork(() {
       if (!still()) return;
@@ -1773,6 +1812,7 @@ class ConnectFlow extends ChangeNotifier {
   /// trace says why. The screen says the allowance is spent.
   void _endOnAllowance() {
     _endedRun = _run;
+    _noticeSearch(false);
     _vpn.clearError();
     _set(ConnectStage.idle);
     _trace?.end(TraceOutcome.allowance);
@@ -4301,6 +4341,8 @@ class ConnectFlow extends ChangeNotifier {
     if (stage == ConnectStage.done && chosen != null) {
       _connectedOn = RouteKind.of(chosen);
     }
+    // A verified tunnel ends the search.
+    if (stage == ConnectStage.done) _noticeSearch(false);
     _set(stage, chosen);
     _trace?.end(outcome ?? _outcomeOf(stage), chosen: chosen);
   }
@@ -4802,7 +4844,11 @@ class ConnectFlow extends ChangeNotifier {
     if (fast && !_stale(run)) _fastDoor = null;
     // Read before anyone clears the error: the flow clears it after a
     // failed pick, and with it the reason.
-    if (!ok && _vpn.failedOnPermission) _permissionRefused = true;
+    if (!ok && _vpn.failedOnPermission) {
+      _permissionRefused = true;
+      // No try follows ([_dialsOver]).
+      if (!_stale(run)) _noticeSearch(false);
+    }
     // The device could not make the VPN interface: counted towards ending
     // the run ([interfaceFailuresEndTap]), and the door is not at fault
     // ([_markFailed]). A later dial of the same door that fails another way
@@ -5016,6 +5062,7 @@ class ConnectFlow extends ChangeNotifier {
     _disposed = true;
     _retry?.cancel();
     _stopWatchingNetwork();
+    _noticeSearch(false);
     _finder.removeListener(notifyListeners);
     _vpn.removeListener(_followCore);
     _vpn.removeListener(_rememberCarried);

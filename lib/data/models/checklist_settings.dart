@@ -531,7 +531,12 @@ class FastPathSettings {
 /// opened and closed over hours, and a phone that had stopped trying
 /// missed it unless its user tapped at the right moment.
 class RetrySettings {
-  const RetrySettings({required this.after, this.longest, this.recheck});
+  const RetrySettings({
+    required this.after,
+    this.longest,
+    this.recheck,
+    this.background = true,
+  });
 
   /// The waits of a phone the backend has never answered
   /// (ChecklistSettings.builtIn): the backend's own default for
@@ -580,6 +585,12 @@ class RetrySettings {
   /// 1 to 10 minutes long.
   final Duration? recheck;
 
+  /// Whether the search goes on after the app is closed
+  /// (`retry_in_background`, ConnectFlow's SearchNotice). Missing is on,
+  /// so a phone the backend never answered keeps searching too. Only
+  /// false turns it off: then a closed app stops searching, as before.
+  final bool background;
+
   /// The wait before try number [i], counted from 0, or null when no try
   /// is left.
   Duration? waitBefore(int i) {
@@ -615,6 +626,7 @@ class RetrySettings {
       after: [for (final s in seconds) Duration(seconds: s!)],
       longest: most,
       recheck: recheck,
+      background: json['retry_in_background'] != false,
     );
   }
 
@@ -632,6 +644,7 @@ class RetrySettings {
     'retry_seconds': [for (final d in after) d.inSeconds],
     'retry_longest_seconds': longest?.inSeconds ?? 0,
     'retry_recheck_seconds': recheck?.inSeconds ?? 0,
+    'retry_in_background': background,
   };
 }
 

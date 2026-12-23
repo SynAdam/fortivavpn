@@ -484,6 +484,11 @@ checks them by their sums.
   iOS gives the extension.
 - **The rating card** (`SKStoreReviewController`).
 - **Message checks and notifications while the app is closed.**
+- **Searching after the app is closed** (clients #753). iOS suspends an
+  app that has no tunnel soon after it leaves the screen, so the search's
+  waits stop there, and iOS answers the app's `SearchNotice` with nothing
+  (`lib/services/search_notice.dart`). The tunnel extension with Connect
+  On Demand might keep a search going instead.
 - **A Control Center control and a home screen widget**, in place of
   Android's quick settings tile and widget.
 - **A refused VPN alert is told from a profile that forbids VPN by English
