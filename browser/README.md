@@ -255,6 +255,36 @@ once (`stop` in `src/core.js`), so nothing is turned on after it. Until
 several dead proxies could only be waited out. The second click of a
 double click is left out.
 
+While the allowance is used up and nothing is connecting or on, the popup
+says so before any click, as the app's home does, also when the extension
+is off or was never turned on (`spentOf` in `src/view.js`). Before
+2026-12-22, only the allowance card said so until a click had tried to
+connect. The shield is
+greyed, the headline is the app's status line, "Daily data used up"
+(`quotaUsedUp`), in red, with no line under it. The allowance is the app's
+spent data card in red: "Daily limit reached" (`quotaLimitReached`), when
+it resets ("Resets in 9h", or in minutes under an hour), an empty bar, and
+what is left under the bar ("0 B of 1.0 GB left", `quotaLeftOf`). When the
+backend named no reset time, the card says "Your allowance resets
+automatically. Check back soon." (`myServersBlockedWait`) in place of the
+time. The allowance counts as used up by the background's rule
+(`outOfData` in `src/core.js`): the backend blocked it, or nothing is left
+of a limited allowance. The app looks at the block only. The look does not
+change what a click does (`clickConnects`): off and used up, a click
+connects, and the backend says whether the allowance came back.
+
+A used-up allowance whose reset time has passed since it was fetched reads
+as refilled: the whole allowance left and no reset time, as the app reads
+an answer it kept (`shownQuota` in `src/view.js`). Turned off, the
+extension asks the backend only from the popup, and when that call fails
+the answer kept is from before the reset. One fetched after its reset time
+that still says used up is the backend's word, and the popup shows it.
+
+The spent card offers no Premium, because the app's spent data card offers
+none. The app offers Premium on its own Premium card, which the popup does
+not have yet (see "Not done yet"). Until then the popup offers Premium only
+through "Buy on the website" in the code sheet, below.
+
 Under the button are the location row, the allowance, and "Enter a code",
 which opens a sheet with the app's code field: letters, digits, dashes and
 spaces, up to 32, in capitals, with Persian and Arabic digits made Latin
@@ -304,6 +334,12 @@ state but one: in Russian, while another extension holds the proxy setting
 and private windows are not allowed, it is 10 pixels taller and scrolls.
 The Terms line shows only before the first press, so only while off, where
 the tallest popup with it, in Russian, is 572 pixels.
+On a used-up day, with the note on private windows, it fits in every
+language. Once the used-up answer has come, which has no proxy and so no
+location row, Russian is the tallest at 522 pixels, and 543 with the Terms
+line. With the location row,
+as in a popup opened while the backend cannot be reached, Russian is 580
+pixels, and 600 with the Terms line too.
 
 ## Chrome and Firefox
 
@@ -492,7 +528,9 @@ choosing a place known by name fetches its proxy and moves the browser to
 it, with the old connection up until then. A popup opened again during that
 call must show that it runs, and not that it failed. Then it checks the
 amber button after every proxy failed, a used-up allowance found as soon as
-the proxy refuses, the note on private windows, that no events are sent
+the proxy refuses, with the app's words on it, the same words after the
+button turned it off, and a click that then connects, the note on private
+windows, that no events are sent
 while the backend has not turned them on, that with them on a connect and a
 stop send the session's start and end, and the popup in Persian. While connecting, the button must offer to stop. Last,
 it clears the storage as for a new install and checks that the popup's
@@ -501,6 +539,10 @@ the answer is on its way, and turns nothing on. Before that, it checks "Buy
 on the website": the code sheet has none while the backend's answer about
 Premium takes no keys, and has one once it does, and a click opens a tab at
 a fake website's Premium page, in English and in Persian (`/fa/premium`).
+Then a popup opened on a used-up day while the backend's answer about
+Premium has an offer block: the allowance card must offer nothing, the code
+sheet must keep "Buy on the website", and the popup must stay within 600
+pixels.
 With Premium, the allowance must say "Unlimited data until" the day it
 ends. The Terms line must show under the shield of a new install and go
 for good with the first press; on the new install at the end, its link
@@ -592,6 +634,10 @@ do (above):
   (`ConnectTraces` in `lib/services/connect_trace.dart`).
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
+- A Premium card on the popup, as the app's home has. The app's card
+  offers Premium while the backend's answer about Premium has an offer
+  block (`BillingState.cardOffers`), and the app reports each offer shown
+  and tapped (`/billing/upsell-events`).
 - A first-run screen, as the apps have, that says in plain words what the
   extension sends, links the privacy policy and has one Continue button.
   The Terms line is under the shield until it is first pressed (see "The

@@ -366,6 +366,19 @@ async function run() {
     const s = await stored();
     fail(`the popup never said ${want}, it says ${await text('#status')}: ${JSON.stringify({ status: s.status, error: s.error, route: s.route && s.route.mode })}`);
   }
+  // The used-up day as the popup shows it: the greyed shield, the app's
+  // status line with nothing under it, and its spent data card with what is
+  // left under the bar and no offer of its own, as the app's card has none.
+  async function usedUpShown(when) {
+    await statusIs('Daily data used up', 10000);
+    if ((await attr('#power', 'data-face')) !== 'spent') fail(`${when}, out of data, the shield shows ${await attr('#power', 'data-face')}`);
+    if ((await attr('#message', 'hidden')) === null) fail(`${when}, out of data, a line under the headline says ${await text('#message')}`);
+    if ((await text('#quotaLine')) !== 'Daily limit reached') fail(`${when}, out of data, the allowance says ${await text('#quotaLine')}`);
+    if (!/^Resets in [45]h$/.test(await text('#quotaReset'))) fail(`${when}, out of data, the reset says ${await text('#quotaReset')}`);
+    if ((await text('#quotaLeft')) !== '0 B of 20.0 GB left') fail(`${when}, out of data, under the bar it says ${await text('#quotaLeft')}`);
+    const offers = await inPopup(() => [...document.querySelectorAll('#quota button, #quota a')].map((e) => e.textContent.trim()));
+    if (offers.length) fail(`${when}, out of data, the allowance card offers ${offers.join(', ')}`);
+  }
   async function powerIs(state, timeout) {
     return waitFor(async () => (await attr('#power', 'data-state')) === state, timeout);
   }
@@ -582,9 +595,15 @@ async function run() {
   } catch (e) {
     fail(`Firefox asked for the proxy's password for a request sent before the proxies went off: ${e.message}`);
   }
-  if (!(await text('#message')).startsWith('Daily data used up')) fail(`out of data, the message is ${await text('#message')}`);
+  await usedUpShown('while on');
+  await shot('popup-used-up-on-firefox.png');
+  // Turned off with the allowance used up: the popup still says so, and the
+  // next click connects, as a click on a shield that is off always did.
   await click('#power');
-  await statusIs('Not connected', 10000);
+  if (!(await powerIs('off', 10000))) fail('the button did not turn the waiting off');
+  await usedUpShown('turned off');
+  if ((await attr('#power', 'aria-label')) !== 'Connect') fail('turned off with the allowance used up, the button does not connect');
+  await shot('popup-used-up-off-firefox.png');
 
   // The popup in Persian: right to left, the app's words.
   await inPopup(() => browser.storage.local.set({ language: 'fa' }));

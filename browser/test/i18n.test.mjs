@@ -21,15 +21,26 @@ test('the app\'s own words are used where the app has them', () => {
   for (const key of FROM_APP) assert.equal(STRINGS.fa[key], fa[key], key);
 });
 
+// Japanese writes "per day" with a digit (1 日の, 1日最大). That names the
+// window the allowance refills in, not an amount, and the app's test lets
+// it through the same way (_jaPerDay in test/no_policy_numbers_test.dart).
+// Any other digit still fails.
+const JA_PER_DAY = /(?<!\p{Nd})[1１一]\s?日(?=\s*(?:の|最大|\{))/gu;
+
 test('no string names a number the backend owns', () => {
   // As test/no_policy_numbers_test.dart holds for the app: amounts, hours
   // and days come from the backend and reach a string through a
   // placeholder.
   for (const lang of LANGUAGES) {
     for (const [key, value] of Object.entries(STRINGS[lang])) {
-      assert.doesNotMatch(value.replace(/\{\w+\}/g, ''), /[0-9۰-۹٠-٩]/, `${lang} ${key}`);
+      const text = lang === 'ja' ? value.replace(JA_PER_DAY, '') : value;
+      assert.doesNotMatch(text.replace(/\{\w+\}/g, ''), /[0-9۰-۹٠-٩]/, `${lang} ${key}`);
     }
   }
+  // The exception takes only "per day": a count of days stays a failure.
+  assert.match('2 日の上限'.replace(JA_PER_DAY, ''), /[0-9]/);
+  assert.match('1日以内'.replace(JA_PER_DAY, ''), /[0-9]/);
+  assert.doesNotMatch(STRINGS.ja.quotaLimitReached.replace(JA_PER_DAY, ''), /[0-9]/);
 });
 
 test('the language follows the person, then the browser, then English', () => {

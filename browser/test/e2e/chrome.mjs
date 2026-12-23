@@ -226,6 +226,24 @@ await worker.evaluate((values) => chrome.storage.local.set(values), { apiBase, d
 const stored = () => worker.evaluate(() => chrome.storage.local.get(null));
 const webrtc = () => worker.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.get({}));
 const text = (sel) => popup.evaluate((s) => document.querySelector(s).textContent.trim(), sel);
+// The used-up day as the popup shows it: the greyed shield, the app's
+// status line with nothing under it, and its spent data card with what is
+// left under the bar and no offer of its own, as the app's card has none.
+async function usedUpShown(when, page = popup) {
+  const read = (sel) => page.evaluate((s) => document.querySelector(s).textContent.trim(), sel);
+  try {
+    await page.waitForFunction(() => document.querySelector('#status').textContent.trim() === 'Daily data used up', null, { timeout: 10000 });
+  } catch {
+    fail(`${when}, out of data, the headline says ${await read('#status')}`);
+  }
+  if ((await page.getAttribute('#power', 'data-face')) !== 'spent') fail(`${when}, out of data, the shield shows ${await page.getAttribute('#power', 'data-face')}`);
+  if (!(await page.isHidden('#message'))) fail(`${when}, out of data, a line under the headline says ${await read('#message')}`);
+  if ((await read('#quotaLine')) !== 'Daily limit reached') fail(`${when}, out of data, the allowance says ${await read('#quotaLine')}`);
+  if (!/^Resets in [45]h$/.test(await read('#quotaReset'))) fail(`${when}, out of data, the reset says ${await read('#quotaReset')}`);
+  if ((await read('#quotaLeft')) !== '0 B of 20.0 GB left') fail(`${when}, out of data, under the bar it says ${await read('#quotaLeft')}`);
+  const offers = await page.evaluate(() => [...document.querySelectorAll('#quota button, #quota a')].map((e) => e.textContent.trim()));
+  if (offers.length) fail(`${when}, out of data, the allowance card offers ${offers.join(', ')}`);
+}
 async function statusIs(want, timeout) {
   try {
     await popup.waitForFunction((w) => document.querySelector('#status').textContent.trim() === w, want, { timeout });
@@ -419,9 +437,15 @@ try {
   fail(`a used-up allowance was not found: status ${(await stored()).status}, the proxy refused ${good.refused} times`);
 }
 if ((await stored()).status !== 'out_of_data') fail(`after the allowance ran out the status is ${(await stored()).status}`);
-if (!(await text('#message')).startsWith('Daily data used up')) fail(`out of data, the message is ${await text('#message')}`);
+await usedUpShown('while on');
+if (shots) await popup.screenshot({ path: join(shots, 'popup-used-up-on-en.png'), fullPage: true });
+// Turned off with the allowance used up: the popup still says so, and the
+// next click connects, as a click on a shield that is off always did.
 await popup.click('#power');
-await statusIs('Not connected', 10000);
+await popup.waitForSelector('#power[data-state="off"]', { timeout: 10000 });
+await usedUpShown('turned off');
+if ((await popup.getAttribute('#power', 'aria-label')) !== 'Connect') fail('turned off with the allowance used up, the button does not connect');
+if (shots) await popup.screenshot({ path: join(shots, 'popup-used-up-off-en.png'), fullPage: true });
 
 // The backend turns the session events on: a connect sends the session's
 // start and turning it off its end, with its length, and no event names a
@@ -489,6 +513,33 @@ const [buyText, buyHint] = await buyFrom({ lang: 'en', path: '/premium' });
 if (buyText !== 'Buy on the website') fail(`the button says ${buyText}`);
 if (buyHint !== 'Pay on our website to get a Premium key, then enter it here.') fail(`the hint says ${buyHint}`);
 if (billingCalls() !== asksBefore + 1) fail(`the popup asked about Premium ${billingCalls() - asksBefore} times, not once`);
+
+// A popup opened on a used-up day while the backend's answer about Premium
+// has an offer block: the allowance card still offers nothing, as the
+// app's spent data card, and the popup stays within a popup's 600 pixels.
+// The code sheet keeps Buy on the website.
+backend.outOfData = true;
+backend.billing = { ...backend.billing, upsell: { surfaces: ['server_card'] } };
+await worker.evaluate(() => chrome.storage.local.remove('billingAt'));
+{
+  const spent = await context.newPage();
+  await spent.setViewportSize({ width: 360, height: 600 });
+  const billingAsked = billingCalls();
+  await spent.goto(`chrome-extension://${id}/popup.html`);
+  // The answer with the block has come, and the popup has drawn it.
+  for (const end = Date.now() + 10000; billingCalls() === billingAsked && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
+  if (billingCalls() === billingAsked) fail('the used-up popup did not ask about Premium, so the offer block was never read');
+  await new Promise((r) => setTimeout(r, 500));
+  await usedUpShown('opened with an offer block', spent);
+  // Inside the closed code sheet, so read the attribute, not whether it is seen.
+  if (await spent.evaluate(() => document.querySelector('#buy').hidden)) fail(`opened with an offer block, the code sheet lost Buy on the website: billing ${JSON.stringify((await stored()).billing)}`);
+  const tall = await spent.evaluate(() => document.documentElement.scrollHeight);
+  if (tall > 600) fail(`the used-up popup is ${tall} pixels tall, more than a popup's 600`);
+  if (shots) await spent.screenshot({ path: join(shots, 'popup-used-up-new-en.png'), fullPage: true });
+  await spent.close();
+}
+backend.outOfData = false;
+delete backend.billing.upsell;
 
 // A browser with Premium: the allowance names the day it ends, as the app's
 // Premium card does.

@@ -216,6 +216,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 
 .status { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.35; }
 .status[data-face="on"] { color: var(--protected); }
+/* The used-up day, in the red of the allowance card, as the app's status
+   line. */
+.status[data-face="spent"] { color: var(--error); }
 .where { margin: 2px 0 0; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
 .where .flag { font-size: 15px; line-height: 1; }
 .message { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.4; }
@@ -280,6 +283,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .quota[data-spent] #quotaLine { color: var(--error); }
 .bar { height: 6px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--surface-high); }
 .bar > div { height: 100%; border-radius: 3px; background: var(--protected-deep); transition: width var(--look); }
+/* What is left, under the empty bar of a used-up day. */
+.quota .left { margin: 8px 0 0; font-weight: 600; }
 
 .muted { margin: 0; color: var(--text-3); }
 

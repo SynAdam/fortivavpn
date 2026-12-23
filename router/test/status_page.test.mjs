@@ -1,8 +1,8 @@
 // Runs the LuCI page (status.js) with a small stand-in for LuCI and the
 // document, and checks the list of locations: what it offers, how it names
-// them, and what it does when someone chooses one. Then the Premium part,
-// the links to the website, and the line under the status that going on
-// agrees to the Terms.
+// them, and what it does when someone chooses one. Then the notice of a
+// used-up allowance, the Premium part, the links to the website, and the
+// line under the status that going on agrees to the Terms.
 //
 //   node --test router/test/status_page.test.mjs
 
@@ -16,9 +16,10 @@ const APP = JSON.parse(readFileSync(new URL('../../lib/l10n/app_en.arb', import.
 // What the app says for a location that does not load.
 const PLACE_UNAVAILABLE = APP.myServersPlaceUnavailable;
 
-// LuCI's own String.prototype.format (cbi.js), for the %s the page uses.
+// LuCI's own String.prototype.format (cbi.js), for the %s and %d the page
+// uses.
 String.prototype.format ??= function (...args) {
-  return this.replace(/%s/g, () => String(args.shift()));
+  return this.replace(/%[sd]/g, (m) => (m === '%d' ? String(Math.trunc(args.shift())) : String(args.shift())));
 };
 
 // The page opens in a browser whose language is Persian, so a date the page
@@ -116,6 +117,10 @@ async function page(status, answer = { ok: true }) {
   p.button = p.box.children[1].children[2];
   p.table = root.find('fortiva-status');
   p.buy = root.find('fortiva-buy');
+  p.root = root;
+  p.limit = root.find('fortiva-limit');
+  p.notice = () => (p.limit.style.display === 'none' ? null : p.limit.children.map((c) => c.textContent));
+  p.state = () => p.table.children[0].textContent;
   p.links = () => root.all('a').map((a) => ({ href: a.href, target: a.target, rel: a.rel, text: a.textContent }));
   p.data = () => p.table.children.map((r) => r.textContent).find((t) => t.startsWith('Data'));
   p.options = () => p.select.children.map((o) => `${o.value} ${o.textContent}`);
@@ -259,6 +264,99 @@ test('the time the data resets is in English too', async () => {
   const p = await page({ ...CONNECTED, quota: { unlimited: false, remaining_bytes: 1 << 30, limit_bytes: 1 << 30, resets_at: at } });
   const resets = p.table.children.map((r) => r.textContent).find((t) => t.startsWith('Data resets'));
   assert.equal(resets, 'Data resets' + new Date(at).toLocaleString('en'));
+});
+
+// A used-up allowance as the program saves it, with its reset 9 hours and
+// some minutes from now.
+const HOUR = 3600e3;
+const spentQuota = (o = {}) => ({
+  unlimited: false, limit_bytes: 1 << 30, used_bytes: 1 << 30, remaining_bytes: 0, blocked: true,
+  resets_at: new Date(Date.now() + 9 * HOUR + 30 * 60e3).toISOString(), ...o,
+});
+const NO_DATA = { state: 'out_of_data', locations: CONNECTED.locations, quota: spentQuota() };
+const IN_9H = APP.quotaResetsInHours.replace('{hours}', '9');
+
+test('a used-up allowance shows a notice above the status, in the app\'s words', async () => {
+  const p = await page(NO_DATA);
+  // When it resets, and not also that it resets by itself, as the app's
+  // spent data card says it.
+  assert.deepEqual(p.notice(), [APP.quotaLimitReached, IN_9H]);
+  assert.equal(p.limit.class, 'alert-message error');
+  // Right above the table, in the same part of the page.
+  const part = p.root.all('div').find((d) => d.children.includes(p.table));
+  assert.equal(part.children.indexOf(p.limit), part.children.indexOf(p.table) - 1);
+  // The table keeps its rows, the time of the reset included.
+  assert.equal(p.state(), "StatusToday's data is used up");
+  assert.ok(p.table.children.some((r) => r.textContent === 'Data resets' + new Date(NO_DATA.quota.resets_at).toLocaleString('en')));
+  // Under an hour, in minutes.
+  const soon = await page({ ...NO_DATA, quota: spentQuota({ resets_at: new Date(Date.now() + 25 * 60e3 + 30e3).toISOString() }) });
+  assert.deepEqual(soon.notice(), [APP.quotaLimitReached, APP.quotaResetsInMinutes.replace('{minutes}', '25')]);
+  // With no time from the backend, that it resets by itself.
+  const untimed = await page({ ...NO_DATA, quota: spentQuota({ resets_at: undefined }) });
+  assert.deepEqual(untimed.notice(), [APP.quotaLimitReached, APP.myServersBlockedWait]);
+  // Nothing left counts as used up also when the backend did not block it,
+  // as the program reads it (Quota.OutOfData).
+  const empty = await page({ ...NO_DATA, quota: spentQuota({ blocked: false }) });
+  assert.deepEqual(empty.notice(), [APP.quotaLimitReached, IN_9H]);
+});
+
+test('the notice shows while the router is turned off, from the last saved answer', async () => {
+  const p = await page({ ...NO_DATA, state: 'paused' });
+  assert.equal(p.state(), 'StatusTurned off');
+  assert.deepEqual(p.notice(), [APP.quotaLimitReached, IN_9H]);
+  // The page follows each status: data back after a Premium code.
+  p.status = { ...NO_DATA, state: 'paused', quota: { unlimited: true } };
+  await p.poll();
+  assert.equal(p.notice(), null);
+});
+
+test('a saved answer whose reset has passed is yesterday\'s, and shows the plain turned-off state', async () => {
+  // Turned off, the program asks the backend nothing, so the allowance it
+  // saved yesterday still says used up.
+  const p = await page({ ...NO_DATA, state: 'paused', quota: spentQuota({ resets_at: new Date(Date.now() - 2 * HOUR).toISOString() }) });
+  assert.equal(p.notice(), null);
+  assert.equal(p.state(), 'StatusTurned off');
+});
+
+test('no door from the backend while data is left is not called a used-up day', async () => {
+  // The program says no_doors then (StateNoDoors). Until 2026-12-22 it said
+  // out_of_data, and the page said today's data was used up.
+  const p = await page({ state: 'no_doors', quota: { unlimited: false, limit_bytes: 1 << 30, remaining_bytes: 1 << 29, blocked: false } });
+  assert.equal(p.state(), 'StatusNot connected. Trying again shortly.');
+  assert.equal(p.notice(), null);
+});
+
+test('no notice while data is left, with Premium, or with no status', async () => {
+  for (const status of [
+    null,
+    CONNECTED,
+    { ...CONNECTED, quota: { unlimited: false, limit_bytes: 1 << 30, remaining_bytes: 1, blocked: false } },
+    { ...CONNECTED, quota: { unlimited: true, limit_bytes: 0, remaining_bytes: 0, blocked: false } },
+    { ...CONNECTED, state: 'paused', quota: { unlimited: false, limit_bytes: 1 << 30, remaining_bytes: 1 << 29, blocked: false } },
+  ]) {
+    assert.equal((await page(status)).notice(), null, JSON.stringify(status));
+  }
+});
+
+test('the notice offers no Premium, and the Premium part keeps Buy on the website', async () => {
+  // As the app's spent data card offers nothing: the app offers Premium
+  // only on its own Premium card, which on this page is the Premium part.
+  const buy = { href: 'https://fortivavpn.com/premium', target: '_blank', rel: 'noopener', text: APP.premiumBuyOnWebsite };
+  for (const status of [NO_DATA, { ...NO_DATA, buy_on_website: false }]) {
+    const p = await page(status);
+    assert.deepEqual(p.limit.all('a'), [], JSON.stringify(status));
+    assert.equal(p.buy.style.display, 'none');
+  }
+  for (const state of ['out_of_data', 'paused']) {
+    // The website sells a key here: the Premium part shows its button, and
+    // the notice still offers nothing.
+    const p = await page({ ...NO_DATA, state, buy_on_website: true });
+    assert.deepEqual(p.limit.all('a'), [], state);
+    assert.deepEqual(p.limit.all('button'), [], state);
+    assert.deepEqual(p.notice(), [APP.quotaLimitReached, IN_9H], state);
+    assert.equal(p.buy.style.display, '', state);
+    assert.deepEqual(p.buy.all('a').map((a) => ({ href: a.href, target: a.target, rel: a.rel, text: a.textContent })), [buy], state);
+  }
 });
 
 test('the page links the Terms, support and the privacy policy', async () => {

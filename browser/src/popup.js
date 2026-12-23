@@ -6,9 +6,10 @@
 
 import { onThisComputer } from './api.js';
 import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from './i18n.js';
+import { outOfData } from './core.js';
 import {
-  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, labelParts, leftShare,
-  placeName, sitePage, termsLine, unlimitedLine,
+  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, headlineKey, labelParts, leftShare,
+  placeName, shownQuota, sitePage, spentWords, termsLine, unlimitedLine,
 } from './view.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
@@ -188,7 +189,7 @@ function render(snap) {
 
   const status = $('status');
   status.dataset.face = face;
-  status.textContent = t(lang, face === 'on' ? 'statusConnected' : face === 'connecting' ? 'statusConnecting' : 'statusDisconnected');
+  status.textContent = t(lang, headlineKey(face));
 
   const where = $('location');
   where.textContent = '';
@@ -205,15 +206,22 @@ function render(snap) {
     where.append(el('span', '', placeName(snap.location, lang)));
   }
 
+  // The allowance as the popup shows it: a used-up one from before its
+  // reset time reads as refilled once that time has passed (shownQuota).
+  const quota = shownQuota(snap.quota, snap.fetchedAt);
+
+  // While the shield is greyed, the headline says the allowance is used up,
+  // and the card below says the rest. This line says it resets by itself
+  // only when there is no card (spentWords).
   const message = $('message');
-  const text = snap.status === 'out_of_data' ? `${t(lang, 'quotaUsedUp')}. ${t(lang, 'myServersBlockedWait')}` : errorText(snap.error);
+  const text = face === 'spent' ? spentWords(quota, lang).message : errorText(snap.error);
   message.textContent = text;
   message.hidden = !text;
   message.dataset.tone = face === 'waiting' ? 'warning' : face === 'failed' || face === 'spent' ? 'error' : '';
 
   renderTerms();
   renderPlaces(snap, face);
-  renderQuota(snap.quota, snap.billing);
+  renderQuota(quota, snap.billing);
   renderBuy(snap.billing);
 
   $('codeRowTitle').textContent = t(lang, 'redeemTitle');
@@ -256,7 +264,9 @@ function renderQuota(q, billing) {
   const line = $('quotaLine');
   const reset = $('quotaReset');
   const bar = $('bar');
+  const left = $('quotaLeft');
   delete box.dataset.spent;
+  left.hidden = true;
   if (!q) {
     // Placeholders while the first answer is on its way, and nothing once
     // the backend could not be reached.
@@ -273,16 +283,24 @@ function renderQuota(q, billing) {
     bar.hidden = true;
     return;
   }
-  const left = Math.max(0, q.remaining_bytes || 0);
-  if (left > 0) {
-    line.textContent = t(lang, 'quotaLeftOf', { left: amount(left), limit: amount(q.limit_bytes) });
-  } else {
-    line.textContent = t(lang, 'quotaUsedUp');
+  // Used up, by the rule the background reads (outOfData): the app's spent
+  // data card, in red, with an empty bar and what is left under it ("0 B
+  // of 1.0 GB left"). Like the app's, it offers no Premium of its own.
+  const spent = outOfData(q);
+  const leftOf = t(lang, 'quotaLeftOf', { left: amount(Math.max(0, q.remaining_bytes || 0)), limit: amount(q.limit_bytes) });
+  if (spent) {
+    const words = spentWords(q, lang);
+    line.textContent = words.card;
+    reset.textContent = words.reset;
     box.dataset.spent = '';
+    left.textContent = leftOf;
+    left.hidden = !(q.limit_bytes > 0);
+  } else {
+    line.textContent = leftOf;
+    reset.textContent = resetText(q.resets_at, lang);
   }
-  reset.textContent = resetText(q.resets_at, lang);
   bar.hidden = !(q.limit_bytes > 0);
-  $('barFill').style.width = `${leftShare(q)}%`;
+  $('barFill').style.width = `${spent ? 0 : leftShare(q)}%`;
 }
 
 // "By continuing you agree to the Terms" under the shield, with the linked

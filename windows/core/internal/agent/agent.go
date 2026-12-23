@@ -134,6 +134,10 @@ const (
 	StatePaused    State = "paused"
 	StateOffline   State = "offline"
 	StateNoData    State = "out_of_data"
+	// StateNoDoors is an answer with no door to dial while the allowance
+	// is not used up, the reason refreshWhileUp names "no_doors". Before,
+	// it was reported as out_of_data.
+	StateNoDoors State = "no_doors"
 )
 
 // Status is the agent's answer to the status page.
@@ -592,7 +596,12 @@ func (a *Agent) Run(ctx context.Context) error {
 			continue
 		}
 		if cfg.Quota.OutOfData() || len(cfg.Usable()) == 0 {
-			a.setState(StateNoData, "")
+			// The same wait either way; only what the status says differs.
+			if cfg.Quota.OutOfData() {
+				a.setState(StateNoData, "")
+			} else {
+				a.setState(StateNoDoors, "the backend sent no doors")
+			}
 			wait := a.o.NoDataWait
 			if r := cfg.Quota.ResetsAt; r != nil && time.Until(*r) > 0 && time.Until(*r) < wait {
 				wait = time.Until(*r) + 5*time.Second

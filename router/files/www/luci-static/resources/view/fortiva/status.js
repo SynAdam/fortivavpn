@@ -18,6 +18,9 @@ var STATES = {
 	connected: _('Connected'),
 	paused: _('Turned off'),
 	offline: _('Not connected. Trying again shortly.'),
+	// The backend sent no door while data is left. It has no words of its
+	// own yet, and the program asks again after a wait, as when offline.
+	no_doors: _('Not connected. Trying again shortly.'),
 	out_of_data: _('Today\'s data is used up')
 };
 
@@ -386,6 +389,57 @@ function locationChoices(st) {
 // program says the same.
 var LOCATION_FAILED = _('This location is not available right now. Try again later.');
 
+// The used-up day, in the app's words: the heading of its spent card
+// (quotaLimitReached) and what it says while it waits for the reset
+// (myServersBlockedWait).
+var LIMIT_REACHED = _('Daily limit reached');
+var LIMIT_WAIT = _('Your allowance resets automatically. Check back soon.');
+
+// Whether the saved allowance is used up, by the program's own rule
+// (Quota.OutOfData in windows/core/internal/agent/doors.go): blocked, or
+// nothing left of a limited allowance. A reset time that has passed makes
+// it yesterday's: while turned off the program asks the backend nothing,
+// so the saved answer can be that old.
+function usedUp(q, now) {
+	if (!q || !(q.blocked === true || (!q.unlimited && q.limit_bytes > 0 && q.remaining_bytes <= 0)))
+		return false;
+	var reset = q.resets_at ? new Date(q.resets_at).getTime() : NaN;
+	return isNaN(reset) || reset > now;
+}
+
+// When the allowance resets, from now, as the app's card says it
+// (QuotaCard.resetLabel): in hours, and in minutes under an hour. '' when
+// the backend named no time.
+function resetsIn(iso, now) {
+	var at = iso ? new Date(iso).getTime() : NaN;
+	if (isNaN(at))
+		return '';
+	var ms = at - now;
+	if (ms >= 3600000)
+		return _('Resets in %dh').format(Math.floor(ms / 3600000));
+	return _('Resets in %dm').format(Math.max(1, Math.floor(ms / 60000)));
+}
+
+// The notice above the status table while the allowance is used up, also
+// while the router is turned off, from the last saved answer. Like the
+// app's spent data card it says when the allowance resets, or that it
+// resets by itself when the backend named no time, and it offers no
+// Premium: the Premium part below keeps "Buy on the website", as the app
+// offers Premium only on its own Premium card.
+function limitNotice(box, st) {
+	while (box.firstChild)
+		box.removeChild(box.firstChild);
+	var q = st && st.quota;
+	if (!usedUp(q, Date.now())) {
+		box.style.display = 'none';
+		return;
+	}
+	box.appendChild(E('p', {}, [ E('strong', {}, [ LIMIT_REACHED ]) ]));
+	var reset = resetsIn(q.resets_at, Date.now());
+	box.appendChild(E('p', {}, [ reset || LIMIT_WAIT ]));
+	box.style.display = '';
+}
+
 function statusRows(st) {
 	if (!st)
 		return [ row(_('Status'), _('The Fortiva service is not running.')) ];
@@ -460,6 +514,9 @@ return view.extend({
 	},
 
 	paint: function(st) {
+		var limit = document.getElementById('fortiva-limit');
+		if (limit)
+			limitNotice(limit, st);
 		var table = document.getElementById('fortiva-status');
 		if (table) {
 			while (table.firstChild)
@@ -554,6 +611,8 @@ return view.extend({
 
 		var status = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, [ _('Status') ]),
+			// LuCI's red notice, the one its own errors use.
+			E('div', { 'id': 'fortiva-limit', 'class': 'alert-message error', 'role': 'status', 'style': 'display:none' }),
 			E('table', { 'class': 'table', 'id': 'fortiva-status' }),
 			// Under the status, above the button that turns it on.
 			termsLine(),

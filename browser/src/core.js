@@ -339,6 +339,10 @@ export class Controller {
       wanted: s.wanted === true,
       error: s.error || '',
       quota: s.quota || null,
+      // When that quota came from the backend (ms, 0 for never), so the
+      // popup can tell an answer from before its reset time (shownQuota in
+      // view.js).
+      fetchedAt: Number.isFinite(s.fetchedAt) ? s.fetchedAt : 0,
       location: s.status === Status.ON && first ? first.label || '' : '',
       language: s.language || '',
       // The locations the person can choose, and the chosen one ('' for

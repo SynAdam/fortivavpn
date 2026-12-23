@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { LANGUAGES, t } from '../src/i18n.js';
 import {
-  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, labelParts, leftShare,
-  placeName, sitePage, termsLine, unlimitedLine,
+  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, headlineKey, labelParts, leftShare,
+  placeName, shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine,
 } from '../src/view.js';
-import { LANGUAGES } from '../src/i18n.js';
 
 const snap = (o) => ({ status: 'off', wanted: false, error: '', ...o });
 
@@ -30,6 +30,142 @@ test('a click connects while off, and stops everything else, a connect included'
   assert.equal(clickConnects(snap({ status: 'on', wanted: true })), false);
   assert.equal(clickConnects(snap({ status: 'failed', wanted: true })), false);
   assert.equal(clickConnects(snap({ status: 'out_of_data', wanted: true })), false);
+});
+
+// A day's allowance used up, as the backend sends it: blocked, nothing
+// left, and the reset 9 hours and some minutes ahead of NOW.
+const NOW = Date.parse('2026-12-22T15:00:00Z');
+const SPENT = {
+  unlimited: false, limit_bytes: 2 ** 30, used_bytes: 2 ** 30, remaining_bytes: 0, blocked: true,
+  resets_at: new Date(NOW + 9 * 3600e3 + 20 * 60e3).toISOString(),
+};
+const LEFT = { unlimited: false, limit_bytes: 2 ** 30, used_bytes: 0, remaining_bytes: 2 ** 30, blocked: false, resets_at: SPENT.resets_at };
+
+test('turned off with the allowance used up, the popup says so before any click', () => {
+  // Turned off, or never turned on, and the refresh brought a spent quota:
+  // until now the shield was dark and the headline said Not connected.
+  const off = snap({ quota: SPENT });
+  assert.equal(spentOf(off, NOW), true);
+  assert.equal(faceOf(off, NOW), 'spent');
+  assert.equal(t('en', headlineKey(faceOf(off, NOW))), 'Daily data used up');
+  // The card says when it resets, and the line under the headline says
+  // nothing more, as the app's home has only its status line there.
+  assert.deepEqual(spentWords(off.quota, 'en', NOW), {
+    card: 'Daily limit reached',
+    reset: 'Resets in 9h',
+    message: '',
+  });
+  // Under an hour, in minutes, as the app's card writes it.
+  assert.equal(spentWords({ ...SPENT, resets_at: new Date(NOW + 25 * 60e3).toISOString() }, 'en', NOW).reset, 'Resets in 25m');
+  // A failed connect that is not tried again, and a status out_of_data
+  // with no quota kept, look the same.
+  assert.equal(faceOf(snap({ status: 'failed', error: 'network', quota: SPENT }), NOW), 'spent');
+  assert.equal(faceOf(snap({ status: 'out_of_data' })), 'spent');
+  // On while it waits for the reset: as before.
+  assert.equal(faceOf(snap({ status: 'out_of_data', wanted: true, quota: SPENT }), NOW), 'spent');
+  assert.equal(t('en', headlineKey('spent')), 'Daily data used up');
+});
+
+test('the used-up words come from the app in every language', () => {
+  for (const lang of ['en', 'fa', 'ar', 'ru', 'zh']) {
+    const words = spentWords(SPENT, lang, NOW);
+    assert.equal(words.card, t(lang, 'quotaLimitReached'), lang);
+    assert.equal(spentWords({ ...SPENT, resets_at: null }, lang, NOW).reset, t(lang, 'myServersBlockedWait'), lang);
+    assert.notEqual(t(lang, 'quotaLeftOf', { left: '0 B', limit: '1.0 GB' }), 'quotaLeftOf', lang);
+    assert.notEqual(t(lang, 'quotaUsedUp'), 'quotaUsedUp', lang);
+  }
+  // Persian digits in the reset, as the app writes them.
+  assert.equal(spentWords(SPENT, 'fa', NOW).reset, t('fa', 'quotaResetsInHours', { hours: '۹' }));
+});
+
+test('with no reset time, the card says the allowance resets by itself, and the line under the headline does not say it again', () => {
+  const words = spentWords({ ...SPENT, resets_at: null }, 'en', NOW);
+  assert.equal(words.reset, 'Your allowance resets automatically. Check back soon.');
+  assert.equal(words.message, '');
+  // With no quota kept the card is not there, so the line says it.
+  assert.equal(spentWords(null, 'en', NOW).message, 'Your allowance resets automatically. Check back soon.');
+});
+
+test('a used-up allowance whose reset has passed since it was fetched reads as refilled, as the app reads a kept answer', () => {
+  // Turned off, and the popup's refresh could not reach the backend: the
+  // quota kept is yesterday's, fetched 10 hours ago, and its reset was 3
+  // hours ago.
+  const passed = { ...SPENT, resets_at: new Date(NOW - 3 * 3600e3).toISOString() };
+  const fetchedAt = NOW - 10 * 3600e3;
+  const stale = snap({ quota: passed, fetchedAt });
+  assert.equal(spentOf(stale, NOW), false);
+  assert.equal(faceOf(stale, NOW), 'off');
+  assert.equal(t('en', headlineKey(faceOf(stale, NOW))), 'Not connected');
+  // The whole allowance is back, with no reset time, as the app shows it
+  // (DedicatedState.quota).
+  assert.deepEqual(shownQuota(passed, fetchedAt, NOW), {
+    ...passed, used_bytes: 0, remaining_bytes: 2 ** 30, blocked: false, resets_at: null,
+  });
+  // A quota kept from before this version has no fetchedAt, and reads the
+  // same.
+  assert.equal(spentOf(snap({ quota: passed }), NOW), false);
+  // Nothing left, and not blocked: the same.
+  assert.equal(spentOf(snap({ quota: { ...passed, blocked: false }, fetchedAt }), NOW), false);
+  // Fetched after its reset time and still used up: the backend's word,
+  // whatever this computer's clock says.
+  const fresh = snap({ quota: passed, fetchedAt: NOW - 60e3 });
+  assert.equal(spentOf(fresh, NOW), true);
+  assert.equal(faceOf(fresh, NOW), 'spent');
+  assert.equal(shownQuota(passed, NOW - 60e3, NOW), passed);
+  // The reset still ahead, or no reset time at all: used up.
+  assert.equal(spentOf(snap({ quota: SPENT, fetchedAt }), NOW), true);
+  assert.equal(spentOf(snap({ quota: { ...SPENT, resets_at: null }, fetchedAt }), NOW), true);
+  // The background's own finding stays: on and out of data, it connects
+  // again by itself once the reset has passed (resumeIfData in core.js).
+  assert.equal(spentOf(snap({ status: 'out_of_data', wanted: true, quota: passed, fetchedAt }), NOW), true);
+  // Data left, unlimited, or no quota: as it was.
+  assert.equal(shownQuota(LEFT, fetchedAt, NOW), LEFT);
+  assert.equal(shownQuota(null, fetchedAt, NOW), null);
+  assert.equal(shownQuota(undefined, 0, NOW), null);
+});
+
+test('the allowance counts as used up by the background\'s rule, also with nothing left and not blocked', () => {
+  // core.js outOfData: blocked, or nothing left of a limited allowance.
+  // The app looks at blocked only; this rule is the extension's own.
+  assert.equal(spentOf(snap({ quota: { ...LEFT, remaining_bytes: 0 } }), NOW), true);
+  assert.equal(spentOf(snap({ quota: { ...LEFT, blocked: true } }), NOW), true);
+  assert.equal(spentOf(snap({ quota: LEFT }), NOW), false);
+  assert.equal(spentOf(snap({ quota: { unlimited: true, limit_bytes: 0, remaining_bytes: 0, blocked: false } }), NOW), false);
+  assert.equal(spentOf(snap({}), NOW), false);
+  assert.equal(spentOf(null, NOW), false);
+  assert.equal(faceOf(snap({ quota: LEFT }), NOW), 'off');
+});
+
+test('the used-up look leaves every other face as it was', () => {
+  // On, connecting, another extension in control, and amber while it
+  // tries again by itself: the allowance does not change those.
+  assert.equal(faceOf(snap({ status: 'on', wanted: true, quota: SPENT }), NOW), 'on');
+  assert.equal(faceOf(snap({ status: 'connecting', wanted: true, quota: SPENT }), NOW), 'connecting');
+  assert.equal(faceOf(snap({ status: 'other_controls', error: 'other_controls', quota: SPENT }), NOW), 'failed');
+  assert.equal(faceOf(snap({ status: 'failed', wanted: true, error: 'unreachable', quota: SPENT }), NOW), 'waiting');
+  assert.equal(headlineKey('on'), 'statusConnected');
+  assert.equal(headlineKey('connecting'), 'statusConnecting');
+  for (const face of ['off', 'waiting', 'failed']) assert.equal(headlineKey(face), 'statusDisconnected', face);
+});
+
+test('a click does what it did before, whatever the allowance', () => {
+  // clickConnects reads this computer's clock, so the reset is ahead of it:
+  // with SPENT's fixed time, the allowance would read as refilled once that
+  // time has passed, and the test would check nothing.
+  const spent = { ...SPENT, resets_at: new Date(Date.now() + 9 * 3600e3).toISOString() };
+  assert.equal(faceOf(snap({ quota: spent })), 'spent');
+  // Every status, wanted or not: the click with the allowance used up is
+  // the click with data left. Off and used up still connects, and the
+  // backend says whether the allowance came back.
+  for (const status of ['off', 'connecting', 'on', 'failed', 'out_of_data', 'other_controls']) {
+    for (const wanted of [false, true]) {
+      const before = clickConnects(snap({ status, wanted, quota: LEFT }));
+      assert.equal(clickConnects(snap({ status, wanted, quota: spent })), before, `${status} wanted ${wanted}`);
+      assert.equal(clickConnects(snap({ status, wanted, quota: null })), before, `${status} wanted ${wanted}, no quota`);
+    }
+  }
+  assert.equal(clickConnects(snap({ quota: spent })), true);
+  assert.equal(clickConnects(snap({ status: 'out_of_data', wanted: true, quota: spent })), false);
 });
 
 test('a label reads as the app reads it: the country, then the place', () => {
@@ -113,6 +249,17 @@ test('Buy on the website shows only while sales are on and keys are taken, as on
   assert.equal(buysOnWebsite(undefined), false);
   // Premium on does not hide it: a key bought on the site adds days.
   assert.equal(buysOnWebsite(billing({ premium: { active: true, until: '2027-01-21T12:00:00Z' } })), true);
+});
+
+test('the allowance card offers no Premium of its own, as the app\'s spent data card does', () => {
+  // The app offers Premium only on its Premium card, apart from the data
+  // card. The popup has no such card yet (README, "Not done yet"), and the
+  // code sheet keeps "Buy on the website".
+  const html = readFileSync(new URL('../src/popup.html', import.meta.url), 'utf8');
+  const card = html.match(/<section class="card quota" id="quota" hidden>([\s\S]*?)<\/section>/);
+  assert.ok(card, 'the allowance card');
+  assert.doesNotMatch(card[1], /<button|<a\b|unlimited/i);
+  assert.match(html, /<button id="buyButton"/);
 });
 
 test('the website\'s Premium page opens in the popup\'s language, as the app opens it', () => {

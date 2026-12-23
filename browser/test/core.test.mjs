@@ -737,6 +737,8 @@ test('the popup\'s first open registers the browser and shows the allowance and 
   assert.equal(w.registered[0].device_id, w.data.deviceId);
   assert.equal(snap.status, Status.OFF);
   assert.deepEqual(snap.quota, QUOTA);
+  // When it came, so the popup can tell an answer from before its reset.
+  assert.equal(snap.fetchedAt, w.clock);
   assert.deepEqual(snap.locations, ['Germany', 'Finland']);
   assert.equal(w.fulls, 0);
   assert.deepEqual(w.checks, []);

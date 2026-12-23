@@ -848,6 +848,48 @@ func TestARouterOutOfDataWaitsWithoutDialling(t *testing.T) {
 	}
 }
 
+// An answer with no door says why: out_of_data only when the allowance is
+// used up, and no_doors while data is left. Until 2026-12-22 both said
+// out_of_data, and the router's page said the data was used up when it was
+// not. Either way the router dials nothing and asks again after the same
+// wait.
+func TestNoDoorsWithDataLeftIsNotCalledOutOfData(t *testing.T) {
+	probeURL, _ := probe(t)
+	const wait = 300 * time.Millisecond
+	for _, c := range []struct {
+		name  string
+		quota Quota
+		want  State
+	}{
+		{"data left", Quota{LimitBytes: 1 << 30, RemainingBytes: 1 << 30}, StateNoDoors},
+		{"used up", Quota{LimitBytes: 1 << 30, UsedBytes: 1 << 30, Blocked: true}, StateNoData},
+		{"nothing left and not blocked", Quota{LimitBytes: 1 << 30, UsedBytes: 1 << 30}, StateNoData},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := &backend{quota: c.quota}
+			ag, eng := testAgent(t, b, probeURL, t.TempDir(), func(o *Options) { o.NoDataWait = wait })
+			start(t, ag)
+			waitFor(t, "the router says why it has no door", func() bool { return ag.Status().State == c.want })
+			time.Sleep(5 * wait)
+			if st := ag.Status().State; st != c.want {
+				t.Fatalf("state %s, want %s", st, c.want)
+			}
+			if eng.Status().State != engine.Disconnected {
+				t.Fatalf("tunnel %s", eng.Status().State)
+			}
+			fetches := b.fetchTimes()
+			if len(fetches) < 3 || len(fetches) > 8 {
+				t.Fatalf("%d fetches in %v with a wait of %v", len(fetches), 5*wait, wait)
+			}
+			for i := 1; i < len(fetches); i++ {
+				if gap := fetches[i].Sub(fetches[i-1]); gap < wait {
+					t.Fatalf("fetch %d came %v after the one before, sooner than the wait of %v", i, gap, wait)
+				}
+			}
+		})
+	}
+}
+
 // lastBefore is the event of type kind just before the first one of type
 // then, and that one.
 func lastBefore(events []map[string]any, kind, then string) (before, at map[string]any) {

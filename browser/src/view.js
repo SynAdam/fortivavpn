@@ -2,20 +2,41 @@
 // from any page, so it is tested in Node: the shield's face, the names of
 // the locations, the code field's rules, Premium, and the Terms line.
 
-import { cityName, formatDate, t } from './i18n.js';
+import { outOfData } from './core.js';
+import { cityName, formatDate, resetText, t } from './i18n.js';
 import { SITE } from './strings.gen.js';
 
 // The website. Its address is written here and nowhere else in the
 // extension.
 export const SITE_BASE = 'https://fortivavpn.com';
 
-// The shield's face, as the app's power button draws it
-// (lib/widgets/power_face.dart): dark eyes while off, a steel light that
-// sweeps from eye to eye while connecting, green once a proxy carried the
-// check, amber while it failed and tries again by itself, red when another
-// extension holds the proxy setting, and the shield greyed while the
-// allowance is used up.
-export function faceOf(snap) {
+// shownQuota is the allowance as the popup shows it. A used-up one whose
+// reset time has passed since it was fetched (fetchedAt) reads as
+// refilled: nothing used, nothing blocked, and no reset time, as the app
+// reads an answer it kept (DedicatedState.quota in
+// lib/core/state/dedicated_state.dart). Turned off, the extension asks the
+// backend only from the popup, and that call can fail, so the kept answer
+// can be from before the reset. One fetched after its reset time
+// that still says used up is the backend's word and stays.
+export function shownQuota(quota, fetchedAt, now = Date.now()) {
+  if (!quota || !outOfData(quota)) return quota || null;
+  const reset = Date.parse(quota.resets_at);
+  if (!reset || reset > now || (fetchedAt || 0) >= reset) return quota;
+  return { ...quota, used_bytes: 0, remaining_bytes: quota.limit_bytes, blocked: false, resets_at: null };
+}
+
+// spentOf says whether the allowance is used up, as the popup shows it:
+// the background found it so (out_of_data), or the quota as shown says so
+// (outOfData in core.js on shownQuota), whether or not the extension is
+// on. The app's home says the same whenever its tunnel is down and the
+// quota is spent.
+export function spentOf(snap, now = Date.now()) {
+  return !!snap && (snap.status === 'out_of_data' || outOfData(shownQuota(snap.quota, snap.fetchedAt, now)));
+}
+
+// The button's own face, from the status alone. What a click does follows
+// it (clickConnects), never the allowance.
+function buttonFace(snap) {
   if (!snap) return 'off';
   if (snap.status === 'on') return 'on';
   if (snap.status === 'connecting') return 'connecting';
@@ -25,12 +46,55 @@ export function faceOf(snap) {
   return 'off';
 }
 
+// The shield's face, as the app's power button draws it
+// (lib/widgets/power_face.dart): dark eyes while off, a steel light that
+// sweeps from eye to eye while connecting, green once a proxy carried the
+// check, amber while it failed and tries again by itself, red when another
+// extension holds the proxy setting, and the shield greyed while the
+// allowance is used up. Greyed also while off with the allowance used up
+// (spentOf), as the app's button is (PowerFace.spent): the popup then says
+// so before the person clicks.
+export function faceOf(snap, now = Date.now()) {
+  const face = buttonFace(snap);
+  return face === 'off' && spentOf(snap, now) ? 'spent' : face;
+}
+
 // What a click on the button does: connect while it is off, and otherwise
 // turn it off. A click while connecting stops the connect, as a tap does in
-// the app; so does a click while the extension waits to try again.
+// the app; so does a click while the extension waits to try again. The
+// greyed shield of a browser that is off with its allowance used up
+// connects, as before: the backend says whether the allowance came back.
 export function clickConnects(snap) {
-  const face = faceOf(snap);
+  const face = buttonFace(snap);
   return face === 'off' || face === 'failed';
+}
+
+// The headline under the shield, by the face: the app's status line, which
+// says "Daily data used up" (quotaUsedUp) while the tunnel is down and the
+// allowance is spent.
+export function headlineKey(face) {
+  if (face === 'on') return 'statusConnected';
+  if (face === 'connecting') return 'statusConnecting';
+  if (face === 'spent') return 'quotaUsedUp';
+  return 'statusDisconnected';
+}
+
+// spentWords is what the allowance card and the line under the headline
+// say while the allowance is used up, in the app's words. The card is the
+// app's spent data card (QuotaCard in lib/widgets/quota_card.dart): "Daily
+// limit reached" (quotaLimitReached), and when it resets ("Resets in 9h"),
+// or that it resets by itself (myServersBlockedWait) when the backend named
+// no time. The line under the headline is empty, as the app's home has
+// only its status line there, unless there is no allowance to make a card
+// of: then it says the allowance resets by itself.
+export function spentWords(quota, lang, now = Date.now()) {
+  const reset = quota ? resetText(quota.resets_at, lang, now) : '';
+  const wait = t(lang, 'myServersBlockedWait');
+  return {
+    card: t(lang, 'quotaLimitReached'),
+    reset: reset || wait,
+    message: quota ? '' : wait,
+  };
 }
 
 // The first code point of the regional indicator symbols, the letter A.

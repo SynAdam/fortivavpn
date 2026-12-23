@@ -65,6 +65,22 @@ The LuCI page shows the location in use, and a list to choose another one
 when there are at least two. The choice is the router's, for every device
 behind it, and it survives a restart.
 
+While the allowance is used up, a red notice above the status table says
+so in the app's words: "Daily limit reached" and when it resets ("Resets
+in 9h", or in minutes under an hour). When the backend named no reset
+time, it says "Your allowance resets automatically. Check back soon." in
+place of the time. It shows while the router is turned off too, from the
+last saved answer, but not once that answer's reset time has passed:
+turned off, the router asks the backend nothing, so the answer is then
+yesterday's, and the page shows the plain turned-off state. The notice
+offers no Premium, because the app's spent data card offers none: the app
+offers Premium on its own Premium card, and on this page the Premium part
+below does that. The "Data resets" row keeps the date and time. The
+allowance counts as used up when the backend blocked it or nothing of a
+limited allowance is left (`Quota.OutOfData`). When the backend sends no
+door while data is left, `fortiva status` says `no_doors`, not
+`out_of_data`, and the page says "Not connected. Trying again shortly."
+
 Its Premium part takes a key. While the backend sells Premium and takes
 keys, it also shows "Buy on the website", a link to
 https://fortivavpn.com/premium, which sells a key, with the app's line
@@ -287,18 +303,22 @@ router/test/upgrade.sh
 
 The Go tests run the agent against real doors in the process and a fake
 backend: the door order, the search, the standby doors, the relays' pins,
-saved doors when the backend is out of reach, a used-up allowance, pausing,
-a Premium code, choosing a location, and the billing state: what the status
-says for each answer and for a call that fails, the ask after a Premium
-code, and a call that hangs while the router connects.
+saved doors when the backend is out of reach, a used-up allowance, no
+doors while data is left, pausing, a Premium code, choosing a location,
+and the billing state: what the status says for each answer and for a
+call that fails, the ask after a Premium code, and a call that hangs while
+the router connects.
 
 `node --test router/test/status_page.test.mjs` runs the LuCI page's script
 with a stand-in for LuCI, and checks the list of locations: what it shows,
 what a choice calls, the text when the location's doors did not come, and a
-page opened while they are asked for. It also checks that "Buy on the
-website" shows only with `buy_on_website`, the line with the day Premium
-ends, the Terms line under the status rows, and the Terms, support and
-privacy links, against the app's English words.
+page opened while they are asked for. It checks the notice of a used-up
+allowance: its words, the time to the reset, the notice while turned off,
+none once the saved reset time has passed, none for `no_doors`, and that
+it offers no Premium. It also checks that "Buy on the website" shows only
+with `buy_on_website`, the line with the day Premium ends, the Terms line
+under the status rows, and the Terms, support and privacy links, against
+the app's English words.
 It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend
