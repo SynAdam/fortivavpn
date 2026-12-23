@@ -1,5 +1,5 @@
 // Writes browser/src/strings.gen.js: every string the extension shows, in
-// the app's 18 languages, the app's city names, and the website's
+// the app's 19 languages, the app's city names, and the website's
 // language prefixes.
 //
 //   node browser/tool/strings.mjs
@@ -26,7 +26,7 @@ const browser = join(here, '..');
 const root = join(browser, '..');
 
 export const LANGUAGES = [
-  'en', 'ar', 'de', 'es', 'fa', 'fr', 'hi', 'id', 'ja',
+  'en', 'ar', 'bn', 'de', 'es', 'fa', 'fr', 'hi', 'id', 'ja',
   'ko', 'pt', 'ru', 'tr', 'uk', 'ur', 'uz', 'vi', 'zh',
 ];
 
@@ -88,7 +88,7 @@ export function build() {
 // lib/data/place_names.dart): each city by its English name, then by
 // language. The file is in dart format's shape, one city a block and one
 // language a line, and this refuses a file it cannot read whole: a city
-// without all 18 languages, or a block it did not take.
+// without all 19 languages, or a block it did not take.
 export function places() {
   const dart = readFileSync(join(root, 'lib', 'data', 'place_names.dart'), 'utf8');
   const out = {};

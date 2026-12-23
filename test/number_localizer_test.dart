@@ -23,6 +23,13 @@ void main() {
       );
     });
 
+    test('converts every western digit to Bengali', () {
+      expect(
+        NumberLocalizer.localizeForLocale('0123456789', 'bn'),
+        '০১২৩৪৫৬৭৮৯',
+      );
+    });
+
     test('Urdu uses the Persian digit set, not the Arabic one', () {
       // Both scripts are written right to left and both are sometimes
       // called "Arabic numerals", but Urdu takes the Eastern Arabic-Indic
@@ -109,6 +116,20 @@ void main() {
       expect(
         NumberLocalizer.localizeAmountForLocale('9.6 GB', 'ur'),
         '۹\u066B۶ GB',
+      );
+    });
+
+    test('Bengali keeps the full stop between its own digits', () {
+      // Bengali writes a decimal amount with a full stop, as CLDR's bn
+      // number format does. Only Persian, Arabic and Urdu take the
+      // momayyez.
+      expect(
+        NumberLocalizer.localizeAmountForLocale('20.0 GB', 'bn'),
+        '২০.০ GB',
+      );
+      expect(
+        NumberLocalizer.localizeAmountForLocale('1.5 GB of 20.0 GB.', 'bn'),
+        '১.৫ GB of ২০.০ GB.',
       );
     });
 

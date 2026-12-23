@@ -3,7 +3,7 @@
 A browser extension for Chrome, Edge, Brave, Opera and Firefox. One button,
 the app's shield, connects the browser through Fortiva; the popup shows the
 location and the allowance, takes a Premium code, offers the website that
-sells one, and offers the app's 18 languages. Only the browser's own
+sells one, and offers the app's 19 languages. Only the browser's own
 traffic goes through Fortiva. The Windows app covers every app on a PC.
 
 ## How it connects
@@ -447,7 +447,7 @@ and this extension has none.
 
 ## Languages
 
-The popup speaks the app's 18 languages. It follows the person's choice in
+The popup speaks the app's 19 languages. It follows the person's choice in
 the popup, then the browser's language, then English. Most strings are the
 app's own, read from `lib/l10n/app_<lang>.arb` at build time
 (`tool/strings.mjs`, the `FROM_APP` list), so the extension says what the app

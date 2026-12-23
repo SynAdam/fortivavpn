@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <b>Tiếng Việt</b></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <b>Tiếng Việt</b></p>
 
 ## Giới thiệu về Fortiva VPN
 
@@ -25,7 +25,7 @@ Fortiva VPN là VPN miễn phí cho điện thoại Android và Android TV.
 Không cần đăng ký, không cần email, không có quảng cáo, và chỉ một chạm là kết nối.
 Bạn được dùng dữ liệu miễn phí mỗi ngày, và hạn mức được đặt lại mỗi ngày. Premium gỡ bỏ giới hạn hằng ngày.
 Fortiva được xây dựng cho những mạng mà các VPN thông thường không kết nối được. Máy chủ có sẵn trong ứng dụng và tự cập nhật, nên bạn không phải đi tìm cấu hình và cũng không phải dán gì cả.
-Ứng dụng có 18 ngôn ngữ, trong đó có tiếng Việt.
+Ứng dụng có 19 ngôn ngữ, trong đó có tiếng Việt.
 
 ## Tải về
 
@@ -78,7 +78,7 @@ Những tin nhắn đó không công khai.
 Tệp đó được viết bằng tiếng Anh.
 
 - **Bắt đầu từ đâu:** các issue có nhãn [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) hoặc [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted).
-- **Bản dịch:** văn bản của ứng dụng có 18 ngôn ngữ, mỗi ngôn ngữ một tệp trong [`lib/l10n/`](../lib/l10n/). Tiếng Việt nằm trong `app_vi.arb`, còn bản gốc tiếng Anh nằm trong `app_en.arb`. Hãy giữ nguyên những gì nằm trong dấu ngoặc nhọn, chẳng hạn `{query}`. Sửa một câu dịch là cách tốt để gửi pull request đầu tiên.
+- **Bản dịch:** văn bản của ứng dụng có 19 ngôn ngữ, mỗi ngôn ngữ một tệp trong [`lib/l10n/`](../lib/l10n/). Tiếng Việt nằm trong `app_vi.arb`, còn bản gốc tiếng Anh nằm trong `app_en.arb`. Hãy giữ nguyên những gì nằm trong dấu ngoặc nhọn, chẳng hạn `{query}`. Sửa một câu dịch là cách tốt để gửi pull request đầu tiên.
 - **Thay đổi lớn hơn:** hãy mở một issue trước khi bắt đầu, để chúng ta thống nhất cách làm.
 
 Mọi người tham gia dự án này đều cần tuân theo [quy tắc ứng xử](../CODE_OF_CONDUCT.md).

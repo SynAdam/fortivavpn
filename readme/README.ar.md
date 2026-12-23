@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <b>العربية</b> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <b>العربية</b> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 <div dir="rtl">
 
@@ -27,7 +27,7 @@ Fortiva VPN تطبيق VPN مجاني لهواتف Android وأجهزة Android 
 لا يحتاج إلى تسجيل أو بريد إلكتروني، ولا يعرض إعلانات، ويتصل بلمسة واحدة.
 تحصل على بيانات مجانية كل يوم، وتتجدد حصتك كل يوم. يزيل بريميوم الحد اليومي.
 صُمّم Fortiva للشبكات التي تفشل فيها تطبيقات VPN العادية في الاتصال. الخوادم مدمجة في التطبيق وتُحدَّث تلقائيًا، فلا حاجة إلى البحث عن إعدادات أو لصق أي شيء.
-التطبيق متاح بـ 18 لغة، منها العربية.
+التطبيق متاح بـ 19 لغة، منها العربية.
 
 ## التنزيل
 
@@ -80,7 +80,7 @@ Fortiva VPN تطبيق VPN مجاني لهواتف Android وأجهزة Android 
 هذا الملف باللغة الإنجليزية.
 
 - **من أين تبدأ:** الـ issues التي تحمل الوسم [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) أو [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted).
-- **الترجمة:** نصوص التطبيق بـ 18 لغة، ولكل لغة ملف في المجلد [`lib/l10n/`](../lib/l10n/). النص العربي في `app_ar.arb`، والنص الأصلي الإنجليزي في `app_en.arb`. اترك ما بين الأقواس المعقوفة، مثل `{query}`، كما هو. تصحيح جملة مترجمة واحدة فكرة جيدة لأول pull request.
+- **الترجمة:** نصوص التطبيق بـ 19 لغة، ولكل لغة ملف في المجلد [`lib/l10n/`](../lib/l10n/). النص العربي في `app_ar.arb`، والنص الأصلي الإنجليزي في `app_en.arb`. اترك ما بين الأقواس المعقوفة، مثل `{query}`، كما هو. تصحيح جملة مترجمة واحدة فكرة جيدة لأول pull request.
 - **التغييرات الأكبر:** افتح issue قبل أن تبدأ، حتى نتفق على طريقة التنفيذ.
 
 نتوقع من كل من يشارك في هذا المشروع أن يلتزم بـ[مدونة السلوك](../CODE_OF_CONDUCT.md).

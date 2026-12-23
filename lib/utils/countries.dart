@@ -6,7 +6,7 @@ import '../data/country_names.dart';
 /// The app used to hold 56 English names. Every other code showed as two
 /// bare letters (BY, PE, IQ), and a Persian or German screen showed
 /// "United States". The tables cover every ISO 3166-1 alpha-2 code and XK
-/// in each of the app's 18 languages.
+/// in each of the app's 19 languages.
 abstract final class CountryNames {
   /// The language a name falls back to when the app's language has no
   /// table.

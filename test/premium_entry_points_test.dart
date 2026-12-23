@@ -227,6 +227,7 @@ QuotaStatus _quota({bool blocked = false}) => QuotaStatus(
 
 const _languages = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',

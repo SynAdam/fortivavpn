@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>فارسی</b> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>فارسی</b> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 <div dir="rtl">
 
@@ -27,7 +27,7 @@
 برای استفاده از آن به ثبت‌نام یا ایمیل نیازی نیست، تبلیغ ندارد و با یک لمس وصل می‌شود.
 هر روز حجم رایگان دارید و این سهمیه هر روز ریست می‌شود. پریمیوم سقف روزانه را برمی‌دارد.
 فورتیوا برای شبکه‌هایی ساخته شده است که VPNهای معمولی در آن‌ها وصل نمی‌شوند. سرورها داخل برنامه هستند و خودشان به‌روز می‌شوند، پس لازم نیست دنبال کانفیگ بگردید یا چیزی را جای‌گذاری کنید.
-برنامه به ۱۸ زبان، از جمله فارسی، در دسترس است.
+برنامه به ۱۹ زبان، از جمله فارسی، در دسترس است.
 
 ## دانلود
 
@@ -80,7 +80,7 @@ issueها عمومی هستند و همه می‌توانند آن‌ها را �
 این فایل به انگلیسی است.
 
 - **برای شروع:** issueهایی که برچسب [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) یا [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted) دارند.
-- **ترجمه:** متن برنامه به ۱۸ زبان است و هر زبان یک فایل در پوشه‌ی [`lib/l10n/`](../lib/l10n/) دارد. متن فارسی در `app_fa.arb` است و متن اصلی انگلیسی در `app_en.arb`. عبارت‌های داخل آکولاد، مثل `{query}`، را همان‌طور که هست نگه دارید. اصلاح یک جمله‌ی ترجمه‌شده انتخاب خوبی برای اولین pull request است.
+- **ترجمه:** متن برنامه به ۱۹ زبان است و هر زبان یک فایل در پوشه‌ی [`lib/l10n/`](../lib/l10n/) دارد. متن فارسی در `app_fa.arb` است و متن اصلی انگلیسی در `app_en.arb`. عبارت‌های داخل آکولاد، مثل `{query}`، را همان‌طور که هست نگه دارید. اصلاح یک جمله‌ی ترجمه‌شده انتخاب خوبی برای اولین pull request است.
 - **تغییرهای بزرگ‌تر:** پیش از شروع، یک issue باز کنید تا درباره‌ی روش کار به توافق برسیم.
 
 از همه‌ی کسانی که در این پروژه مشارکت می‌کنند انتظار می‌رود [آیین‌نامه‌ی رفتار](../CODE_OF_CONDUCT.md) (Code of Conduct) را رعایت کنند.

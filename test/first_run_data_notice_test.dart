@@ -807,9 +807,9 @@ void main() {
     ];
     final english = read('en');
 
-    test('are in all 18 languages, translated, with none of the marks the '
+    test('are in all 19 languages, translated, with none of the marks the '
         'app does not use, and name no Android or Google Play', () {
-      expect(LocaleState.supportedLanguages, hasLength(18));
+      expect(LocaleState.supportedLanguages, hasLength(19));
       for (final lang in LocaleState.supportedLanguages.keys) {
         final arb = read(lang);
         // How each language writes Android and Google Play in its own
@@ -846,9 +846,12 @@ void main() {
 
     // The title of the website's terms page in each language, as the site
     // had it on 2026-12-22 (terms.heading in the backend's src/locales).
-    // English shortens Terms of Service to Terms, as approved.
+    // English shortens Terms of Service to Terms, as approved. Bengali came
+    // later: the site's Bengali terms page takes this title. Until the site
+    // has it, the Bengali link opens the English page (site_links.dart).
     const termsTitle = {
       'ar': 'شروط الخدمة',
+      'bn': 'সেবার শর্তাবলি',
       'de': 'Nutzungsbedingungen',
       'en': 'Terms',
       'es': 'Términos de servicio',
@@ -929,6 +932,7 @@ void main() {
     // The word each language's Android text uses for the carrier.
     const carrier = {
       'ar': 'شركة الاتصالات',
+      'bn': 'অপারেটর',
       'de': 'Netzbetreiber',
       'en': 'carrier',
       'es': 'operador',
@@ -948,7 +952,7 @@ void main() {
       'zh': '运营商',
     };
 
-    test('there is a carrier word for each of the 18 languages', () {
+    test('there is a carrier word for each of the 19 languages', () {
       expect(carrier.keys.toSet(), LocaleState.supportedLanguages.keys.toSet());
     });
 

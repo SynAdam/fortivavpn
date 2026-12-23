@@ -82,8 +82,8 @@ void main() {
     'vpnPermissionTryAgain',
   ];
 
-  test('the VPN permission messages are in all 18 files, translated', () {
-    expect(files, hasLength(18));
+  test('the VPN permission messages are in all 19 files, translated', () {
+    expect(files, hasLength(19));
     for (final file in files) {
       final name = file.path.split('/').last;
       final arb = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;

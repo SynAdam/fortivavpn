@@ -25,7 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// test/no_policy_numbers_test.dart). Here the backend sends no number at
 /// all, and the values it does send (a price, a key) hold no digit, so any
 /// digit on screen would be one the app wrote itself. Every screen is drawn
-/// in all 18 languages.
+/// in all 19 languages.
 ///
 /// The Premium offers (the limit sheet, the Premium cards, locked
 /// locations, the reminders) follow the same rule, and so does the
@@ -35,6 +35,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _languages = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',

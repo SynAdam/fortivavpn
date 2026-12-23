@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// privacyDashboardSubtitle used them.
 const _leakWords = {
   'ar': ['تسرب', 'حماية'],
+  'bn': ['লিক', 'সুরক্ষা'],
   'de': ['leak', 'schutz'],
   'en': ['leak', 'monitor'],
   'es': ['fuga', 'monitoreo'],
@@ -44,6 +45,7 @@ const _leakWords = {
 /// used them.
 const _backupWords = {
   'ar': ['احتياط', 'مجهول'],
+  'bn': ['ব্যাকআপ', 'বেনাম'],
   'de': ['backup', 'anonym'],
   'en': ['backup', 'anonymous'],
   'es': ['respaldo', 'anónim'],
@@ -73,7 +75,7 @@ void main() {
         ..sort((a, b) => a.path.compareTo(b.path));
 
   test('every language of the app is checked', () {
-    expect(files, hasLength(18));
+    expect(files, hasLength(19));
     for (final file in files) {
       final code = RegExp(r'app_(\w+)\.arb$').firstMatch(file.path)![1];
       expect(_leakWords.keys, contains(code), reason: file.path);

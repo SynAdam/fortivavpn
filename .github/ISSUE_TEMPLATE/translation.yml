@@ -16,6 +16,7 @@ body:
       label: Language
       options:
         - Arabic (ar)
+        - Bengali (bn)
         - Chinese, Simplified (zh)
         - English (en)
         - French (fr)

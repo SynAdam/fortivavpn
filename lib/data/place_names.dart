@@ -1,4 +1,4 @@
-// City names in the app's 18 languages, keyed by the English name a
+// City names in the app's 19 languages, keyed by the English name a
 // server's city arrives in. Read through PlaceNames
 // (lib/utils/places.dart).
 //
@@ -14,7 +14,7 @@
 // The rows below that line are cities CLDR has no name for. Their names
 // were written for the app.
 //
-// Every row has all 18 languages (test/place_names_test.dart). Add a city
+// Every row has all 19 languages (test/place_names_test.dart). Add a city
 // in every language or not at all: a city the table lacks is shown in
 // English, as it arrives.
 
@@ -22,6 +22,7 @@
 const Map<String, Map<String, String>> cityNameTables = {
   'Almaty': {
     'ar': 'ألماتي',
+    'bn': 'আলমাটি',
     'de': 'Almaty',
     'en': 'Almaty',
     'es': 'Almaty',
@@ -42,6 +43,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Amsterdam': {
     'ar': 'أمستردام',
+    'bn': 'আমস্টারডাম',
     'de': 'Amsterdam',
     'en': 'Amsterdam',
     'es': 'Ámsterdam',
@@ -62,6 +64,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Athens': {
     'ar': 'أثينا',
+    'bn': 'এথেন্স',
     'de': 'Athen',
     'en': 'Athens',
     'es': 'Atenas',
@@ -82,6 +85,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Baku': {
     'ar': 'باكو',
+    'bn': 'বাকু',
     'de': 'Baku',
     'en': 'Baku',
     'es': 'Bakú',
@@ -102,6 +106,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Bangkok': {
     'ar': 'بانكوك',
+    'bn': 'ব্যাংকক',
     'de': 'Bangkok',
     'en': 'Bangkok',
     'es': 'Bangkok',
@@ -122,6 +127,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Belgrade': {
     'ar': 'بلغراد',
+    'bn': 'বেলগ্রেড',
     'de': 'Belgrad',
     'en': 'Belgrade',
     'es': 'Belgrado',
@@ -142,6 +148,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Berlin': {
     'ar': 'برلين',
+    'bn': 'বার্লিন',
     'de': 'Berlin',
     'en': 'Berlin',
     'es': 'Berlín',
@@ -162,6 +169,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Bratislava': {
     'ar': 'براتيسلافا',
+    'bn': 'ব্রাতিস্লাভা',
     'de': 'Bratislava',
     'en': 'Bratislava',
     'es': 'Bratislava',
@@ -182,6 +190,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Brussels': {
     'ar': 'بروكسل',
+    'bn': 'ব্রাসেলস',
     'de': 'Brüssel',
     'en': 'Brussels',
     'es': 'Bruselas',
@@ -202,6 +211,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Bucharest': {
     'ar': 'بوخارست',
+    'bn': 'বুখারেস্ট',
     'de': 'Bukarest',
     'en': 'Bucharest',
     'es': 'Bucarest',
@@ -222,6 +232,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Budapest': {
     'ar': 'بودابست',
+    'bn': 'বুডাপেস্ট',
     'de': 'Budapest',
     'en': 'Budapest',
     'es': 'Budapest',
@@ -242,6 +253,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Chicago': {
     'ar': 'شيكاغو',
+    'bn': 'শিকাগো',
     'de': 'Chicago',
     'en': 'Chicago',
     'es': 'Chicago',
@@ -262,6 +274,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Copenhagen': {
     'ar': 'كوبنهاغن',
+    'bn': 'কোপেনহেগেন',
     'de': 'Kopenhagen',
     'en': 'Copenhagen',
     'es': 'Copenhague',
@@ -282,6 +295,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Dubai': {
     'ar': 'دبي',
+    'bn': 'দুবাই',
     'de': 'Dubai',
     'en': 'Dubai',
     'es': 'Dubái',
@@ -302,6 +316,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Dublin': {
     'ar': 'دبلن',
+    'bn': 'ডাবলিন',
     'de': 'Dublin',
     'en': 'Dublin',
     'es': 'Dublín',
@@ -322,6 +337,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Helsinki': {
     'ar': 'هلسنكي',
+    'bn': 'হেলসিঙ্কি',
     'de': 'Helsinki',
     'en': 'Helsinki',
     'es': 'Helsinki',
@@ -342,6 +358,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Ho Chi Minh City': {
     'ar': 'مدينة هو تشي منة',
+    'bn': 'হো চি মিন শহর',
     'de': 'Ho-Chi-Minh-Stadt',
     'en': 'Ho Chi Minh City',
     'es': 'Ciudad Ho Chi Minh',
@@ -362,6 +379,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Hong Kong': {
     'ar': 'هونغ كونغ',
+    'bn': 'হং কং',
     'de': 'Hongkong',
     'en': 'Hong Kong',
     'es': 'Hong Kong',
@@ -382,6 +400,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Istanbul': {
     'ar': 'إسطنبول',
+    'bn': 'ইস্তানবুল',
     'de': 'Istanbul',
     'en': 'Istanbul',
     'es': 'Estambul',
@@ -402,6 +421,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Jakarta': {
     'ar': 'جاكرتا',
+    'bn': 'জাকার্তা',
     'de': 'Jakarta',
     'en': 'Jakarta',
     'es': 'Yakarta',
@@ -422,6 +442,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Johannesburg': {
     'ar': 'جوهانسبرغ',
+    'bn': 'জোহানেসবার্গ',
     'de': 'Johannesburg',
     'en': 'Johannesburg',
     'es': 'Johannesburgo',
@@ -442,6 +463,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Kuala Lumpur': {
     'ar': 'كوالا لامبور',
+    'bn': 'কুয়ালালামপুর',
     'de': 'Kuala Lumpur',
     'en': 'Kuala Lumpur',
     'es': 'Kuala Lumpur',
@@ -462,6 +484,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Kyiv': {
     'ar': 'كييف',
+    'bn': 'কিয়েভ',
     'de': 'Kiew',
     'en': 'Kyiv',
     'es': 'Kiev',
@@ -482,6 +505,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Lisbon': {
     'ar': 'لشبونة',
+    'bn': 'লিসবন',
     'de': 'Lissabon',
     'en': 'Lisbon',
     'es': 'Lisboa',
@@ -502,6 +526,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'London': {
     'ar': 'لندن',
+    'bn': 'লন্ডন',
     'de': 'London',
     'en': 'London',
     'es': 'Londres',
@@ -522,6 +547,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Los Angeles': {
     'ar': 'لوس انجلوس',
+    'bn': 'লস অ্যাঞ্জেলেস',
     'de': 'Los Angeles',
     'en': 'Los Angeles',
     'es': 'Los Ángeles',
@@ -542,6 +568,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Luxembourg': {
     'ar': 'لوكسمبورغ',
+    'bn': 'লুক্সেমবার্গ',
     'de': 'Luxemburg',
     'en': 'Luxembourg',
     'es': 'Luxemburgo',
@@ -562,6 +589,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Madrid': {
     'ar': 'مدريد',
+    'bn': 'মাদ্রিদ',
     'de': 'Madrid',
     'en': 'Madrid',
     'es': 'Madrid',
@@ -582,6 +610,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Manila': {
     'ar': 'مانيلا',
+    'bn': 'ম্যানিলা',
     'de': 'Manila',
     'en': 'Manila',
     'es': 'Manila',
@@ -602,6 +631,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Moscow': {
     'ar': 'موسكو',
+    'bn': 'মস্কো',
     'de': 'Moskau',
     'en': 'Moscow',
     'es': 'Moscú',
@@ -622,6 +652,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'New York': {
     'ar': 'نيويورك',
+    'bn': 'নিউইয়র্ক',
     'de': 'New York',
     'en': 'New York',
     'es': 'Nueva York',
@@ -642,6 +673,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Oslo': {
     'ar': 'أوسلو',
+    'bn': 'অসলো',
     'de': 'Oslo',
     'en': 'Oslo',
     'es': 'Oslo',
@@ -662,6 +694,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Paris': {
     'ar': 'باريس',
+    'bn': 'প্যারিস',
     'de': 'Paris',
     'en': 'Paris',
     'es': 'París',
@@ -682,6 +715,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Prague': {
     'ar': 'براغ',
+    'bn': 'প্রাগ',
     'de': 'Prag',
     'en': 'Prague',
     'es': 'Praga',
@@ -702,6 +736,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Riga': {
     'ar': 'ريغا',
+    'bn': 'রিগা',
     'de': 'Riga',
     'en': 'Riga',
     'es': 'Riga',
@@ -722,6 +757,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Rome': {
     'ar': 'روما',
+    'bn': 'রোম',
     'de': 'Rom',
     'en': 'Rome',
     'es': 'Roma',
@@ -742,6 +778,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Seoul': {
     'ar': 'سول',
+    'bn': 'সিওল',
     'de': 'Seoul',
     'en': 'Seoul',
     'es': 'Seúl',
@@ -762,6 +799,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Singapore': {
     'ar': 'سنغافورة',
+    'bn': 'সিঙ্গাপুর',
     'de': 'Singapur',
     'en': 'Singapore',
     'es': 'Singapur',
@@ -782,6 +820,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Sofia': {
     'ar': 'صوفيا',
+    'bn': 'সোফিয়া',
     'de': 'Sofia',
     'en': 'Sofia',
     'es': 'Sofía',
@@ -802,6 +841,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Stockholm': {
     'ar': 'ستوكهولم',
+    'bn': 'স্টকহোম',
     'de': 'Stockholm',
     'en': 'Stockholm',
     'es': 'Estocolmo',
@@ -822,6 +862,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Sydney': {
     'ar': 'سيدني',
+    'bn': 'সিডনি',
     'de': 'Sydney',
     'en': 'Sydney',
     'es': 'Sídney',
@@ -842,6 +883,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'São Paulo': {
     'ar': 'ساو باولو',
+    'bn': 'সাও পাউলো',
     'de': 'São Paulo',
     'en': 'São Paulo',
     'es': 'São Paulo',
@@ -862,6 +904,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Taipei': {
     'ar': 'تايبيه',
+    'bn': 'তাইপেই',
     'de': 'Taipeh',
     'en': 'Taipei',
     'es': 'Taipéi',
@@ -882,6 +925,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Tallinn': {
     'ar': 'تالين',
+    'bn': 'তাহলিন',
     'de': 'Tallinn',
     'en': 'Tallinn',
     'es': 'Tallin',
@@ -902,6 +946,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Tashkent': {
     'ar': 'طشقند',
+    'bn': 'তাসখন্দ',
     'de': 'Taschkent',
     'en': 'Tashkent',
     'es': 'Taskent',
@@ -922,6 +967,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Tbilisi': {
     'ar': 'تبليسي',
+    'bn': 'সিবিলিশি',
     'de': 'Tiflis',
     'en': 'Tbilisi',
     'es': 'Tiflis',
@@ -942,6 +988,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Tokyo': {
     'ar': 'طوكيو',
+    'bn': 'টোকিও',
     'de': 'Tokio',
     'en': 'Tokyo',
     'es': 'Tokio',
@@ -962,6 +1009,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Toronto': {
     'ar': 'تورونتو',
+    'bn': 'টোরন্টো',
     'de': 'Toronto',
     'en': 'Toronto',
     'es': 'Toronto',
@@ -982,6 +1030,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Vancouver': {
     'ar': 'فانكوفر',
+    'bn': 'ভ্যাঙ্কুভার',
     'de': 'Vancouver',
     'en': 'Vancouver',
     'es': 'Vancouver',
@@ -1002,6 +1051,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Vienna': {
     'ar': 'فيينا',
+    'bn': 'ভিয়েনা',
     'de': 'Wien',
     'en': 'Vienna',
     'es': 'Viena',
@@ -1022,6 +1072,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Vilnius': {
     'ar': 'فيلنيوس',
+    'bn': 'ভিলনিওস',
     'de': 'Vilnius',
     'en': 'Vilnius',
     'es': 'Vilna',
@@ -1042,6 +1093,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Warsaw': {
     'ar': 'وارسو',
+    'bn': 'ওয়ারশ',
     'de': 'Warschau',
     'en': 'Warsaw',
     'es': 'Varsovia',
@@ -1062,6 +1114,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Yerevan': {
     'ar': 'يريفان',
+    'bn': 'ইয়েরাভান',
     'de': 'Eriwan',
     'en': 'Yerevan',
     'es': 'Ereván',
@@ -1082,6 +1135,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Zurich': {
     'ar': 'زيورخ',
+    'bn': 'জুরিখ',
     'de': 'Zürich',
     'en': 'Zurich',
     'es': 'Zúrich',
@@ -1103,6 +1157,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   // Not in CLDR.
   'Ashburn': {
     'ar': 'آشبورن',
+    'bn': 'অ্যাশবার্ন',
     'de': 'Ashburn',
     'en': 'Ashburn',
     'es': 'Ashburn',
@@ -1123,6 +1178,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Falkenstein': {
     'ar': 'فالكنشتاين',
+    'bn': 'ফালকেনস্টাইন',
     'de': 'Falkenstein',
     'en': 'Falkenstein',
     'es': 'Falkenstein',
@@ -1143,6 +1199,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Frankfurt': {
     'ar': 'فرانكفورت',
+    'bn': 'ফ্রাঙ্কফুর্ট',
     'de': 'Frankfurt',
     'en': 'Frankfurt',
     'es': 'Fráncfort',
@@ -1163,6 +1220,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Hillsboro': {
     'ar': 'هيلزبورو',
+    'bn': 'হিলসবোরো',
     'de': 'Hillsboro',
     'en': 'Hillsboro',
     'es': 'Hillsboro',
@@ -1183,6 +1241,7 @@ const Map<String, Map<String, String>> cityNameTables = {
   },
   'Nuremberg': {
     'ar': 'نورنبيرغ',
+    'bn': 'নুরেমবার্গ',
     'de': 'Nürnberg',
     'en': 'Nuremberg',
     'es': 'Núremberg',

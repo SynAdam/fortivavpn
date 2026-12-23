@@ -39,7 +39,7 @@ void main() {
       for (final f in Directory('lib/l10n').listSync().whereType<File>())
         if (f.path.endsWith('.arb')) f,
     ];
-    expect(files, hasLength(18));
+    expect(files, hasLength(19));
     for (final f in files) {
       final arb = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
       expect(arb['appTitle'], name, reason: f.path);

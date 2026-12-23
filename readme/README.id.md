@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <b>Bahasa Indonesia</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <b>Bahasa Indonesia</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## Tentang Fortiva VPN
 
@@ -25,7 +25,7 @@ Fortiva VPN adalah VPN gratis untuk ponsel Android dan Android TV.
 Tanpa daftar, tanpa email, tanpa iklan, dan cukup satu ketukan untuk terhubung.
 Anda mendapat data gratis setiap hari, dan kuotanya direset setiap hari. Premium menghilangkan batas harian.
 Fortiva dibuat untuk jaringan tempat VPN biasa gagal terhubung. Servernya sudah ada di dalam aplikasi dan diperbarui otomatis, jadi tidak ada konfigurasi yang perlu dicari dan tidak ada yang perlu ditempel.
-Aplikasi ini tersedia dalam 18 bahasa, termasuk bahasa Indonesia.
+Aplikasi ini tersedia dalam 19 bahasa, termasuk bahasa Indonesia.
 
 ## Unduh
 
@@ -78,7 +78,7 @@ Pesan-pesan itu tidak bersifat publik.
 File itu berbahasa Inggris.
 
 - **Mulai dari mana:** issue berlabel [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) atau [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted).
-- **Terjemahan:** teks aplikasi tersedia dalam 18 bahasa, masing-masing satu file di [`lib/l10n/`](../lib/l10n/). Bahasa Indonesia ada di `app_id.arb`, dan teks asli bahasa Inggris ada di `app_en.arb`. Jangan ubah apa pun yang ada di dalam kurung kurawal, seperti `{query}`. Perbaikan satu kalimat terjemahan bisa menjadi pull request pertama yang bagus.
+- **Terjemahan:** teks aplikasi tersedia dalam 19 bahasa, masing-masing satu file di [`lib/l10n/`](../lib/l10n/). Bahasa Indonesia ada di `app_id.arb`, dan teks asli bahasa Inggris ada di `app_en.arb`. Jangan ubah apa pun yang ada di dalam kurung kurawal, seperti `{query}`. Perbaikan satu kalimat terjemahan bisa menjadi pull request pertama yang bagus.
 - **Perubahan yang lebih besar:** buka issue sebelum mulai, supaya kita bisa sepakat soal pendekatannya.
 
 Setiap orang yang ikut serta dalam proyek ini diharapkan mematuhi [kode etik](../CODE_OF_CONDUCT.md).

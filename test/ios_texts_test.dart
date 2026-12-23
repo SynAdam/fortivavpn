@@ -144,7 +144,7 @@ void main() {
   );
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('there are 18 languages', () => expect(_langs, hasLength(18)));
+  test('there are 19 languages', () => expect(_langs, hasLength(19)));
 
   group('Open source licence', () {
     const notices = MethodChannel('test/ios_texts/notices');
@@ -479,6 +479,7 @@ void main() {
       /// Each language's word for a computer, as peerReceiveBodyIos has it.
       const computer = {
         'ar': 'كمبيوتر',
+        'bn': 'কম্পিউটার',
         'de': 'Computer',
         'en': 'computer',
         'es': 'computadora',

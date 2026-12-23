@@ -460,7 +460,7 @@ void main() {
     ]..sort();
 
     test('name no Android, Google Play or always-on VPN in any language', () {
-      expect(langs, hasLength(18));
+      expect(langs, hasLength(19));
       final english = read('en');
       for (final lang in langs) {
         final arb = read(lang);

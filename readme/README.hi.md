@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <b>हिन्दी</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <b>हिन्दी</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## Fortiva VPN के बारे में
 
@@ -25,7 +25,7 @@ Fortiva VPN, Android फ़ोन और Android TV के लिए एक म�
 न साइन-अप करना है, न ईमेल देना है, न कोई विज्ञापन है, और एक टैप में आप कनेक्ट हो जाते हैं।
 आपको हर दिन मुफ़्त डेटा मिलता है, और यह कोटा हर दिन रीसेट होता है। प्रीमियम दैनिक सीमा हटा देता है।
 Fortiva उन नेटवर्क के लिए बना है जहाँ आम VPN कनेक्ट नहीं हो पाते। सर्वर ऐप में ही मौजूद हैं और अपने आप अपडेट होते हैं, इसलिए न कोई कॉन्फ़िग ढूँढना है, न कुछ पेस्ट करना है।
-यह ऐप 18 भाषाओं में उपलब्ध है, जिनमें हिन्दी भी शामिल है।
+यह ऐप 19 भाषाओं में उपलब्ध है, जिनमें हिन्दी भी शामिल है।
 
 ## डाउनलोड
 
@@ -78,7 +78,7 @@ Issues सार्वजनिक होते हैं और उन्हे
 वह फ़ाइल अंग्रेज़ी में है।
 
 - **कहाँ से शुरू करें:** वे issues जिन पर [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) या [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted) लेबल लगा है।
-- **अनुवाद:** ऐप का टेक्स्ट 18 भाषाओं में है, हर भाषा की एक फ़ाइल [`lib/l10n/`](../lib/l10n/) में है। हिन्दी `app_hi.arb` में है, और अंग्रेज़ी मूल पाठ `app_en.arb` में है। कर्ली ब्रैकेट में जो लिखा है, जैसे `{query}`, उसे वैसा ही रहने दें। अनुवाद के किसी एक वाक्य को ठीक करना पहले pull request के लिए अच्छा काम है।
+- **अनुवाद:** ऐप का टेक्स्ट 19 भाषाओं में है, हर भाषा की एक फ़ाइल [`lib/l10n/`](../lib/l10n/) में है। हिन्दी `app_hi.arb` में है, और अंग्रेज़ी मूल पाठ `app_en.arb` में है। कर्ली ब्रैकेट में जो लिखा है, जैसे `{query}`, उसे वैसा ही रहने दें। अनुवाद के किसी एक वाक्य को ठीक करना पहले pull request के लिए अच्छा काम है।
 - **बड़े बदलाव:** शुरू करने से पहले issue खोलें, ताकि हम तरीके पर सहमत हो सकें।
 
 इस प्रोजेक्ट में हिस्सा लेने वाले हर व्यक्ति से उम्मीद की जाती है कि वह [आचार संहिता](../CODE_OF_CONDUCT.md) का पालन करे।

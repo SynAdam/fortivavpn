@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
+import 'app_localizations_bn.dart';
 import 'app_localizations_de.dart';
 import 'app_localizations_en.dart';
 import 'app_localizations_es.dart';
@@ -111,6 +112,7 @@ abstract class S {
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
     Locale('ar'),
+    Locale('bn'),
     Locale('de'),
     Locale('es'),
     Locale('fa'),
@@ -4671,6 +4673,7 @@ class _SDelegate extends LocalizationsDelegate<S> {
   @override
   bool isSupported(Locale locale) => <String>[
     'ar',
+    'bn',
     'de',
     'en',
     'es',
@@ -4699,6 +4702,8 @@ S lookupS(Locale locale) {
   switch (locale.languageCode) {
     case 'ar':
       return SAr();
+    case 'bn':
+      return SBn();
     case 'de':
       return SDe();
     case 'en':

@@ -164,6 +164,7 @@ const _ai = {
   'en': 'AI',
   'fa': 'هوش مصنوعی',
   'ar': 'الذكاء الاصطناعي',
+  'bn': 'AI',
   'de': 'KI',
   'es': 'IA',
   'fr': 'IA',
@@ -201,7 +202,7 @@ const _rightToLeft = {'fa', 'ar', 'ur'};
 /// letters.
 final _providerNames = RegExp(
   'claude|anthropic|کلود|كلود|کلاڈ|клод|антропик|антропік|クロード|'
-  'アンソロピック|アンスロピック|클로드|앤트로픽|克劳德|क्लॉड|एंथ्रोपिक',
+  'アンソロピック|アンスロピック|클로드|앤트로픽|克劳德|क्लॉड|एंथ्रोपिक|ক্লড|অ্যানথ্রপিক',
   caseSensitive: false,
 );
 
@@ -209,6 +210,7 @@ const _languages = [
   'en',
   'fa',
   'ar',
+  'bn',
   'de',
   'es',
   'fr',

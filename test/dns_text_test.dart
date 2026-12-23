@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// AI notice and the account deletion question).
 const _device = {
   'ar': 'جهاز',
+  'bn': 'ডিভাইস',
   'de': 'Gerät',
   'en': 'device',
   'es': 'dispositivo',
@@ -33,6 +34,7 @@ const _device = {
 /// text compared DNS to.
 const _phone = {
   'ar': ['هاتف', 'الهاتف'],
+  'bn': ['ফোন'],
   'de': ['Telefon', 'Handy'],
   'en': ['phone'],
   'es': ['teléfono', 'móvil', 'celular'],

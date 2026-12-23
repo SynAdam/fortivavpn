@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <b>简体中文</b> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <b>简体中文</b> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## 关于 Fortiva VPN
 
@@ -25,7 +25,7 @@ Fortiva VPN 是一款适用于 Android 手机和 Android TV 的免费 VPN。
 无需注册，也不用邮箱，没有广告，一键即可连接。
 您每天都有免费流量，额度每天重置。高级版取消每日上限。
 Fortiva 专为普通 VPN 连不上的网络而设计。服务器已内置在应用中，并会自动更新，所以不用找配置，也不用粘贴任何内容。
-应用支持 18 种语言，包括简体中文。
+应用支持 19 种语言，包括简体中文。
 
 ## 下载
 
@@ -78,7 +78,7 @@ issue 是公开的，任何人都能看到。
 该文件为英文。
 
 - **入门：** 带有 [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) 或 [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted) 标签的 issue。
-- **翻译：** 应用文字有 18 种语言，每种语言在 [`lib/l10n/`](../lib/l10n/) 目录中有一个文件。简体中文在 `app_zh.arb`，英文原文在 `app_en.arb`。花括号中的内容，例如 `{query}`，请保持原样。修正一句翻译，是提交第一个 pull request 的好起点。
+- **翻译：** 应用文字有 19 种语言，每种语言在 [`lib/l10n/`](../lib/l10n/) 目录中有一个文件。简体中文在 `app_zh.arb`，英文原文在 `app_en.arb`。花括号中的内容，例如 `{query}`，请保持原样。修正一句翻译，是提交第一个 pull request 的好起点。
 - **较大的改动：** 开始之前请先新建一个 issue，以便我们商定方案。
 
 所有参与本项目的人都应遵守[行为准则](../CODE_OF_CONDUCT.md)。

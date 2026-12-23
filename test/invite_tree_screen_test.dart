@@ -569,6 +569,7 @@ void main() {
       'zh': RegExp('一直保留|永久'),
       'hi': RegExp('हमेशा'),
       'ur': RegExp('برقرار رہے گا|ہمیشہ'),
+      'bn': RegExp('সবসময়|চিরকাল|স্থায়ী|অ্যাকাউন্টে থেকে যায়'),
     };
 
     test('every language is checked', () {
@@ -625,6 +626,8 @@ void main() {
       'hi': RegExp('स्तर|नीचे|कमा|आय|भर्ती|भरती'),
       // بھرتی is recruitment.
       'ur': RegExp('سطح|نیچے|کما|آمدنی|بھرتی'),
+      // নিয়োগ is recruitment.
+      'bn': RegExp('স্তর|লেভেল|নিচে|নীচে|উপার্জন|আয়|কামাই|নিয়োগ'),
       'ja': RegExp('レベル|段階|下に|収入'),
       'ko': RegExp('단계|레벨|아래에|수입'),
       // 级 is a level, but 高级版 is the name of Premium.

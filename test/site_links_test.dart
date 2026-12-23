@@ -6,10 +6,12 @@ void main() {
   // Where the site serves each language of the app. English is at the root.
   // The site names ar, fr, pt and zh by region. Every one of these answered
   // for the home page and the privacy policy on 2026-12-05, and for the
-  // terms on 2026-12-22.
+  // terms on 2026-12-22. The site has no Bengali pages yet, so Bengali opens
+  // the English ones: /bn/privacy would be a 404.
   const prefixes = {
     'en': '',
     'ar': '/ar-ae',
+    'bn': '',
     'de': '/de',
     'es': '/es',
     'fa': '/fa',
@@ -49,6 +51,12 @@ void main() {
         );
       });
     }
+
+    test('Bengali opens every page in English until the site has it', () {
+      for (final page in ['/', '/privacy', '/premium', '/terms']) {
+        expect(sitePage(page, 'bn').toString(), 'https://fortivavpn.com$page');
+      }
+    });
 
     test('a language the app does not know opens the English page', () {
       expect(sitePage('/', 'sv').toString(), 'https://fortivavpn.com/');

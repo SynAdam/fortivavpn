@@ -112,15 +112,17 @@ class _FakeServers extends ServerState {
 
 /// Inter under "Inter" and Vazirmatn under "Vazirmatn", as the app
 /// declares them, so Latin names in a Persian row fall back as they do on
-/// a phone. Noto Sans Devanagari for Hindi. Chinese, Japanese and Korean
-/// are in the phone's own fonts, and the test draws each of their letters
-/// as a full square, which is about their size.
+/// a phone. Noto Sans Devanagari for Hindi and Noto Sans Bengali for
+/// Bengali. Chinese, Japanese and Korean are in the phone's own fonts, and
+/// the test draws each of their letters as a full square, which is about
+/// their size.
 Future<void> _loadFonts() async {
   const weights = ['Regular', 'Medium', 'SemiBold', 'Bold'];
   for (final (family, styles) in [
     ('Inter', weights),
     ('Vazirmatn', weights),
     ('NotoSansDevanagari', ['Variable']),
+    ('NotoSansBengali', ['Variable']),
   ]) {
     final loader = FontLoader(family);
     for (final style in styles) {

@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <b>Türkçe</b> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <b>Türkçe</b> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## Fortiva VPN hakkında
 
@@ -25,7 +25,7 @@ Fortiva VPN, Android telefonlar ve Android TV için ücretsiz bir VPN'dir.
 Kayıt ve e-posta gerekmez, reklam yoktur ve tek dokunuşla bağlanırsınız.
 Her gün ücretsiz veri alırsınız ve kotanız her gün yenilenir. Premium günlük sınırı kaldırır.
 Fortiva, sıradan VPN'lerin bağlanamadığı ağlar için geliştirildi. Sunucular uygulamanın içinde hazır gelir ve kendiliğinden güncellenir, bu yüzden yapılandırma aramanız veya bir şey yapıştırmanız gerekmez.
-Uygulama, Türkçe dahil 18 dilde kullanılabilir.
+Uygulama, Türkçe dahil 19 dilde kullanılabilir.
 
 ## İndirme
 
@@ -78,7 +78,7 @@ Pull request gönderme adımları, geçmesi gereken kontroller ve koşullar [CON
 Bu dosya İngilizcedir.
 
 - **Nereden başlamalı:** [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) veya [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted) etiketli issue'lar.
-- **Çeviriler:** uygulamanın metinleri 18 dildedir ve her dil için bir dosya [`lib/l10n/`](../lib/l10n/) klasöründedir. Türkçe `app_tr.arb` dosyasında, İngilizce asıl metin ise `app_en.arb` dosyasındadır. `{query}` gibi süslü parantez içindekileri olduğu gibi bırakın. Çevrilmiş tek bir cümleyi düzeltmek, ilk pull request için iyi bir başlangıçtır.
+- **Çeviriler:** uygulamanın metinleri 19 dildedir ve her dil için bir dosya [`lib/l10n/`](../lib/l10n/) klasöründedir. Türkçe `app_tr.arb` dosyasında, İngilizce asıl metin ise `app_en.arb` dosyasındadır. `{query}` gibi süslü parantez içindekileri olduğu gibi bırakın. Çevrilmiş tek bir cümleyi düzeltmek, ilk pull request için iyi bir başlangıçtır.
 - **Daha büyük değişiklikler:** yaklaşım üzerinde anlaşabilmemiz için başlamadan önce bir issue açın.
 
 Bu projeye katılan herkesin [davranış kurallarına](../CODE_OF_CONDUCT.md) uyması beklenir.

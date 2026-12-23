@@ -7,10 +7,10 @@
   <a href="LICENSING.md"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-C8452B?style=flat-square&labelColor=1B2127"></a>
   <img alt="Platforms: Android, Android TV, iOS, Windows, macOS, Chrome and Firefox" src="https://img.shields.io/badge/platforms-Android%20%7C%20Android%20TV%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS%20%7C%20Chrome%20%7C%20Firefox-30363C?style=flat-square&labelColor=1B2127">
   <img alt="Built with Flutter" src="https://img.shields.io/badge/Flutter-3.47-02569B?style=flat-square&logo=flutter&logoColor=white&labelColor=1B2127">
-  <img alt="18 languages" src="https://img.shields.io/badge/languages-18-30363C?style=flat-square&labelColor=1B2127">
+  <img alt="19 languages" src="https://img.shields.io/badge/languages-19-30363C?style=flat-square&labelColor=1B2127">
 </p>
 
-<p align="center"><b>English</b> · <a href="readme/README.ar.md">العربية</a> · <a href="readme/README.zh.md">简体中文</a> · <a href="readme/README.fr.md">Français</a> · <a href="readme/README.de.md">Deutsch</a> · <a href="readme/README.hi.md">हिन्दी</a> · <a href="readme/README.id.md">Bahasa Indonesia</a> · <a href="readme/README.ja.md">日本語</a> · <a href="readme/README.ko.md">한국어</a> · <a href="readme/README.fa.md">فارسی</a> · <a href="readme/README.pt.md">Português</a> · <a href="readme/README.ru.md">Русский</a> · <a href="readme/README.es.md">Español</a> · <a href="readme/README.tr.md">Türkçe</a> · <a href="readme/README.uk.md">Українська</a> · <a href="readme/README.ur.md">اردو</a> · <a href="readme/README.uz.md">Oʻzbekcha</a> · <a href="readme/README.vi.md">Tiếng Việt</a></p>
+<p align="center"><b>English</b> · <a href="readme/README.ar.md">العربية</a> · <a href="readme/README.bn.md">বাংলা</a> · <a href="readme/README.zh.md">简体中文</a> · <a href="readme/README.fr.md">Français</a> · <a href="readme/README.de.md">Deutsch</a> · <a href="readme/README.hi.md">हिन्दी</a> · <a href="readme/README.id.md">Bahasa Indonesia</a> · <a href="readme/README.ja.md">日本語</a> · <a href="readme/README.ko.md">한국어</a> · <a href="readme/README.fa.md">فارسی</a> · <a href="readme/README.pt.md">Português</a> · <a href="readme/README.ru.md">Русский</a> · <a href="readme/README.es.md">Español</a> · <a href="readme/README.tr.md">Türkçe</a> · <a href="readme/README.uk.md">Українська</a> · <a href="readme/README.ur.md">اردو</a> · <a href="readme/README.uz.md">Oʻzbekcha</a> · <a href="readme/README.vi.md">Tiếng Việt</a></p>
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.vpn.fortivavpn&amp;referrer=utm_source%3Dgithub"><img alt="Get it on Google Play" src="https://img.shields.io/badge/Get_it_on_Google_Play-C8452B?style=for-the-badge&logo=googleplay&logoColor=white"></a>
@@ -76,7 +76,7 @@ No ad or tracking SDKs, and we never record the pages you open.
 <td width="33%" valign="top">
 
 **Your language**<br>
-18 languages, with right-to-left screens for Arabic, Persian and Urdu.
+19 languages, with right-to-left screens for Arabic, Persian and Urdu.
 
 </td>
 </tr>
@@ -84,10 +84,10 @@ No ad or tracking SDKs, and we never record the pages you open.
 
 A speed test in the app compares your speed with and without the VPN.
 
-The app is in 18 languages: Arabic, Chinese, English, French, German, Hindi,
-Indonesian, Japanese, Korean, Persian, Portuguese, Russian, Spanish, Turkish,
-Ukrainian, Urdu, Uzbek and Vietnamese. This page is in all of them too: use the
-links at the top.
+The app is in 19 languages: Arabic, Bengali, Chinese, English, French, German,
+Hindi, Indonesian, Japanese, Korean, Persian, Portuguese, Russian, Spanish,
+Turkish, Ukrainian, Urdu, Uzbek and Vietnamese. This page is in all of them too:
+use the links at the top.
 
 ## Download
 
@@ -291,7 +291,7 @@ next release.
 - **Looking for something to do?** Start with the issues labelled
   [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue)
   or [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted).
-- **Translations:** the app is in 18 languages, one file each in
+- **Translations:** the app is in 19 languages, one file each in
   [`lib/l10n/`](lib/l10n/). A fix to one translated string is a good first
   pull request.
 - **Need help with the app, an account or a payment?** See

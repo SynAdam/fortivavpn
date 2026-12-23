@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The app has no Google sign-in and no linked Google account. No text in
-/// any of the 18 languages may say it has one: not "Google account", not
+/// any of the 19 languages may say it has one: not "Google account", not
 /// "sign in with Google", not "linked Google account". Google Play stays,
 /// because payments, ratings and updates go through it.
 void main() {
@@ -115,6 +115,12 @@ void main() {
       '|(Google|गूगल) (से |के साथ |द्वारा )?(साइन|लॉग) ?इन'
       '|(Google|गूगल) (से|के साथ) जारी'
       '|जुड़ा हुआ .{0,15}(Google|गूगल)|जीमेल',
+    ),
+    'bn': RegExp(
+      '(Google|গুগল)( Play| প্লে)?[ -]?(অ্যাকাউন্ট|একাউন্ট|অ্যাকাউন্ট|খাত)'
+      '|(Google|গুগল)[ -]?(দিয়ে |এর মাধ্যমে |এর সাথে )?(সাইন|লগ)[ -]?ইন'
+      '|(Google|গুগল)[ -]?(দিয়ে|এর সাথে) চালিয়ে'
+      '|(লিংক|লিঙ্ক) করা .{0,15}(Google|গুগল)|জিমেইল',
     ),
     'ur': RegExp(
       '(Google|گوگل)( Play| پلے)? (اکاؤنٹ|اکاونٹ|کھات)'
@@ -245,6 +251,14 @@ void main() {
       'Google के साथ जारी रखें',
       'आपका गूगल खाता',
       'अपना जीमेल पता डालें।',
+    ],
+    'bn': [
+      'Google অ্যাকাউন্ট',
+      'গুগল একাউন্ট',
+      'Google দিয়ে সাইন ইন করুন',
+      'Google-এর মাধ্যমে লগ ইন করুন',
+      'Google দিয়ে চালিয়ে যান',
+      'আপনার জিমেইল ঠিকানা দিন।',
     ],
     'ur': [
       'گوگل اکاؤنٹ',

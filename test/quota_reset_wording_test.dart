@@ -34,6 +34,7 @@ final _fillWords = <String, RegExp>{
   'uk': RegExp('поповн|наповн', caseSensitive: false),
   'uz': RegExp("to[\u02bb\u02bc']ld|toldir", caseSensitive: false),
   'vi': RegExp('nạp|đầy', caseSensitive: false),
+  'bn': RegExp('ভর|রিচার্জ|পূর্ণ'),
 };
 
 void main() {

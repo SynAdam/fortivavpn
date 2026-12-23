@@ -16,12 +16,12 @@
 // What this test checks:
 //
 // 1. No value in lib/l10n/*.arb has a digit in any script (0-9, Persian,
-//    Arabic-Indic, Devanagari, full-width), except the keys listed in
+//    Arabic-Indic, Devanagari, Bengali, full-width), except the keys listed in
 //    allowedArbDigits. Placeholders such as {amount} are not digits.
 // 2. No value in lib/l10n/*.arb has a number written as a word, or a word
 //    such as "a few" or "a single", next to a unit the service sets:
 //    hours, days, weeks, GB, MB, devices, phones, friends, invites. The
-//    word lists for each of the 18 languages are in this file.
+//    word lists for each of the 19 languages are in this file.
 // 3. No Dart file under lib/ does byte-size math (1024 * 1024, << 20,
 //    << 30), holds a literal of a million or more (262144000, 1073741824),
 //    writes a Duration of hours or days as a literal, keeps a number in a
@@ -44,11 +44,11 @@
 // 2. The app parses it as optional: null when it is missing, zero,
 //    negative or not a whole number. See ReferralStatus.fromJson.
 // 3. Add the string with a placeholder ({hours}) and a second string that
-//    names no number, in all 18 .arb files, then run flutter gen-l10n.
+//    names no number, in all 19 .arb files, then run flutter gen-l10n.
 //    The screen shows the second string when the field is null. See
 //    inviteHaveCodeSubtitle and inviteHaveCodeSubtitleNoHours.
-// 4. Pass the text through NumberLocalizer so fa, ar and ur show their own
-//    digits.
+// 4. Pass the text through NumberLocalizer so fa, ar, ur and bn show their
+//    own digits.
 //
 // The allowlists below are not the way to add a service number. They are
 // for text that is not a service rule at all, such as a copyright year, a
@@ -64,9 +64,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The 18 languages the app ships.
+/// The 19 languages the app ships.
 const languages = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',
@@ -144,6 +145,7 @@ const allowedArbWords = <String, ({Set<String> phrases, String reason})>{
       'three years', 'سه سال', 'drei jahre', 'trois ans', 'três anos', //
       'три года', 'üç yıl', 'ثلاث سنوات', 'تین سال', 'तीन साल',
       'tres años', 'tiga tahun', 'ba năm', 'три роки', 'uch yil', '三年',
+      'তিন বছর',
     },
     reason:
         'GPLv3 section 6(b) sets how long the written offer for the '
@@ -721,6 +723,43 @@ const wordLists = <String, Words>{
       r'(?:दोगुन|दुगुन|दुगन|तिगुन)[\p{L}\p{M}]*',
     ],
   ),
+  'bn': Words(
+    // Bengali counts with a classifier joined to the number: দুটি, তিনজন.
+    counts: [
+      r'(?:দু|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ|এগারো|বারো|পনেরো|বিশ|'
+          r'ত্রিশ|চল্লিশ|পঞ্চাশ|ষাট|একশো|একশ|হাজার|কয়েক)(?:টি|টা|টে|টো|জন)?',
+      'কিছু', 'বেশ কয়েক', 'অল্প কয়েক', 'এক-দুই', 'দু-এক', 'দু-তিন', 'আধা', //
+      'আধ', 'দেড়', 'আড়াই',
+    ],
+    ranges: ['বা', 'অথবা', 'থেকে'],
+    units: [
+      r'ঘণ্টা[\p{L}\p{M}]*', r'ঘন্টা[\p{L}\p{M}]*', r'দিন[\p{L}\p{M}]*', //
+      r'সপ্তাহ[\p{L}\p{M}]*', r'মাস[\p{L}\p{M}]*', r'বছর[\p{L}\p{M}]*', 'GB',
+      'MB', 'জিবি', 'এমবি', r'গিগাবাইট[\p{L}\p{M}]*', r'মেগাবাইট[\p{L}\p{M}]*',
+      r'ডিভাইস[\p{L}\p{M}]*', r'ফোন[\p{L}\p{M}]*', r'বন্ধু[\p{L}\p{M}]*', 'জন',
+      r'মানুষ[\p{L}\p{M}]*', r'লোক[\p{L}\p{M}]*', r'আমন্ত্রণ[\p{L}\p{M}]*',
+    ],
+    ones: [
+      'শুধু একটি', 'শুধু একটা', 'শুধু একজন', 'মাত্র একটি', 'মাত্র একজন', //
+      'মাত্র এক', 'কেবল একটি', 'একটিমাত্র', 'একমাত্র',
+    ],
+    singles: ['এক', 'একটি', 'একটা'],
+    // Not দিন: একদিন also means "some day", and per day is দিনে.
+    singleUnits: [
+      r'ঘণ্টা[\p{L}\p{M}]*', r'সপ্তাহ[\p{L}\p{M}]*', r'মাস[\p{L}\p{M}]*', //
+      r'বছর[\p{L}\p{M}]*', r'ডিভাইস[\p{L}\p{M}]*', r'ফোন[\p{L}\p{M}]*', 'GB',
+      'MB', 'জিবি', r'গিগাবাইট[\p{L}\p{M}]*',
+    ],
+    extraOne: [r'এক\s*দিনের\s+মধ্যে', r'এক\s+দিনে'],
+    extra: [
+      r'(?:দু|দুই|তিন|চার|পাঁচ|দশ)\s*গুণ[\p{L}\p{M}]*', //
+      r'দ্বিগুণ[\p{L}\p{M}]*',
+      r'(?:দু|তিন|চার|পাঁচ|দশ)বার',
+      // A count joined to its unit: দুদিন, তিনমাস.
+      r'(?:দু|তিন|চার|পাঁচ|ছয়|সাত|আট|দশ|কয়েক)'
+          r'(?:দিন|ঘণ্টা|সপ্তাহ|মাস|বছর)[\p{L}\p{M}]*',
+    ],
+  ),
   'ja': Words(
     bare: [
       // A numeral right before a counter: 数日, 三日間, 一台, 半年.
@@ -925,7 +964,7 @@ RegExp _re(String pattern) =>
 final _digitRun = _re(r'\p{Nd}+(?:[.,٫٬]\p{Nd}+)*');
 
 /// The zero of each digit script the app's languages use.
-const _zeros = [0x30, 0x660, 0x6F0, 0x966, 0xFF10];
+const _zeros = [0x30, 0x660, 0x6F0, 0x966, 0x9E6, 0xFF10];
 
 /// A digit run in ASCII, so ۷۲ and 72 compare equal. A digit from a
 /// script not listed in [_zeros] becomes ?, so it can never match an

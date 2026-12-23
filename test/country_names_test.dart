@@ -23,8 +23,8 @@ void main() {
   ]..sort();
 
   group('the tables', () {
-    test('one for each of the 18 app languages, and no other', () {
-      expect(languages, hasLength(18));
+    test('one for each of the 19 app languages, and no other', () {
+      expect(languages, hasLength(19));
       expect(countryNameTables.keys.toList()..sort(), languages);
     });
 

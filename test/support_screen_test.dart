@@ -43,7 +43,7 @@ import 'helpers/app_theme.dart';
 /// offers no way around it, a waiting question shows the assistant
 /// thinking, a reply that arrives while the chat is open is typed out
 /// (never one from before, and never with less motion asked for), every
-/// code the backend can send reads as a line in all 18 languages, and text
+/// code the backend can send reads as a line in all 19 languages, and text
 /// is laid out in its own direction in either app direction.
 
 final _t0 = DateTime.utc(2026, 10, 7, 12);
@@ -607,9 +607,9 @@ void main() {
   });
 
   group('codes', () {
-    test('every code reads as a line in all 18 languages', () async {
+    test('every code reads as a line in all 19 languages', () async {
       final english = await S.delegate.load(const Locale('en'));
-      expect(S.supportedLocales, hasLength(18));
+      expect(S.supportedLocales, hasLength(19));
       for (final locale in S.supportedLocales) {
         final l10n = await S.delegate.load(locale);
         for (final code in _allCodes) {
@@ -1661,7 +1661,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    test('every line reads in all 18 languages', () async {
+    test('every line reads in all 19 languages', () async {
       final english = await S.delegate.load(const Locale('en'));
       for (final locale in S.supportedLocales) {
         final l10n = await S.delegate.load(locale);

@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## Fortiva VPN 소개
 
@@ -25,7 +25,7 @@ Fortiva VPN은 Android 휴대폰과 Android TV에서 쓸 수 있는 무료 VPN�
 가입도 이메일도 필요 없고, 광고도 없으며, 탭 한 번으로 연결됩니다.
 매일 무료 데이터를 받을 수 있고, 할당량은 매일 초기화됩니다. 프리미엄은 일일 한도를 없애 줍니다.
 Fortiva는 일반 VPN이 연결되지 않는 네트워크를 위해 만들어졌습니다. 서버가 앱에 내장되어 있고 자동으로 업데이트되므로, 설정 파일을 찾거나 무언가를 붙여 넣을 필요가 없습니다.
-앱은 한국어를 포함해 18개 언어로 제공됩니다.
+앱은 한국어를 포함해 19개 언어로 제공됩니다.
 
 ## 다운로드
 
@@ -78,7 +78,7 @@ Fortiva는 일반 VPN이 연결되지 않는 네트워크를 위해 만들어졌
 이 파일은 영어로 되어 있습니다.
 
 - **시작하기 좋은 곳:** [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) 또는 [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted) 라벨이 붙은 이슈.
-- **번역:** 앱의 텍스트는 18개 언어로 되어 있으며, [`lib/l10n/`](../lib/l10n/)에 언어별로 파일이 하나씩 있습니다. 한국어는 `app_ko.arb`에, 영어 원문은 `app_en.arb`에 있습니다. `{query}`처럼 중괄호 안에 있는 내용은 그대로 두세요. 번역된 문장 하나를 고치는 것도 첫 풀 리퀘스트로 좋습니다.
+- **번역:** 앱의 텍스트는 19개 언어로 되어 있으며, [`lib/l10n/`](../lib/l10n/)에 언어별로 파일이 하나씩 있습니다. 한국어는 `app_ko.arb`에, 영어 원문은 `app_en.arb`에 있습니다. `{query}`처럼 중괄호 안에 있는 내용은 그대로 두세요. 번역된 문장 하나를 고치는 것도 첫 풀 리퀘스트로 좋습니다.
 - **큰 변경:** 접근 방식을 미리 합의할 수 있도록 작업을 시작하기 전에 이슈를 열어 주세요.
 
 이 프로젝트에 참여하는 모든 분은 [행동 강령](../CODE_OF_CONDUCT.md)을 따라 주셔야 합니다.

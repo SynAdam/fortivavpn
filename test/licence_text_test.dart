@@ -26,7 +26,7 @@ void main() {
       jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
 
   test('every language is checked', () {
-    expect(files, hasLength(18));
+    expect(files, hasLength(19));
   });
 
   for (final file in files) {

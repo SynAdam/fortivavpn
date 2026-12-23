@@ -226,6 +226,12 @@ test('the popup has no hidden element that a display rule shows anyway', () => {
   assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
 });
 
+test('the popup names a Bengali font of Windows and of the Mac', () => {
+  const css = readFileSync(new URL('../src/popup.css', import.meta.url), 'utf8');
+  const body = css.match(/^body \{[\s\S]*?\n\}/m)[0];
+  for (const font of ['"Nirmala UI"', 'Vrinda', '"Kohinoor Bangla"', '"Bangla MN"']) assert.ok(body.includes(font), font);
+});
+
 test('the shield is drawn from the app\'s own pictures', () => {
   const html = readFileSync(new URL('../src/popup.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/popup.css', import.meta.url), 'utf8');

@@ -130,6 +130,15 @@ void main() {
       );
     });
 
+    testWidgets('Bengali writes the Gregorian date with Bengali month names '
+        'and digits', (tester) async {
+      // CLDR's bn date: the short name of November and Bengali digits.
+      expect(
+        await _shown(tester, 'bn', DateTime.utc(2026, 11, 8, 12)),
+        '৮ নভে, ২০২৬',
+      );
+    });
+
     testWidgets('Arabic and Urdu keep the Gregorian calendar', (tester) async {
       for (final language in ['ar', 'ur']) {
         final text = await _shown(tester, language, DateTime.utc(2026, 11, 8));

@@ -32,8 +32,8 @@ void main() {
   ]..sort();
 
   group('the table', () {
-    test('every city has a name in each of the 18 app languages', () {
-      expect(languages, hasLength(18));
+    test('every city has a name in each of the 19 app languages', () {
+      expect(languages, hasLength(19));
       expect(cityNameTables, isNotEmpty);
       for (final MapEntry(key: city, value: names) in cityNameTables.entries) {
         expect(names.keys.toList()..sort(), languages, reason: city);

@@ -61,7 +61,7 @@ class _Servers extends FakeServers {
 }
 
 const _languages = [
-  'ar', 'de', 'en', 'es', 'fa', 'fr', 'hi', 'id', 'ja', //
+  'ar', 'bn', 'de', 'en', 'es', 'fa', 'fr', 'hi', 'id', 'ja', //
   'ko', 'pt', 'ru', 'tr', 'uk', 'ur', 'uz', 'vi', 'zh',
 ];
 

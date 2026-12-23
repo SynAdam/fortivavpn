@@ -381,7 +381,7 @@ them.
   trimmed data with the real core, and refuse a listed site through a real
   door. `test/e2e.sh` does not turn it on yet, and nobody has tried it on
   OpenWrt.
-- The LuCI page is in English only. It can take all 18 languages through
+- The LuCI page is in English only. It can take all 19 languages through
   LuCI's own translation files. Until then its links open the website's
   English pages, where the apps open the page in their own language.
 - Trying `direct_country` on a router. The Go tests start the core with

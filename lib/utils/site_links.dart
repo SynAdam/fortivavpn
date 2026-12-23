@@ -4,6 +4,10 @@
 /// The site names some languages by region: the app's ar is ar-ae, fr is
 /// fr-fr, pt is pt-br and zh is zh-hans. An address under any other prefix,
 /// such as /ar/privacy, is a 404.
+///
+/// Bengali is not here yet: the site has no Bengali pages, so Bengali opens
+/// the English ones. Add 'bn': 'bn' once /bn/, /bn/privacy, /bn/premium and
+/// /bn/terms answer.
 const _sitePrefixes = {
   'ar': 'ar-ae',
   'de': 'de',

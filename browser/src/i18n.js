@@ -1,4 +1,4 @@
-// The extension's languages: the app's 18, chosen as the app chooses. The
+// The extension's languages: the app's 19, chosen as the app chooses. The
 // person's own choice comes first, then the browser's language, then
 // English.
 
@@ -9,10 +9,10 @@ export const LANGUAGES = Object.keys(STRINGS);
 // Each language by its own name, as the app's language list writes it
 // (lib/core/state/locale_state.dart).
 export const NAMES = {
-  en: 'English', ar: 'العربية', de: 'Deutsch', es: 'Español', fa: 'فارسی',
-  fr: 'Français', hi: 'हिन्दी', id: 'Bahasa Indonesia', ja: '日本語', ko: '한국어',
-  pt: 'Português', ru: 'Русский', tr: 'Türkçe', uk: 'Українська', ur: 'اردو',
-  uz: 'Oʻzbekcha', vi: 'Tiếng Việt', zh: '简体中文',
+  en: 'English', ar: 'العربية', bn: 'বাংলা', de: 'Deutsch', es: 'Español',
+  fa: 'فارسی', fr: 'Français', hi: 'हिन्दी', id: 'Bahasa Indonesia', ja: '日本語',
+  ko: '한국어', pt: 'Português', ru: 'Русский', tr: 'Türkçe', uk: 'Українська',
+  ur: 'اردو', uz: 'Oʻzbekcha', vi: 'Tiếng Việt', zh: '简体中文',
 };
 
 const RTL = new Set(['ar', 'fa', 'ur']);
@@ -58,7 +58,12 @@ const DIGITS = {
   fa: '۰۱۲۳۴۵۶۷۸۹',
   ar: '٠١٢٣٤٥٦٧٨٩',
   ur: '۰۱۲۳۴۵۶۷۸۹',
+  bn: '০১২৩৪৫৬৭৮৯',
 };
+
+// The languages whose amounts take the momayyez as the decimal mark.
+// Bengali keeps the full stop between its digits.
+const MOMAYYEZ = new Set(['fa', 'ar', 'ur']);
 
 // localizeDigits writes the digits of text in lang's own digits. For an
 // amount, the decimal point between two digits becomes the momayyez as
@@ -66,7 +71,7 @@ const DIGITS = {
 export function localizeDigits(text, lang, amount = false) {
   const digits = DIGITS[lang];
   if (!digits) return text;
-  let out = amount ? text.replace(/(?<=\d)\.(?=\d)/g, '٫') : text;
+  let out = amount && MOMAYYEZ.has(lang) ? text.replace(/(?<=\d)\.(?=\d)/g, '٫') : text;
   return out.replace(/\d/g, (d) => digits[+d]);
 }
 

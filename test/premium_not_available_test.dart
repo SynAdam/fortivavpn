@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _languages = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',

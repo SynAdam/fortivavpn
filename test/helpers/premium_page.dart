@@ -24,7 +24,8 @@ import 'app_theme.dart';
 // length is a test value, as Play and the backend would send them.
 
 /// The fonts the app ships, for tests that measure text: Inter, Vazirmatn
-/// for Persian, Arabic and Urdu, and Noto Sans Devanagari for Hindi.
+/// for Persian, Arabic and Urdu, Noto Sans Devanagari for Hindi and Noto
+/// Sans Bengali for Bengali.
 /// Chinese, Japanese and Korean use the phone's own font, which a widget
 /// test does not have, so their widths are the test font's.
 Future<void> loadPremiumFonts() async {
@@ -34,6 +35,7 @@ Future<void> loadPremiumFonts() async {
     ('Inter', ['Regular', 'Medium', 'SemiBold', 'Bold']),
     ('Vazirmatn', ['Regular', 'Medium', 'SemiBold', 'Bold']),
     ('NotoSansDevanagari', ['Variable']),
+    ('NotoSansBengali', ['Variable']),
   ]) {
     final loader = FontLoader(family);
     for (final weight in weights) {
@@ -43,9 +45,10 @@ Future<void> loadPremiumFonts() async {
   }
 }
 
-/// The 18 languages of the app.
+/// The 19 languages of the app.
 const premiumLanguages = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',

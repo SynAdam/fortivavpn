@@ -146,6 +146,8 @@ void main() {
       ('en', 'SA', null, 'ar'),
       ('en', 'TR', null, 'tr'),
       ('ru', 'UZ', null, 'uz'),
+      ('bn', 'BD', null, 'bn'),
+      ('bn', 'IN', null, 'hi'),
       ('en', 'CA', null, 'en'),
       ('fr', 'CA', null, 'fr'),
       ('ru', 'ZZ', null, 'ru'),
@@ -225,6 +227,21 @@ void main() {
     test('Afghanistan offers Persian', () {
       expect(resolve('en', 'AF'), 'fa');
     });
+
+    test('Bangladesh offers Bengali', () {
+      expect(resolve('en', 'BD'), 'bn');
+      expect(resolve('bn', 'BD'), 'bn');
+    });
+
+    test('a Bengali phone with no region keeps Bengali', () {
+      expect(resolve('bn', null), 'bn');
+    });
+
+    test('a Bengali phone set to India is offered Hindi', () {
+      // The phone's region leads over a shipped phone language, the same
+      // rule that offers Uzbek to ru-UZ. India maps to Hindi.
+      expect(resolve('bn', 'IN'), 'hi');
+    });
   });
 
   group('the phone language is the fallback', () {
@@ -295,6 +312,7 @@ void main() {
         'SA',
         'TR',
         'UZ',
+        'BD',
         'CN',
         'UA',
         'VN',

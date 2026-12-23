@@ -27,7 +27,7 @@ void main() {
   ]..sort();
   final en = read('en');
 
-  test('there are 18 languages', () => expect(langs, hasLength(18)));
+  test('there are 19 languages', () => expect(langs, hasLength(19)));
 
   for (final lang in langs) {
     test('[$lang] every key is there, translated, with none of the marks '

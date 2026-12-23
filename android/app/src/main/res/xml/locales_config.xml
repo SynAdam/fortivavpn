@@ -9,6 +9,7 @@
     <locale android:name="fa" />
     <locale android:name="tr" />
     <locale android:name="hi" />
+    <locale android:name="bn" />
     <locale android:name="ur" />
     <locale android:name="pt" />
     <locale android:name="es" />

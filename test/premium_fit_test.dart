@@ -32,6 +32,7 @@ import 'helpers/premium_page.dart';
 /// which a widget test does not have.
 const _everySwitch = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',

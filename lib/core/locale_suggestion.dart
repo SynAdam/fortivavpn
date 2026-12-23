@@ -70,6 +70,7 @@ class LocaleSuggestion {
     'JP': 'ja',
     'KR': 'ko', 'KP': 'ko',
     'IN': 'hi',
+    'BD': 'bn',
     'PK': 'ur',
     'ID': 'id',
     'CN': 'zh',

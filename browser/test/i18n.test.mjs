@@ -7,9 +7,16 @@ import { PLACES, SITE, STRINGS } from '../src/strings.gen.js';
 import { SITE_BASE } from '../src/view.js';
 import { build, FROM_APP, places, site } from '../tool/strings.mjs';
 
-test('the extension has the app\'s 18 languages, each with every string', () => {
-  assert.equal(LANGUAGES.length, 18);
+test('the extension has the app\'s 19 languages, each with every string', () => {
+  assert.equal(LANGUAGES.length, 19);
   assert.deepEqual(Object.keys(NAMES).sort(), [...LANGUAGES].sort());
+  // The same languages as the app's language list, by the same names. A
+  // language added to the app must be added here too.
+  const dart = readFileSync(new URL('../../lib/core/state/locale_state.dart', import.meta.url), 'utf8');
+  const picker = dart.match(/supportedLanguages = \{\n([\s\S]*?)\n  \};/)[1];
+  const app = Object.fromEntries([...picker.matchAll(/^    '([a-z]{2})': '([^']+)',$/gm)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(Object.keys(app).sort(), [...LANGUAGES].sort());
+  for (const lang of LANGUAGES) assert.equal(NAMES[lang], app[lang], lang);
   const keys = Object.keys(STRINGS.en);
   for (const lang of LANGUAGES) assert.deepEqual(Object.keys(STRINGS[lang]), keys, lang);
   // The generated file is what the tool makes from today's sources.
@@ -34,7 +41,7 @@ test('no string names a number the backend owns', () => {
   for (const lang of LANGUAGES) {
     for (const [key, value] of Object.entries(STRINGS[lang])) {
       const text = lang === 'ja' ? value.replace(JA_PER_DAY, '') : value;
-      assert.doesNotMatch(text.replace(/\{\w+\}/g, ''), /[0-9۰-۹٠-٩]/, `${lang} ${key}`);
+      assert.doesNotMatch(text.replace(/\{\w+\}/g, ''), /[0-9۰-۹٠-٩০-৯]/, `${lang} ${key}`);
     }
   }
   // The exception takes only "per day": a count of days stays a failure.
@@ -57,6 +64,9 @@ test('amounts are written as the app writes them', () => {
   assert.equal(formatBytes(20 * 2 ** 30, 'en'), '20.0 GB');
   assert.equal(formatBytes(1.5 * 2 ** 30, 'fa'), '۱٫۵ GB');
   assert.equal(formatBytes(300 * 2 ** 20, 'ar'), '٣٠٠ MB');
+  // Bengali has its own digits and keeps the full stop, as in the app.
+  assert.equal(formatBytes(20 * 2 ** 30, 'bn'), '২০.০ GB');
+  assert.equal(formatBytes(300 * 2 ** 20, 'bn'), '৩০০ MB');
   assert.equal(t('en', 'quotaLeftOf', { left: '1.0 GB', limit: '20 GB' }), '1.0 GB of 20 GB left');
 });
 
@@ -67,6 +77,8 @@ test('the reset reads in hours, minutes or shortly', () => {
   assert.equal(resetText('2026-11-11T12:00:30Z', 'en', now), 'Resets shortly');
   assert.equal(resetText(null, 'en', now), '');
   assert.match(resetText('2026-11-11T17:30:00Z', 'fa', now), /۵/);
+  assert.match(resetText('2026-11-11T17:30:00Z', 'bn', now), /৫/);
+  assert.doesNotMatch(resetText('2026-11-11T17:30:00Z', 'bn', now), /[0-9]/);
 });
 
 test('the app\'s city names, every city in every language', () => {
@@ -85,6 +97,7 @@ test('the app\'s city names, every city in every language', () => {
 test('a city reads as the app names it, and an unknown one as it arrived', () => {
   assert.equal(cityName('Helsinki', 'fa'), 'هلسینکی');
   assert.equal(cityName('nuremberg', 'de'), 'Nürnberg');
+  assert.equal(cityName('Helsinki', 'bn'), 'হেলসিঙ্কি');
   assert.equal(cityName('Atlantis', 'fa'), 'Atlantis');
   assert.equal(cityName('', 'fa'), '');
   assert.equal(t('fa', 'placeCityCountry', { city: 'A', country: 'B' }), 'A، B');
@@ -111,6 +124,8 @@ test('a date reads as the app writes it', () => {
   assert.equal(formatDate('2027-01-21T12:00:00Z', 'fa'), '۱ بهمن ۱۴۰۵');
   assert.doesNotMatch(formatDate('2027-01-21T12:00:00Z', 'ar'), /[0-9]/);
   assert.match(formatDate('2027-01-21T12:00:00Z', 'ur'), /۲۱/);
+  // As test/app_date_test.dart has it for the app.
+  assert.equal(formatDate('2026-11-08T12:00:00Z', 'bn'), '৮ নভে, ২০২৬');
   assert.equal(formatDate('', 'en'), '');
   assert.equal(formatDate(null, 'en'), '');
   assert.equal(formatDate('soon', 'en'), '');

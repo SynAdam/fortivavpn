@@ -32,6 +32,7 @@ import 'helpers/app_theme.dart';
 
 const _languages = [
   'ar',
+  'bn',
   'de',
   'en',
   'es',

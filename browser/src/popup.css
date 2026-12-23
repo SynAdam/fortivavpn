@@ -40,7 +40,10 @@ body {
   width: 360px;
   background: var(--canvas);
   color: var(--text);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", Tahoma, sans-serif;
+  /* Bengali letters come from the system's Bengali font: Nirmala UI or
+     Vrinda on Windows, Kohinoor Bangla or Bangla MN on the Mac. */
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic",
+    "Noto Sans Bengali", "Nirmala UI", Vrinda, "Kohinoor Bangla", "Bangla MN", Tahoma, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 

@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <b>Português</b> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <b>Português</b> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## Sobre o Fortiva VPN
 
@@ -25,7 +25,7 @@ O Fortiva VPN é uma VPN grátis para celulares Android e Android TV.
 Não há cadastro nem e-mail, não há anúncios, e basta um toque para conectar.
 Você ganha dados grátis todos os dias, e a franquia reinicia todo dia. O Premium remove o limite diário.
 O Fortiva foi feito para redes onde as VPNs comuns não conseguem conectar. Os servidores já vêm no app e se atualizam sozinhos, então não há configurações para procurar nem nada para colar.
-O app está disponível em 18 idiomas, incluindo o português.
+O app está disponível em 19 idiomas, incluindo o português.
 
 ## Download
 
@@ -78,7 +78,7 @@ O [CONTRIBUTING.md](../CONTRIBUTING.md) traz os passos para enviar um pull reque
 Esse arquivo está em inglês.
 
 - **Por onde começar:** issues com a etiqueta [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) ou [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted).
-- **Traduções:** o texto do app está em 18 idiomas, com um arquivo para cada um em [`lib/l10n/`](../lib/l10n/). O português está em `app_pt.arb`, e o original em inglês está em `app_en.arb`. Mantenha como está o que estiver entre chaves, como `{query}`. A correção de uma frase traduzida é um bom primeiro pull request.
+- **Traduções:** o texto do app está em 19 idiomas, com um arquivo para cada um em [`lib/l10n/`](../lib/l10n/). O português está em `app_pt.arb`, e o original em inglês está em `app_en.arb`. Mantenha como está o que estiver entre chaves, como `{query}`. A correção de uma frase traduzida é um bom primeiro pull request.
 - **Alterações maiores:** abra uma issue antes de começar, para combinarmos a abordagem.
 
 Esperamos que todas as pessoas que participam deste projeto sigam o [código de conduta](../CODE_OF_CONDUCT.md).

@@ -17,7 +17,7 @@
   <a href="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml"><img src="https://github.com/SynAdam/fortivavpn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <b>Oʻzbekcha</b> · <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><a href="../README.md">English</a> · <a href="README.ar.md">العربية</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.zh.md">简体中文</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fa.md">فارسی</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uk.md">Українська</a> · <a href="README.ur.md">اردو</a> · <b>Oʻzbekcha</b> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ## Fortiva VPN haqida
 
@@ -25,7 +25,7 @@ Fortiva VPN Android telefonlar va Android TV uchun moʻljallangan bepul VPN.
 Roʻyxatdan oʻtish va elektron pochta kerak emas, reklama yoʻq, bir marta bosish bilan ulanasiz.
 Har kuni bepul trafik olasiz va limitingiz har kuni yangilanadi. Premium kunlik limitni olib tashlaydi.
 Fortiva oddiy VPNlar ulana olmaydigan tarmoqlar uchun yaratilgan. Serverlar ilovaga oʻrnatilgan va oʻz-oʻzidan yangilanadi, shuning uchun konfiguratsiya qidirishingiz yoki biror narsani joylashtirishingiz shart emas.
-Ilova 18 tilda mavjud, jumladan oʻzbek tilida.
+Ilova 19 tilda mavjud, jumladan oʻzbek tilida.
 
 ## Yuklab olish
 
@@ -78,7 +78,7 @@ Pull request yuborish bosqichlari, oʻtishi shart boʻlgan tekshiruvlar va shart
 Bu fayl ingliz tilida.
 
 - **Nimadan boshlash kerak:** [good first issue](https://github.com/SynAdam/fortivavpn/labels/good%20first%20issue) yoki [help wanted](https://github.com/SynAdam/fortivavpn/labels/help%20wanted) yorligʻi qoʻyilgan issuelar.
-- **Tarjimalar:** ilova matni 18 tilda, [`lib/l10n/`](../lib/l10n/) papkasida har bir til uchun bittadan fayl bor. Oʻzbekcha matn `app_uz.arb` faylida, inglizcha asl matn esa `app_en.arb` faylida. `{query}` kabi jingalak qavs ichidagi narsalarni oʻzgartirmang. Tarjimadagi bitta gapni tuzatish birinchi pull request uchun yaxshi tanlov.
+- **Tarjimalar:** ilova matni 19 tilda, [`lib/l10n/`](../lib/l10n/) papkasida har bir til uchun bittadan fayl bor. Oʻzbekcha matn `app_uz.arb` faylida, inglizcha asl matn esa `app_en.arb` faylida. `{query}` kabi jingalak qavs ichidagi narsalarni oʻzgartirmang. Tarjimadagi bitta gapni tuzatish birinchi pull request uchun yaxshi tanlov.
 - **Kattaroq oʻzgarishlar:** yondashuvni kelishib olishimiz uchun ishni boshlashdan oldin issue oching.
 
 Loyihada ishtirok etuvchi har bir kishi [xulq-atvor qoidalariga](../CODE_OF_CONDUCT.md) rioya qilishi kerak.

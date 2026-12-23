@@ -35,7 +35,7 @@ void main() {
 
   test('Info.plist declares each language of lib/l10n, and no other', () {
     final codes = arbCodes();
-    expect(codes, hasLength(18));
+    expect(codes, hasLength(19));
     expect(declared().toSet(), {
       for (final code in codes) appleCode[code] ?? code,
     });

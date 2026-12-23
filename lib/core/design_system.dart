@@ -304,6 +304,8 @@ class AppDesign {
         return 'Vazirmatn';
       case 'hi':
         return 'NotoSansDevanagari';
+      case 'bn':
+        return 'NotoSansBengali';
       case 'ja':
       case 'ko':
       case 'zh':

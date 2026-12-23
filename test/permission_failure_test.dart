@@ -198,7 +198,7 @@ void main() {
         for (final kind in PermissionFailureKind.values) of(kind),
         of(PermissionFailureKind.blocked, owner: _owner),
       ];
-      expect(S.supportedLocales, hasLength(18));
+      expect(S.supportedLocales, hasLength(19));
       for (final locale in S.supportedLocales) {
         final l10n = lookupS(locale);
         final code = locale.languageCode;

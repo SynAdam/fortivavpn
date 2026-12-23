@@ -42,6 +42,14 @@ void main() {
         ).readAsBytes().then(ByteData.sublistView),
       );
     await devanagari.load();
+    // Bengali as the app draws it, for the same reason.
+    final bengali = FontLoader('NotoSansBengali')
+      ..addFont(
+        File(
+          'assets/fonts/NotoSansBengali/NotoSansBengali-Variable.ttf',
+        ).readAsBytes().then(ByteData.sublistView),
+      );
+    await bengali.load();
   });
 
   /// A page on a phone of [size] with a button that opens [open], under
