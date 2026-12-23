@@ -627,6 +627,9 @@ do (above):
   Until then the backend orders a browser's servers by what phones on the
   same network report. The extension can report only on its own proxies,
   because a browser cannot dial a server's other doors.
+- The same first server as the apps. The backend does not yet pick the
+  extension's first server by all the rules it uses for the apps. The
+  extension keeps the order it is given.
 - Sending the trace of each connect (`/devices/{id}/connect-traces`), as
   the app does: the proxies it tried, in order, and how the connect ended.
   The app also keeps a copy while a connect runs and, when it was closed
