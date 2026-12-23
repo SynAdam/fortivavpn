@@ -592,6 +592,70 @@ void main() {
       }
     });
 
+    test('a forget sent right after a report reaches the service after it, '
+        'once the report has ended', () async {
+      final ended = <String>[];
+      service = await FakeService.start((method, params) async {
+        // The report is answered later than the forget would be.
+        if (params.isNotEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        ended.add(params.isEmpty ? 'forget' : 'report');
+        return null;
+      });
+      final desktop = DesktopTunnel(
+        pipe: UnixSocketPipe(service.path),
+        sharing: () async => true,
+        // The report reads whom it is for while the forget is already
+        // made: a door move's report, then sharing turned off.
+        reportingAs: () async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return who;
+        },
+      );
+      final report = desktop.reportAs({'attemptId': 'a1'});
+      final forget = desktop.reportAs({});
+      await Future.wait([report, forget]);
+      expect(service.requests.map((r) => r['params']), [
+        {
+          ...who,
+          'attempt': {'attemptId': 'a1'},
+        },
+        isNull,
+      ]);
+      expect(ended, ['report', 'forget']);
+    });
+
+    test('one that fails does not hold up the next', () async {
+      service = await FakeService.start((method, params) {
+        if (params.isNotEmpty) throw TunnelCallException('NOT_CONNECTED', '');
+        return null;
+      });
+      var reads = 0;
+      final desktop = DesktopTunnel(
+        pipe: UnixSocketPipe(service.path),
+        sharing: () async => true,
+        reportingAs: () async {
+          // The first report cannot read whom it is for.
+          if (reads++ == 0) throw StateError('no device id');
+          return who;
+        },
+      );
+      final calls = [
+        desktop.reportAs({'attemptId': 'a1'}),
+        desktop.reportAs({'attemptId': 'a2'}),
+        desktop.reportAs({}),
+      ];
+      await Future.wait(calls);
+      expect(service.requests.map((r) => r['params']), [
+        {
+          ...who,
+          'attempt': {'attemptId': 'a2'},
+        },
+        isNull,
+      ]);
+    });
+
     test('an older service, or a tunnel that ended, is left at that', () async {
       for (final code in ['UNKNOWN_METHOD', 'NOT_CONNECTED', 'BAD_REQUEST']) {
         service = await FakeService.start(

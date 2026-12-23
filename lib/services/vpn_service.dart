@@ -3570,6 +3570,15 @@ class VpnService extends ChangeNotifier {
               '',
       ];
 
+      // The kept record names the tunnel before this one, which is gone or
+      // going. It is removed before the connect goes out, and this tunnel's
+      // "connected" creates it again ([_saveConnectionInfo]). When it was
+      // kept, an app reopened over this tunnel before its "connected"
+      // reached the app put back the old attempt as verified, and told the
+      // tunnel service to beat for it. Nothing else removes it here: the
+      // old tunnel's "disconnected" is ignored while connecting, and a
+      // tunnel that ended while the window was closed leaves its record.
+      await _clearConnectionInfo();
       final prefs = await SharedPreferences.getInstance();
       // The DNS screen's resolvers, without one the tunnel's core would
       // refuse, so an older build's saved text cannot fail every start.
@@ -3995,8 +4004,9 @@ class VpnService extends ChangeNotifier {
   /// tunnel whose traffic was verified, so that it sends this app's
   /// heartbeats once the window is closed (DesktopTunnel.reportAs, which
   /// adds the device and the backend). Sent again on every change of the
-  /// attempt's facts, which [_saveConnectionInfo] keeps, but not for a
-  /// tunnel found dead ([_stalled]). Never throws.
+  /// attempt's facts, which [_saveConnectionInfo] keeps, and by an app
+  /// reopened over a tunnel verified before ([_restoreConnectionInfo]), but
+  /// not for a tunnel found dead ([_stalled]). Never throws.
   Future<void> _reportAs() async {
     final connection = _currentConnection;
     final verified = _verifiedAt;
@@ -4109,8 +4119,14 @@ class VpnService extends ChangeNotifier {
       // left it while the app was closed, so it is read at once, before a
       // drop or a beat can name it. Otherwise the first read could come
       // from the speed sample or the first beat, minutes later.
+      //
+      // Then the tunnel service hears whom its heartbeats are for again,
+      // with that door. It may have none for this tunnel: the app that
+      // found it dead told it to forget them, and the tunnel carried again
+      // before the window was closed. Without them it sends no beats once
+      // the window is closed again.
       if (_restoreAttempt(prefs.getString(_prefAttempt))) {
-        unawaited(_readDoor());
+        unawaited(_readDoor().then((_) => _reportAs()));
       }
     }
   }

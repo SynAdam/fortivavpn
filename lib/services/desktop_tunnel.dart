@@ -248,7 +248,21 @@ class DesktopTunnel {
   /// and one whose tunnel ended meanwhile refuses it: either is left at
   /// that, as ChannelTunnelEndStore leaves an older service's answer.
   /// Never throws, and never prints what it sends.
-  Future<void> reportAs(Map<dynamic, dynamic> attempt) async {
+  ///
+  /// The calls go to the service one at a time, in the order they were
+  /// made: each starts once the one before it has ended. The service keeps
+  /// whichever call reaches it last, and each pipe call runs on an isolate
+  /// of its own. A forget sent while a report was still reading the
+  /// sharing switch reached the service first, and the service then beat
+  /// for a person who had turned sharing off.
+  Future<void> reportAs(Map<dynamic, dynamic> attempt) =>
+      _lastReportAs = _lastReportAs.then((_) => _sendReportAs(attempt));
+
+  /// The last [reportAs] call, which the next one waits for. It never
+  /// fails, because [_sendReportAs] never throws.
+  Future<void> _lastReportAs = Future<void>.value();
+
+  Future<void> _sendReportAs(Map<dynamic, dynamic> attempt) async {
     try {
       final share = attempt.isNotEmpty && await _sharing();
       await _client.call(

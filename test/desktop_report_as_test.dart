@@ -68,6 +68,9 @@ void main() {
   late FakeService service;
   late DesktopTunnel desktop;
 
+  /// Every method the apps called on the tunnel's channel, in order.
+  final methods = <String>[];
+
   /// What the service was told: the params of each "reportAs".
   List<Map<String, dynamic>?> told() => [
     for (final r in service.requests)
@@ -76,6 +79,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    methods.clear();
     service = await FakeService.start((method, params) => null);
     // The service's call goes through DesktopTunnel with the app's own
     // sharing switch; the rest of the channel stands in for the tunnel.
@@ -86,6 +90,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(tunnel, (call) async {
+      methods.add(call.method);
       switch (call.method) {
         case 'reportAs':
           return desktop.invoke(call.method, call.arguments);
@@ -229,10 +234,121 @@ void main() {
     expect(told(), hasLength(2));
   });
 
+  test('an app reopened over the tunnel tells the service again, after the '
+      'app before it was told to forget', () async {
+    final first = app();
+    await verified(first);
+    await until(() => told().length == 1);
+    final attempt = told().single!['attempt'] as Map<String, dynamic>;
+    // The app finds the tunnel dead and the service forgets. The tunnel
+    // carries again, and the window is closed.
+    first.debugStall(
+      const StallFinding(
+        trigger: StallWatch.triggerCounters,
+        probes: 3,
+        quietFor: Duration(minutes: 2),
+      ),
+    );
+    await until(() => told().length == 2);
+    expect(told().last, anyOf(isNull, isEmpty));
+
+    final reopened = app();
+    reopened.applyNativeStatus('connected');
+    await until(() => told().length == 3);
+    final params = told().last!;
+    expect(params['deviceId'], _who['deviceId']);
+    expect(params['attempt'], attempt);
+  });
+
+  test('an app reopened with sharing off tells the service no one', () async {
+    final first = app();
+    await verified(first);
+    await until(() => told().length == 1);
+    await VpnEventReporter.setSharing(false);
+    await first.sharingChanged(false);
+    await until(() => told().length == 2);
+
+    app().applyNativeStatus('connected');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    for (final params in told().skip(1)) {
+      expect(params, anyOf(isNull, isEmpty));
+    }
+  });
+
+  test('an app reopened over a tunnel never verified tells the service '
+      'nothing', () async {
+    final first = app();
+    await verified(first);
+    await until(() => told().length == 1);
+    // The window was closed while the tunnel's traffic was being checked.
+    final prefs = await SharedPreferences.getInstance();
+    final kept =
+        jsonDecode(prefs.getString(VpnService.attemptKey)!)
+            as Map<String, dynamic>;
+    expect(kept.remove('verified_at'), isNotNull);
+    await prefs.setString(VpnService.attemptKey, jsonEncode(kept));
+
+    app().applyNativeStatus('connected');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(told(), hasLength(1));
+  });
+
+  /// How many times the apps sent "connect".
+  int dialled() => methods.where((m) => m == 'connect').length;
+
+  test('an app reopened over a tunnel dialled after a verified one, before '
+      'its "connected" reached the app, tells the service nothing', () async {
+    final first = app();
+    await verified(first);
+    await until(() => told().length == 1);
+    final old = (told().single!['attempt'] as Map)['attemptId'];
+    // The person dials again over the verified tunnel. The window is
+    // closed once the connect is sent, before the new tunnel's
+    // "connected" reaches the app, and the service brings it up.
+    unawaited(first.connect(_door));
+    await until(() => dialled() == 2);
+
+    app().applyNativeStatus('connected');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(told(), hasLength(1));
+
+    // The new tunnel's own "connected" keeps it again, and once its
+    // traffic is verified the service hears the new attempt.
+    first.applyNativeStatus('connected');
+    await until(() => !first.isVerifying);
+    await until(() => told().length == 2);
+    final now = (told().last!['attempt'] as Map)['attemptId'];
+    expect(now, isNot(old));
+    final prefs = await SharedPreferences.getInstance();
+    final kept =
+        jsonDecode(prefs.getString(VpnService.attemptKey)!)
+            as Map<String, dynamic>;
+    expect(kept['attempt_id'], now);
+    expect(kept['verified_at'], isNotNull);
+  });
+
+  test('an app reopened over a tunnel dialled after one that ended while '
+      'the window was closed tells the service nothing', () async {
+    // A verified tunnel ended while the window was closed: its record is
+    // still kept.
+    await verified(app());
+    await until(() => told().length == 1);
+    // The next run dials, and the window is closed again once the connect
+    // is sent.
+    unawaited(app().connect(_door));
+    await until(() => dialled() == 2);
+
+    app().applyNativeStatus('connected');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(told(), hasLength(1));
+  });
+
   test('a phone tells no service', () async {
     final vpn = app(desktop: false);
     await verified(vpn);
     await vpn.sharingChanged(false);
+    // Nor when reopened over the tunnel.
+    app(desktop: false).applyNativeStatus('connected');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(told(), isEmpty);
   });
