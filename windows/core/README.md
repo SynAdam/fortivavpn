@@ -203,7 +203,7 @@ Where a call has a twin on the app's mobile channel
 | `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?, url?}` | milliseconds, or -1 |
 | `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
 | `place` | | `{time_zone?}`, an IANA name |
-| `diagnostics` | | `{core, xray, state, failure?, failure_error?, network?, core_log}` |
+| `diagnostics` | | `{core, xray, state, failure?, failure_error?, core_crash?, network?, core_log}`; `core_crash` is `true` after a crash of the service, for the first tunnel start after it (below, "Crashes of the service") |
 | `logs` | `{lines}` | the last lines of the log |
 | `tunnelEnds` | | the ends of tunnels the app has not filed, oldest first, in Android's shape: `[{id, ended_ms, ran_s, reason}]` (below, "Tunnels that end while the app is closed"); not on a run by hand |
 | `tunnelEndsFiled` | `{ids}` | `null`; the app has filed, or seen, these ends |
@@ -314,6 +314,42 @@ A start of the service settles each end once, so an end the app has not
 filed by a later update or restart keeps its word. A service stopped and
 not started again before the next restart reads as ended by that restart.
 The service keeps the newest 10 ends. A run by hand keeps none.
+
+## Crashes of the service
+
+The service writes the trace of a crash to a file, because Windows and
+launchd keep nothing a service writes to stderr. The file is
+`core-crash-service.txt` next to `fortiva-core.exe` (on macOS in
+`/Library/Application Support/Fortiva VPN/`). It stays empty while nothing
+crashes. The code is `CrashOutput` in
+[`internal/engine/crash.go`](internal/engine/crash.go), which the binding
+and the router use too. It is in the engine, not in a package of its own,
+because the iOS build may only hold the packages that
+`ios/core/licence_hold.sh` and `LICENSING.md` name.
+
+- **At each start**, before the engine, the service reads that file. If it
+  is not empty, the run before ended on a crash: the service renames it to
+  `core-crash-service-last.txt`, which replaces an older one, and starts a
+  new empty file. A run by hand keeps no file and prints a crash's trace to
+  the console.
+- **`core_crash: true`** in `diagnostics` means the start of the service
+  that runs now found a crash of the run before. It covers the first
+  tunnel start after the crash, as the record of one start does on iOS: it
+  is true from the service's start, through the first `connect` that
+  starts a tunnel and that tunnel's end, and the second such `connect`
+  leaves it out for the rest of the run. A link the service refuses starts
+  no tunnel. The app sends `diagnostics` with its connect reports, so the
+  backend hears of the crash with the first connect after it, and not
+  again with later connects. Windows starts a crashed
+  service again after 1 second (`Install` in
+  [`internal/service/service_windows.go`](internal/service/service_windows.go)),
+  and launchd starts the macOS daemon again.
+- **The trace stays on the PC or Mac.** Only the word `core_crash` leaves
+  it. The uninstaller removes both files on Windows
+  (`windows/installer/fortiva.iss`).
+
+A crash with the tunnel up also leaves the tunnel's run, which the next
+start turns into an end with the word `killed` (above).
 
 ## Heartbeats while the app is closed
 
@@ -682,6 +718,8 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 
 ## Not done yet
 
+- Sending a short summary of a crash's trace, behind a backend switch
+  that stays off (#627). Today only `core_crash` leaves the PC or Mac.
 - Trying `blockAdult` (see "Blocking adult content" in the root README) on a
   Windows PC. The Go tests refuse a listed site through a real door, with
   the TUN inbound's sniffing but without the adapter.

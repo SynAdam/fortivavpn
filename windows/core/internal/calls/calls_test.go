@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -176,6 +177,57 @@ func TestRealPingConfigIsAnIOSCall(t *testing.T) {
 	detail, err := ios(ctx, "realPingDetail", json.RawMessage(`{"link":"not a link","url":"ftp://probe.example/"}`))
 	if err != nil || detail.(map[string]any)["ms"] != int64(-1) {
 		t.Errorf("realPingDetail with a url: %v %v", detail, err)
+	}
+}
+
+// After a crash, the service says core_crash through the first tunnel
+// start of its run, the start's end included, and stops at the second
+// start, as the iOS extension's record of one start does. A link the
+// engine refuses starts nothing.
+func TestCoreCrashCoversTheFirstTunnelStartAfterACrash(t *testing.T) {
+	// 192.0.2.1 is a documentation address nothing answers on: the starts
+	// begin and never connect.
+	link := json.RawMessage(`{"link":"vless://00000000-0000-4000-8000-000000000001@192.0.2.1:443?security=tls&sni=example.net&type=ws&path=%2F#x"}`)
+	for _, crashed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("crashed=%v", crashed), func(t *testing.T) {
+			ctx := context.Background()
+			logs := engine.NewLogSink(nil, false)
+			eng := engine.New(engine.Options{Logs: logs})
+			t.Cleanup(func() { eng.Close() })
+			desktop := Handler(Options{Engine: eng, Logs: logs, CoreCrash: crashed})
+			says := func(when string, want bool) {
+				t.Helper()
+				d, err := desktop(ctx, "diagnostics", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, ok := d.(map[string]any)["core_crash"]; ok != want || (ok && got != true) {
+					t.Fatalf("%s: core_crash %v, want it %v", when, got, want)
+				}
+			}
+			call := func(method string, params json.RawMessage) {
+				t.Helper()
+				if _, err := desktop(ctx, method, params); err != nil {
+					t.Fatalf("%s: %v", method, err)
+				}
+			}
+
+			says("before a start", crashed)
+			for range 2 {
+				if _, err := desktop(ctx, "connect", json.RawMessage(`{"link":"not a link"}`)); code(err) != control.CodeInvalidLink {
+					t.Fatalf("connect with a bad link: %v, want %s", err, control.CodeInvalidLink)
+				}
+			}
+			says("after two links the engine refused", crashed)
+			call("connect", link)
+			says("in the first start", crashed)
+			call("disconnect", nil)
+			says("after the first start ended", crashed)
+			call("connect", link)
+			says("in the second start", false)
+			call("disconnect", nil)
+			says("after the second start ended", false)
+		})
 	}
 }
 

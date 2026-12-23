@@ -777,6 +777,68 @@ func TestTheRouterConnectsThroughTheFirstOpenDoorAndReports(t *testing.T) {
 	}
 }
 
+// A run after a crash says so in its first connected event, once for the
+// crash: the connects after a drop do not. A clean start sends them
+// without a diag, as before.
+func TestTheRunAfterACrashSaysSoOnceWhenItConnects(t *testing.T) {
+	for _, crashed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("crashed=%v", crashed), func(t *testing.T) {
+			probeURL, probeAddr := probe(t)
+			b := &backend{
+				paths: []Path{{ServerID: 1, InboundID: 1, Door: "tcp-reality", URI: door(t, probeAddr)}},
+				quota: Quota{Unlimited: true},
+			}
+			var stalled atomic.Bool
+			ag, _ := testAgent(t, b, probeURL, t.TempDir(), func(o *Options) {
+				o.CoreCrash = crashed
+				o.LivenessEvery, o.LivenessMisses = 100*time.Millisecond, 2
+				o.Liveness = func(context.Context) error {
+					if stalled.Load() {
+						return errors.New("the page did not load")
+					}
+					return nil
+				}
+			})
+			start(t, ag)
+			waitFor(t, "a heartbeat arrived", func() bool { return contains(b.eventTypes(), "heartbeat") })
+
+			// The tunnel stalls and drops, and the router connects again.
+			stalled.Store(true)
+			waitFor(t, "the stall is reported", func() bool { return contains(b.eventTypes(), "dropped") })
+			stalled.Store(false)
+			connects := func() int {
+				n := 0
+				for _, e := range b.eventTypes() {
+					if e == "connected" {
+						n++
+					}
+				}
+				return n
+			}
+			waitFor(t, "the router connected again", func() bool { return connects() >= 2 })
+
+			first := true
+			for _, e := range b.eventList() {
+				diag, _ := e["diag"].(map[string]any)
+				switch e["type"] {
+				case "connected":
+					if crashed && first && (len(diag) != 1 || diag["core_crash"] != true) {
+						t.Fatalf("the first connected after a crash: diag %v, want core_crash", e["diag"])
+					}
+					if (!crashed || !first) && e["diag"] != nil {
+						t.Fatalf("a connected event, crashed %v, first %v: diag %v, want none", crashed, first, e["diag"])
+					}
+					first = false
+				case "heartbeat":
+					if _, ok := diag["core_crash"]; ok {
+						t.Fatalf("a heartbeat says core_crash: %v", diag)
+					}
+				}
+			}
+		})
+	}
+}
+
 // recorder keeps the connect requests an agent makes of its tunnel.
 type recorder struct {
 	Tunnel

@@ -144,8 +144,8 @@ func TestARefusedInitChangesNothing(t *testing.T) {
 	state.Lock()
 	eng := state.eng
 	state.Unlock()
-	crash := filepath.Join(dir, CrashFile("extension"))
-	if err := os.WriteFile(crash, []byte("goroutine 1 [running]:\n"), 0o600); err != nil {
+	trace := filepath.Join(dir, engine.CrashFile("extension"))
+	if err := os.WriteFile(trace, []byte("goroutine 1 [running]:\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -159,7 +159,7 @@ func TestARefusedInitChangesNothing(t *testing.T) {
 	if !same {
 		t.Error("a refused Init replaced the engine")
 	}
-	if b, err := os.ReadFile(crash); err != nil || len(b) == 0 {
+	if b, err := os.ReadFile(trace); err != nil || len(b) == 0 {
 		t.Errorf("a refused Init moved the crash trace: %v", err)
 	}
 	r = initBinding(t, map[string]any{"stateDir": dir})
@@ -282,7 +282,7 @@ func TestPreferFamily(t *testing.T) {
 
 func TestInitKeepsALastCrash(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, CrashFile("extension")), []byte("goroutine 1 [running]:\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, engine.CrashFile("extension")), []byte("goroutine 1 [running]:\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The app shares the folder and has its own files: the extension's
@@ -291,7 +291,7 @@ func TestInitKeepsALastCrash(t *testing.T) {
 	if !r.OK || !strings.Contains(string(r.Result), `"lastCrash":false`) {
 		t.Fatalf("the app's init: %s %+v", r.Result, r.Error)
 	}
-	if info, err := os.Stat(filepath.Join(dir, CrashFile("extension"))); err != nil || info.Size() == 0 {
+	if info, err := os.Stat(filepath.Join(dir, engine.CrashFile("extension"))); err != nil || info.Size() == 0 {
 		t.Fatalf("the app's init moved the extension's trace: %v", err)
 	}
 
@@ -299,10 +299,10 @@ func TestInitKeepsALastCrash(t *testing.T) {
 	if !r.OK || !strings.Contains(string(r.Result), `"lastCrash":true`) {
 		t.Fatalf("init: %s %+v", r.Result, r.Error)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, LastCrashFile("extension"))); err != nil || !strings.Contains(string(b), "goroutine") {
+	if b, err := os.ReadFile(filepath.Join(dir, engine.LastCrashFile("extension"))); err != nil || !strings.Contains(string(b), "goroutine") {
 		t.Fatalf("the last crash was not kept: %v", err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, CrashFile("extension"))); err != nil || info.Size() != 0 {
+	if info, err := os.Stat(filepath.Join(dir, engine.CrashFile("extension"))); err != nil || info.Size() != 0 {
 		t.Fatalf("the crash file is not ready for the next crash: %v", err)
 	}
 	r = initBinding(t, map[string]any{"stateDir": dir})

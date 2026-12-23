@@ -9,8 +9,17 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/tunnelend"
 )
 
-// endsFile is where the daemon keeps the tunnels' ends: beside what MacHost
+// serviceDir is where the daemon keeps its files: beside what MacHost
 // keeps, because the app bundle it runs from is signed and read-only.
+func serviceDir() (string, error) {
+	return filepath.Dir(engine.MacStateFile), nil
+}
+
+// endsFile is where the daemon keeps the tunnels' ends.
 func endsFile() (string, error) {
-	return filepath.Join(filepath.Dir(engine.MacStateFile), tunnelend.File), nil
+	dir, err := serviceDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, tunnelend.File), nil
 }

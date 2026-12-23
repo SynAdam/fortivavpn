@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -239,5 +240,27 @@ func TestTheLocationCall(t *testing.T) {
 		if _, err := handler(nil, ag, nil)(context.Background(), "location", json.RawMessage(bad)); err == nil || !strings.Contains(err.Error(), control.CodeBadRequest) {
 			t.Errorf("location %s: %v, want a bad request", bad, err)
 		}
+	}
+}
+
+// The program keeps the trace a crash left in its folder in memory as the
+// last crash and says so; a start after a clean run says nothing.
+func TestTheRouterKeepsALastCrash(t *testing.T) {
+	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
+	dir := filepath.Join(t.TempDir(), "fortiva")
+	if keepCrash(dir, t.Logf) {
+		t.Fatal("a first start reports a crash")
+	}
+	if err := os.WriteFile(filepath.Join(dir, engine.CrashFile("router")), []byte("goroutine 1 [running]:\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !keepCrash(dir, t.Logf) {
+		t.Fatal("the start after a crash does not report it")
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, engine.LastCrashFile("router"))); err != nil || !strings.Contains(string(b), "goroutine") {
+		t.Fatalf("the last crash was not kept: %v", err)
+	}
+	if keepCrash(dir, t.Logf) {
+		t.Fatal("an empty crash file is reported as a crash")
 	}
 }

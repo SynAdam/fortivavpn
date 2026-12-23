@@ -122,6 +122,10 @@ Type: filesandordirs; Name: "{app}\update"
 ; (windows/core/internal/tunnelend).
 Type: files; Name: "{app}\tunnel-ends.json"
 Type: files; Name: "{app}\tunnel-ends.json.tmp"
+; The trace of a crash of the service, and of the one before
+; (windows/core/internal/engine/crash.go).
+Type: files; Name: "{app}\core-crash-service.txt"
+Type: files; Name: "{app}\core-crash-service-last.txt"
 
 [Code]
 var

@@ -137,6 +137,7 @@ func run(args []string) error {
 	if !*debug {
 		logs.QuietCore()
 	}
+	crashed := keepCrash(crashDir, logs.Printf)
 	xlog.RegisterHandler(logs)
 
 	resolvers := routerDNS(*dns, *blockAdult)
@@ -203,6 +204,8 @@ func run(args []string) error {
 		},
 		Hook: runHook(*hook, *dnsTunnel, resolvers, logs),
 		Logf: logs.Printf,
+
+		CoreCrash: crashed,
 	}
 	if *capture {
 		opts.Liveness = liveness
@@ -378,6 +381,30 @@ func routerDNS(dns string, blockAdult bool) []string {
 		return []string{config.FamilyDNS}
 	}
 	return list
+}
+
+// crashDir holds the program's crash files (engine.CrashOutput): memory, as
+// /tmp is on OpenWrt, never the flash, because the trace of a crash can
+// take megabytes. procd starts the program again after a crash, and the
+// files stay until the router restarts. remove.sh deletes /tmp/fortiva.
+var crashDir = filepath.Join(os.TempDir(), "fortiva")
+
+// keepCrash sends the trace of a crash of the program to its file in dir,
+// and reports whether the run before this one ended on a crash, whose
+// trace it keeps as the last one.
+func keepCrash(dir string, logf func(format string, args ...any)) bool {
+	err := os.MkdirAll(dir, 0o755)
+	crashed := false
+	if err == nil {
+		crashed, err = engine.CrashOutput(dir, "router")
+	}
+	if err != nil {
+		logf("[router] the trace of a crash will not be kept: %v", err)
+	}
+	if crashed {
+		logf("[router] the last run ended on a crash; its trace is in %s", filepath.Join(dir, engine.LastCrashFile("router")))
+	}
+	return crashed
 }
 
 // unpackDir is where the addresses of a country the flash's geoip.dat

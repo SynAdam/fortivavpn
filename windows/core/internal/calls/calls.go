@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/xtls/xray-core/core"
@@ -45,6 +46,12 @@ type Options struct {
 	// for while the app is closed (internal/keeper on the desktop
 	// service). Nil leaves the call out.
 	Keeper Keeper
+	// CoreCrash says the desktop service's run before this one ended on a
+	// crash (engine.CrashOutput). "diagnostics" then answers core_crash until
+	// the second tunnel "connect" of this run starts, so the flag covers
+	// the first tunnel start after the crash, as the iOS extension's
+	// record of one start does.
+	CoreCrash bool
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
 	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
@@ -87,6 +94,8 @@ func Hello(version string) map[string]any {
 // Handler maps the calls to the engine.
 func Handler(o Options) control.Handler {
 	eng, logs := o.Engine, o.Logs
+	// starts counts the tunnels "connect" started, for core_crash.
+	starts := new(atomic.Int64)
 	return func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 		switch method {
 		case "hello":
@@ -130,6 +139,9 @@ func Handler(o Options) control.Handler {
 				d["failure"] = st.Reason
 				d["failure_error"] = st.Error
 			}
+			if o.CoreCrash && starts.Load() < 2 {
+				d["core_crash"] = true
+			}
 			if o.Binder != nil {
 				if network := o.Binder.Network(); network != "" {
 					d["network"] = network
@@ -150,12 +162,13 @@ func Handler(o Options) control.Handler {
 		if o.IOS {
 			return iosCall(ctx, eng, method, params)
 		}
-		return desktopCall(ctx, o, method, params)
+		return desktopCall(ctx, o, starts, method, params)
 	}
 }
 
-// desktopCall answers the calls only the desktop service has.
-func desktopCall(ctx context.Context, o Options, method string, params json.RawMessage) (any, error) {
+// desktopCall answers the calls only the desktop service has. starts
+// counts the tunnels "connect" started.
+func desktopCall(ctx context.Context, o Options, starts *atomic.Int64, method string, params json.RawMessage) (any, error) {
 	eng := o.Engine
 	switch method {
 	case "watch":
@@ -182,7 +195,13 @@ func desktopCall(ctx context.Context, o Options, method string, params json.RawM
 		if err := Decode(params, &req); err != nil {
 			return nil, err
 		}
-		return eng.Connect(req)
+		// A link the engine refuses starts no tunnel, as on iOS, where
+		// the app checks the link before it asks for a start.
+		st, err := eng.Connect(req)
+		if err == nil {
+			starts.Add(1)
+		}
+		return st, err
 
 	case "disconnect":
 		// {reason?}: the app's word for why it stops the tunnel (TunnelStop

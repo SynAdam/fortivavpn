@@ -227,7 +227,16 @@ The package around it:
 - `/etc/init.d/fortiva` runs it under procd with a memory limit of a
   quarter of the router's memory (48 to 160 MB). It gives the program 15
   seconds to stop, so it can take the lookups back and send its last
-  events first.
+  events first. procd starts the program again when it crashes.
+- `/tmp/fortiva/core-crash-router.txt` holds the trace of a crash of the
+  program, in memory, because a trace can take megabytes and the flash is
+  small. It stays empty while nothing crashes. When the next start finds
+  it not empty, it renames it to `core-crash-router-last.txt`, and the
+  first `connected` event of that run says `core_crash: true` in its
+  `diag` (`CrashOutput` in `windows/core/internal/engine/crash.go`). The
+  connects after a drop do not, so one
+  crash is reported once, as the app reports it with the first tunnel
+  start after a crash. A restart of the router empties `/tmp`.
 - `/usr/share/fortiva/firewall.sh` puts `fortiva0` in a firewall zone of
   its own, and gives every zone that forwards to `wan` a forwarding to it,
   since the tunnel's routes carry every zone's traffic. The install
@@ -456,6 +465,10 @@ them.
   `verify_failed` the agent dials the next door its search found open, in
   the backend's order (`nextOpen` in `internal/agent/agent.go`), and keeps
   no such mark.
+- Saying `core_crash` with a failed connect or a drop, as the app does
+  with its diagnosis. The router sends failures without a diagnosis, and
+  the backend reads any `diag` of a failure into a verdict, so only the
+  first `connected` event after a crash says it.
 
 ## What the router cannot do that phones do
 

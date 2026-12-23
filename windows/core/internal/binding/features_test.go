@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"net"
@@ -717,5 +718,50 @@ func TestFortivaCoreImportsNoDistro(t *testing.T) {
 				t.Errorf("%s imports %s, which registers every feature", f, p)
 			}
 		}
+	}
+}
+
+// FortivaCore may hold only the windows/core packages that
+// ios/core/licence_hold.sh names, because LICENSING.md puts only those
+// under the iOS terms. ios/core/build.sh refuses an iOS build that holds
+// another; this says so in the Go tests, which every change here runs.
+func TestFortivaCoreHoldsOnlyTheNamedPackages(t *testing.T) {
+	const module = "github.com/fortiva/fortiva-vpn-clients/windows/core/"
+	ctx := build.Default
+	ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = "ios", "arm64", true
+	ctx.BuildTags = []string{"fortiva_nogpl"}
+	var held []string
+	var walk func(pkg string)
+	walk = func(pkg string) {
+		if slices.Contains(held, pkg) {
+			return
+		}
+		held = append(held, pkg)
+		p, err := ctx.ImportDir(filepath.Join("../..", pkg), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range p.Imports {
+			if rest, ok := strings.CutPrefix(imp, module); ok {
+				walk(rest)
+			}
+		}
+	}
+	walk("apple")
+	slices.Sort(held)
+
+	script, err := os.ReadFile("../../../../ios/core/licence_hold.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, ok := strings.Cut(string(script), "readonly PACKAGES=(\n")
+	list, _, _ = strings.Cut(list, ")")
+	named := strings.Fields(list)
+	slices.Sort(named)
+	if !ok || len(named) == 0 {
+		t.Fatal("no PACKAGES list in ios/core/licence_hold.sh")
+	}
+	if !slices.Equal(held, named) {
+		t.Fatalf("FortivaCore is built from %v, and ios/core/licence_hold.sh names %v. Keep the iOS build to the named packages, or ask for LICENSING.md's grant first", held, named)
 	}
 }

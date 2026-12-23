@@ -29,6 +29,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// A child of TestTheNextRunKeepsARealCrash, which crashes.
+	if dir := os.Getenv(crashDirEnv); dir != "" {
+		crashChild(dir)
+	}
 	// The engine's dialer, as the desktop service and the iOS binding put
 	// it in place before anything dials. The timed checks need it.
 	InstallDoorTrace()

@@ -112,6 +112,18 @@ func runConsole(args []string) error {
 // signedOut says the service found no one signed in to Windows
 // (service.Run), which closes the tunnel too; a run by hand has none.
 func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <-chan string) error {
+	// First, so a crash anywhere after it is kept: the service sends the
+	// trace of a crash to a file, and "diagnostics" says core_crash for
+	// the first tunnel start after one (keepCrash, calls.Options). A run
+	// by hand prints it.
+	crashed := false
+	if asService {
+		if dir, err := serviceDir(); err != nil {
+			logs.Printf("[core] the trace of a crash will not be kept: %v", err)
+		} else {
+			crashed = keepCrash(dir, logs.Printf)
+		}
+	}
 	if err := setAssetLocation(assets); err != nil {
 		return err
 	}
@@ -219,7 +231,7 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 	}()
 
 	srv := &control.Server{
-		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends, Keeper: keep}),
+		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends, Keeper: keep, CoreCrash: crashed}),
 		Logf:    logs.Printf,
 	}
 	return servePipe(ctx, srv, l, eng, ends, logs.Printf)

@@ -41,8 +41,8 @@ import (
 type InitParams struct {
 	// Process names the process that calls Init: "extension" for the
 	// packet tunnel extension, "app" for the app. Its crash files carry
-	// the name (CrashFile), so two processes that share StateDir do not
-	// take each other's traces. A lowercase word of up to 32 letters,
+	// the name (engine.CrashFile), so two processes that share StateDir do
+	// not take each other's traces. A lowercase word of up to 32 letters,
 	// digits and hyphens.
 	Process string `json:"process"`
 	// StateDir is a folder the binding may write to, such as the app
@@ -68,22 +68,6 @@ type InitParams struct {
 	// Version is the app's version, for hello and diagnostics.
 	Version string `json:"version,omitempty"`
 }
-
-// CrashFile is where the Go runtime writes the trace of a crash that ends
-// process, in StateDir. At the next Init of the same process a non-empty
-// one is renamed to LastCrashFile and Init answers "lastCrash": true, so
-// the app can report that the extension ended on a crash. The trace stays
-// on the phone.
-//
-// The name is per process because the app and the extension may pass the
-// same folder: with one shared file, each Init would move the trace the
-// other process's runtime is writing to, a crash in the extension would
-// land in a file nobody reads, and one in the app would be reported as
-// the extension's.
-func CrashFile(process string) string { return "core-crash-" + process + ".txt" }
-
-// LastCrashFile is where Init keeps the trace of process's last crash.
-func LastCrashFile(process string) string { return "core-crash-" + process + "-last.txt" }
 
 // processName is what InitParams.Process may be: a word, never a path.
 var processName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -163,7 +147,9 @@ func initWith(p InitParams) (map[string]any, error) {
 	if p.GCPercent > 0 {
 		debug.SetGCPercent(p.GCPercent)
 	}
-	lastCrash, err := crashOutput(p.StateDir, p.Process)
+	// A crash's trace goes to a file, and the one an earlier run left is
+	// kept as the last crash and reported (engine.CrashOutput).
+	lastCrash, err := engine.CrashOutput(p.StateDir, p.Process)
 	if err != nil {
 		return nil, control.Errorf(control.CodeInternal, "init: crash file: %v", err)
 	}
@@ -200,27 +186,6 @@ func initWith(p InitParams) (map[string]any, error) {
 		"assets":    assets,
 		"lastCrash": lastCrash,
 	}, nil
-}
-
-// crashOutput sends the trace of a crash of process to its CrashFile in
-// dir, keeping a trace an earlier run left as its LastCrashFile. It
-// reports whether there was one.
-func crashOutput(dir, process string) (bool, error) {
-	path := filepath.Join(dir, CrashFile(process))
-	last := false
-	if info, err := os.Stat(path); err == nil && info.Size() > 0 {
-		if err := os.Rename(path, filepath.Join(dir, LastCrashFile(process))); err != nil {
-			return false, err
-		}
-		last = true
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return last, err
-	}
-	// The runtime keeps its own copy of the descriptor.
-	defer f.Close()
-	return last, debug.SetCrashOutput(f, debug.CrashOptions{})
 }
 
 // Call answers one request in the desktop pipe's framing. Besides the
@@ -373,7 +338,7 @@ func answer(result any, err error) []byte {
 
 // recoverInto turns a panic in an exported function into an error answer,
 // so a bug in one call does not end the extension. Panics in other
-// goroutines still end the process; CrashFile then holds the trace.
+// goroutines still end the process; engine.CrashFile then holds the trace.
 func recoverInto(out *[]byte, where string) {
 	if r := recover(); r != nil {
 		*out = answer(nil, control.Errorf(control.CodeInternal, "panic in %s: %v", where, r))

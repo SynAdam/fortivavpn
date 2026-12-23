@@ -9,14 +9,23 @@ import (
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/tunnelend"
 )
 
-// endsFile is where the service keeps the tunnels' ends: next to its
+// serviceDir is where the service keeps its files: next to its
 // executable, in the app's folder under Program Files, which only
-// administrators and SYSTEM can change. The uninstaller removes it
+// administrators and SYSTEM can change. The uninstaller removes them
 // (windows/installer/fortiva.iss).
-func endsFile() (string, error) {
+func serviceDir() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(filepath.Dir(exe), tunnelend.File), nil
+	return filepath.Dir(exe), nil
+}
+
+// endsFile is where the service keeps the tunnels' ends.
+func endsFile() (string, error) {
+	dir, err := serviceDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, tunnelend.File), nil
 }

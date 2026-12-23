@@ -62,6 +62,14 @@ type Options struct {
 	// killed could not say so itself.
 	Hook func(event string)
 	Logf func(format string, args ...any)
+	// CoreCrash says the program's run before this one ended on a crash
+	// (engine.CrashOutput). The first connected event of this run then
+	// says core_crash in its diag, once for the crash, as the app's
+	// diagnosis says it for the first tunnel start after a crash of its
+	// core. The connects after a drop do not. Failures do not either: the
+	// router sends them without a diagnosis, and the backend reads any
+	// diag of a failure into a verdict.
+	CoreCrash bool
 
 	// Timings, shortened by tests.
 	Parallel      int
@@ -202,6 +210,9 @@ type Agent struct {
 	untold bool
 	// asking counts the calls under way for the doors of a chosen location.
 	asking int
+	// crashUntold is true in a run after a crash (Options.CoreCrash) until
+	// a connected event has said core_crash.
+	crashUntold bool
 
 	// fetching holds one token while the doors are asked for. The calls go
 	// one at a time, so an answer asked for before a choice never replaces
@@ -231,6 +242,8 @@ func New(o Options) *Agent {
 		status: Status{State: StateStarting, Since: time.Now().UnixMilli(), Version: o.Version},
 		failed: map[DoorKey]time.Time{},
 		wake:   make(chan struct{}, 1),
+
+		crashUntold: o.CoreCrash,
 
 		fetching:   make(chan struct{}, 1),
 		billingOne: make(chan struct{}, 1),
@@ -836,11 +849,17 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 			door := p
 			a.status.Door = &door
 			a.held = doors
+			crashed := a.crashUntold
+			a.crashUntold = false
 			a.mu.Unlock()
 			a.saveMemory()
 			a.setState(StateConnected, "")
 			a.o.Hook("up")
-			a.event("connected", map[string]any{"door": p.Door, "server_host": p.Host(), "attempt_id": attempt})
+			connected := map[string]any{"door": p.Door, "server_host": p.Host(), "attempt_id": attempt}
+			if crashed {
+				connected["diag"] = map[string]any{"core_crash": true}
+			}
+			a.event("connected", connected)
 			a.attend(ctx, a.flush)
 			return true
 		}
