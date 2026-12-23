@@ -138,9 +138,9 @@ class PathCheck {
   int? ms;
   String? error;
 
-  /// When this row's check started, on DateTime.now's clock. Null while no
-  /// check has reached it. The connect trace counts its step's start from
-  /// it (TraceStep.at).
+  /// When this row's check started, on the finder's clock (DateTime.now in
+  /// the app). Null while no check has reached it. The connect trace counts
+  /// its step's start from it (TraceStep.at).
   DateTime? startedAt;
 
   /// The server the tunnel was on when this row's check started
@@ -298,6 +298,8 @@ class PathFinder extends ChangeNotifier {
   /// [home] reaches a site inside the country, and is asked only when
   /// [internet] reached none abroad ([NetReach]). Null asks nothing, and a
   /// fetch that reached no site abroad reads as [NetReach.offline].
+  ///
+  /// [now] is the clock the searches read: DateTime.now, or a test's.
   PathFinder({
     DoorProbe? probe,
     DoorReader? read,
@@ -305,14 +307,17 @@ class PathFinder extends ChangeNotifier {
     InternetCheck? home,
     this.probeTimeout = const Duration(seconds: 4),
     this.budget = const Duration(seconds: 20),
+    DateTime Function()? now,
   }) : assert(probe != null || read != null),
        _read = doorReader(probe: probe, read: read),
        _internet = internet,
-       _home = home;
+       _home = home,
+       _now = now ?? DateTime.now;
 
   final DoorReader _read;
   final InternetCheck _internet;
   final InternetCheck? _home;
+  final DateTime Function() _now;
 
   /// Whether something besides the control fetch has shown, during the tap
   /// under way, that the phone has internet. ConnectFlow sets it: our API
@@ -597,7 +602,7 @@ class PathFinder extends ChangeNotifier {
     );
 
     try {
-      final started = DateTime.now();
+      final started = _now();
       // No new check past the budget, nor past offlineFor once the fetch
       // has failed and no site inside the country answered either: the
       // doors had their part of the search, and none of them was open. A
@@ -607,7 +612,7 @@ class PathFinder extends ChangeNotifier {
       // does an answer from our API that came after the fetch failed
       // ([answered]).
       bool mayStart() {
-        final spent = DateTime.now().difference(started);
+        final spent = _now().difference(started);
         final offline =
             reached == false && reachesAny == false && !_answeredNow();
         return spent <= limit && !(offline && spent > offlineFor);
@@ -646,7 +651,7 @@ class PathFinder extends ChangeNotifier {
           notifyListeners();
 
           int ms;
-          final checkStarted = check.startedAt = DateTime.now();
+          final checkStarted = check.startedAt = _now();
           try {
             final reading = await _read(check.path).timeout(probeTimeout);
             ms = reading.ms;
@@ -662,7 +667,7 @@ class PathFinder extends ChangeNotifier {
           if (ms < 0) {
             // How long a failure took is half of why: a door that is cut
             // fails at once, one that is dropped waits out the timeout.
-            check.ms = DateTime.now().difference(checkStarted).inMilliseconds;
+            check.ms = _now().difference(checkStarted).inMilliseconds;
           }
 
           if (ms >= 0) {
@@ -737,7 +742,7 @@ class PathFinder extends ChangeNotifier {
     _keepOpen = false;
     _running = true;
     final ended = _ended = Completer<void>();
-    final started = DateTime.now();
+    final started = _now();
     try {
       final open = await _inOrder(
         [
@@ -747,8 +752,7 @@ class PathFinder extends ChangeNotifier {
         parallel: parallel,
         stagger: stagger,
         started: started,
-        mayStart: () =>
-            budget == null || DateTime.now().difference(started) <= budget,
+        mayStart: () => budget == null || _now().difference(started) <= budget,
       );
       return PathFinding(
         checks: _checks,
@@ -794,10 +798,11 @@ class PathFinder extends ChangeNotifier {
     _wake = poke;
     Timer? ramp;
     PathCheck? open;
-    Duration since() => DateTime.now().difference(started);
-    int allowed() {
+    Duration since() => _now().difference(started);
+    // How many checks may run [elapsed] into the search.
+    int allowed(Duration elapsed) {
       if (stagger <= Duration.zero) return parallel;
-      final ramped = 1 + since().inMicroseconds ~/ stagger.inMicroseconds;
+      final ramped = 1 + elapsed.inMicroseconds ~/ stagger.inMicroseconds;
       return ramped < parallel ? ramped : parallel;
     }
 
@@ -806,7 +811,7 @@ class PathFinder extends ChangeNotifier {
       check
         ..state = PathCheckState.running
         ..tunnelServerId = tunnelServerId?.call();
-      final checkStarted = check.startedAt = DateTime.now();
+      final checkStarted = check.startedAt = _now();
       unawaited(() async {
         DoorOutcome reading;
         try {
@@ -833,7 +838,7 @@ class PathFinder extends ChangeNotifier {
           check
             ..state = PathCheckState.blocked
             ..error = reading.error
-            ..ms = DateTime.now().difference(checkStarted).inMilliseconds;
+            ..ms = _now().difference(checkStarted).inMilliseconds;
         }
         notifyListeners();
         poke();
@@ -863,7 +868,9 @@ class PathFinder extends ChangeNotifier {
         open = settled();
         if (open != null) return open;
         var any = false;
-        while (next < queue.length && inFlight < allowed() && mayStart()) {
+        while (next < queue.length &&
+            inFlight < allowed(since()) &&
+            mayStart()) {
           start(queue[next]);
           next += 1;
           any = true;
@@ -872,12 +879,23 @@ class PathFinder extends ChangeNotifier {
         if (inFlight == 0) return null;
         ramp?.cancel();
         ramp = null;
-        if (next < queue.length && allowed() < parallel && mayStart()) {
-          final step = stagger.inMicroseconds;
-          ramp = Timer(
-            Duration(microseconds: step - since().inMicroseconds % step),
-            poke,
-          );
+        if (next < queue.length && mayStart()) {
+          // A step can pass after the checks above started, while the
+          // listeners ran or the phone was busy. Its check starts now. One
+          // reading of the clock says both whether a check may start and
+          // when the next step comes: with two readings, a step that fell
+          // between them started no check, and the ramp waited for the
+          // step after it, or on the last step for a check to end.
+          final elapsed = since();
+          final room = allowed(elapsed);
+          if (inFlight < room) continue;
+          if (room < parallel) {
+            final step = stagger.inMicroseconds;
+            ramp = Timer(
+              Duration(microseconds: step - elapsed.inMicroseconds % step),
+              poke,
+            );
+          }
         }
         await wake.future;
         wake = Completer<void>();
@@ -987,9 +1005,8 @@ class PathFinder extends ChangeNotifier {
     Duration? budget,
     bool returnAtFirst = false,
   }) async {
-    final started = DateTime.now();
-    bool spent() =>
-        budget != null && DateTime.now().difference(started) > budget;
+    final started = _now();
+    bool spent() => budget != null && _now().difference(started) > budget;
     _cancelled = false;
     _keepOpen = false;
     _running = true;
@@ -1031,7 +1048,7 @@ class PathFinder extends ChangeNotifier {
         int ms;
         String? error;
         DoorOutcome? reading;
-        final checkStarted = check.startedAt = DateTime.now();
+        final checkStarted = check.startedAt = _now();
         try {
           reading = await _read(check.path).timeout(wait);
           ms = reading.ms;
@@ -1055,7 +1072,7 @@ class PathFinder extends ChangeNotifier {
         } else {
           check
             ..state = PathCheckState.blocked
-            ..ms = DateTime.now().difference(checkStarted).inMilliseconds;
+            ..ms = _now().difference(checkStarted).inMilliseconds;
         }
         notifyListeners();
         if (returnAtFirst && openKnown()) settle();

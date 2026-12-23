@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/services/path_finder.dart';
@@ -520,33 +521,42 @@ void main() {
     test('several checks at once keep the first row found open, and the '
         'rows above it that still run go back to pending', () async {
       for (final keep in [true, false]) {
-        final finder = timed(
-          {
-            hel1: const Duration(milliseconds: 400),
-            hel2: const Duration(milliseconds: 10),
-            fsn1: const Duration(milliseconds: 400),
-          },
-          {hel2},
+        // Only hel2 answers until the test says so. The search returns
+        // with the others still unanswered, so it did not wait for them.
+        final rest = Completer<int>();
+        final finder = PathFinder(
+          probe: (p) => p == hel2 ? Future.value(120) : rest.future,
+          internet: () async => true,
+          probeTimeout: const Duration(minutes: 1),
         );
-        final from = DateTime.now();
-        final search = finder.find([hel1, hel2, fsn1, nbg], parallel: 3);
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        PathFinding? finding;
+        unawaited(
+          finder
+              .find([hel1, hel2, fsn1, nbg], parallel: 3)
+              .then((f) => finding = f),
+        );
+        await pumpEventQueue();
+        // One at a time hel1 comes before hel2, so the search waits on.
+        expect(finding, isNull, reason: 'keep: $keep');
+        expect(finder.checks[1].state, PathCheckState.open);
         keep ? finder.cutShort() : finder.cancel();
-        final finding = await search;
+        await pumpEventQueue();
 
         // Without waiting for the checks in flight.
-        expect(
-          DateTime.now().difference(from),
-          lessThan(const Duration(milliseconds: 300)),
-        );
-        expect(finding.open, keep ? hel2 : isNull, reason: 'keep: $keep');
-        expect(finding.cancelled, !keep, reason: 'keep: $keep');
-        expect(finder.checks.map((c) => c.state), [
+        expect(finding, isNotNull, reason: 'keep: $keep');
+        expect(finding!.open, keep ? hel2 : isNull, reason: 'keep: $keep');
+        expect(finding!.cancelled, !keep, reason: 'keep: $keep');
+        final rows = [
           PathCheckState.pending,
           keep ? PathCheckState.open : PathCheckState.pending,
           PathCheckState.pending,
           PathCheckState.pending,
-        ]);
+        ];
+        expect(finder.checks.map((c) => c.state), rows);
+        // Their answers change nothing.
+        rest.complete(-1);
+        await pumpEventQueue();
+        expect(finder.checks.map((c) => c.state), rows);
       }
     });
 
@@ -1309,56 +1319,104 @@ void main() {
     });
 
     test('the first checks start [stagger] apart, and one that ends lets the '
-        'next start at once', () async {
-      final probed = <String>[];
-      final gates = <String, Completer<int>>{};
-      final finder = PathFinder(
-        probe: (p) {
-          probed.add(p.pathKey);
-          return (gates[p.pathKey] = Completer<int>()).future;
-        },
-        internet: () async => true,
-        probeTimeout: const Duration(seconds: 5),
-      );
+        'next start at once', () {
+      // The search reads the test's clock, and its timers are the test's
+      // too, so each check starts at its step to the microsecond however
+      // busy the machine is.
+      fakeAsync((time) {
+        final t0 = DateTime(2026, 12, 22);
+        final probed = <String>[];
+        final gates = <String, Completer<int>>{};
+        final finder = PathFinder(
+          probe: (p) {
+            probed.add(p.pathKey);
+            return (gates[p.pathKey] = Completer<int>()).future;
+          },
+          internet: () async => true,
+          probeTimeout: const Duration(seconds: 5),
+          now: () => t0.add(time.elapsed),
+        );
+        Duration started(int i) => finder.checks[i].startedAt!.difference(t0);
 
-      final before = DateTime.now();
-      final search = finder.find(
-        more,
-        parallel: 3,
-        stagger: const Duration(milliseconds: 100),
-      );
-      Duration started(int i) => finder.checks[i].startedAt!.difference(before);
+        PathFinding? finding;
+        finder
+            .find(more, parallel: 3, stagger: const Duration(milliseconds: 100))
+            .then((f) => finding = f);
+        time.flushMicrotasks();
+        expect(probed, hasLength(1));
+        time.elapse(const Duration(microseconds: 99999));
+        expect(probed, hasLength(1));
+        time.elapse(const Duration(microseconds: 1));
+        expect(probed, hasLength(2));
+        time.elapse(const Duration(milliseconds: 100));
+        expect(probed, hasLength(3));
+        expect(
+          [started(0), started(1), started(2)],
+          const [
+            Duration.zero,
+            Duration(milliseconds: 100),
+            Duration(milliseconds: 200),
+          ],
+        );
+        // No fourth check while three run, however long they take.
+        time.elapse(const Duration(seconds: 4));
+        expect(probed, hasLength(3));
 
-      // The test waits for the checks to start, and then reads when each
-      // one did, on the clock the search reads too. A stall can only make
-      // a check start late, never early, and the test does not time
-      // anything against its own timers.
-      final end = DateTime.now().add(const Duration(seconds: 5));
-      while (probed.length < 3) {
-        if (DateTime.now().isAfter(end)) fail('only ${probed.length} started');
-        await Future<void>.delayed(const Duration(milliseconds: 2));
+        gates[more[0].pathKey]!.complete(-1);
+        time.flushMicrotasks();
+        expect(probed, hasLength(4));
+        expect(finder.checks[3].startedAt, t0.add(time.elapsed));
+
+        finder.cancel();
+        time.flushMicrotasks();
+        expect(finding?.cancelled, isTrue);
+      });
+    });
+
+    test('a step that passes while the listeners run starts its check then, '
+        'and the step after it comes on time', () {
+      // The listeners run between the checks starting and the search
+      // deciding how long to wait. On a busy phone a step can pass
+      // meanwhile.
+      for (final parallel in [2, 3]) {
+        fakeAsync((time) {
+          final t0 = DateTime(2026, 12, 22);
+          var late = Duration.zero;
+          final probed = <String>[];
+          final finder = PathFinder(
+            probe: (p) {
+              probed.add(p.pathKey);
+              return Completer<int>().future;
+            },
+            internet: () async => true,
+            probeTimeout: const Duration(seconds: 30),
+            now: () => t0.add(time.elapsed + late),
+          );
+          finder.addListener(() {
+            // Once, as the first check starts: the listeners take a step
+            // and a half.
+            if (probed.length == 1 && late == Duration.zero) {
+              late = const Duration(milliseconds: 1500);
+            }
+          });
+
+          finder.find(
+            more,
+            parallel: parallel,
+            stagger: const Duration(seconds: 1),
+          );
+          time.flushMicrotasks();
+          expect(probed, hasLength(2), reason: 'parallel $parallel');
+          time.elapse(const Duration(milliseconds: 499));
+          expect(probed, hasLength(2), reason: 'parallel $parallel');
+          time.elapse(const Duration(milliseconds: 1));
+          expect(probed, hasLength(parallel), reason: 'parallel $parallel');
+          time.elapse(const Duration(seconds: 10));
+          expect(probed, hasLength(parallel), reason: 'parallel $parallel');
+          finder.cancel();
+          time.flushMicrotasks();
+        });
       }
-      expect(
-        started(1),
-        greaterThanOrEqualTo(const Duration(milliseconds: 100)),
-      );
-      expect(
-        started(2),
-        greaterThanOrEqualTo(const Duration(milliseconds: 200)),
-      );
-      // Not much later either: a ramp ten times too slow fails here.
-      expect(started(2), lessThan(const Duration(seconds: 2)));
-      // No fourth check while three run, however long they take.
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      expect(probed, hasLength(3));
-
-      gates[more[0].pathKey]!.complete(-1);
-      await pumpEventQueue();
-      expect(probed, hasLength(4));
-
-      finder.cancel();
-      final finding = await search;
-      expect(finding.cancelled, isTrue);
     });
 
     test('a stop ends the search at once, and the checks in flight change no '

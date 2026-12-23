@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/data/models/checklist_settings.dart';
@@ -100,7 +101,17 @@ void main() {
   final hel2 = door('hel', 'xhttp-reality');
   final fsn1 = door('fsn', 'tcp-reality');
 
+  // Every test runs on this clock ([inFakeTime]). The finder reads it, and
+  // every timer is on it, so a check takes exactly as long as its answer
+  // says, however busy the machine is. One clock for all the tests,
+  // because the reporter's queue outlives a test (ReportQueue), and what
+  // one test left on a clock of its own would never run.
+  final time = FakeAsync();
+  // When this test began on it.
+  late Duration began;
   late List<String> probed;
+  // When each door's check started, from the start of the test.
+  late Map<String, Duration> startedAt;
   late Map<String, _Answer> answers;
   // The doors whose checks are running now.
   late Set<String> running;
@@ -111,6 +122,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     probed = [];
+    startedAt = {};
     answers = {};
     running = {};
     mostInFlight = 0;
@@ -121,6 +133,27 @@ void main() {
   _Answer open(int ms, {int after = 1}) =>
       (ms: ms, after: Duration(milliseconds: after));
   const _Answer never = (ms: -1, after: null);
+
+  /// [body] as a test body that runs on [time].
+  void Function() inFakeTime(void Function() body) =>
+      () => time.run((_) {
+        began = time.elapsed;
+        body();
+      });
+
+  /// Moves [time] on until [done] completes, and says how long that took.
+  Duration until(Future<void> done) {
+    var ended = false;
+    done.whenComplete(() => ended = true);
+    final from = time.elapsed;
+    while (!ended) {
+      if (time.elapsed - from > const Duration(minutes: 1)) fail('never ends');
+      time.elapse(const Duration(milliseconds: 1));
+    }
+    // What the reporter sends once the tap has ended.
+    time.elapse(Duration.zero);
+    return time.elapsed - from;
+  }
 
   ConnectFlow flow(
     _FakeVpn vpn,
@@ -134,6 +167,7 @@ void main() {
     finder: PathFinder(
       probe: (p) async {
         probed.add(p.pathKey);
+        startedAt[p.pathKey] = time.elapsed - began;
         running.add(p.pathKey);
         if (running.length > mostInFlight) mostInFlight = running.length;
         onProbe?.call(p);
@@ -149,6 +183,7 @@ void main() {
       internet: () async => true,
       budget: budget,
       probeTimeout: probeTimeout,
+      now: time.getClock(DateTime(2026, 12, 22)).now,
     ),
     reporter: VpnEventReporter(
       send: (_, _, _) async {},
@@ -170,223 +205,246 @@ void main() {
     for (final r in batch) '${r['server_host']}:${r['door']} ${r['ok']}',
   ];
 
-  test('the tunnel comes up through the first open door in the backend '
-      'order, not the first to answer', () async {
-    answers = {
-      hel1.pathKey: closed(40),
-      hel2.pathKey: open(90, after: 5),
-      fsn1.pathKey: open(80),
-    };
-    final vpn = _FakeVpn({hel2.pathKey, fsn1.pathKey});
-    final f = flow(
-      vpn,
-      const ChecklistSettings(
-        doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
-      ),
-    );
+  test(
+    'the tunnel comes up through the first open door in the backend '
+    'order, not the first to answer',
+    inFakeTime(() {
+      answers = {
+        hel1.pathKey: closed(40),
+        hel2.pathKey: open(90, after: 5),
+        fsn1.pathKey: open(80),
+      };
+      final vpn = _FakeVpn({hel2.pathKey, fsn1.pathKey});
+      final f = flow(
+        vpn,
+        const ChecklistSettings(
+          doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
+        ),
+      );
 
-    await f.connect([hel1, hel2, fsn1], preferred: hel1);
-    await pumpEventQueue();
+      until(f.connect([hel1, hel2, fsn1], preferred: hel1));
 
-    expect(f.stage, ConnectStage.done);
-    expect(vpn.dialled, [hel2.pathKey]);
-    expect(mostInFlight, 3);
-    // fsn1 was found open too, but one at a time it was never reached, so
-    // its row does not go out.
-    expect(rows(sent), ['hel:tcp-reality false', 'hel:xhttp-reality true']);
-  });
+      expect(f.stage, ConnectStage.done);
+      expect(vpn.dialled, [hel2.pathKey]);
+      expect(mostInFlight, 3);
+      // fsn1 was found open too, but one at a time it was never reached, so
+      // its row does not go out.
+      expect(rows(sent), ['hel:tcp-reality false', 'hel:xhttp-reality true']);
+    }),
+  );
 
-  test('the top door that is open is dialled without waiting for the checks '
-      'below it', () async {
-    answers = {
-      hel1.pathKey: open(120, after: 10),
-      hel2.pathKey: never,
-      fsn1.pathKey: never,
-    };
-    final vpn = _FakeVpn({hel1.pathKey});
-    final f = flow(
-      vpn,
-      const ChecklistSettings(
-        doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
-      ),
-      probeTimeout: const Duration(milliseconds: 300),
-    );
+  test(
+    'the top door that is open is dialled without waiting for the checks '
+    'below it',
+    inFakeTime(() {
+      answers = {
+        hel1.pathKey: open(120, after: 10),
+        hel2.pathKey: never,
+        fsn1.pathKey: never,
+      };
+      final vpn = _FakeVpn({hel1.pathKey});
+      const probeTimeout = Duration(milliseconds: 300);
+      final f = flow(
+        vpn,
+        const ChecklistSettings(
+          doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
+        ),
+        probeTimeout: probeTimeout,
+      );
 
-    await f
-        .connect([hel1, hel2, fsn1], preferred: hel1)
-        .timeout(const Duration(milliseconds: 250));
-    await pumpEventQueue();
+      final took = until(f.connect([hel1, hel2, fsn1], preferred: hel1));
 
-    expect(f.stage, ConnectStage.done);
-    expect(vpn.dialled, [hel1.pathKey]);
-    expect(probed, [hel1.pathKey, hel2.pathKey, fsn1.pathKey]);
-    expect(rows(sent), ['hel:tcp-reality true']);
-  });
+      // Before the finder's wait for the two below would end.
+      expect(took, lessThan(probeTimeout));
+      expect(f.stage, ConnectStage.done);
+      expect(vpn.dialled, [hel1.pathKey]);
+      expect(probed, [hel1.pathKey, hel2.pathKey, fsn1.pathKey]);
+      expect(rows(sent), ['hel:tcp-reality true']);
+    }),
+  );
 
-  test('with no word from the backend a second door is checked a second '
-      'into a slow first one', () async {
-    // DoorCheckSettings.standard: four at once, one more each second.
-    answers = {hel1.pathKey: closed(1500), hel2.pathKey: open(70, after: 10)};
-    Set<String>? runningAtHel2;
-    final vpn = _FakeVpn({hel2.pathKey});
-    final f = flow(
-      vpn,
-      null,
-      onProbe: (p) {
-        if (p == hel2) runningAtHel2 = {...running};
-      },
-    );
+  test(
+    'with no word from the backend a second door is checked a second '
+    'into a slow first one',
+    inFakeTime(() {
+      // DoorCheckSettings.standard: four at once, one more each second.
+      answers = {hel1.pathKey: closed(1500), hel2.pathKey: open(70, after: 10)};
+      Set<String>? runningAtHel2;
+      final vpn = _FakeVpn({hel2.pathKey});
+      final f = flow(
+        vpn,
+        null,
+        onProbe: (p) {
+          if (p == hel2) runningAtHel2 = {...running};
+        },
+      );
 
-    final started = DateTime.now();
-    await f.connect([hel1, hel2, fsn1], preferred: hel1);
-    await pumpEventQueue();
+      final tap = f.connect([hel1, hel2, fsn1], preferred: hel1);
+      // The dial waits for hel1: hel2 is open, but one at a time hel1 came
+      // first.
+      time.elapse(const Duration(milliseconds: 1499));
+      expect(vpn.dialled, isEmpty);
+      until(tap);
 
-    expect(vpn.dialled, [hel2.pathKey]);
-    expect(runningAtHel2, {hel1.pathKey, hel2.pathKey});
-    // hel2's answer freed its place, so fsn1 was checked beside hel1 too.
-    expect(probed, [hel1.pathKey, hel2.pathKey, fsn1.pathKey]);
-    expect(mostInFlight, 2);
-    // The dial waited for hel1: hel2 is open, but one at a time hel1 came
-    // first. fsn1's answer goes nowhere, as one at a time it was never
-    // reached.
-    expect(
-      DateTime.now().difference(started),
-      greaterThanOrEqualTo(const Duration(milliseconds: 1500)),
-    );
-    expect(f.checks.map((c) => c.state), [
-      PathCheckState.blocked,
-      PathCheckState.open,
-      PathCheckState.pending,
-    ]);
-    expect(rows(sent), ['hel:tcp-reality false', 'hel:xhttp-reality true']);
-  });
+      expect(vpn.dialled, [hel2.pathKey]);
+      expect(runningAtHel2, {hel1.pathKey, hel2.pathKey});
+      // hel2 a second into hel1. Its answer freed its place, so fsn1 was
+      // checked beside hel1 too, at once.
+      expect(startedAt, {
+        hel1.pathKey: Duration.zero,
+        hel2.pathKey: const Duration(seconds: 1),
+        fsn1.pathKey: const Duration(milliseconds: 1010),
+      });
+      expect(probed, [hel1.pathKey, hel2.pathKey, fsn1.pathKey]);
+      expect(mostInFlight, 2);
+      // fsn1's answer goes nowhere, as one at a time it was never reached.
+      expect(f.checks.map((c) => c.state), [
+        PathCheckState.blocked,
+        PathCheckState.open,
+        PathCheckState.pending,
+      ]);
+      expect(rows(sent), ['hel:tcp-reality false', 'hel:xhttp-reality true']);
+    }),
+  );
 
   group('every own door closed', () {
     final twelve = [for (var i = 0; i < 12; i++) door('d$i', 'tcp-reality')];
-    // Each check takes 150 ms of real time. Four at a time the last four
-    // start at about 300 ms, which leaves a slow runner room inside the
-    // budget. One at a time the eighth door could start only at 1050 ms,
-    // after the budget on any runner.
+    // Each check takes 150 ms. Four at a time the last four start at
+    // 300 ms, inside the budget. One at a time the eighth door could start
+    // only at 1050 ms, after it.
     const budget = Duration(milliseconds: 900);
 
-    test('every one is checked within the budget and reported', () async {
-      answers = {for (final d in twelve) d.pathKey: closed(150)};
+    test(
+      'every one is checked within the budget and reported',
+      inFakeTime(() {
+        answers = {for (final d in twelve) d.pathKey: closed(150)};
+        final f = flow(
+          _FakeVpn({}),
+          const ChecklistSettings(
+            doors: DoorCheckSettings(parallel: 4, stagger: Duration.zero),
+          ),
+          budget: budget,
+        );
+
+        until(f.connect(twelve, preferred: twelve.first));
+
+        expect(f.stage, ConnectStage.nothingOpen);
+        expect(probed, [for (final d in twelve) d.pathKey]);
+        expect(mostInFlight, 4);
+        expect(
+          startedAt[twelve.last.pathKey],
+          const Duration(milliseconds: 300),
+        );
+        expect(sent, hasLength(12));
+        expect(sent.every((r) => r['ok'] == false), isTrue);
+        expect(sent.map((r) => r['attempt_id']).toSet(), hasLength(1));
+      }),
+    );
+
+    test(
+      'one at a time the same budget reaches only some of them',
+      inFakeTime(() {
+        answers = {for (final d in twelve) d.pathKey: closed(150)};
+        final f = flow(
+          _FakeVpn({}),
+          const ChecklistSettings(doors: DoorCheckSettings.oneAtATime),
+          budget: budget,
+        );
+
+        until(f.connect(twelve, preferred: twelve.first));
+
+        expect(f.stage, ConnectStage.nothingOpen);
+        // At 0, 150, ... 900 ms.
+        expect(probed, [for (final d in twelve.take(7)) d.pathKey]);
+        expect(mostInFlight, 1);
+        expect(sent, hasLength(probed.length));
+      }),
+    );
+  });
+
+  test(
+    'with FallbackSettings.after the own doors left after the shared '
+    'links are checked several at a time too',
+    inFakeTime(() {
+      final own = [for (var i = 0; i < 12; i++) door('d$i', 'tcp-reality')];
+      final shared = [
+        for (var i = 0; i < 4; i++)
+          Server.fromConnectionUri(
+            'vless://u@h$i.example:443?type=tcp&security=reality'
+            '&sni=www.samsung.com&pbk=key#Link$i',
+            index: i,
+          ),
+      ];
+      answers = {
+        for (final d in own) d.pathKey: closed(30),
+        for (final s in shared) s.pathKey: closed(5),
+      };
+      final ownKeys = {for (final d in own) d.pathKey};
+      var sharedChecked = false;
+      var mostOwnAfter = 0;
       final f = flow(
         _FakeVpn({}),
         const ChecklistSettings(
-          doors: DoorCheckSettings(parallel: 4, stagger: Duration.zero),
+          fallback: FallbackSettings(
+            links: 4,
+            parallel: 4,
+            after: Duration(milliseconds: 50),
+          ),
+          doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
         ),
-        budget: budget,
+        onProbe: (p) {
+          if (!ownKeys.contains(p.pathKey)) {
+            sharedChecked = true;
+            return;
+          }
+          final ownRunning = running.where(ownKeys.contains).length;
+          if (sharedChecked && ownRunning > mostOwnAfter) {
+            mostOwnAfter = ownRunning;
+          }
+        },
       );
 
-      await f.connect(twelve, preferred: twelve.first);
-      await pumpEventQueue();
+      until(f.connect(own, preferred: own.first, shared: () async => shared));
 
       expect(f.stage, ConnectStage.nothingOpen);
-      expect(probed, [for (final d in twelve) d.pathKey]);
-      expect(mostInFlight, 4);
+      final firstShared = probed.indexOf(shared.first.pathKey);
+      expect(firstShared, greaterThan(0));
+      expect(firstShared, lessThan(own.length));
+      expect(mostOwnAfter, 3);
+      // Every own door has a result, each checked once, and all of them go
+      // out together as one search that found every door closed.
+      expect(
+        f.checks
+            .where((c) => ownKeys.contains(c.path.pathKey))
+            .every((c) => c.state == PathCheckState.blocked),
+        isTrue,
+      );
+      expect(probed.where(ownKeys.contains), [for (final d in own) d.pathKey]);
       expect(sent, hasLength(12));
-      expect(sent.every((r) => r['ok'] == false), isTrue);
-      expect(sent.map((r) => r['attempt_id']).toSet(), hasLength(1));
-    });
+      expect(sent.map((r) => r['server_host']), [for (final d in own) d.name]);
+    }),
+  );
 
-    test('one at a time the same budget reaches only some of them', () async {
-      answers = {for (final d in twelve) d.pathKey: closed(150)};
+  test(
+    'door_parallel 1 is the one-at-a-time search of 1.7.0',
+    inFakeTime(() {
+      answers = {
+        hel1.pathKey: closed(20),
+        hel2.pathKey: open(90),
+        fsn1.pathKey: open(80),
+      };
+      final vpn = _FakeVpn({hel2.pathKey});
       final f = flow(
-        _FakeVpn({}),
-        const ChecklistSettings(doors: DoorCheckSettings.oneAtATime),
-        budget: budget,
+        vpn,
+        ChecklistSettings.fromJson({'door_parallel': 1, 'door_stagger_ms': 0}),
       );
 
-      await f.connect(twelve, preferred: twelve.first);
-      await pumpEventQueue();
+      until(f.connect([hel1, hel2, fsn1], preferred: hel1));
 
-      expect(f.stage, ConnectStage.nothingOpen);
-      expect(probed.length, inInclusiveRange(3, 7));
       expect(mostInFlight, 1);
-      expect(sent, hasLength(probed.length));
-    });
-  });
-
-  test('with FallbackSettings.after the own doors left after the shared '
-      'links are checked several at a time too', () async {
-    final own = [for (var i = 0; i < 12; i++) door('d$i', 'tcp-reality')];
-    final shared = [
-      for (var i = 0; i < 4; i++)
-        Server.fromConnectionUri(
-          'vless://u@h$i.example:443?type=tcp&security=reality'
-          '&sni=www.samsung.com&pbk=key#Link$i',
-          index: i,
-        ),
-    ];
-    answers = {
-      for (final d in own) d.pathKey: closed(30),
-      for (final s in shared) s.pathKey: closed(5),
-    };
-    final ownKeys = {for (final d in own) d.pathKey};
-    var sharedChecked = false;
-    var mostOwnAfter = 0;
-    final f = flow(
-      _FakeVpn({}),
-      const ChecklistSettings(
-        fallback: FallbackSettings(
-          links: 4,
-          parallel: 4,
-          after: Duration(milliseconds: 50),
-        ),
-        doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
-      ),
-      onProbe: (p) {
-        if (!ownKeys.contains(p.pathKey)) {
-          sharedChecked = true;
-          return;
-        }
-        final ownRunning = running.where(ownKeys.contains).length;
-        if (sharedChecked && ownRunning > mostOwnAfter) {
-          mostOwnAfter = ownRunning;
-        }
-      },
-    );
-
-    await f.connect(own, preferred: own.first, shared: () async => shared);
-    await pumpEventQueue();
-
-    expect(f.stage, ConnectStage.nothingOpen);
-    final firstShared = probed.indexOf(shared.first.pathKey);
-    expect(firstShared, greaterThan(0));
-    expect(firstShared, lessThan(own.length));
-    expect(mostOwnAfter, 3);
-    // Every own door has a result, each checked once, and all of them go
-    // out together as one search that found every door closed.
-    expect(
-      f.checks
-          .where((c) => ownKeys.contains(c.path.pathKey))
-          .every((c) => c.state == PathCheckState.blocked),
-      isTrue,
-    );
-    expect(probed.where(ownKeys.contains), [for (final d in own) d.pathKey]);
-    expect(sent, hasLength(12));
-    expect(sent.map((r) => r['server_host']), [for (final d in own) d.name]);
-  });
-
-  test('door_parallel 1 is the one-at-a-time search of 1.7.0', () async {
-    answers = {
-      hel1.pathKey: closed(20),
-      hel2.pathKey: open(90),
-      fsn1.pathKey: open(80),
-    };
-    final vpn = _FakeVpn({hel2.pathKey});
-    final f = flow(
-      vpn,
-      ChecklistSettings.fromJson({'door_parallel': 1, 'door_stagger_ms': 0}),
-    );
-
-    await f.connect([hel1, hel2, fsn1], preferred: hel1);
-    await pumpEventQueue();
-
-    expect(mostInFlight, 1);
-    expect(probed, [hel1.pathKey, hel2.pathKey]);
-    expect(vpn.dialled, [hel2.pathKey]);
-    expect(rows(sent), ['hel:tcp-reality false', 'hel:xhttp-reality true']);
-  });
+      expect(probed, [hel1.pathKey, hel2.pathKey]);
+      expect(vpn.dialled, [hel2.pathKey]);
+      expect(rows(sent), ['hel:tcp-reality false', 'hel:xhttp-reality true']);
+    }),
+  );
 }

@@ -175,6 +175,11 @@ void main() {
     });
 
     test('anything pasted is searched quickly, however long', () {
+      // A search that backtracks takes minutes on these, so the limit
+      // leaves room for a busy machine. On 2026-12-22 they took 0.5 to 1 s
+      // on a Mac with a load average of 25 to 50, and up to 6 s at its
+      // busiest. With the dots trimmed by RegExp(r'\.+$') in place of the
+      // loop in PeerCode._runs, they took 4 minutes.
       final watch = Stopwatch()..start();
       for (final text in [
         'A' * Bootstrap.maxBytes,
@@ -188,7 +193,7 @@ void main() {
         expect(PeerCode.lineIn(text), isNull);
         expect(PeerCodeReader().add(text), PeerPiece.notOurs);
       }
-      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
     });
   });
 
