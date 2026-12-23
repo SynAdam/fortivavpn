@@ -1,0 +1,47 @@
+Fortiva is a free, fast and secure VPN for Android. Connect free every day with no sign-up, no email and no phone number. Just install and connect in one tap.
+
+✓ Free every day, with a daily data allowance
+✓ No sign-up: no email, no phone number, no password
+✓ One tap to connect, no configs and nothing to set up
+✓ No ads and no trackers
+✓ Built-in speed test: compare your speed with and without the VPN
+✓ We never record the pages you open
+
+FREE VPN, EVERY DAY
+Install Fortiva and connect right away. You get free data every day with no account at all. Your allowance resets automatically every day.
+
+BUILT FOR FILTERED NETWORKS
+Fortiva is made for networks where ordinary VPNs fail to connect. There are no configs to find and no keys to paste.
+
+PRIVATE ON ANY NETWORK
+Public Wi-Fi, hotel and campus networks, mobile data: your traffic is encrypted between your phone and our servers. Fortiva has no ad or tracking SDKs and never records the pages you open.
+Privacy policy: https://fortivavpn.com/privacy
+
+INVITE YOUR FRIENDS
+Send your friends the install link so they can connect for free too. When a friend starts using Fortiva, you get Premium as a gift.
+
+PREMIUM
+Premium lifts the daily limit, so you can use as much data as you like until it ends. If you have a code, enter it in the app with "Enter a code". To buy through Google Play, you need the Google Play version of Fortiva.
+
+OTHER WAYS TO GET FORTIVA
+Google Play: https://play.google.com/store/apps/details?id=com.vpn.fortivavpn
+Website: https://fortivavpn.com
+On a computer, use the browser extension:
+Chrome Web Store, for Chrome, Brave and Opera: https://chromewebstore.google.com/detail/opmbgchifnghmfdacglecdagbflbcdha
+Firefox Add-ons: https://addons.mozilla.org/firefox/addon/fortiva-vpn/
+
+If you installed Fortiva from Google Play, update it on Google Play. Android does not install this file over the Google Play version.
+
+CHECK THE FILE
+This is the same file as on our release page, https://github.com/SynAdam/fortivavpn/releases
+Package name: com.vpn.fortivavpn
+SHA-256 fingerprint of the signing certificate:
+D4:A0:BA:F7:0A:62:66:54:A6:3F:F9:9A:B7:27:5D:85:B4:3D:77:6A:26:85:4D:24:48:AC:2F:6D:10:AC:B1:41
+If the package name or the fingerprint is different, the file is not ours. Do not install it.
+
+OPEN SOURCE LICENCE
+The FortivaVPN Android app is free software, licensed under the GNU General Public License version 3 or later. The source of each version is published at https://github.com/SynAdam/fortivavpn
+
+The published copy leaves out a few addresses and keys that the app uses to reach our service. You can also get the complete source of the version you have, with those values. Email admin@fortivavpn.com and name the version. This offer is valid for three years from the date you received that version.
+
+The full licence text is available at gnu.org/licenses/gpl-3.0.html
