@@ -96,8 +96,25 @@ func door(t *testing.T, target string) (link string, closeDoor func()) {
 // addr is where a door must send the probe to reach it.
 func web(t *testing.T) (url, addr string, hits *atomic.Int32) {
 	t.Helper()
+	return startWeb(t, false)
+}
+
+// quietWeb is web, except that it never answers a TLS handshake. The door
+// group measures its doors with an https page (config.ProbeURL), which
+// every test door sends here too. web answers it with a plain HTTP error,
+// so the group counts the door as failed at once and can move to another
+// one, and the error's bytes reach the door's counters whenever the probe
+// ends. With quietWeb the group stays on the first door, and only what the
+// test fetches goes through it.
+func quietWeb(t *testing.T) (url, addr string, hits *atomic.Int32) {
+	t.Helper()
+	return startWeb(t, true)
+}
+
+func startWeb(t *testing.T, holdTLS bool) (url, addr string, hits *atomic.Int32) {
+	t.Helper()
 	hits = new(atomic.Int32)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/generate_204" {
 			hits.Add(1)
 			w.WriteHeader(http.StatusNoContent)
@@ -105,9 +122,43 @@ func web(t *testing.T) (url, addr string, hits *atomic.Int32) {
 		}
 		http.NotFound(w, r)
 	}))
+	if holdTLS {
+		srv.Listener = heldTLS{srv.Listener}
+	}
+	srv.Start()
 	t.Cleanup(srv.Close)
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
 	return "http://" + probeHost + ":" + strconv.Itoa(port) + "/generate_204", srv.Listener.Addr().String(), hits
+}
+
+// heldTLS is a listener whose connections never answer a TLS handshake:
+// a connection that begins with one reads nothing more until it closes.
+type heldTLS struct{ net.Listener }
+
+func (l heldTLS) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &heldConn{Conn: c}, nil
+}
+
+type heldConn struct {
+	net.Conn
+	begun bool
+}
+
+func (c *heldConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	handshake := !c.begun && n > 0 && b[0] == 0x16
+	c.begun = c.begun || n > 0
+	for handshake && err == nil {
+		_, err = c.Conn.Read(b)
+	}
+	if handshake {
+		return 0, err
+	}
+	return n, err
 }
 
 func testEngine(url string) *Engine {
@@ -406,7 +457,9 @@ func TestTheDoorReportCarriesThePenalties(t *testing.T) {
 // the app can tell a door that carried data when it did not read every
 // byte itself (clients #590).
 func TestTheDoorReportCountsWhatEveryReaderTook(t *testing.T) {
-	url, addr, _ := web(t)
+	// The sums below hold only when nothing but this test's fetches goes
+	// through the doors, and the group stays on one door (quietWeb).
+	url, addr, _ := quietWeb(t)
 	first, closeFirst := door(t, addr)
 	defer closeFirst()
 	second, closeSecond := door(t, addr)

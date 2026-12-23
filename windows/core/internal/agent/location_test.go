@@ -1045,6 +1045,14 @@ func TestARefusalOfAnEarlierChoiceLeavesTheNewOne(t *testing.T) {
 	ag, _ := testAgent(t, b, probeURL, t.TempDir(), quiet)
 	start(t, ag)
 	waitFor(t, "the router is connected", through(ag, 1))
+	// The status says connected a moment before stay begins. A choice made
+	// in that moment is untold when stay begins, and stay then asks for the
+	// doors too. If its call goes first, it carries the first choice and is
+	// held. The second choice cuts it short, and SetLocation's own call
+	// then carries the second choice, which this backend refuses. A refresh
+	// is served only by stay, so after it the only call for the first
+	// choice is SetLocation's.
+	refreshed(t, ag)
 	slow := make(chan struct{})
 	b.answers("no", b.paths[0])
 	b.mu.Lock()
