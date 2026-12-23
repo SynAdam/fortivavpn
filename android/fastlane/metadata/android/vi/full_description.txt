@@ -23,9 +23,9 @@ Premium
 Premium gỡ bỏ giới hạn hằng ngày, bạn dùng bao nhiêu dữ liệu tùy thích cho đến khi Premium hết hạn.
 
 Cách Fortiva hoạt động
-Fortiva VPN dùng VpnService của Android để tạo một đường hầm an toàn, được mã hóa giữa thiết bị của bạn và các máy chủ từ xa của chúng tôi. Toàn bộ lưu lượng mạng được mã hóa bằng TLS, nên dữ liệu của bạn luôn riêng tư và được bảo vệ.
+Fortiva VPN dùng VpnService của Android để tạo một đường hầm an toàn, được mã hóa giữa thiết bị của bạn và các máy chủ từ xa của chúng tôi. Toàn bộ lưu lượng đi qua VPN được mã hóa, nên dữ liệu của bạn luôn riêng tư và được bảo vệ.
 • Tạo đường hầm VPN an toàn ở cấp thiết bị
-• Mã hóa toàn bộ dữ liệu giữa thiết bị của bạn và máy chủ VPN bằng TLS
+• Mã hóa toàn bộ dữ liệu giữa thiết bị của bạn và máy chủ VPN
 • Không thu thập, không chia sẻ và không chuyển hướng lưu lượng của người dùng để kiếm tiền
 • Không can thiệp vào lưu lượng của các ứng dụng khác
 • Chính sách quyền riêng tư đầy đủ tại fortivavpn.com/privacy

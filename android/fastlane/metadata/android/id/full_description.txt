@@ -23,9 +23,9 @@ Premium
 Premium menghapus batas harian, jadi Anda bisa memakai data sebanyak yang Anda mau sampai masa aktifnya habis.
 
 Cara kerja Fortiva
-Fortiva VPN menggunakan VpnService Android untuk membuat terowongan yang aman dan terenkripsi antara perangkat Anda dan server jarak jauh kami. Semua lalu lintas jaringan dienkripsi dengan TLS, sehingga data Anda tetap pribadi dan terlindungi.
+Fortiva VPN menggunakan VpnService Android untuk membuat terowongan yang aman dan terenkripsi antara perangkat Anda dan server jarak jauh kami. Semua lalu lintas yang melewati VPN dienkripsi, sehingga data Anda tetap pribadi dan terlindungi.
 • Membuat terowongan VPN yang aman di tingkat perangkat
-• Mengenkripsi semua data antara perangkat Anda dan server VPN dengan TLS
+• Mengenkripsi semua data antara perangkat Anda dan server VPN
 • Tidak mengumpulkan, tidak membagikan, dan tidak mengalihkan lalu lintas pengguna untuk monetisasi
 • Tidak memanipulasi lalu lintas dari aplikasi lain
 • Kebijakan privasi lengkap di fortivavpn.com/privacy

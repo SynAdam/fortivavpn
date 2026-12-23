@@ -23,9 +23,9 @@ Premium
 Premium hebt das Tageslimit auf. Du nutzt so viele Daten, wie du willst, bis es endet.
 
 So funktioniert Fortiva
-Fortiva VPN nutzt den VpnService von Android, um einen sicheren, verschlüsselten Tunnel zwischen deinem Gerät und unseren Servern aufzubauen. Der gesamte Netzwerkverkehr wird mit TLS verschlüsselt, damit deine Daten privat und geschützt bleiben.
+Fortiva VPN nutzt den VpnService von Android, um einen sicheren, verschlüsselten Tunnel zwischen deinem Gerät und unseren Servern aufzubauen. Der gesamte Datenverkehr über das VPN wird verschlüsselt, damit deine Daten privat und geschützt bleiben.
 • Baut einen sicheren VPN-Tunnel auf Geräteebene auf
-• Verschlüsselt alle Daten zwischen deinem Gerät und den VPN-Servern mit TLS
+• Verschlüsselt alle Daten zwischen deinem Gerät und den VPN-Servern
 • Sammelt, teilt und leitet keinen Datenverkehr der Nutzer zur Monetarisierung um
 • Manipuliert keinen Datenverkehr anderer Apps
 • Vollständige Datenschutzrichtlinie: fortivavpn.com/privacy

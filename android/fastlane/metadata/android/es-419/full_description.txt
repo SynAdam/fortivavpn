@@ -23,9 +23,9 @@ Premium
 Premium quita el límite diario, así que puedes usar todos los datos que quieras hasta que termine.
 
 Cómo funciona Fortiva
-Fortiva VPN usa el VpnService de Android para crear un túnel seguro y cifrado entre tu dispositivo y nuestros servidores remotos. Todo el tráfico de red se cifra con TLS, para que tus datos sigan privados y protegidos.
+Fortiva VPN usa el VpnService de Android para crear un túnel seguro y cifrado entre tu dispositivo y nuestros servidores remotos. Todo el tráfico que pasa por la VPN se cifra, para que tus datos sigan privados y protegidos.
 • Crea un túnel VPN seguro a nivel del dispositivo
-• Cifra todos los datos entre tu dispositivo y los servidores VPN con TLS
+• Cifra todos los datos entre tu dispositivo y los servidores VPN
 • No recopila, no comparte y no redirige el tráfico de los usuarios para monetizarlo
 • No manipula el tráfico de otras apps
 • Política de privacidad completa en fortivavpn.com/privacy

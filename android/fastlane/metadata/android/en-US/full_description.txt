@@ -23,9 +23,9 @@ PREMIUM
 Premium lifts the daily limit, so you can use as much data as you like until it ends.
 
 HOW FORTIVA WORKS
-FortivaVPN uses Android's VpnService to create a secure, encrypted tunnel between your device and our remote servers. All network traffic is encrypted with TLS, ensuring your data remains private and protected.
+FortivaVPN uses Android's VpnService to create a secure, encrypted tunnel between your device and our remote servers. All traffic through the VPN is encrypted, ensuring your data remains private and protected.
 • Creates a secure device-level VPN tunnel
-• Encrypts all data between your device and VPN servers using TLS
+• Encrypts all data between your device and VPN servers
 • Does not collect, share, or redirect user traffic for monetization
 • Does not manipulate traffic from other apps
 • Full privacy policy: fortivavpn.com/privacy

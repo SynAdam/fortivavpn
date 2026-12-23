@@ -23,9 +23,9 @@ Premium
 Premium günlük sınırı kaldırır; süresi bitene kadar istediğiniz kadar veri kullanabilirsiniz.
 
 Fortiva nasıl çalışır
-Fortiva VPN, cihazınız ile uzak sunucularımız arasında güvenli ve şifreli bir tünel oluşturmak için Android'in VpnService özelliğini kullanır. Tüm ağ trafiği TLS ile şifrelenir, böylece verileriniz gizli ve korunaklı kalır.
+Fortiva VPN, cihazınız ile uzak sunucularımız arasında güvenli ve şifreli bir tünel oluşturmak için Android'in VpnService özelliğini kullanır. VPN üzerinden geçen tüm trafik şifrelenir, böylece verileriniz gizli ve korunaklı kalır.
 • Cihaz düzeyinde güvenli bir VPN tüneli oluşturur
-• Cihazınız ile VPN sunucuları arasındaki tüm verileri TLS ile şifreler
+• Cihazınız ile VPN sunucuları arasındaki tüm verileri şifreler
 • Kullanıcı trafiğini gelir elde etmek için toplamaz, paylaşmaz ve başka bir yere yönlendirmez
 • Diğer uygulamaların trafiğine müdahale etmez
 • Gizlilik politikasının tamamı: fortivavpn.com/privacy
