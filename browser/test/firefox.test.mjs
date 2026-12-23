@@ -161,15 +161,20 @@ test('Firefox: a connect checks each proxy on its own and puts a dead one last',
   assert.equal(ff.webrtc, null);
 });
 
-test('Firefox: the registration carries the browser, system and language only with the person\'s leave', async () => {
+test('Firefox: the registration carries the browser, system and language only with the person\'s leave, and the time zone with or without it', async () => {
+  // The time zone is location data, which the manifest declares as
+  // required (README.md, "What the extension sends").
+  const place = { time_zone: new Intl.DateTimeFormat().resolvedOptions().timeZone };
   const no = await firefox({});
   await no.send({ type: 'connect' });
   assert.equal(no.registered.length, 1);
-  assert.deepEqual(Object.keys(no.registered[0]).sort(), ['app_version', 'device_id', 'platform', 'share_diagnostics']);
+  assert.deepEqual(Object.keys(no.registered[0]).sort(), ['app_version', 'device_id', 'place', 'platform', 'share_diagnostics']);
   assert.equal(no.registered[0].share_diagnostics, false);
+  assert.deepEqual(no.registered[0].place, place);
   const yes = await firefox({}, { dataCollection: ['technicalAndInteraction'] });
   await yes.send({ type: 'connect' });
   assert.equal('share_diagnostics' in yes.registered[0], false);
+  assert.deepEqual(yes.registered[0].place, place);
   assert.equal(yes.registered[0].os_version !== undefined, true);
   assert.equal(yes.registered[0].language, 'en');
   assert.match(yes.registered[0].device_model, /^(Firefox|Browser)/);

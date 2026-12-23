@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Api, ApiError, onThisComputer } from '../src/api.js';
+import { Api, ApiError, localTimeZone, onThisComputer } from '../src/api.js';
 
 // An Api whose calls are kept, and answered with data.
 function api(data = { proxies: [], quota: {} }) {
@@ -28,6 +28,51 @@ test('the call for proxies says what this version reads, and names the chosen se
     { device_id: 'made-up-id', offers: true },
     { device_id: 'made-up-id', offers: true, picked_server_id: 31 },
   ]);
+});
+
+test('the registration carries the computer\'s time zone as its place, and no place when the zone is not known', async () => {
+  const body = { device_id: 'made-up-id', share_diagnostics: false };
+  const sent = [];
+  for (const zone of ['Europe/Kyiv', '', undefined, null, 7]) {
+    const a = new Api({
+      version: '9.9.9',
+      base: 'http://127.0.0.1:1',
+      timeZone: () => zone,
+      fetchImpl: async (url, init) => {
+        sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body) });
+        return Response.json({});
+      },
+    });
+    await a.register(body);
+  }
+  assert.deepEqual(sent.map((s) => s.path), Array(5).fill('/api/v1/devices/register'));
+  const plain = { ...body, platform: 'browser', app_version: '9.9.9' };
+  assert.deepEqual(sent[0].body, { ...plain, place: { time_zone: 'Europe/Kyiv' } });
+  for (const s of sent.slice(1)) assert.deepEqual(s.body, plain);
+});
+
+test('the time zone is the one the browser reports, and empty when it reports none', () => {
+  const real = Intl.DateTimeFormat;
+  const reporting = (timeZone) => {
+    Intl.DateTimeFormat = function () {
+      return { resolvedOptions: () => ({ timeZone }) };
+    };
+  };
+  try {
+    reporting('Asia/Tehran');
+    assert.equal(localTimeZone(), 'Asia/Tehran');
+    reporting(' Europe/Kyiv ');
+    assert.equal(localTimeZone(), 'Europe/Kyiv');
+    reporting(undefined);
+    assert.equal(localTimeZone(), '');
+    Intl.DateTimeFormat = function () {
+      throw new RangeError('no time zone');
+    };
+    assert.equal(localTimeZone(), '');
+  } finally {
+    Intl.DateTimeFormat = real;
+  }
+  assert.equal(localTimeZone(), new Intl.DateTimeFormat().resolvedOptions().timeZone);
 });
 
 test('new keys of the wrong type do not cost the browser its proxies', async () => {

@@ -356,6 +356,20 @@ them.
   measured on a Mac only.
 - Choosing which devices on the network use Fortiva. Today every device
   does.
+- Sending where the router is, as the app sends its place and the browser
+  extension its time zone. The router's registration (`register` in
+  `internal/agent/agent.go`) sends none, so the backend has only the
+  address the call came from to tell the router's country. The router
+  cannot take the time zone from Go, as the desktop core does outside
+  Windows and macOS (`cmd/fortiva-core/place_other.go`): `time.Local` has
+  an IANA name only when `TZ` names one, and the start script sets no
+  `TZ`, so Go reads `/etc/localtime` and calls the zone `Local`, or finds
+  none and uses `UTC`. OpenWrt keeps the zone as a POSIX rule in
+  `/etc/TZ`, such as `<+0330>-3:30`, which names no country. The IANA name
+  is in `system.@system[0].zonename`, which LuCI sets when the person
+  picks a zone and which is `UTC` until then. The start script could read
+  it, as it reads LuCI's language, and pass it to the program. It is new
+  data from the router, so it needs a line in the privacy policy first.
 - Sending the checks of its doors, as the app on a phone does. The router
   checks the doors while it searches and keeps the results to itself, so the
   backend orders its servers by what phones on the same network report.

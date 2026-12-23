@@ -348,6 +348,17 @@ To Fortiva's backend:
 - When it registers: the browser and its major version (for example
   `Chrome 131`), the system (`Windows`, `macOS` and so on) and the
   language. Firefox sends these only with the person's leave (below).
+- When it registers: the computer's time zone as the browser names it,
+  such as `Asia/Tehran` (`place.time_zone`, `localTimeZone` in
+  `src/api.js`), and no place when the browser names none. The app sends
+  its place for the same reason (`lib/services/device_place.dart`): the
+  backend tells the country from it before the address the call came
+  from, which is another VPN's while one is on. A browser can read no cell
+  network or SIM, so the time zone is all it sends. Firefox sends it with
+  or without the leave below, because it is location data. The extension
+  registers once for each of its versions, and again when the backend no
+  longer knows it (`register` in `src/core.js`), so a time zone that
+  changes reaches the backend with the next version.
 - A Premium key or gift code, when the person types one.
 - Nothing new when the popup asks about Premium (`devices/{id}/billing`):
   the call carries only the device id and the headers every call carries.
@@ -371,6 +382,15 @@ Firefox shows a list of what an extension collects at install
 browser, its version, the system and the language at registration, and the
 session events, which Firefox sends only with the person's leave
 (`shareTechnical` in `src/background.js`).
+
+The time zone is under `locationInfo`. Mozilla's examples for it start
+with "region", and the time zone is sent to tell the backend the country,
+which is also why `locationInfo` was declared: the backend keeps the
+country it reads from the address at registration. Mozilla's examples for
+`technicalAndInteraction` are "device and browser info, extension usage
+and settings data, crash and error reports". The categories were read on
+<https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/>
+on 2026-12-22.
 
 The extension needs Firefox 140 or later, or Firefox for Android 142 or
 later. Mozilla's add-on policies make an extension that installs on an
@@ -541,7 +561,8 @@ do (above):
   and for the privacy policy and both store listings to say that the
   extension sends them.
 - A switch for the person to stop the reports, as the app's Settings has.
-  Firefox asks at install (technical data); Chrome does not ask.
+  Firefox asks at install (technical data); Chrome does not ask. The app's
+  switch also stops its place, so this one would stop the time zone too.
 - Reporting connects that fail, and how the checks of its proxies went. The
   backend reads `/devices/{id}/events` as a phone's, and a failure there is
   one of the server it names (see "Session events").

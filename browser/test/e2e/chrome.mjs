@@ -309,6 +309,9 @@ if (rtc.levelOfControl === 'controlled_by_this_extension') fail(`WebRTC stayed s
 // The backend did not turn the session events on, so none were sent.
 if (calls.some((u) => u.endsWith('/events'))) fail(`the extension sent events: ${calls}`);
 if (registers[0]?.platform !== 'browser' || !/^Chrome \d+/.test(registers[0]?.device_model || '')) fail(`registered as ${JSON.stringify(registers[0])}`);
+// The registration carries the computer's time zone, as the browser names it.
+const zone = await worker.evaluate(() => new Intl.DateTimeFormat().resolvedOptions().timeZone);
+if (!zone || JSON.stringify(registers[0]?.place) !== JSON.stringify({ time_zone: zone })) fail(`registered the place ${JSON.stringify(registers[0]?.place)} in the zone ${zone}`);
 
 // Every proxy fails its check: not connected, and the button stops the tries.
 backend.proxies = () => [{ server_id: 1, host: 'localhost', port: bad.port, label: 'Broken server', username: 'fortiva', password: PASSWORD }];

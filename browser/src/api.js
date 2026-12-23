@@ -17,6 +17,17 @@ export function onThisComputer(value) {
 // The app gives one call 10 seconds (ApiConfig.timeout).
 const TIMEOUT_MS = 10000;
 
+// localTimeZone is this computer's time zone as the browser names it, such
+// as "Asia/Tehran", or '' when it names none.
+export function localTimeZone() {
+  try {
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === 'string' ? zone.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 // ApiError is an answer from the backend that was not a success, or a call
 // that got no answer (status 0). reason is the backend's detail.reason when
 // it sent one, as the payment calls do ({"detail": {"reason": "expired"}}).
@@ -29,12 +40,13 @@ export class ApiError extends Error {
 }
 
 export class Api {
-  // fetchImpl and base are for tests.
-  constructor({ version, fetchImpl = globalThis.fetch.bind(globalThis), base = API_BASE, timeoutMs = TIMEOUT_MS }) {
+  // fetchImpl, base and timeZone are for tests.
+  constructor({ version, fetchImpl = globalThis.fetch.bind(globalThis), base = API_BASE, timeoutMs = TIMEOUT_MS, timeZone = localTimeZone }) {
     this.version = version;
     this.fetch = fetchImpl;
     this.base = base;
     this.timeoutMs = timeoutMs;
+    this.timeZone = timeZone;
   }
 
   post(path, body) {
@@ -85,8 +97,20 @@ export class Api {
     return data;
   }
 
+  // register carries where the computer is, as the app's register carries
+  // the phone's place: here the time zone alone, because a browser can read
+  // no cell network or SIM. The backend places the browser by it before the
+  // address the call came from, which is another VPN's while one is on.
+  // It is location data, so Firefox sends it with or without the leave for
+  // technical data (README.md, "What the extension sends").
   register(body) {
-    return this.post('/api/v1/devices/register', { ...body, platform: 'browser', app_version: this.version });
+    const zone = this.timeZone();
+    return this.post('/api/v1/devices/register', {
+      ...body,
+      platform: 'browser',
+      app_version: this.version,
+      ...(typeof zone === 'string' && zone !== '' && { place: { time_zone: zone } }),
+    });
   }
 
   // The proxies this browser may use, its credentials and its allowance.
