@@ -66,6 +66,27 @@ class FiveDoors {
   /// In the order the backend lists them on a carrier where the direct
   /// doors work.
   List<Server> get all => [direct, second, ipv6, cdnWs, cdnUpgrade];
+
+  static const _grpc =
+      'type=grpc&security=reality&sni=www.samsung.com&pbk=KEYKEYKEYKEY'
+      '&fp=chrome&serviceName=g#Fortiva%20DE%20Nuremberg';
+
+  /// The gRPC REALITY doors a server has beside those since 2026-10, at the
+  /// same two IPv4 addresses.
+  Server get grpc => _door('grpc-reality', 'vless://u@$v4:9443?$_grpc');
+  Server get grpcSecond => _door('grpc-reality-b', 'vless://u@$b:9443?$_grpc');
+
+  /// The doors as the backend lists them where the Cloudflare door is the
+  /// server's first door.
+  List<Server> get eight => [
+    cdnWs,
+    direct,
+    second,
+    ipv6,
+    grpc,
+    grpcSecond,
+    cdnUpgrade,
+  ];
 }
 
 final ten = FiveDoors(
@@ -355,6 +376,139 @@ void main() {
     });
   });
 
+  // On a network where a Cloudflare door got no rate in the throughput
+  // sample (PathMemory.cdnWeak). In Russia the core moved sessions from
+  // REALITY doors onto Cloudflare doors that answered its probes and then
+  // carried almost nothing (clients #590).
+  group('Cloudflare doors on a network where one carried nothing', () {
+    final fleet = [...ten.eight, ...eleven.eight];
+
+    test('are the Cloudflare doors, read from the link', () {
+      expect(StandbyDoors.behindCloudflare(ten.cdnWs), isTrue);
+      expect(StandbyDoors.behindCloudflare(ten.cdnUpgrade), isTrue);
+      expect(StandbyDoors.behindCloudflare(ten.direct), isFalse);
+      expect(StandbyDoors.behindCloudflare(ten.grpc), isFalse);
+      // A shared link is never one of our Cloudflare doors.
+      final sharedTls = Server(
+        id: 'shared-tls',
+        name: 'friend',
+        country: '',
+        city: '',
+        connectionUri: 'vless://u@192.0.2.40:443?type=ws&security=tls#x',
+        flagEmoji: '🌍',
+      );
+      expect(StandbyDoors.behindCloudflare(sharedTls), isFalse);
+    });
+
+    test('without the mark, two of the four slots are Cloudflare doors', () {
+      // The order the core got until now, and still gets elsewhere.
+      expect(keys(StandbyDoors.pick(ten.direct, fleet)), [
+        ten.second.pathKey,
+        ten.cdnWs.pathKey,
+        ten.ipv6.pathKey,
+        eleven.cdnWs.pathKey,
+      ]);
+    });
+
+    test('with it, they go after the other doors on the dialled server and '
+        'among the rest', () {
+      expect(keys(StandbyDoors.pick(ten.direct, fleet, cdnLast: true)), [
+        ten.second.pathKey,
+        ten.ipv6.pathKey,
+        ten.grpc.pathKey,
+        eleven.direct.pathKey,
+      ]);
+    });
+
+    test('they still take the slots nothing else would', () {
+      // On some networks they are the only doors that carry.
+      expect(keys(StandbyDoors.pick(ten.direct, ten.all, cdnLast: true)), [
+        ten.second.pathKey,
+        ten.ipv6.pathKey,
+        ten.cdnWs.pathKey,
+        ten.cdnUpgrade.pathKey,
+      ]);
+      expect(
+        keys(
+          StandbyDoors.pick(ten.direct, [
+            ten.direct,
+            ten.cdnWs,
+            eleven.cdnWs,
+            eleven.direct,
+          ], cdnLast: true),
+        ),
+        [ten.cdnWs.pathKey, eleven.direct.pathKey, eleven.cdnWs.pathKey],
+      );
+    });
+
+    test('they still go before the doors the tap found closed', () {
+      // The tap found every other REALITY door closed and dialled the one
+      // that was open. If that door is blocked later in the session, the
+      // core needs an open door to move to, not three closed ones.
+      final closed = {
+        for (final d in fleet)
+          if (!StandbyDoors.behindCloudflare(d) &&
+              d.pathKey != ten.direct.pathKey)
+            d.pathKey,
+      };
+      expect(
+        keys(
+          StandbyDoors.pick(ten.direct, fleet, closed: closed, cdnLast: true),
+        ),
+        [
+          ten.cdnWs.pathKey,
+          ten.cdnUpgrade.pathKey,
+          ten.second.pathKey,
+          eleven.cdnWs.pathKey,
+        ],
+      );
+      // Among the doors found closed, Cloudflare doors go last.
+      expect(
+        keys(
+          StandbyDoors.pick(
+            ten.direct,
+            ten.eight,
+            closed: keys([
+              ten.second,
+              ten.ipv6,
+              ten.grpc,
+              ten.grpcSecond,
+              ten.cdnWs,
+            ]).toSet(),
+            cdnLast: true,
+          ),
+        ),
+        [
+          ten.cdnUpgrade.pathKey,
+          ten.second.pathKey,
+          ten.ipv6.pathKey,
+          ten.grpc.pathKey,
+        ],
+      );
+    });
+
+    test('a dial of a Cloudflare door keeps the usual order', () {
+      // The tunnel is on a Cloudflare door already. Where they are the
+      // only doors that carry, its spares must hold one.
+      for (final closed in [
+        const <String>{},
+        {
+          for (final d in fleet)
+            if (!StandbyDoors.behindCloudflare(d)) d.pathKey,
+        },
+      ]) {
+        final usual = StandbyDoors.pick(ten.cdnWs, fleet, closed: closed);
+        expect(usual.any(StandbyDoors.behindCloudflare), isTrue);
+        expect(
+          keys(
+            StandbyDoors.pick(ten.cdnWs, fleet, closed: closed, cdnLast: true),
+          ),
+          keys(usual),
+        );
+      }
+    });
+  });
+
   group('the remote config flag', () {
     test('is off when the backend does not send it', () {
       expect(FeatureFlags.fromJson(const {}).standbyDoors, isFalse);
@@ -454,6 +608,27 @@ void main() {
         ten.second.pathKey,
         ten.ipv6.pathKey,
         ten.cdnWs.pathKey,
+        eleven.direct.pathKey,
+      ]);
+    });
+
+    test('on a network where a Cloudflare door carried nothing, the doors '
+        'its checks found closed still stand by last', () async {
+      // As below: the checklist found [ten]'s direct doors closed and its
+      // first Cloudflare door open. The mark changes nothing here, so a
+      // failed sample on a network where only Cloudflare doors carry does
+      // not leave the core three closed doors and no open one.
+      await PathMemory().markCdnWeak('mobile:Irancell');
+      final vpn = _FakeVpn();
+      final f = flow(vpn, {ten.cdnWs.pathKey: 150}, route: () async => true);
+
+      await f.connect([...ten.all, ...eleven.all]);
+
+      expect(vpn.dialled, [ten.cdnWs.pathKey]);
+      expect(vpn.standbySent.single, [
+        ten.cdnUpgrade.pathKey,
+        ten.direct.pathKey,
+        ten.second.pathKey,
         eleven.direct.pathKey,
       ]);
     });

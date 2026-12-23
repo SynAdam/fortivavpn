@@ -2091,16 +2091,21 @@ class VpnService extends ChangeNotifier {
     _followDoor(facts);
     // The download's one connection goes through the door the core is on
     // now, and stays on it when the core moves.
-    final door = activeDoor?.pathKey;
+    final onDoor = activeDoor;
+    final door = onDoor?.pathKey;
 
     final metered = facts['metered'] == true;
-    final kbps = await _measureThroughput(
+    final (:kbps, :tells) = await _measureThroughput(
       metered ? throughputBytesMetered : throughputBytes,
     );
     // The download can take ten seconds, and a tunnel that went down in
     // the middle of it must not send a beat saying it is still up. The
     // bytes read above stay carried for the next beat.
-    if (kbps == null || !isConnected) return;
+    if (!isConnected) return;
+    if (onDoor != null && tells && !onPsiphon) {
+      _tellSampled(onDoor, carried: kbps != null);
+    }
+    if (kbps == null) return;
     // Not when a read meanwhile found the core on another door: what that
     // door carried is counted from then on.
     if (activeDoor?.pathKey == door) _countDoor(sampled: true);
@@ -2122,13 +2127,34 @@ class VpnService extends ChangeNotifier {
     );
   }
 
+  /// Told when the throughput sample ran through one of this device's own
+  /// doors, with the door and whether the sample got a rate through it.
+  /// Not when the sample page itself refused, or on a platform with no
+  /// sampler: neither says anything about the door. Set by ConnectFlow,
+  /// which keeps per network whether a Cloudflare door carried nothing
+  /// (PathMemory.markCdnWeak).
+  void Function(Server door, {required bool carried})? onDoorSampled;
+
+  void _tellSampled(Server door, {required bool carried}) {
+    // Never a shared or community link, nor the backup network.
+    if (!door.isDedicated || door.door == null) return;
+    try {
+      onDoorSampled?.call(door, carried: carried);
+    } catch (e) {
+      debugPrint('VpnService: sample listener failed: $e');
+    }
+  }
+
   /// Kilobits per second through the tunnel, or null when the platform
-  /// could not measure it.
+  /// could not measure it. [tells] is whether the reading says something
+  /// about the tunnel: false when the sample page answered with another
+  /// status than 200 (StallWatch.downloadPassed reads it the same way), or
+  /// the platform has no sampler.
   ///
   /// The platform does the download, because on Android this app is
   /// excluded from its own tunnel and a request from here would time the
   /// bare carrier and call it the tunnel's speed.
-  Future<int?> _measureThroughput(int bytes) async {
+  Future<({int? kbps, bool tells})> _measureThroughput(int bytes) async {
     try {
       final raw = await _methodChannel
           .invokeMethod<Map<Object?, Object?>>('throughputSample', {
@@ -2138,17 +2164,21 @@ class VpnService extends ChangeNotifier {
           // The connection and the answer before the bytes have their
           // own limits (MainActivity.throughputSample).
           .timeout(throughputCap * 2 + const Duration(seconds: 5));
-      if (raw == null) return null;
+      if (raw == null) return (kbps: null, tells: true);
+      final status = (raw['status'] as num?)?.toInt();
+      final tells = status == null || status == 200;
       // Since the headers arrived, so the rate is the tunnel's, without the
       // connection's setup (MainActivity.throughputSample).
       final read = (raw['bytes'] as num?)?.toInt() ?? 0;
       final ms = (raw['ms'] as num?)?.toInt() ?? 0;
-      if (read <= 0 || ms <= 0) return null;
-      return (read * 8) ~/ ms;
+      if (read <= 0 || ms <= 0) return (kbps: null, tells: tells);
+      return (kbps: (read * 8) ~/ ms, tells: tells);
     } on MissingPluginException {
-      return null; // a platform with no sampler
+      return (kbps: null, tells: false); // a platform with no sampler
+    } on TimeoutException {
+      return (kbps: null, tells: true);
     } catch (_) {
-      return null;
+      return (kbps: null, tells: false);
     }
   }
 

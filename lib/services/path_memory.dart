@@ -47,6 +47,12 @@ class PathMemory {
   /// doors are closed on that network, keeps its fast path.
   static const busySkipEvery = Duration(hours: 24);
 
+  /// How long after a Cloudflare door failed the throughput sample on a
+  /// network ([markCdnWeak]) its Cloudflare doors stand by last there
+  /// ([cdnWeak]), unless one passes the sample before that. As long as a
+  /// remembered door is trusted: what a network taught is kept a day.
+  static const cdnWeakFor = fresh;
+
   /// The networks kept. With a key per Wi-Fi network (NetworkKeys) a phone
   /// can meet many; the ones it met least lately go first.
   static const maxNetworks = 40;
@@ -291,6 +297,45 @@ class PathMemory {
     return !ago.isNegative && ago < busySkipEvery;
   }
 
+  /// Record that the throughput sample through a Cloudflare door on
+  /// [network] got no rate just now (ConnectFlow). Its Cloudflare doors
+  /// then stand by last there for [cdnWeakFor] (StandbyDoors.pick). In
+  /// Russia these doors pass the checks and the core's probes, and most
+  /// tunnels on them carry almost nothing; in Iran they carry about as well
+  /// as REALITY doors (clients #590). So it is kept per network, never per
+  /// country.
+  Future<void> markCdnWeak(String network) async {
+    final all = await _load();
+    final entry = Map<String, dynamic>.from(all[network] ?? const {});
+    entry['cdn_weak_at'] = _now().toUtc().toIso8601String();
+    all[network] = entry;
+    if (!NetworkKeys.mayKeep(network)) return;
+    await _store(all);
+  }
+
+  /// Record that the throughput sample through a Cloudflare door on
+  /// [network] got a rate: the record [markCdnWeak] wrote goes.
+  Future<void> markCdnCarried(String network) async {
+    final all = await _load();
+    final entry = all[network];
+    if (entry == null || !entry.containsKey('cdn_weak_at')) return;
+    all[network] = Map<String, dynamic>.from(entry)..remove('cdn_weak_at');
+    if (!NetworkKeys.mayKeep(network)) return;
+    await _store(all);
+  }
+
+  /// Whether a Cloudflare door failed the throughput sample on [network]
+  /// less than [cdnWeakFor] ago, with no pass since ([markCdnWeak]). A
+  /// record from the future, after the phone's clock went back, does not
+  /// count, as in [busySkippedLately].
+  Future<bool> cdnWeak(String network) async {
+    final raw = (await _load())[network]?['cdn_weak_at'];
+    final at = DateTime.tryParse(raw?.toString() ?? '');
+    if (at == null) return false;
+    final ago = _now().difference(at);
+    return !ago.isNegative && ago < cdnWeakFor;
+  }
+
   /// Record that a check on [network] found each of [pathKeys] closed.
   ///
   /// For shared links. Unlike [markFailed] this never makes a link
@@ -459,6 +504,7 @@ class PathMemory {
     }
 
     see(entry['at']);
+    see(entry['cdn_weak_at']);
     for (final part in ['swept', 'shared']) {
       final m = entry[part];
       if (m is Map) see(m['at']);

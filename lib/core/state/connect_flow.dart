@@ -260,6 +260,7 @@ class ConnectFlow extends ChangeNotifier {
     _finder.addListener(notifyListeners);
     _vpn.addListener(_followCore);
     _vpn.addListener(_rememberCarried);
+    _vpn.onDoorSampled = _doorSampled;
   }
 
   static final _channel = TunnelChannels.method;
@@ -311,6 +312,12 @@ class ConnectFlow extends ChangeNotifier {
   /// Whether the standby doors of this connect may include doors dialled
   /// at an IPv6 address. Read once per connect, see [Ipv6Reach].
   bool _standbyIpv6 = true;
+
+  /// Whether the standby doors of this connect hold Cloudflare doors last,
+  /// because one failed the throughput sample on this network lately
+  /// (PathMemory.cdnWeak, StandbyDoors.pick). Read once per connect, with
+  /// [_standbyIpv6].
+  bool _standbyCdnLast = false;
   final PathMemory _memory;
   final Ipv6Reach _ipv6;
   final PathFinder _finder;
@@ -2134,6 +2141,7 @@ class ConnectFlow extends ChangeNotifier {
     _standbyPool = const [];
     _poolPreferred = null;
     _standbyIpv6 = true;
+    _standbyCdnLast = false;
     _onDoor = null;
     _dropHeld();
     _onSwitchedServer = onSwitchedServer;
@@ -2316,6 +2324,7 @@ class ConnectFlow extends ChangeNotifier {
     _poolPreferred = preferred;
     // A platform read, or one from storage: no network call.
     _standbyIpv6 = await _ipv6.usable(network);
+    _standbyCdnLast = await _memory.cdnWeak(network);
     if (_halted(run)) return;
     // The first stage of the search: this device's own servers, from the
     // fast path on (clients #342).
@@ -3746,6 +3755,7 @@ class ConnectFlow extends ChangeNotifier {
     _standbyPool = ordered;
     _poolPreferred = preferred;
     _standbyIpv6 = await _ipv6.usable(network);
+    _standbyCdnLast = await _memory.cdnWeak(network);
     if (_halted(run, open)) return null;
     _set(ConnectStage.connecting, open);
     if (await _attempt(open, run)) {
@@ -4694,6 +4704,36 @@ class ConnectFlow extends ChangeNotifier {
     }
   }
 
+  /// What the throughput sample found through [door], one of our doors
+  /// (VpnService.onDoorSampled). For a Cloudflare door the network keeps
+  /// it: no rate puts its Cloudflare doors last in the standby doors of
+  /// the next connects there (PathMemory.markCdnWeak, StandbyDoors.pick),
+  /// and a rate ends that. Per network, because in Russia these doors
+  /// mostly carry nothing and in Iran they work (clients #590).
+  void _doorSampled(Server door, {required bool carried}) {
+    if (!StandbyDoors.behindCloudflare(door)) return;
+    unawaited(_markCdn(door, carried: carried));
+  }
+
+  Future<void> _markCdn(Server door, {required bool carried}) async {
+    try {
+      final network = await _networkKey();
+      // With no network the sample says nothing about the door.
+      if (network == 'none') return;
+      if (carried) {
+        await _memory.markCdnCarried(network);
+        return;
+      }
+      await _memory.markCdnWeak(network);
+      debugPrint(
+        'ConnectFlow: ${door.door} of server ${door.serverId} got no rate, '
+        'Cloudflare doors stand by last on this network',
+      );
+    } catch (e) {
+      debugPrint('ConnectFlow: could not record the sample: $e');
+    }
+  }
+
   /// One tunnel attempt through [path]: true once traffic is verified.
   ///
   /// Dials nothing for a stale run. The callers check too, but a check
@@ -4749,6 +4789,7 @@ class ConnectFlow extends ChangeNotifier {
                   _standbyPool,
                   ipv6: _standbyIpv6,
                   closed: _closedHere(run),
+                  cdnLast: _standbyCdnLast,
                 ),
             source: source,
           )
@@ -4978,6 +5019,7 @@ class ConnectFlow extends ChangeNotifier {
     _finder.removeListener(notifyListeners);
     _vpn.removeListener(_followCore);
     _vpn.removeListener(_rememberCarried);
+    if (_vpn.onDoorSampled == _doorSampled) _vpn.onDoorSampled = null;
     super.dispose();
   }
 

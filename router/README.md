@@ -410,6 +410,15 @@ them.
   made, and stops dialling at the second such dial. The agent notes the
   door as failed when the engine reports `adapter`, and goes on to the
   next door (`connect` in `internal/agent/agent.go`).
+- Holding the Cloudflare doors last among the standby doors on a network
+  where one of them carried nothing, as the app does (`cdnLast` in
+  `StandbyDoors.pick`, `lib/utils/standby_doors.dart`). The app learns it
+  from its throughput sample 30 seconds after a connect: when the sample
+  through a Cloudflare door gets no rate, that network's Cloudflare doors
+  go last for 24 hours, or until one passes (`PathMemory.cdnWeak`). The
+  router takes no throughput sample, and its standby doors are the doors
+  after the one it connects through, in the backend's order (`Held` in
+  `internal/agent/doors.go`).
 
 ## What the router cannot do that phones do
 

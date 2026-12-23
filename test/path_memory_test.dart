@@ -475,6 +475,94 @@ void main() {
     );
   });
 
+  // A Cloudflare door that got no rate in the throughput sample on a
+  // network puts that network's Cloudflare doors last in the standby doors
+  // (StandbyDoors.pick, clients #590). In Russia they mostly carry nothing,
+  // in Iran they work, so it is the network's own result that counts.
+  group('a Cloudflare door that carried nothing', () {
+    const a = 'hel.example|tcp-reality';
+    const b = 'fsn.example|tcp-reality';
+
+    test('is written per network, and counts for a day', () async {
+      final m = memory();
+      expect(await m.cdnWeak('mobile:MTS'), isFalse);
+      await m.markCdnWeak('mobile:MTS');
+      expect(await m.cdnWeak('mobile:MTS'), isTrue);
+      expect(await m.cdnWeak('mobile:Irancell'), isFalse);
+      expect(await m.cdnWeak('wifi'), isFalse);
+      now = now.add(const Duration(hours: 23));
+      expect(await m.cdnWeak('mobile:MTS'), isTrue);
+      now = now.add(const Duration(hours: 2));
+      expect(await m.cdnWeak('mobile:MTS'), isFalse);
+    });
+
+    test('a later failure starts the day again', () async {
+      final m = memory();
+      await m.markCdnWeak('wifi');
+      now = now.add(const Duration(hours: 20));
+      await m.markCdnWeak('wifi');
+      now = now.add(const Duration(hours: 5));
+      expect(await m.cdnWeak('wifi'), isTrue);
+    });
+
+    test('ends when a Cloudflare door passes the sample there', () async {
+      final m = memory();
+      await m.markCdnWeak('mobile:MTS');
+      await m.markCdnWeak('wifi');
+      await m.markCdnCarried('mobile:MTS');
+      expect(await m.cdnWeak('mobile:MTS'), isFalse);
+      expect(await m.cdnWeak('wifi'), isTrue);
+    });
+
+    test('a pass where nothing was written writes nothing', () async {
+      final m = memory();
+      await m.markCdnCarried('wifi');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(PathMemory.storageKey), isNull);
+    });
+
+    test('leaves the remembered door and its failures alone', () async {
+      final m = memory();
+      await m.remember('wifi', a);
+      await m.markFailed('wifi', b);
+      await m.markCdnWeak('wifi');
+      await m.markCdnCarried('wifi');
+      expect(await m.recall('wifi'), a);
+      expect(await m.failedToday('wifi'), {b});
+    });
+
+    test('is kept by every write that follows', () async {
+      final m = memory();
+      await m.markCdnWeak('wifi');
+      await m.remember('wifi', b);
+      await m.markFailed('wifi', a);
+      await m.forget('wifi', b);
+      await m.markClosed('wifi', [a]);
+      await m.markSwept('wifi', [b]);
+      await m.prefer('wifi', a);
+      await m.rememberShared('wifi', 'lid:x|');
+      await m.markBusySkipped('wifi');
+      expect(await m.cdnWeak('wifi'), isTrue);
+    });
+
+    test(
+      'one from the future, after the clock went back, does not count',
+      () async {
+        final m = memory();
+        await m.markCdnWeak('wifi');
+        now = now.subtract(const Duration(hours: 2));
+        expect(await m.cdnWeak('wifi'), isFalse);
+      },
+    );
+
+    test('goes with the rest of the memory', () async {
+      final m = memory();
+      await m.markCdnWeak('wifi');
+      await m.clear();
+      expect(await m.cdnWeak('wifi'), isFalse);
+    });
+  });
+
   test('garbage in storage reads as no memory', () async {
     SharedPreferences.setMockInitialValues({
       PathMemory.storageKey: '{not json',

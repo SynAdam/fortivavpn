@@ -80,6 +80,17 @@ class StandbyDoors {
   /// still better than an empty slot: a check can fail on a door the
   /// tunnel would carry, and the core measures its spares itself.
   ///
+  /// When [cdnLast] is true, a Cloudflare door ([behindCloudflare]) failed
+  /// the throughput sample on this network lately (PathMemory.cdnWeak).
+  /// Cloudflare doors then go after the other doors, on the dialled server
+  /// and among the rest. In Russia they pass the core's probes on a path
+  /// that carries almost nothing, and the core moved sessions from REALITY
+  /// doors onto them (clients #590). What this tap saw still comes first:
+  /// an open Cloudflare door goes before the doors the tap found closed,
+  /// and none of this applies when [dialled] is a Cloudflare door. On some
+  /// networks they are the only doors that carry. After one sample with no
+  /// rate there, the core must still have an open door to move to.
+  ///
   /// Empty when the feature is off, on a platform whose core has no group
   /// ([TunnelCore.sameAsAndroid]), or when [dialled] is a shared or
   /// community link: those are not ours, and our doors are not a fallback
@@ -90,6 +101,7 @@ class StandbyDoors {
     bool? android,
     bool ipv6 = true,
     Set<String> closed = const {},
+    bool cdnLast = false,
   }) {
     // The desktop core, and the iOS extension that runs it, hold a door
     // group as Android's does: the same autoselect outbound, built from the
@@ -107,9 +119,14 @@ class StandbyDoors {
       (path.sameServerAs(dialled) ? own : rest).add(path);
     }
     final ownSlots = rest.isEmpty ? max : max - 1;
+    // A tunnel dialled through a Cloudflare door is on one already: the
+    // tap found it open, or the network remembers it.
+    final weak = cdnLast && !behindCloudflare(dialled);
+    List<Server> inOrder(List<Server> doors) =>
+        _closedLast(_cdnLast(doors, weak), closed);
     return [
-      ..._closedLast(_ownInOrder(dialled, own), closed).take(ownSlots),
-      ..._closedLast(rest, closed),
+      ...inOrder(_ownInOrder(dialled, own)).take(ownSlots),
+      ...inOrder(rest),
     ].take(max).toList();
   }
 
@@ -123,6 +140,27 @@ class StandbyDoors {
         if (closed.contains(d.pathKey)) d,
     ];
   }
+
+  /// [doors] in their order, with the Cloudflare doors moved after the
+  /// rest when [cdnLast] is true.
+  static List<Server> _cdnLast(List<Server> doors, bool cdnLast) {
+    if (!cdnLast) return doors;
+    return [
+      for (final d in doors)
+        if (!behindCloudflare(d)) d,
+      for (final d in doors)
+        if (behindCloudflare(d)) d,
+    ];
+  }
+
+  /// Whether [door] is one of this device's own doors behind Cloudflare,
+  /// such as `ws-tls` and `httpupgrade-tls`: the doors whose links use
+  /// plain TLS, the kind ConnectTrace.kindOf calls "cdn". Read from the
+  /// link, not the door id. Never a shared or community link.
+  static bool behindCloudflare(Server door) =>
+      door.isDedicated &&
+      door.door != null &&
+      VlessLink.security(door.connectionUri) == 'tls';
 
   /// The shared links to hold next to [dialled], a shared link the connect
   /// flow fell back on: the first [count] of [spares] that are not
