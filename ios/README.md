@@ -163,9 +163,24 @@ expected.
 ## Tests
 
 ```bash
+flutter build ios --config-only --debug --simulator
 xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
-  -destination 'platform=iOS Simulator,name=<a simulator of yours>'
+  -destination 'platform=iOS Simulator,name=<a simulator of yours>' \
+  -parallel-testing-enabled NO
 ```
+
+Pass `-parallel-testing-enabled NO`. Without it xcodebuild runs the tests on
+up to four clones of the simulator at once, each one a whole booted iPhone. On
+2026-12-23 that took about 15 GB of memory on a Mac. Do not pass
+`IPHONEOS_DEPLOYMENT_TARGET`: the project targets iOS 17.0 and the app uses
+iOS 16 APIs, so a lower value breaks the build.
+
+Flutter 3.47.9 gives the plugins through Swift Package Manager, and the first
+command rewrites `ios/Podfile.lock`, `ios/Flutter/AppFrameworkInfo.plist`,
+`ios/Runner.xcodeproj/project.pbxproj` and the Runner scheme for it. The
+committed project still uses CocoaPods for the plugins, so the tests need that
+rewrite. Do not commit those four files with a change of your own: restore
+them with `git checkout` when the tests are done.
 
 `RunnerTests` holds the XCTests of design section 3.3: the connect payload
 and the core request built from it, the tunnel interface's settings, the
