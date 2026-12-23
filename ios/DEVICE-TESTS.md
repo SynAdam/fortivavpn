@@ -173,11 +173,13 @@ iOS posted (clients issue #608).
 
 The tunnel writes `network changed N` for a path that did that work.
 `collect` names what changed after the number: `first` (no path at the
-start), `status`, `interfaces`, `addresses` (the phone's own addresses,
-never written anywhere), `ipv4`, `ipv6`, `dns`, `expensive`,
+start), `status`, `interfaces`, `addresses` (the phone's own addresses
+changed; the addresses are never written anywhere), `ipv4`, `ipv6`, `dns`, `expensive`,
 `constrained`, and `back` after a loss of the network. It writes
 `network unchanged N times` for the paths it only counted, at most once a
-minute, so the paths of the last minute may not be written yet.
+minute, so the paths of the last minute may not be written yet. Both lines
+are only in the phone's own log, which `collect` reads. The lines the
+diagnostics send say only `network changed: <type>`.
 
 Run it on a mobile network that has no IPv4: on such a network the
 tunnel's lines show `ipv6-only network` after `start`.

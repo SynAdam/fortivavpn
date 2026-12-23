@@ -437,14 +437,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             // The phone's uptime, not its clock, so setting the clock back
             // does not hold the line back.
             let uptimeMs = Int64(ProcessInfo.processInfo.systemUptime * 1000)
+            // Only in the phone's own log: the lines (note) go out with the
+            // diagnostics, and a count of the same network says the phone's
+            // own addresses did not change.
             if let count = pathWork.repeatsToNote(nowMs: uptimeMs) {
-                note("network unchanged \(count) times")
                 os_log("network unchanged %{public}ld times", log: log, type: .default, count)
             }
         case .work(let words):
             _ = applyNat64(newPath)
             _ = core.call("networkChanged", nil)
-            note("network changed: \(PhysicalPath.networkName(newPath)) (\(words.joined(separator: ", ")))")
+            // The lines (note) go out with the diagnostics, so they name only
+            // the network's type. What changed, "addresses" among it, comes
+            // from the phone's own addresses and stays in the phone's own
+            // log, as a number (PathKey.bits).
+            note("network changed: \(PhysicalPath.networkName(newPath))")
             os_log("network changed %{public}ld", log: log, type: .default, PathKey.bits(words))
         }
     }

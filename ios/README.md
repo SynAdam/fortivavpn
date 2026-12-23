@@ -280,7 +280,11 @@ status stays `disconnected`, and the app shows its error bar.
   again only while the last reading found none and guessed it. Paths that
   are not usable, and paths while the tunnel is down, do nothing. The
   addresses are compared in memory and never logged or saved (`PathKey`
-  and `PathWork` in `Shared/PathFacts.swift`, clients issue #608).
+  and `PathWork` in `Shared/PathFacts.swift`, clients issue #608). The
+  extension's lines, which the diagnostics send, say only `network
+  changed: <type>`. What changed, and the count of paths only counted,
+  go only to the phone's own log (`os_log`), because "addresses" and a
+  count of the same network come from the phone's own addresses.
 - **DNS settings.** The core reads a resolver only as an IPv4 address
   without a leading zero in any part. The DNS screen takes no other, and
   the app and the extension leave out any other that an older build saved
