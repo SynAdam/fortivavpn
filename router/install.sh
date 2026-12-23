@@ -56,6 +56,10 @@ free_kb=$(df -k /overlay 2>/dev/null | awk 'NR==2 {print $4}')
 [ -n "$free_kb" ] || free_kb=$(df -k / | awk 'NR==2 {print $4}')
 [ "$free_kb" -ge 16384 ] || die "Fortiva needs 16 MB of free storage; this router has $((free_kb / 1024)) MB"
 
+# Before anything is installed: going on agrees to the Terms, as the apps
+# say on their first run. In English, as the rest of the router's text is.
+say "By continuing you agree to the Terms: https://fortivavpn.com/terms"
+
 # --- what the system must have ------------------------------------------------
 need=""
 [ -e /dev/net/tun ] || grep -q '^tun ' /proc/modules 2>/dev/null || need="$need kmod-tun"

@@ -1,13 +1,14 @@
 // The popup: the shield that connects, what the extension is doing, the
-// location, the allowance, a Premium code, the website that sells one, and
-// the language. Everything it shows comes from the background (core.js
-// snapshot), and every number from the backend.
+// location, the allowance, a Premium code, the website that sells one, the
+// language, and the Terms line under the shield until it is first pressed.
+// Everything it shows comes from the background (core.js snapshot), and
+// every number from the backend.
 
 import { onThisComputer } from './api.js';
 import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from './i18n.js';
 import {
   SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, labelParts, leftShare,
-  placeName, sitePage, unlimitedLine,
+  placeName, sitePage, termsLine, unlimitedLine,
 } from './view.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
@@ -36,6 +37,11 @@ let loading = true;
 // The face drawn last: the success moment plays for a connect the person
 // watched land, never for a popup opened already connected.
 let shownFace = null;
+// Whether the Terms line shows under the shield: until the shield is first
+// pressed, which storage keeps (shieldPressed; installed in core.js). False
+// until storage was read, so the line never flashes for someone who
+// pressed it.
+let termsDue = false;
 
 function send(type, extra = {}) {
   return Promise.resolve()
@@ -205,6 +211,7 @@ function render(snap) {
   message.hidden = !text;
   message.dataset.tone = face === 'waiting' ? 'warning' : face === 'failed' || face === 'spent' ? 'error' : '';
 
+  renderTerms();
   renderPlaces(snap, face);
   renderQuota(snap.quota, snap.billing);
   renderBuy(snap.billing);
@@ -276,6 +283,18 @@ function renderQuota(q, billing) {
   reset.textContent = resetText(q.resets_at, lang);
   bar.hidden = !(q.limit_bytes > 0);
   $('barFill').style.width = `${leftShare(q)}%`;
+}
+
+// "By continuing you agree to the Terms" under the shield, with the linked
+// words opening the website's Terms in the popup's language, as the app's
+// first run says it.
+function renderTerms() {
+  $('terms').hidden = !termsDue;
+  const { before, link, after } = termsLine(lang);
+  $('termsBefore').textContent = before;
+  $('termsLink').textContent = link;
+  $('termsLink').href = sitePage('/terms', lang);
+  $('termsAfter').textContent = after;
 }
 
 // "Buy on the website" in the code sheet, with its hint, while the
@@ -365,6 +384,10 @@ $('power').addEventListener('click', async (ev) => {
   // click of a double click (detail 2) is left out.
   if (ev.detail > 1) return;
   const connect = clickConnects(last);
+  if (termsDue) {
+    termsDue = false;
+    ext.storage.local.set({ shieldPressed: true }).catch(() => {});
+  }
   const mine = ++clicks;
   render({ ...last, status: connect ? 'connecting' : 'off', wanted: connect, error: '', location: '' });
   pending++;
@@ -521,11 +544,10 @@ $('codeForm').addEventListener('submit', async (ev) => {
   show(await send('state'));
 });
 
-// The website's Premium page in the popup's language, in a new tab, as the
-// Windows and Mac apps open it. It sells a key for the field above. A test
+// One of the website's pages in the popup's language, in a new tab. A test
 // sets siteBase in storage to a website on this computer; nothing else is
 // taken (onThisComputer).
-$('buyButton').addEventListener('click', async () => {
+async function openSite(path) {
   let base = SITE_BASE;
   try {
     const { siteBase } = await ext.storage.local.get(['siteBase']);
@@ -534,11 +556,21 @@ $('buyButton').addEventListener('click', async () => {
     // The website itself.
   }
   try {
-    await ext.tabs.create({ url: sitePage('/premium', lang, base) });
+    await ext.tabs.create({ url: sitePage(path, lang, base) });
     window.close();
   } catch {
-    // Nothing opened, and the sheet stays.
+    // Nothing opened, and the popup stays.
   }
+}
+
+// The website's Premium page, as the Windows and Mac apps open it. It
+// sells a key for the field above.
+$('buyButton').addEventListener('click', () => openSite('/premium'));
+
+// The Terms, as the app's first run opens them.
+$('termsLink').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  openSite('/terms');
 });
 
 // --- the rest -----------------------------------------------------------------------
@@ -566,6 +598,13 @@ try {
   privateWindows = (await ext.extension.isAllowedIncognitoAccess()) === true;
 } catch {
   // A browser that cannot say gets no note.
+}
+try {
+  const { shieldPressed } = await ext.storage.local.get(['shieldPressed']);
+  termsDue = shieldPressed !== true;
+} catch {
+  // Storage that cannot be read shows the line.
+  termsDue = true;
 }
 show(await send('state'));
 const fresh = await send('refresh');

@@ -26,6 +26,7 @@ sh /tmp/install.sh
 ```
 
 It picks the build for the router's processor, checks memory and storage,
+says "By continuing you agree to the Terms: https://fortivavpn.com/terms",
 installs `kmod-tun` and `ca-bundle` when they are missing, downloads the
 build from the newest release on https://github.com/SynAdam/fortivavpn/releases
 that has router files, checks it against `fortiva-router-SHA256SUMS`, and
@@ -72,7 +73,10 @@ Windows and Mac apps do. A router with Premium that ends on a date shows
 "Unlimited data until <date>" in its Data row, the app's words. A Help part
 links https://fortivavpn.com/support and the privacy policy,
 https://fortivavpn.com/privacy. `fortiva status` says the same in
-`buy_on_website` and `premium_until`.
+`buy_on_website` and `premium_until`. Under the status rows, above the
+button that turns it on, the page says "By continuing you agree to the
+Terms", the apps' words on their first run, with "Terms" linking
+https://fortivavpn.com/terms.
 
 On or off survives a restart. Settings are in `/etc/config/fortiva`:
 `enabled` (start with the router), `dns_through_tunnel` and `dns` (where
@@ -293,7 +297,8 @@ with a stand-in for LuCI, and checks the list of locations: what it shows,
 what a choice calls, the text when the location's doors did not come, and a
 page opened while they are asked for. It also checks that "Buy on the
 website" shows only with `buy_on_website`, the line with the day Premium
-ends, and the support and privacy links, against the app's English words.
+ends, the Terms line under the status rows, and the Terms, support and
+privacy links, against the app's English words.
 It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend
@@ -316,7 +321,8 @@ the tunnel once the door is gone. `/etc/fortiva/api` points the router at
 the fake backend before the first start, so it never reaches Fortiva's.
 `install.sh` downloads the build from a fake list of releases whose newest
 release has no router files, after refusing a download whose checksum does
-not match. At the end the test runs `fortiva uninstall` and checks that
+not match, and says that going on agrees to the Terms before the download.
+At the end the test runs `fortiva uninstall` and checks that
 nothing of Fortiva is left but `/etc/fortiva`, installs again from the file
 and checks that it is the same router, runs `--purge`, and installs and
 removes the `.ipk` next to the build, when there is one for the router.
@@ -394,9 +400,9 @@ them.
   first question and its contact button. Until then the LuCI page links
   the website's support page.
 - A first-run notice on the LuCI page, as the apps have, that says in
-  plain words what the router sends, links the privacy policy, says that
-  continuing agrees to the Terms with a link to them, and has one Continue
-  button.
+  plain words what the router sends, links the privacy policy and has one
+  Continue button. The Terms line is already on the page, under the status
+  rows, and `install.sh` prints it (see "Using it" and "Installing").
 - The fallback file: the signed list of relays, links and hosts the app
   reads from public hosts when the backend is out of reach
   (`lib/api/bootstrap.dart`). The router needs both versions, as the app

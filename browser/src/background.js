@@ -343,9 +343,10 @@ ext.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === TICK) controller.tick();
 });
 
-ext.runtime.onInstalled.addListener(() => {
+ext.runtime.onInstalled.addListener((details) => {
   startChecks();
   paintIcon();
+  controller.installed(details && details.reason).catch(() => {});
   controller.tick();
 });
 

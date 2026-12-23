@@ -4,8 +4,9 @@ import { test } from 'node:test';
 
 import {
   SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, labelParts, leftShare,
-  placeName, sitePage, unlimitedLine,
+  placeName, sitePage, termsLine, unlimitedLine,
 } from '../src/view.js';
+import { LANGUAGES } from '../src/i18n.js';
 
 const snap = (o) => ({ status: 'off', wanted: false, error: '', ...o });
 
@@ -144,4 +145,38 @@ test('with Premium, the allowance names the day it ends, as the app\'s Premium c
   assert.equal(unlimitedLine(billing({ premium: { active: true, until: '' } }), 'en'), 'Unlimited data');
   assert.equal(unlimitedLine(billing({ premium: { active: false, until } }), 'en'), 'Unlimited data');
   assert.equal(unlimitedLine(null, 'en'), 'Unlimited data');
+});
+
+test('the Terms line says what the app\'s first run says, in every language', () => {
+  assert.deepEqual(termsLine('en'), { before: 'By continuing you agree to the ', link: 'Terms', after: '' });
+  for (const lang of LANGUAGES) {
+    const arb = JSON.parse(readFileSync(new URL(`../../lib/l10n/app_${lang}.arb`, import.meta.url), 'utf8'));
+    const { before, link, after } = termsLine(lang);
+    assert.equal(link, arb.firstRunDataTermsLink, lang);
+    assert.equal(before + link + after, arb.firstRunDataTerms.replace('{terms}', arb.firstRunDataTermsLink), lang);
+    assert.doesNotMatch(before + after, /\{terms\}/, lang);
+  }
+  // Where the word order puts the linked words: in the middle, and inside
+  // the title marks.
+  assert.equal(termsLine('tr').after, "'nı kabul etmiş olursunuz");
+  assert.equal(termsLine('zh').before.at(-1), '《');
+  assert.equal(termsLine('zh').after, '》');
+  // A language the popup lacks says it in English.
+  assert.deepEqual(termsLine('it'), termsLine('en'));
+});
+
+test('the Terms open in the popup\'s language, as the app opens them', () => {
+  assert.equal(sitePage('/terms', 'en'), 'https://fortivavpn.com/terms');
+  assert.equal(sitePage('/terms', 'fa'), 'https://fortivavpn.com/fa/terms');
+  assert.equal(sitePage('/terms', 'de'), 'https://fortivavpn.com/de/terms');
+  // The site names these by region.
+  assert.equal(sitePage('/terms', 'ar'), 'https://fortivavpn.com/ar-ae/terms');
+  assert.equal(sitePage('/terms', 'fr'), 'https://fortivavpn.com/fr-fr/terms');
+  assert.equal(sitePage('/terms', 'pt'), 'https://fortivavpn.com/pt-br/terms');
+  assert.equal(sitePage('/terms', 'zh'), 'https://fortivavpn.com/zh-hans/terms');
+  assert.equal(sitePage('/terms', 'it'), 'https://fortivavpn.com/terms');
+  // Before the popup has drawn, the line is hidden and links the English page.
+  const html = readFileSync(new URL('../src/popup.html', import.meta.url), 'utf8');
+  assert.match(html, /<p id="terms" class="terms" hidden>/);
+  assert.match(html, /<a id="termsLink" href="https:\/\/fortivavpn\.com\/terms" target="_blank" rel="noopener">/);
 });

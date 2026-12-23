@@ -1,7 +1,8 @@
 // Runs the LuCI page (status.js) with a small stand-in for LuCI and the
 // document, and checks the list of locations: what it offers, how it names
-// them, and what it does when someone chooses one. Then the Premium part and
-// the links to the website.
+// them, and what it does when someone chooses one. Then the Premium part,
+// the links to the website, and the line under the status that going on
+// agrees to the Terms.
 //
 //   node --test router/test/status_page.test.mjs
 
@@ -118,6 +119,9 @@ async function page(status, answer = { ok: true }) {
   p.links = () => root.all('a').map((a) => ({ href: a.href, target: a.target, rel: a.rel, text: a.textContent }));
   p.data = () => p.table.children.map((r) => r.textContent).find((t) => t.startsWith('Data'));
   p.options = () => p.select.children.map((o) => `${o.value} ${o.textContent}`);
+  p.terms = root.find('fortiva-terms');
+  // The nodes next to each other under the page's status part.
+  p.statusPart = root.all('div').find((d) => d.children.includes(p.table));
   p.choose = (value) => {
     p.select.value = value;
     p.select.on.change({ currentTarget: p.select });
@@ -257,12 +261,32 @@ test('the time the data resets is in English too', async () => {
   assert.equal(resets, 'Data resets' + new Date(at).toLocaleString('en'));
 });
 
-test('the page links support and the privacy policy', async () => {
+test('the page links the Terms, support and the privacy policy', async () => {
   for (const status of [null, CONNECTED]) {
     const links = (await page(status)).links();
     assert.deepEqual(links.filter((a) => a.href !== 'https://fortivavpn.com/premium'), [
+      { href: 'https://fortivavpn.com/terms', target: '_blank', rel: 'noopener', text: APP.firstRunDataTermsLink },
       { href: 'https://fortivavpn.com/support', target: '_blank', rel: 'noopener', text: APP.supportTitle },
       { href: 'https://fortivavpn.com/privacy', target: '_blank', rel: 'noopener', text: APP.privacyPolicy },
     ]);
+  }
+});
+
+test('under the status, the page says that going on agrees to the Terms, in the apps\' words', async () => {
+  for (const status of [null, { state: 'paused' }, CONNECTED]) {
+    const p = await page(status);
+    assert.ok(p.terms, JSON.stringify(status));
+    assert.equal(p.terms.tag, 'p');
+    // The line of the apps' first run, with the same linked word.
+    assert.equal(p.terms.textContent, APP.firstRunDataTerms.replace('{terms}', APP.firstRunDataTermsLink));
+    assert.equal(p.terms.textContent, 'By continuing you agree to the Terms');
+    assert.deepEqual(p.terms.all('a').map((a) => ({ href: a.href, target: a.target, rel: a.rel, text: a.textContent })), [
+      { href: 'https://fortivavpn.com/terms', target: '_blank', rel: 'noopener', text: APP.firstRunDataTermsLink },
+    ]);
+    // Right under the status rows, above the button that turns it on.
+    const at = p.statusPart.children.indexOf(p.table);
+    assert.equal(p.statusPart.children[at + 1], p.terms);
+    assert.ok(p.statusPart.children[at + 2].find('fortiva-toggle'));
+    assert.equal(p.terms.style.display, '');
   }
 });

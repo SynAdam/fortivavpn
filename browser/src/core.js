@@ -300,6 +300,22 @@ export class Controller {
     return id;
   }
 
+  // installed runs when the browser installs the extension or updates it
+  // (runtime.onInstalled's reason). The popup shows the Terms line until
+  // the shield is first pressed, and then keeps shieldPressed true. Only
+  // new installs see the line, as only new installs of the app see it on
+  // their first run: a new install starts with false, and an install from
+  // before the line, which has no value, is kept as one that pressed it.
+  async installed(reason) {
+    if (reason === 'install') {
+      await this.env.store.set({ shieldPressed: false });
+      return;
+    }
+    if (reason !== 'update') return;
+    const { shieldPressed } = await this.env.store.get(['shieldPressed']);
+    if (shieldPressed === undefined) await this.env.store.set({ shieldPressed: true });
+  }
+
   // What the popup shows. The location is the first proxy the rules use.
   async snapshot() {
     const s = await this.read();

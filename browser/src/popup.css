@@ -221,6 +221,10 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .message { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.4; }
 .message[data-tone="warning"] { color: var(--warning); }
 .message[data-tone="error"] { color: var(--error); }
+.terms { margin: 4px 0 0; color: var(--text-3); font-size: 12px; line-height: 1.4; }
+.terms a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.terms a:hover { color: var(--text); }
+.terms a:focus-visible { outline: 2px solid var(--steel-light); outline-offset: 2px; border-radius: 2px; }
 
 /* --- rows and cards ---------------------------------------------------------- */
 

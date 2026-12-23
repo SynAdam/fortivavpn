@@ -290,10 +290,11 @@ function countryChoices() {
 
 // The website's pages the page links, in English as the page is: the one
 // that sells a Premium key (the Windows and Mac apps' "Buy on the website"),
-// support, and the privacy policy.
+// support, the privacy policy, and the Terms.
 var PREMIUM_PAGE = 'https://fortivavpn.com/premium';
 var SUPPORT_PAGE = 'https://fortivavpn.com/support';
 var PRIVACY_PAGE = 'https://fortivavpn.com/privacy';
+var TERMS_PAGE = 'https://fortivavpn.com/terms';
 
 function readStatus() {
 	return L.resolveDefault(fs.exec_direct('/usr/bin/fortiva', [ 'status' ], 'json'), null);
@@ -334,6 +335,14 @@ function siteLink(href, text, cls) {
 	if (cls)
 		attrs['class'] = cls;
 	return E('a', attrs, [ text ]);
+}
+
+// "By continuing you agree to the Terms", the apps' words on their first
+// run (firstRunDataTerms), with the linked words (firstRunDataTermsLink)
+// where the sentence puts them.
+function termsLine() {
+	var parts = _('By continuing you agree to the %s').split('%s');
+	return E('p', { 'id': 'fortiva-terms' }, [ parts[0], siteLink(TERMS_PAGE, _('Terms')), parts[1] || '' ]);
 }
 
 function row(label, value) {
@@ -546,6 +555,8 @@ return view.extend({
 		var status = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, [ _('Status') ]),
 			E('table', { 'class': 'table', 'id': 'fortiva-status' }),
+			// Under the status, above the button that turns it on.
+			termsLine(),
 			E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left' }, [ toggle ]),
 			E('div', { 'id': 'fortiva-location-box', 'style': 'display:none' }, [
 				E('h3', {}, [ _('Location') ]),

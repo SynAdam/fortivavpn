@@ -44,6 +44,7 @@ export const FROM_APP = [
   'redeemSubtitle', 'redeemCancel', 'myServersMoved', 'settings', 'close',
   'placeCityCountry', 'myServersPlaceUnavailable', 'myServersRetry',
   'premiumBuyOnWebsite', 'premiumBuyOnWebsiteHint', 'premiumActiveUntil',
+  'firstRunDataTerms', 'firstRunDataTermsLink',
 ];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');

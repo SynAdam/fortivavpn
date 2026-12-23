@@ -42,6 +42,9 @@
       <p id="status" class="status" role="status" aria-live="polite"></p>
       <p id="location" class="where" hidden></p>
       <p id="message" class="message" hidden></p>
+      <!-- Until the shield is first pressed: going on agrees to the Terms,
+           in the words of the app's first run (termsLine in view.js). -->
+      <p id="terms" class="terms" hidden><span id="termsBefore"></span><a id="termsLink" href="https://fortivavpn.com/terms" target="_blank" rel="noopener"></a><span id="termsAfter"></span></p>
     </section>
 
     <button id="placeRow" class="row" type="button" aria-haspopup="dialog" hidden>

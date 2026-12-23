@@ -3,7 +3,8 @@
 // HTTPS proxy asking for credentials and getting them, a page loaded
 // through the proxy that works while the first one answers 502, WebRTC kept
 // to the proxies, the tries after a failure, a location fetched by name, a
-// used-up allowance, turning it off, and Buy on the website.
+// used-up allowance, turning it off, Buy on the website, and the Terms line
+// under the shield.
 //
 //   node browser/build.mjs && node browser/test/e2e/chrome.mjs
 //
@@ -193,7 +194,7 @@ const api = http.createServer((req, res) => {
 await new Promise((r) => api.listen(0, '127.0.0.1', r));
 const apiBase = `http://127.0.0.1:${api.address().port}`;
 
-// --- a fake website: the pages Buy on the website opens ---------------------------
+// --- a fake website: the pages Buy on the website and the Terms line open ----------
 const sitePaths = [];
 const site = http.createServer((req, res) => {
   sitePaths.push(req.url);
@@ -247,6 +248,16 @@ await statusIs('Not connected', 10000);
 if (await popup.isHidden('#private')) fail('the popup does not say that private windows go direct');
 if (!/^Private windows do not go through Fortiva/.test(await text('#private'))) fail(`private note: ${await text('#private')}`);
 
+// A new install says under the shield that going on agrees to the Terms,
+// until the shield is first pressed.
+async function termsShown(where, want) {
+  if (await where.isHidden('#terms')) fail(`${want.lang}: the popup has no Terms line under the shield`);
+  const line = await where.evaluate(() => [document.querySelector('#terms').textContent, document.querySelector('#termsLink').textContent, document.querySelector('#termsLink').href]);
+  if (line[0] !== want.line || line[1] !== want.link || line[2] !== `https://fortivavpn.com${want.path}`) fail(`${want.lang}: the Terms line is ${JSON.stringify(line)}`);
+}
+await termsShown(popup, { lang: 'en', line: 'By continuing you agree to the Terms', link: 'Terms', path: '/terms' });
+if ((await stored()).shieldPressed !== false) fail(`a new install keeps shieldPressed ${(await stored()).shieldPressed}`);
+
 // The good proxy holds the check that goes through it until a page has been
 // loaded meanwhile.
 let checkHeld;
@@ -259,8 +270,10 @@ good.hold = () => {
 };
 
 await popup.click('#power');
+if (!(await popup.isHidden('#terms'))) fail('the Terms line stayed after the shield was pressed');
 // The connect waits behind the refresh; the popup keeps showing it.
 await new Promise((r) => setTimeout(r, 1500));
+if ((await stored()).shieldPressed !== true) fail('the press of the shield was not kept');
 if ((await text('#status')) !== 'Connecting') fail(`while a connect waited its turn, the popup said ${await text('#status')}`);
 // As in the app, a click while connecting stops the connect.
 if ((await popup.getAttribute('#power', 'aria-label')) !== 'Disconnect') fail('while connecting, the button does not stop the connect');
@@ -365,6 +378,7 @@ try {
   fail('a popup opened again does not show that the location is asked for');
 }
 if (!(await reopened.isHidden('#placeWaits'))) fail('a popup opened again says that a call under way failed');
+if (!(await reopened.isHidden('#terms'))) fail('a popup opened after the shield was pressed shows the Terms line again');
 await reopened.waitForSelector('#placeWaits:not([hidden])', { timeout: 15000 });
 if (await reopened.$('#placeRow.asking')) fail('the popup opened again still waits after the answer');
 await reopened.close();
@@ -524,6 +538,32 @@ if (!/^[0-9a-f-]{36}$/.test(fresh.deviceId || '')) fail(`a new install made no d
 if (registers.length !== registered + 1 || registers.at(-1).device_id !== fresh.deviceId) fail('a new install did not register on its first open');
 if (fresh.wanted || fresh.status === 'on' || (fresh.route && fresh.route.mode !== 'off')) fail(`the first open turned something on: ${JSON.stringify({ wanted: fresh.wanted, status: fresh.status, route: fresh.route })}`);
 if (shots) await popup.screenshot({ path: join(shots, 'popup-new-install-en.png'), fullPage: true });
+
+// The Terms line of a new install: its linked words open the website's
+// Terms in a new tab, in the popup's language.
+await worker.evaluate((base) => chrome.storage.local.set({ siteBase: base }), siteBase);
+async function termsFrom(want) {
+  const first = await context.newPage();
+  await first.setViewportSize({ width: 360, height: 600 });
+  await first.goto(`chrome-extension://${id}/popup.html`);
+  await first.waitForFunction(() => document.querySelector('#status').textContent.trim() !== '');
+  await termsShown(first, want);
+  // The popup fits a browser's 600 pixels with the line, as without it.
+  const tall = await first.evaluate(() => document.documentElement.scrollHeight);
+  if (tall > 600) fail(`${want.lang}: with the Terms line the popup is ${tall} pixels tall`);
+  if (shots) await first.screenshot({ path: join(shots, `popup-terms-${want.lang}.png`), fullPage: true });
+  const [tab] = await Promise.all([context.waitForEvent('page', { timeout: 10000 }), first.click('#termsLink')]);
+  await tab.waitForLoadState().catch(() => {});
+  if (tab.url() !== `${siteBase}${want.path}`) fail(`the Terms link opened ${tab.url()}, not ${siteBase}${want.path}`);
+  if (!sitePaths.includes(want.path)) fail(`the website was asked for ${JSON.stringify(sitePaths)}, not ${want.path}`);
+  await tab.close();
+  if (!first.isClosed()) await first.close();
+}
+await termsFrom({ lang: 'en', line: 'By continuing you agree to the Terms', link: 'Terms', path: '/terms' });
+await worker.evaluate(() => chrome.storage.local.set({ language: 'fa' }));
+await termsFrom({ lang: 'fa', line: 'با ادامه دادن، شرایط استفاده از خدمات را می‌پذیرید', link: 'شرایط استفاده از خدمات', path: '/fa/terms' });
+// Opening the Terms is no press of the shield: the line stays.
+if ((await stored()).shieldPressed === true) fail('opening the Terms counted as a press of the shield');
 
 await context.close();
 good.server.close();

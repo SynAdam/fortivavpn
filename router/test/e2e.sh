@@ -158,6 +158,10 @@ log "installing from the newest release that has the router's build"
 out=$(docker exec -e FORTIVA_RELEASES_API=$releases $p-router sh /tmp/install.sh 2>&1) || die "the install failed: $out"
 echo "$out"
 grep -q "downloading $name" <<< "$out" || die "install.sh did not download $name"
+# Before it installs anything, it says that going on agrees to the Terms.
+terms=$(grep -n -x "fortiva: By continuing you agree to the Terms: https://fortivavpn.com/terms" <<< "$out" | cut -d: -f1 || true)
+[[ -n "$terms" ]] || die "install.sh did not say that going on agrees to the Terms"
+(( terms < $(grep -n "downloading $name" <<< "$out" | cut -d: -f1) )) || die "install.sh named the Terms only after the download"
 
 log "waiting for the router to connect"
 for _ in $(seq 1 60); do

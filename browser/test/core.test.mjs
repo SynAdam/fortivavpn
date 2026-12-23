@@ -296,6 +296,30 @@ test('turning it off clears the proxies and says so', async () => {
   assert.equal((await w.controller.snapshot()).status, Status.OFF);
 });
 
+test('only a new install shows the Terms line, as only a new install of the app does', async () => {
+  // A new install starts without the press, and an update keeps that, so
+  // the line stays until the shield is pressed.
+  let w = world();
+  await w.controller.installed('install');
+  assert.equal(w.data.shieldPressed, false);
+  await w.controller.installed('update');
+  assert.equal(w.data.shieldPressed, false);
+  // The press (popup.js) is kept through every later update.
+  w.data.shieldPressed = true;
+  await w.controller.installed('update');
+  assert.equal(w.data.shieldPressed, true);
+  // An install from before the line has no value: it counts as pressed.
+  w = world();
+  await w.controller.installed('update');
+  assert.equal(w.data.shieldPressed, true);
+  // A browser's own update changes nothing.
+  w = world();
+  await w.controller.installed('chrome_update');
+  await w.controller.installed(undefined);
+  assert.equal('shieldPressed' in w.data, false);
+  assert.deepEqual(w.calls, []);
+});
+
 test('a code is applied and its refusal keeps the backend reason', async () => {
   const w = world();
   assert.deepEqual(await w.controller.redeem('GOOD'), { ok: true, kind: 'premium', moved: true });

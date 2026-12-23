@@ -289,9 +289,21 @@ extension (`chrome://extensions/?id=...`), where they are allowed. Firefox
 lets no extension open `about:addons`, so there the note only says where to
 go.
 
+Until the shield is first pressed, a line under it says "By continuing you
+agree to the Terms", in the words of the app's first run
+(`firstRunDataTerms` and `firstRunDataTermsLink`, read from the app's
+`.arb` files). The linked words open the website's Terms in a new tab, in
+the popup's language (`/terms` is in the app's `_pagesInEveryLanguage`).
+The press is kept in storage (`shieldPressed`), so the line does not come
+back, and it is not sent anywhere. As in the app, only new installs see
+the line: an update from a version without it counts as pressed
+(`installed` in `src/core.js`).
+
 The popup fits the 600 pixels a browser gives a popup in every language and
 state but one: in Russian, while another extension holds the proxy setting
 and private windows are not allowed, it is 10 pixels taller and scrolls.
+The Terms line shows only before the first press, so only while off, where
+the tallest popup with it, in Russian, is 572 pixels.
 
 ## Chrome and Firefox
 
@@ -490,9 +502,13 @@ on the website": the code sheet has none while the backend's answer about
 Premium takes no keys, and has one once it does, and a click opens a tab at
 a fake website's Premium page, in English and in Persian (`/fa/premium`).
 With Premium, the allowance must say "Unlimited data until" the day it
-ends. It needs Playwright and its Chromium (`npx playwright install
-chromium`); `PLAYWRIGHT` and `CHROMIUM` point it at copies installed
-elsewhere, and `SCREENSHOTS=<dir>` keeps pictures of the popup.
+ends. The Terms line must show under the shield of a new install and go
+for good with the first press; on the new install at the end, its link
+must open the fake website's Terms, in English and in Persian
+(`/fa/terms`), with the popup within 600 pixels. It needs Playwright and
+its Chromium (`npx playwright install chromium`); `PLAYWRIGHT` and
+`CHROMIUM` point it at copies installed elsewhere, and
+`SCREENSHOTS=<dir>` keeps pictures of the popup.
 
 The third one runs the built Firefox extension in a real Firefox, driven
 by selenium-webdriver and geckodriver, and checks the same path against
@@ -577,8 +593,9 @@ do (above):
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
 - A first-run screen, as the apps have, that says in plain words what the
-  extension sends, links the privacy policy, says that continuing agrees to
-  the Terms with a link to them, and has one Continue button.
+  extension sends, links the privacy policy and has one Continue button.
+  The Terms line is under the shield until it is first pressed (see "The
+  popup").
 
 ## Publishing
 

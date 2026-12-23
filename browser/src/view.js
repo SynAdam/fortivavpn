@@ -1,6 +1,6 @@
 // What the popup shows, worked out from the background's snapshot, apart
 // from any page, so it is tested in Node: the shield's face, the names of
-// the locations, the code field's rules, and Premium.
+// the locations, the code field's rules, Premium, and the Terms line.
 
 import { cityName, formatDate, t } from './i18n.js';
 import { SITE } from './strings.gen.js';
@@ -119,6 +119,16 @@ export function codeReady(code) {
 export function sitePage(path, lang, base = SITE_BASE) {
   const prefix = SITE.pages.includes(path) && Object.hasOwn(SITE.prefixes, lang) ? SITE.prefixes[lang] : '';
   return `${base}${prefix ? `/${prefix}` : ''}${path}`;
+}
+
+// termsLine is the line under the shield until it is first pressed: going
+// on agrees to the Terms. The words are the ones the app's first run shows
+// (firstRunDataTerms, firstRunDataTermsLink): the words before the link,
+// the linked words, and the words after them. Each language puts the
+// linked words where its word order needs them.
+export function termsLine(lang) {
+  const [before, after = ''] = t(lang, 'firstRunDataTerms').split('{terms}');
+  return { before, link: t(lang, 'firstRunDataTermsLink'), after };
 }
 
 // buysOnWebsite says whether the code sheet offers "Buy on the website", as
