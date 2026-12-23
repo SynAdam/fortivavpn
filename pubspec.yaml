@@ -91,6 +91,9 @@ dev_dependencies:
   # A preferences store that takes time per write, for the account deletion
   # race tests. Already in the lock file through shared_preferences.
   shared_preferences_platform_interface: ^2.4.1
+  # To put the billing plugin on a fake Android side, for the Play
+  # connection tests. Already in the lock file through in_app_purchase.
+  in_app_purchase_platform_interface: ^1.4.1
   flutter_lints: ^6.0.0
   # Configured in flutter_launcher_icons.yaml.
   flutter_launcher_icons: "^0.14.4"

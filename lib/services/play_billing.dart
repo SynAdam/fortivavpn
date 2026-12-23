@@ -3,7 +3,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart'
-    show PricingPhaseWrapper, RecurrenceMode, SubscriptionOfferDetailsWrapper;
+    show
+        BillingChoiceMode,
+        PricingPhaseWrapper,
+        RecurrenceMode,
+        SubscriptionOfferDetailsWrapper;
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 /// One plan as Google Play sells it to this user.
@@ -216,6 +220,14 @@ abstract interface class PlayBilling {
   Stream<List<PlayPurchase>> get purchases;
 
   /// Whether Play can sell on this phone at all.
+  ///
+  /// Ask it right before each other call here but [purchases]. Where
+  /// Play's billing service cannot be reached, the plugin tries those calls
+  /// again and again without end, thousands of times a second, and never
+  /// answers. This one only asks whether the service is there.
+  ///
+  /// When Play cannot be reached, it tries one new connection before it
+  /// answers, so the next question sees Play once it is back.
   Future<bool> isAvailable();
 
   /// The products with these ids, one per base plan, each with the offer
@@ -259,8 +271,36 @@ class GooglePlayBilling implements PlayBilling {
   Stream<List<PlayPurchase>> get purchases =>
       _iap.purchaseStream.map((list) => [for (final p in list) ?_purchase(p)]);
 
+  /// The plugin's own isAvailable() only says whether its connection to
+  /// Play is up. The plugin connects when it starts, and again only after
+  /// a call Play turned away, which the app no longer makes while Play
+  /// cannot be reached. Its connection also ends with the activity, and
+  /// the plugin's question then throws. Either way it would say no until
+  /// the app's process ends. So when it says no or throws, this connects
+  /// once more and asks again: one new connection for each question,
+  /// never a loop.
   @override
-  Future<bool> isAvailable() => _iap.isAvailable();
+  Future<bool> isAvailable() async {
+    try {
+      if (await _iap.isAvailable()) return true;
+    } catch (e) {
+      debugPrint('GooglePlayBilling: Play is not connected ($e)');
+    }
+    await (_connecting ??= _connect().whenComplete(() => _connecting = null));
+    return _iap.isAvailable();
+  }
+
+  /// The new connection [isAvailable] is waiting for, if any. Questions
+  /// asked at the same time share it, because a second one would end the
+  /// first before Play answered it, and the plugin would then wait for
+  /// that answer forever.
+  static Future<void>? _connecting;
+
+  /// Ends the plugin's connection to Play and starts a new one, as the
+  /// plugin does when its billing mode changes. The mode stays the same.
+  Future<void> _connect() => _iap
+      .getPlatformAddition<InAppPurchaseAndroidPlatformAddition>()
+      .setBillingChoice(BillingChoiceMode.playBillingOnly);
 
   @override
   Future<List<PlayProduct>> products(Set<String> productIds) async {

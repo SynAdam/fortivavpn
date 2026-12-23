@@ -240,7 +240,8 @@ class _FakePlay implements PlayBilling {
   Object? ownedError;
 
   /// What isAvailable() says, and an error to throw instead, as on a phone
-  /// with no Play Store.
+  /// with no Play Store. A change shows at the next question, as
+  /// GooglePlayBilling.isAvailable makes it do (play_billing_test.dart).
   bool available = true;
   Object? availableError;
 
@@ -1562,6 +1563,141 @@ void main() {
         ),
         isEmpty,
       );
+    });
+  });
+
+  // Where Google Play's billing service cannot be reached, as on a phone
+  // with Play turned off, the plugin tries every call but isAvailable()
+  // again without end, thousands of times a second. So Play is asked
+  // nothing more until it says it can be reached.
+  group('Play that cannot be reached', () {
+    for (final (name, make) in [
+      ('says so', () => _FakePlay()..available = false),
+      (
+        'throws when asked',
+        () => _FakePlay()..availableError = Exception('no Play Store'),
+      ),
+    ]) {
+      test('and $name is asked nothing more at launch or on a return to the '
+          'app', () async {
+        var clock = DateTime.utc(2026, 12, 22, 12);
+        final play = make()..holding = [_paid('token-held')];
+        final backend = _Backend()
+          ..info = _info(googlePlay: true, playRestore: true, upsell: _offers);
+        final billing = _state(backend, play: play, now: () => clock);
+        await billing.start();
+        expect(play.ownedCalls, 0);
+
+        // A return soon after the load asks Play what is owned.
+        clock = clock.add(const Duration(minutes: 2));
+        billing.resumed();
+        await pumpEventQueue();
+        expect(backend.loads, 1);
+
+        // A later return loads again, which starts Play again.
+        clock = clock.add(BillingState.refreshAfter);
+        billing.resumed();
+        await pumpEventQueue();
+        expect(backend.loads, 2);
+
+        expect(play.ownedCalls, 0);
+        expect(play.productCalls, 0);
+        expect(play.completed, isEmpty);
+        expect(backend.to('/billing/google'), isEmpty);
+        expect(billing.canBuy, isFalse);
+      });
+    }
+
+    test('Restore purchases asks nothing more and says Play is not '
+        'available', () async {
+      final play = _FakePlay()
+        ..available = false
+        ..holding = [_paid('token-held')];
+      final backend = _Backend()
+        ..info = _info(googlePlay: true, playRestore: true);
+      final billing = _state(backend, play: play);
+      await billing.start();
+
+      expect(await billing.restorePlay(), RestoreOutcome.unavailable);
+      expect(play.ownedCalls, 0);
+      expect(backend.to('/billing/google'), isEmpty);
+    });
+
+    test('Premium from the backend still shows', () async {
+      final play = _FakePlay()..available = false;
+      final backend = _Backend()
+        ..info = _info(
+          googlePlay: true,
+          playRestore: true,
+          premium: true,
+          source: 'google_play',
+        );
+      final billing = _state(backend, play: play);
+      await billing.start();
+      billing.resumed();
+      await pumpEventQueue();
+
+      expect(play.ownedCalls, 0);
+      expect(billing.premium.active, isTrue);
+      expect(billing.premium.source, 'google_play');
+      expect(billing.tile, PremiumTile.premium);
+    });
+
+    test(
+      'a purchase sheet does not open once Play cannot be reached',
+      () async {
+        final play = _FakePlay();
+        final backend = _Backend()..info = _info(googlePlay: true);
+        final billing = _state(backend, play: play);
+        await billing.refresh();
+        final plan = billing.playPlans.single;
+
+        play.available = false;
+        expect(await billing.buyOnPlay(plan), isFalse);
+        expect(play.bought, isEmpty);
+        expect(billing.playFlow, PlayFlow.failed);
+      },
+    );
+
+    test('a purchase is still confirmed with the backend, and Play is not '
+        'told while it cannot be reached', () async {
+      final play = _FakePlay();
+      final backend = _Backend()..info = _info(googlePlay: true);
+      final billing = _state(backend, play: play);
+      await billing.refresh();
+      expect(await billing.buyOnPlay(billing.playPlans.single), isTrue);
+
+      play.available = false;
+      play.deliver(_paid('token-1'));
+      await pumpEventQueue();
+
+      expect(backend.to('/billing/google'), hasLength(1));
+      // The backend acknowledges it with Google too.
+      expect(play.completed, isEmpty);
+      expect(billing.premium.active, isTrue);
+      expect(billing.playFlow, PlayFlow.done);
+      expect(await billing.savedPlayTokens(), isEmpty);
+    });
+
+    test('once Play can be reached again, the next return to the app asks '
+        'it what is owned', () async {
+      final play = _FakePlay()
+        ..available = false
+        ..holding = [_paid('token-late')];
+      final backend = _Backend()
+        ..info = _info(enabled: false, playRestore: true);
+      final billing = _state(backend, play: play);
+      await billing.start();
+      expect(play.ownedCalls, 0);
+
+      play.available = true;
+      billing.resumed();
+      await pumpEventQueue();
+
+      expect(play.ownedCalls, 1);
+      expect(backend.to('/billing/google'), hasLength(1));
+      expect(play.completed, ['token-late']);
+      expect(billing.premium.active, isTrue);
     });
   });
 

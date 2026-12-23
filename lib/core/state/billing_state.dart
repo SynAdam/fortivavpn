@@ -781,7 +781,10 @@ class BillingState extends ChangeNotifier {
     _setFlow(PlayFlow.buying);
     try {
       final id = await _deviceId();
-      final opened = await play.buy(product, accountId: playAccountId(id));
+      // Play may have gone since the prices loaded (PlayBilling.isAvailable).
+      final opened =
+          await play.isAvailable() &&
+          await play.buy(product, accountId: playAccountId(id));
       if (!opened) {
         _buying = null;
         _setFlow(PlayFlow.failed);
@@ -897,11 +900,15 @@ class BillingState extends ChangeNotifier {
     };
   }
 
-  /// Tell Play the purchase was delivered. A failure is only logged,
-  /// because the backend acknowledges it with Google too.
+  /// Tell Play the purchase was delivered. A failure is only logged, and
+  /// nothing is sent while Play cannot be reached
+  /// ([PlayBilling.isAvailable]), because the backend acknowledges it with
+  /// Google too.
   Future<void> _completeInPlay(PlayPurchase p) async {
+    final play = _playBilling;
+    if (play == null) return;
     try {
-      await _playBilling?.complete(p);
+      if (await play.isAvailable()) await play.complete(p);
     } catch (e) {
       debugPrint('BillingState: could not complete in Play ($e)');
     }
@@ -1007,9 +1014,14 @@ class BillingState extends ChangeNotifier {
   /// backend took it up, for this device or another of the account, and
   /// acknowledges it with Google too, so this only covers an
   /// acknowledgement that failed.
+  ///
+  /// Play is first asked whether it can be reached, as Restore purchases
+  /// does, and asked nothing more when it cannot
+  /// ([PlayBilling.isAvailable]).
   Future<void> _completeOwned(PlayBilling play) async {
     final List<PlayPurchase> owned;
     try {
+      if (!await play.isAvailable()) return;
       owned = await play.owned();
     } catch (e) {
       debugPrint('BillingState: could not ask Play what is owned ($e)');
