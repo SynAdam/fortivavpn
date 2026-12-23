@@ -469,6 +469,15 @@ them.
   with its diagnosis. The router sends failures without a diagnosis, and
   the backend reads any `diag` of a failure into a verdict, so only the
   first `connected` event after a crash says it.
+- The core crash's short summary (`core_crash_line` and
+  `core_crash_func`), which the apps on iOS, Windows and macOS send beside
+  `core_crash` while the backend's `crash_summary` switch is on (root
+  README, "A crash of the tunnel core"). The agent reads only the relays
+  from `/api/v1/app/config` (`appConfig` in `internal/agent/agent.go`),
+  not the `connection_data` block that holds the switch, so it cannot
+  tell whether the switch is on, and it sends nothing the backend cannot
+  turn off. Its first `connected` event after a crash says `core_crash`
+  alone.
 
 ## What the router cannot do that phones do
 

@@ -37,6 +37,25 @@ void main() {
     expect(data.sessionReadings, isTrue);
   });
 
+  test('the crash summary is sent only when the block says true', () {
+    expect(ConnectionData.off.crashSummary, isFalse);
+    expect(
+      ConnectionData.fromJson({'timed_checks': true}).crashSummary,
+      isFalse,
+    );
+    for (final value in [false, 'true', 1, null]) {
+      expect(
+        ConnectionData.fromJson({'crash_summary': value}).crashSummary,
+        isFalse,
+        reason: '$value',
+      );
+    }
+    final on = ConnectionData.fromJson({'crash_summary': true});
+    expect(on.crashSummary, isTrue);
+    expect(on, isNot(ConnectionData.off));
+    expect(ConnectionData.fromJson(jsonDecode(jsonEncode(on.toJson()))), on);
+  });
+
   test('session readings need both a period and a stall length', () {
     expect(
       ConnectionData.fromJson({'session_sample_ms': 2000}).sessionReadings,

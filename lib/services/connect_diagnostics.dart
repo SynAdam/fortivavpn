@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/store_rules.dart';
 import '../data/models/checklist_settings.dart';
+import '../data/models/connection_data.dart';
 import 'door_sweep.dart';
 
 /// What was true about the network at the moment a connection failed.
@@ -107,11 +108,25 @@ class ConnectDiagnostics {
   /// the same key, so both halves of this report name one resolver.
   static const prefRemoteDns = 'pref_remote_dns';
 
+  /// The keys of the platform's report that hold the short summary of the
+  /// tunnel core's last crash: its first line, with addresses and hosts
+  /// taken out, and the function it stopped in. iOS, Windows and macOS
+  /// answer them beside `core_crash`.
+  static const crashSummaryKeys = ['core_crash_line', 'core_crash_func'];
+
   /// Only the platform's report: carrier, network type and so on. Cheap
   /// enough to attach to successful connections too, which is what gives
   /// the per-carrier baseline its denominator.
+  ///
+  /// The crash summary ([crashSummaryKeys]) is left out unless the
+  /// backend's `crash_summary` switch is on (ConnectionData.crashSummary),
+  /// which stays off until the privacy policy says the app sends it.
+  /// `core_crash` itself is always sent.
   Future<Map<String, dynamic>> platformReport() async {
     final report = await _nativeReport();
+    if (!ConnectionData.current.crashSummary) {
+      crashSummaryKeys.forEach(report.remove);
+    }
     if (report.containsKey('resolver')) return report;
 
     // Android answers with the resolver its core is really running with,

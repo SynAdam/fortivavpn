@@ -5,8 +5,9 @@
 import Foundation
 
 /// What the extension last did, as words and numbers only: never a link, an
-/// address, a host, a config or an error text. The extension writes it, the
-/// app reads it.
+/// address, a host, a config or an error text. The one exception is the
+/// summary of the core's last crash, which the core makes without them.
+/// The extension writes it, the app reads it.
 struct TunnelRecord: Codable, Equatable {
     static let version = 1
 
@@ -44,6 +45,13 @@ struct TunnelRecord: Codable, Equatable {
     var goroutines: Int?
     /// The core ended the extension's previous run with a crash.
     var lastCrash: Bool?
+    /// That crash's short summary from the core's FortivaInit
+    /// (engine.CrashSummary in windows/core): the trace's first line with
+    /// every address, host, link, path and id taken out, and the Go
+    /// function it stopped in, each at most 120 characters. The app sends
+    /// them only while the backend's crash_summary switch is on.
+    var lastCrashLine: String?
+    var lastCrashFunc: String?
     /// The tunnel's own checks while the app was away (SelfCheck.swift):
     /// the last one's result word and when it was made, in Unix
     /// milliseconds, and for this tunnel the checks that fetched and the
@@ -73,6 +81,8 @@ struct TunnelRecord: Codable, Equatable {
         case goMiB = "go_mib"
         case goroutines
         case lastCrash = "last_crash"
+        case lastCrashLine = "last_crash_line"
+        case lastCrashFunc = "last_crash_func"
         case selfCheck = "self_check"
         case selfCheckMs = "self_check_ms"
         case selfChecks = "self_checks"
@@ -94,7 +104,8 @@ struct TunnelRecord: Codable, Equatable {
     }
 
     /// The record with every word that is not a short lower-case word
-    /// removed, so nothing else can reach the file or the app.
+    /// removed, so nothing else can reach the file or the app. The crash
+    /// summary is cut to 120 characters, and goes when there was no crash.
     var checked: TunnelRecord {
         var out = self
         out.state = Self.word(state) ?? State.failed
@@ -102,7 +113,16 @@ struct TunnelRecord: Codable, Equatable {
         out.reason = reason.flatMap(Self.word)
         out.stopReason = stopReason.flatMap(Self.word)
         out.selfCheck = selfCheck.flatMap(Self.word)
+        let crashed = lastCrash == true
+        out.lastCrashLine = crashed ? lastCrashLine.flatMap(Self.crashSummary) : nil
+        out.lastCrashFunc = crashed ? lastCrashFunc.flatMap(Self.crashSummary) : nil
         return out
+    }
+
+    /// A part of the core's crash summary, at most 120 characters, or nil
+    /// when it is empty.
+    static func crashSummary(_ text: String) -> String? {
+        text.isEmpty ? nil : String(text.prefix(120))
     }
 
     /// A word as Dart accepts it in a status line

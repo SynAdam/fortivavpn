@@ -3875,6 +3875,43 @@ final class RecordTests: XCTestCase {
         XCTAssertEqual(back.footprintPeakMiB, 31.5)
     }
 
+    /// The core's crash summary goes into state.json with the crash, under
+    /// snake_case keys, cut to 120 characters, and never without the crash.
+    func testTheCrashSummaryIsKeptWithTheCrash() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("state.json")
+
+        let fn = "github.com/xtls/xray-core/app/stats.(*Manager).RegisterCounter"
+        var record = TunnelRecord(startId: 1_700_000_000_000, state: TunnelRecord.State.running)
+        record.lastCrash = true
+        record.lastCrashLine = "fatal error: " + String(repeating: "x", count: 200)
+        record.lastCrashFunc = fn
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        for key in ["last_crash", "last_crash_line", "last_crash_func"] {
+            XCTAssertTrue(text.contains("\"\(key)\""), key)
+        }
+        let back = try XCTUnwrap(TunnelRecordStore.read(from: url))
+        XCTAssertEqual(back.lastCrashLine, "fatal error: " + String(repeating: "x", count: 107))
+        XCTAssertEqual(back.lastCrashFunc, fn)
+
+        // An empty part is none.
+        record.lastCrashFunc = ""
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        XCTAssertNil(try XCTUnwrap(TunnelRecordStore.read(from: url)).lastCrashFunc)
+
+        // A record without the crash holds no summary.
+        record.lastCrash = nil
+        record.lastCrashFunc = fn
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let clean = try XCTUnwrap(TunnelRecordStore.read(from: url))
+        XCTAssertNil(clean.lastCrashLine)
+        XCTAssertNil(clean.lastCrashFunc)
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("last_crash_"))
+    }
+
     /// The stop, the reading's time and pace, and the Go runtime's share go
     /// into state.json under snake_case keys and come back.
     func testTheEndsFactsAreKept() throws {

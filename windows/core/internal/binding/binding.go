@@ -90,7 +90,9 @@ var state struct {
 
 // Init starts the binding afresh. It stops any tunnel an earlier Init left
 // in this process and clears what the core keeps for the whole process,
-// then applies p. The answer's result is {core, xray, assets, lastCrash}.
+// then applies p. The answer's result is {core, xray, assets, lastCrash,
+// lastCrashLine, lastCrashFunc}; the last two are the summary of the last
+// crash (engine.CrashSummary), empty unless lastCrash.
 func Init(raw []byte) (out []byte) {
 	defer recoverInto(&out, "init")
 	var p InitParams
@@ -148,10 +150,15 @@ func initWith(p InitParams) (map[string]any, error) {
 		debug.SetGCPercent(p.GCPercent)
 	}
 	// A crash's trace goes to a file, and the one an earlier run left is
-	// kept as the last crash and reported (engine.CrashOutput).
+	// kept as the last crash and reported (engine.CrashOutput), with its
+	// short summary (engine.CrashSummary), which never goes in the log.
 	lastCrash, err := engine.CrashOutput(p.StateDir, p.Process)
 	if err != nil {
 		return nil, control.Errorf(control.CodeInternal, "init: crash file: %v", err)
+	}
+	lastCrashLine, lastCrashFunc := "", ""
+	if lastCrash {
+		lastCrashLine, lastCrashFunc = engine.LastCrashSummary(p.StateDir, p.Process)
 	}
 
 	assets := false
@@ -181,10 +188,12 @@ func initWith(p InitParams) (map[string]any, error) {
 	logs.Printf("[binding] ready in the %s (memory limit %d MiB, gc %d%%)", p.Process, p.MemoryLimitMiB, p.GCPercent)
 
 	return map[string]any{
-		"core":      p.Version,
-		"xray":      core.Version(),
-		"assets":    assets,
-		"lastCrash": lastCrash,
+		"core":          p.Version,
+		"xray":          core.Version(),
+		"assets":        assets,
+		"lastCrash":     lastCrash,
+		"lastCrashLine": lastCrashLine,
+		"lastCrashFunc": lastCrashFunc,
 	}, nil
 }
 

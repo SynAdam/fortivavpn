@@ -53,6 +53,11 @@ void main() {
     // Android the tunnel runs in the app's own process, whose crashes the
     // system reports.
     'core_crash',
+    // That crash's short summary, its first line and the function it
+    // stopped in, sent only while the backend's crash_summary switch is
+    // on. Android keeps no record of a crash of its core yet (#627).
+    'core_crash_line',
+    'core_crash_func',
     // Where the last start failed, as step:reason, when the extension
     // does not answer. The desktop core sends the same key.
     'failure',

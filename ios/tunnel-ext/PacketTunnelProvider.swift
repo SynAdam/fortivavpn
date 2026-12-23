@@ -139,7 +139,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             return fail(.startupFailed, done)
         }
         if initAnswer.map?["lastCrash"] as? Bool == true {
-            updateRecord { $0.lastCrash = true }
+            // The crash's summary goes in the record only, never in a
+            // note: the app sends the notes whatever the backend's
+            // crash_summary switch says.
+            let line = initAnswer.map?["lastCrashLine"] as? String
+            let fn = initAnswer.map?["lastCrashFunc"] as? String
+            updateRecord {
+                $0.lastCrash = true
+                $0.lastCrashLine = line
+                $0.lastCrashFunc = fn
+            }
             note("the core ended the last run with a crash")
         }
 

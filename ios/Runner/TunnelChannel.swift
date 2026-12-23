@@ -229,7 +229,13 @@ final class TunnelChannel {
                 out["through_vpn"] = up
                 let record = TunnelRecordStore.read()
                 if let peak = record?.footprintPeakMiB { out["footprint_peak_mib"] = peak }
-                if record?.lastCrash == true { out["core_crash"] = true }
+                if record?.lastCrash == true {
+                    out["core_crash"] = true
+                    // Its summary. Dart drops both keys unless the backend's
+                    // crash_summary switch is on (ConnectDiagnostics).
+                    if let line = record?.lastCrashLine { out["core_crash_line"] = line }
+                    if let fn = record?.lastCrashFunc { out["core_crash_func"] = fn }
+                }
                 DispatchQueue.main.async {
                     self.tunnel.vpnPermission { allowed in
                         out["vpn_permission"] = allowed

@@ -203,7 +203,7 @@ Where a call has a twin on the app's mobile channel
 | `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?, url?}` | milliseconds, or -1 |
 | `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
 | `place` | | `{time_zone?}`, an IANA name |
-| `diagnostics` | | `{core, xray, state, failure?, failure_error?, core_crash?, network?, core_log}`; `core_crash` is `true` after a crash of the service, for the first tunnel start after it (below, "Crashes of the service") |
+| `diagnostics` | | `{core, xray, state, failure?, failure_error?, core_crash?, core_crash_line?, core_crash_func?, network?, core_log}`; `core_crash` is `true` after a crash of the service, for the first tunnel start after it, and `core_crash_line` and `core_crash_func` are that crash's summary (below, "Crashes of the service") |
 | `logs` | `{lines}` | the last lines of the log |
 | `tunnelEnds` | | the ends of tunnels the app has not filed, oldest first, in Android's shape: `[{id, ended_ms, ran_s, reason}]` (below, "Tunnels that end while the app is closed"); not on a run by hand |
 | `tunnelEndsFiled` | `{ids}` | `null`; the app has filed, or seen, these ends |
@@ -344,8 +344,26 @@ because the iOS build may only hold the packages that
   service again after 1 second (`Install` in
   [`internal/service/service_windows.go`](internal/service/service_windows.go)),
   and launchd starts the macOS daemon again.
-- **The trace stays on the PC or Mac.** Only the word `core_crash` leaves
-  it. The uninstaller removes both files on Windows
+- **The crash's summary** goes beside `core_crash`, from the same start
+  of the service to the same second `connect`: `core_crash_line` is the
+  trace's first line that starts with `panic:` or `fatal error:` (else its
+  first line), with every URL, email address, file path, UUID, IPv4 and
+  IPv6 address, host name and port replaced by `<removed>`. A path goes
+  with everything after it up to the `: ` in front of the error, or to the
+  end of the line, because a folder's name can hold spaces (an account's
+  folder, or an install folder such as `C:\Program Files\Fortiva VPN`). A
+  path or a link in double quotes goes up to its closing quote.
+  `core_crash_func` is the Go function the crashed goroutine stopped in,
+  past the runtime's own frames, without its arguments, file or offset.
+  Each is at most 120 characters, and each is left out when the trace has
+  none. `CrashSummary` in
+  [`internal/engine/crash_summary.go`](internal/engine/crash_summary.go)
+  makes them, for the iOS binding too. The service never writes them to
+  its log, whose tail the app sends whatever the backend says.
+- **The trace stays on the PC or Mac.** Only `core_crash` and the summary
+  leave it, and the app sends the summary only while the backend's
+  `crash_summary` switch is on (root README, "A crash of the tunnel
+  core"). The uninstaller removes both files on Windows
   (`windows/installer/fortiva.iss`).
 
 A crash with the tunnel up also leaves the tunnel's run, which the next
@@ -718,8 +736,6 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 
 ## Not done yet
 
-- Sending a short summary of a crash's trace, behind a backend switch
-  that stays off (#627). Today only `core_crash` leaves the PC or Mac.
 - Trying `blockAdult` (see "Blocking adult content" in the root README) on a
   Windows PC. The Go tests refuse a listed site through a real door, with
   the TUN inbound's sniffing but without the adapter.

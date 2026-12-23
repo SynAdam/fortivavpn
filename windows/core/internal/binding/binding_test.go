@@ -311,6 +311,39 @@ func TestInitKeepsALastCrash(t *testing.T) {
 	}
 }
 
+// Init answers the last crash's summary with the flag, and nothing of an
+// older crash once a run ended without one.
+func TestInitAnswersTheLastCrashSummary(t *testing.T) {
+	dir := t.TempDir()
+	trace := "fatal error: concurrent map writes\n\ngoroutine 14 [running]:\n" +
+		"internal/runtime/maps.fatal({0x104e57e60?, 0x0?})\n\t/usr/local/go/src/runtime/panic.go:1181 +0x20\n" +
+		"github.com/xtls/xray-core/app/stats.(*Manager).RegisterCounter(0x14000132000, {0x14000220150, 0x1c})\n\t/build/stats.go:37 +0x80\n"
+	if err := os.WriteFile(filepath.Join(dir, engine.CrashFile("extension")), []byte(trace), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	summary := func() map[string]any {
+		t.Helper()
+		r := initBinding(t, map[string]any{"stateDir": dir})
+		if !r.OK {
+			t.Fatalf("init: %+v", r.Error)
+		}
+		var info map[string]any
+		if err := json.Unmarshal(r.Result, &info); err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	info := summary()
+	if info["lastCrash"] != true || info["lastCrashLine"] != "fatal error: concurrent map writes" ||
+		info["lastCrashFunc"] != "github.com/xtls/xray-core/app/stats.(*Manager).RegisterCounter" {
+		t.Fatalf("init after a crash: %v", info)
+	}
+	info = summary()
+	if info["lastCrash"] != false || info["lastCrashLine"] != "" || info["lastCrashFunc"] != "" {
+		t.Fatalf("init after a clean run: %v", info)
+	}
+}
+
 func TestPrepareAndInitAgain(t *testing.T) {
 	dir := assets(t)
 	url, addr := web(t)

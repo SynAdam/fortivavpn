@@ -133,7 +133,7 @@ string with `FortivaFree`. The answer is the desktop pipe's:
 
 | Function | Does |
 |---|---|
-| `FortivaInit(params)` | Starts afresh: stops a tunnel an earlier init left in this process, clears the process-wide state, and applies `{process, stateDir, assetDir, memoryLimitMiB, gcPercent, debug, version}`. Answers `{core, xray, assets, lastCrash}`. It checks every parameter before it changes anything. |
+| `FortivaInit(params)` | Starts afresh: stops a tunnel an earlier init left in this process, clears the process-wide state, and applies `{process, stateDir, assetDir, memoryLimitMiB, gcPercent, debug, version}`. Answers `{core, xray, assets, lastCrash, lastCrashLine, lastCrashFunc}`. The last two are the short summary of the last crash, empty unless `lastCrash`: the trace's first line with addresses and hosts taken out, and the Go function it stopped in (`CrashSummary` in [`crash_summary.go`](../../windows/core/internal/engine/crash_summary.go)). The app sends them only while the backend's `crash_summary` switch is on. It checks every parameter before it changes anything. |
 | `FortivaCall(request)` | One call, `{"v":1,"method":...,"params":{...}}`. |
 | `FortivaAttachTun(fd)` | Attaches the utun descriptor to the tunnel `prepare` started. The core keeps a copy and closes it itself; `fd` stays the extension's. |
 | `FortivaFree(text)` | Frees a returned string. |
@@ -176,7 +176,8 @@ The app and the extension follow these since they moved to FortivaCore
   name (`core-crash-extension.txt`, `core-crash-extension-last.txt`), so the
   two could share a folder. Each passes a folder of its own under
   Application Support instead, because the app group holds only
-  `state.json`; the extension puts `lastCrash` into that record.
+  `state.json`; the extension puts `lastCrash` and the crash's summary
+  into that record, never into its log lines.
 - **`setNat64` in each process.** The prefix applies to every dial in
   the process that sets it, so the app and the extension each send their
   own (`Runner/TunnelChannel.swift`, `tunnel-ext/PacketTunnelProvider.swift`).

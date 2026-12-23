@@ -183,7 +183,8 @@ func TestRealPingConfigIsAnIOSCall(t *testing.T) {
 // After a crash, the service says core_crash through the first tunnel
 // start of its run, the start's end included, and stops at the second
 // start, as the iOS extension's record of one start does. A link the
-// engine refuses starts nothing.
+// engine refuses starts nothing. The crash's summary comes and goes with
+// the flag, and never comes without it.
 func TestCoreCrashCoversTheFirstTunnelStartAfterACrash(t *testing.T) {
 	// 192.0.2.1 is a documentation address nothing answers on: the starts
 	// begin and never connect.
@@ -194,15 +195,22 @@ func TestCoreCrashCoversTheFirstTunnelStartAfterACrash(t *testing.T) {
 			logs := engine.NewLogSink(nil, false)
 			eng := engine.New(engine.Options{Logs: logs})
 			t.Cleanup(func() { eng.Close() })
-			desktop := Handler(Options{Engine: eng, Logs: logs, CoreCrash: crashed})
+			desktop := Handler(Options{Engine: eng, Logs: logs, CoreCrash: crashed,
+				CoreCrashLine: "fatal error: out of memory", CoreCrashFunc: "main.main"})
 			says := func(when string, want bool) {
 				t.Helper()
 				d, err := desktop(ctx, "diagnostics", nil)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got, ok := d.(map[string]any)["core_crash"]; ok != want || (ok && got != true) {
-					t.Fatalf("%s: core_crash %v, want it %v", when, got, want)
+				for key, value := range map[string]any{
+					"core_crash":      true,
+					"core_crash_line": "fatal error: out of memory",
+					"core_crash_func": "main.main",
+				} {
+					if got, ok := d.(map[string]any)[key]; ok != want || (ok && got != value) {
+						t.Fatalf("%s: %s %v, want it %v", when, key, got, want)
+					}
 				}
 			}
 			call := func(method string, params json.RawMessage) {
@@ -228,6 +236,26 @@ func TestCoreCrashCoversTheFirstTunnelStartAfterACrash(t *testing.T) {
 			call("disconnect", nil)
 			says("after the second start ended", false)
 		})
+	}
+}
+
+// A crash whose trace gave no summary says core_crash alone.
+func TestCoreCrashWithoutASummary(t *testing.T) {
+	logs := engine.NewLogSink(nil, false)
+	eng := engine.New(engine.Options{Logs: logs})
+	t.Cleanup(func() { eng.Close() })
+	d, err := Handler(Options{Engine: eng, Logs: logs, CoreCrash: true})(context.Background(), "diagnostics", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := d.(map[string]any)
+	if m["core_crash"] != true {
+		t.Fatalf("diagnostics %v, want core_crash", m)
+	}
+	for _, key := range []string{"core_crash_line", "core_crash_func"} {
+		if v, ok := m[key]; ok {
+			t.Fatalf("%s %q without a summary", key, v)
+		}
 	}
 }
 

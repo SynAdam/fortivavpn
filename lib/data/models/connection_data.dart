@@ -12,6 +12,12 @@
 ///   byte counters are read during a session, how long data sent with
 ///   nothing coming back counts as a stall, and how many bytes down in one
 ///   reading count it as busy. Null [sessionSample] turns the readings off.
+/// - [crashSummary]: send the short summary of a crash of the tunnel core
+///   beside `core_crash` in the diagnostics: the crash's first line with
+///   addresses and hosts taken out, and the function it stopped in
+///   (`core_crash_line` and `core_crash_func`, ConnectDiagnostics). Stays
+///   off until the privacy policy and the App Store privacy answers say
+///   the app sends it.
 ///
 /// Every number comes from the backend. A block that is missing, or a
 /// value that cannot be read, turns that part off: the app has no period,
@@ -25,6 +31,7 @@ class ConnectionData {
     this.sessionSample,
     this.stallAfter,
     this.busyBytes = 0,
+    this.crashSummary = false,
   });
 
   final bool timedChecks;
@@ -33,6 +40,7 @@ class ConnectionData {
   final Duration? sessionSample;
   final Duration? stallAfter;
   final int busyBytes;
+  final bool crashSummary;
 
   /// Everything off: what a phone the backend has never answered runs on.
   static const off = ConnectionData();
@@ -53,6 +61,7 @@ class ConnectionData {
       sessionSample: _millis(json['session_sample_ms']),
       stallAfter: _millis(json['session_stall_ms']),
       busyBytes: _whole(json['session_busy_bytes']) ?? 0,
+      crashSummary: json['crash_summary'] == true,
     );
   }
 
@@ -76,6 +85,7 @@ class ConnectionData {
       'session_sample_ms': sessionSample!.inMilliseconds,
     if (stallAfter != null) 'session_stall_ms': stallAfter!.inMilliseconds,
     if (busyBytes > 0) 'session_busy_bytes': busyBytes,
+    if (crashSummary) 'crash_summary': true,
   };
 
   @override
@@ -86,7 +96,8 @@ class ConnectionData {
       other.networkKeyPeriod == networkKeyPeriod &&
       other.sessionSample == sessionSample &&
       other.stallAfter == stallAfter &&
-      other.busyBytes == busyBytes;
+      other.busyBytes == busyBytes &&
+      other.crashSummary == crashSummary;
 
   @override
   int get hashCode => Object.hash(
@@ -96,5 +107,6 @@ class ConnectionData {
     sessionSample,
     stallAfter,
     busyBytes,
+    crashSummary,
   );
 }

@@ -52,6 +52,13 @@ type Options struct {
 	// the first tunnel start after the crash, as the iOS extension's
 	// record of one start does.
 	CoreCrash bool
+	// CoreCrashLine and CoreCrashFunc are that crash's short summary
+	// (engine.CrashSummary). "diagnostics" answers each beside core_crash,
+	// as core_crash_line and core_crash_func, when it is not empty. The
+	// app sends them only while the backend's crash_summary switch is on
+	// (ConnectDiagnostics.platformReport in lib/).
+	CoreCrashLine string
+	CoreCrashFunc string
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
 	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
@@ -141,6 +148,12 @@ func Handler(o Options) control.Handler {
 			}
 			if o.CoreCrash && starts.Load() < 2 {
 				d["core_crash"] = true
+				if o.CoreCrashLine != "" {
+					d["core_crash_line"] = o.CoreCrashLine
+				}
+				if o.CoreCrashFunc != "" {
+					d["core_crash_func"] = o.CoreCrashFunc
+				}
 			}
 			if o.Binder != nil {
 				if network := o.Binder.Network(); network != "" {

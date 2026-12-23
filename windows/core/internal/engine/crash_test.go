@@ -29,8 +29,10 @@ func crashChild(dir string) {
 // A real crash's trace lands in the file, and the next run keeps it as the
 // last crash and says so.
 func TestTheNextRunKeepsARealCrash(t *testing.T) {
-	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	dir := t.TempDir()
+	// After TempDir, so it runs first: Windows cannot remove the file
+	// while the runtime holds its copy, which this closes.
+	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
 	cmd.Env = append(os.Environ(), crashDirEnv+"="+dir)
 	if err := cmd.Run(); err == nil {
@@ -50,6 +52,11 @@ func TestTheNextRunKeepsARealCrash(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(dir, CrashFile("test"))); err != nil || info.Size() != 0 {
 		t.Fatalf("the crash file is not ready for the next crash: %v", err)
 	}
+	// Its summary names the panic and the function that made it.
+	line, fn := LastCrashSummary(dir, "test")
+	if line != "panic: a bug in the core" || !strings.HasPrefix(fn, "github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine.crashChild") {
+		t.Fatalf("the summary of a real crash: %q %q", line, fn)
+	}
 
 	// A run that ended without a crash leaves an empty file: no crash, and
 	// the trace from before stays the last one.
@@ -64,8 +71,10 @@ func TestTheNextRunKeepsARealCrash(t *testing.T) {
 // Each process has its own files, so two that share a folder never take
 // each other's trace.
 func TestEachProcessHasItsOwnCrashFiles(t *testing.T) {
-	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	dir := t.TempDir()
+	// After TempDir, so it runs first: Windows cannot remove the file
+	// while the runtime holds its copy, which this closes.
+	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	if err := os.WriteFile(filepath.Join(dir, CrashFile("extension")), []byte("goroutine 1 [running]:\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
