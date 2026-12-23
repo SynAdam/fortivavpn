@@ -261,6 +261,19 @@ status stays `disconnected`, and the app shows its error bar.
   failure.
 - **IPv6-only networks.** The extension reads the network's NAT64 prefix
   and gives it to the core (`Shared/PathFacts.swift`).
+- **Network changes.** iOS posts a new path for small changes while the
+  phone stays on the same network. The extension reads the NAT64 prefix
+  again and calls the core's `networkChanged` only when a path names
+  another network: other interfaces, other addresses on them, or another
+  answer for IPv4, IPv6, DNS, expensive or constrained. It also does so
+  for the first usable path after a loss of the network, and for the
+  first usable path when no usable path came at the start. Any other usable path
+  while the tunnel is up is only counted (`network unchanged N times`, at
+  most once a minute by the phone's uptime), and reads the NAT64 prefix
+  again only while the last reading found none and guessed it. Paths that
+  are not usable, and paths while the tunnel is down, do nothing. The
+  addresses are compared in memory and never logged or saved (`PathKey`
+  and `PathWork` in `Shared/PathFacts.swift`, clients issue #608).
 - **DNS settings.** The core reads a resolver only as an IPv4 address
   without a leading zero in any part. The DNS screen takes no other, and
   the app and the extension leave out any other that an older build saved

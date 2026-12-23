@@ -4141,6 +4141,236 @@ final class NetworkFactTests: XCTestCase {
     }
 }
 
+// MARK: - Which paths do the network-change work
+
+final class PathKeyTests: XCTestCase {
+    static let cellular = [PathKey.Interface(name: "pdp_ip0", type: .cellular)]
+    static let wifi = [PathKey.Interface(name: "en0", type: .wifi)]
+
+    static func bytes(_ text: String) -> [UInt8] {
+        var v4 = in_addr()
+        if inet_pton(AF_INET, text, &v4) == 1 { return withUnsafeBytes(of: &v4) { Array($0) } }
+        var v6 = in6_addr()
+        XCTAssertEqual(inet_pton(AF_INET6, text, &v6), 1, text)
+        return withUnsafeBytes(of: &v6) { Array($0) }
+    }
+
+    /// A usable path on an IPv6-only mobile network, but for what is given.
+    static func key(status: Network.NWPath.Status = .satisfied, interfaces: [PathKey.Interface] = PathKeyTests.cellular,
+                    ipv4: Bool = false, ipv6: Bool = true, dns: Bool = true, expensive: Bool = true,
+                    constrained: Bool = false, addresses: [String] = ["2001:db8:1::10", "fe80::1"]) -> PathKey {
+        PathKey(status: status, interfaces: interfaces, supportsIPv4: ipv4, supportsIPv6: ipv6, supportsDNS: dns,
+                isExpensive: expensive, isConstrained: constrained, addresses: addresses.map(bytes))
+    }
+
+    func testEqualKeysGiveNoChange() {
+        XCTAssertEqual(Self.key().changes(from: Self.key()), [])
+    }
+
+    func testEachPartAloneGivesItsOwnWord() {
+        let before = Self.key()
+        XCTAssertEqual(Self.key(status: .unsatisfied).changes(from: before), ["status"])
+        XCTAssertEqual(Self.key(status: .requiresConnection).changes(from: before), ["status"])
+        XCTAssertEqual(Self.key(interfaces: Self.wifi).changes(from: before), ["interfaces"])
+        XCTAssertEqual(Self.key(interfaces: [PathKey.Interface(name: "pdp_ip1", type: .cellular)]).changes(from: before),
+                       ["interfaces"])
+        XCTAssertEqual(Self.key(interfaces: Self.cellular + Self.wifi).changes(from: before), ["interfaces"])
+        XCTAssertEqual(Self.key(addresses: ["2001:db8:1::11"]).changes(from: before), ["addresses"])
+        XCTAssertEqual(Self.key(ipv4: true).changes(from: before), ["ipv4"])
+        XCTAssertEqual(Self.key(ipv6: false).changes(from: before), ["ipv6"])
+        XCTAssertEqual(Self.key(dns: false).changes(from: before), ["dns"])
+        XCTAssertEqual(Self.key(expensive: false).changes(from: before), ["expensive"])
+        XCTAssertEqual(Self.key(constrained: true).changes(from: before), ["constrained"])
+        // Several at once come in the order of PathKey.words.
+        XCTAssertEqual(Self.key(interfaces: Self.wifi, ipv4: true, expensive: false, addresses: ["192.0.2.10"])
+                           .changes(from: before), ["interfaces", "addresses", "ipv4", "expensive"])
+    }
+
+    /// The interfaces keep the path's order, which says which one it
+    /// prefers. The addresses are a set.
+    func testTheOrderOfAddressesDoesNotMatter() {
+        let before = Self.key(addresses: ["2001:db8:1::10", "192.0.2.10", "2001:db8:1::20"])
+        XCTAssertEqual(Self.key(addresses: ["192.0.2.10", "2001:db8:1::20", "2001:db8:1::10"]).changes(from: before), [])
+        XCTAssertEqual(Self.key(addresses: ["192.0.2.10", "2001:db8:1::10", "2001:db8:1::10", "2001:db8:1::20"])
+                           .changes(from: before), [])
+        XCTAssertEqual(Self.key(interfaces: Self.wifi + Self.cellular)
+                           .changes(from: Self.key(interfaces: Self.cellular + Self.wifi)), ["interfaces"])
+    }
+
+    func testALinkLocalAddressDoesNotCount() {
+        let before = Self.key(addresses: ["2001:db8:1::10"])
+        XCTAssertEqual(Self.key(addresses: ["2001:db8:1::10", "fe80::2"]).changes(from: before), [])
+        XCTAssertEqual(Self.key(addresses: ["2001:db8:1::10", "192.0.2.10"]).changes(from: before), ["addresses"])
+        XCTAssertFalse(PathKey.counts(Self.bytes("fe80::1")))
+        // The last address inside fe80::/10, and the first one past it.
+        XCTAssertFalse(PathKey.counts([0xfe, 0xbf] + [UInt8](repeating: 0xff, count: 14)))
+        XCTAssertTrue(PathKey.counts([0xfe, 0xc0] + [UInt8](repeating: 0, count: 14)))
+        XCTAssertTrue(PathKey.counts(Self.bytes("2001:db8::1")))
+        XCTAssertTrue(PathKey.counts(Self.bytes("198.51.100.1")))
+        XCTAssertFalse(PathKey.counts([1, 2, 3]))
+    }
+
+    func testNoPreviousKeyGivesFirst() {
+        XCTAssertEqual(Self.key().changes(from: nil), ["first"])
+        XCTAssertEqual(Self.key(status: .unsatisfied, interfaces: []).changes(from: nil), ["first"])
+    }
+
+    /// The log line takes the words as a number, a bit for each word's
+    /// place; ios/device-kit reads the same list.
+    func testTheWordsAreBitsInTheLogLine() {
+        XCTAssertEqual(PathKey.bits(["first"]), 1)
+        XCTAssertEqual(PathKey.bits(["interfaces", "addresses"]), 12)
+        XCTAssertEqual(PathKey.bits(["addresses", "back"]), 520)
+        XCTAssertEqual(PathKey.bits([]), 0)
+        XCTAssertEqual(PathKey.bits(PathKey.words), (1 << PathKey.words.count) - 1)
+        XCTAssertEqual(PathKey.words.count, Set(PathKey.words).count)
+    }
+
+    /// The key of the simulator's own path, which stays the same network,
+    /// and the addresses read from the interfaces.
+    func testTheKeyOfARealPath() throws {
+        let path = PhysicalPath(label: "test.path")
+        defer { path.cancel() }
+        let now = try XCTUnwrap(path.current(wait: 5))
+        XCTAssertEqual(PathKey(now).changes(from: PathKey(now)), [])
+        XCTAssertTrue(PathKey.addresses(on: ["lo0"]).contains([127, 0, 0, 1]))
+        XCTAssertTrue(PathKey.addresses(on: ["lo0"]).contains(Self.bytes("::1")))
+        XCTAssertEqual(PathKey.addresses(on: []), [])
+    }
+}
+
+final class PathWorkTests: XCTestCase {
+    let mobile = PathKeyTests.key()
+    let wifi = PathKeyTests.key(interfaces: PathKeyTests.wifi, ipv4: true, expensive: false,
+                                addresses: ["192.0.2.10", "2001:db8:2::10"])
+    let none = PathKeyTests.key(status: .unsatisfied, interfaces: [], ipv6: false, dns: false, expensive: false,
+                                addresses: [])
+
+    func testNothingRunsWhileTheTunnelIsDown() {
+        var work = PathWork(first: mobile)
+        XCTAssertEqual(work.take(wifi, running: false), .nothing)
+        XCTAssertEqual(work.take(mobile, running: false), .nothing)
+        XCTAssertEqual(work.last, mobile)
+        XCTAssertEqual(work.repeats, 0)
+    }
+
+    func testAPathThatIsNotUsableDoesNoWork() {
+        var work = PathWork(first: mobile)
+        XCTAssertEqual(work.take(none, running: true), .nothing)
+        XCTAssertTrue(work.lost)
+        XCTAssertEqual(work.last, mobile)
+        XCTAssertEqual(work.repeats, 0)
+    }
+
+    func testTheSameNetworkIsOnlyCounted() {
+        var work = PathWork(first: mobile)
+        XCTAssertEqual(work.take(mobile, running: true), .repeated)
+        XCTAssertEqual(work.take(PathKeyTests.key(addresses: ["fe80::9", "2001:db8:1::10"]), running: true), .repeated)
+        XCTAssertEqual(work.repeats, 2)
+        XCTAssertEqual(work.last, mobile)
+    }
+
+    func testAnotherNetworkDoesTheWork() {
+        var work = PathWork(first: mobile)
+        XCTAssertEqual(work.take(wifi, running: true), .work(["interfaces", "addresses", "ipv4", "expensive"]))
+        XCTAssertEqual(work.last, wifi)
+        XCTAssertEqual(work.take(wifi, running: true), .repeated)
+        XCTAssertEqual(work.take(mobile, running: true), .work(["interfaces", "addresses", "ipv4", "expensive"]))
+    }
+
+    /// No path came within the start's wait: the first one does the work.
+    func testNoPathAtStartMakesTheFirstOneWork() {
+        var work = PathWork(first: nil)
+        XCTAssertEqual(work.take(mobile, running: true), .work(["first"]))
+        XCTAssertEqual(work.take(mobile, running: true), .repeated)
+    }
+
+    /// The same network back after a loss does the work again, so a door
+    /// group measures its doors again.
+    func testTheSameNetworkBackAfterALossDoesTheWork() {
+        var work = PathWork(first: mobile)
+        XCTAssertEqual(work.take(mobile, running: true), .repeated)
+        XCTAssertEqual(work.take(none, running: true), .nothing)
+        XCTAssertEqual(work.take(mobile, running: true), .work(["back"]))
+        XCTAssertFalse(work.lost)
+        XCTAssertEqual(work.take(mobile, running: true), .repeated)
+        // Another network after a loss: what changed, and back.
+        XCTAssertEqual(work.take(none, running: true), .nothing)
+        XCTAssertEqual(work.take(wifi, running: true),
+                       .work(["interfaces", "addresses", "ipv4", "expensive", "back"]))
+        // A loss while the tunnel was down still counts once it is up.
+        XCTAssertEqual(work.take(none, running: false), .nothing)
+        XCTAssertEqual(work.take(wifi, running: false), .nothing)
+        XCTAssertEqual(work.take(wifi, running: true), .work(["back"]))
+    }
+
+    func testTheRepeatsAreNotedAtMostOnceAMinute() {
+        var work = PathWork(first: mobile)
+        XCTAssertNil(work.repeatsToNote(nowMs: 0))
+        _ = work.take(mobile, running: true)
+        XCTAssertEqual(work.repeatsToNote(nowMs: 1_000), 1)
+        _ = work.take(mobile, running: true)
+        _ = work.take(mobile, running: true)
+        XCTAssertNil(work.repeatsToNote(nowMs: 60_999))
+        XCTAssertEqual(work.repeats, 2)
+        _ = work.take(mobile, running: true)
+        XCTAssertEqual(work.repeatsToNote(nowMs: 61_000), 3)
+        XCTAssertEqual(work.repeats, 0)
+        XCTAssertNil(work.repeatsToNote(nowMs: 500_000))
+    }
+}
+
+/// The NAT64 prefix read again on a path of the same network, only while
+/// the last reading guessed it (Nat64Memory.readAgain, clients #756).
+final class Nat64ReadAgainTests: XCTestCase {
+    static let read = "2001:db8:64::/96"
+
+    /// A prefix that was read is not read again: no lookup, nothing sent.
+    func testAPrefixThatWasReadIsNotReadAgain() {
+        var memory = Nat64Memory()
+        _ = memory.params(ipv6Only: true, read: [Self.read])
+        var lookups = 0
+        let again = memory.readAgain(ipv6Only: true, read: { lookups += 1; return ["2001:db8:65::/96"] }, sent: [Self.read])
+        XCTAssertNil(again)
+        XCTAssertEqual(lookups, 0)
+    }
+
+    /// A guessed prefix is read again, and a prefix found replaces it.
+    func testAGuessedPrefixIsReadAgainAndTheFoundOneIsSent() {
+        var memory = Nat64Memory()
+        let sent = memory.params(ipv6Only: true, read: [])["prefixes"] as? [String] ?? []
+        XCTAssertEqual(sent, [Nat64Memory.wellKnown])
+        let again = memory.readAgain(ipv6Only: true, read: { [Self.read] }, sent: sent)
+        XCTAssertEqual(again?["prefixes"] as? [String], [Self.read])
+        XCTAssertEqual(again?["ipv4"] as? Bool, false)
+        XCTAssertFalse(memory.guessed)
+    }
+
+    /// A reading that again finds nothing sends nothing, and the next path
+    /// reads again.
+    func testAReadingThatFindsNothingSendsNothingAndReadsAgainNextTime() {
+        var memory = Nat64Memory()
+        let sent = memory.params(ipv6Only: true, read: [])["prefixes"] as? [String] ?? []
+        var lookups = 0
+        for _ in 0..<3 {
+            XCTAssertNil(memory.readAgain(ipv6Only: true, read: { lookups += 1; return [] }, sent: sent))
+        }
+        XCTAssertEqual(lookups, 3)
+        XCTAssertTrue(memory.guessed)
+    }
+
+    /// A prefix found that is the one already sent sends nothing, and the
+    /// prefix counts as read.
+    func testAFoundPrefixAlreadySentSendsNothing() {
+        var memory = Nat64Memory()
+        _ = memory.params(ipv6Only: true, read: [Self.read])
+        let sent = memory.params(ipv6Only: true, read: [])["prefixes"] as? [String] ?? []
+        XCTAssertEqual(sent, [Self.read])
+        XCTAssertNil(memory.readAgain(ipv6Only: true, read: { [Self.read] }, sent: sent))
+        XCTAssertFalse(memory.guessed)
+    }
+}
+
 // MARK: - The channel
 
 final class ChannelTests: XCTestCase {

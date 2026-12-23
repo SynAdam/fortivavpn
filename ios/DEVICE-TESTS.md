@@ -1,7 +1,8 @@
-# iOS device tests: Connect On Demand
+# iOS device tests: Connect On Demand and network changes
 
-These three tests need a real iPhone or iPad, because a simulator cannot run a
-VPN tunnel. They are tests L6, L7 and L10 of the team's device checklist. Run them
+These tests need a real iPhone or iPad, because a simulator cannot run a
+VPN tunnel. They are tests L6, L7, L10, L11 and L12 of the team's device
+checklist. Run them
 on both devices, with a debug build that Xcode installed on the device
 ([README.md](README.md), "Build"), so that Xcode can attach to the tunnel
 extension. Keep the device connected to the Mac by cable.
@@ -160,3 +161,54 @@ and the app connects; step 5 takes nothing; step 6 leaves the other VPN up.
 Record: the counts in each `other vpn` line of steps 4 and 5, the seconds
 from the tap to `slot taken for a tap`, and whether the other app showed an
 alert or turned its VPN on again.
+
+## L12. The same network is not a network change
+
+iOS posts a new path for small changes while the phone stays on the same
+network. The tunnel then reads the network again and measures its servers
+again only when the path names another network, or comes back after a loss
+of the network. On 2026-12-06 an iPhone 16 Pro on an IPv6-only 5G network
+wrote `network changed` 35 to 82 times in 10 minutes, once for every path
+iOS posted (clients issue #608).
+
+The tunnel writes `network changed N` for a path that did that work.
+`collect` names what changed after the number: `first` (no path at the
+start), `status`, `interfaces`, `addresses` (the phone's own addresses,
+never written anywhere), `ipv4`, `ipv6`, `dns`, `expensive`,
+`constrained`, and `back` after a loss of the network. It writes
+`network unchanged N times` for the paths it only counted, at most once a
+minute, so the paths of the last minute may not be written yet.
+
+Run it on a mobile network that has no IPv4: on such a network the
+tunnel's lines show `ipv6-only network` after `start`.
+
+1. Turn Wi-Fi off, so the phone is on mobile data.
+2. Connect in the app and wait for Connected. Note the time.
+3. For 10 minutes, keep the screen on and open a page in Safari every 2
+   minutes or so. Do not touch Wi-Fi, Airplane Mode or the VPN.
+4. On the Mac:
+   `python3 ios/device-kit/kit.py collect --label L12 --last 11`.
+   Its "Tunnel lines" show `ipv6-only network` after `start`. If they do
+   not, the network has IPv4: write that down and run the test on another
+   network. Its "Network lines" line gives how many paths changed the
+   network, how often each word came, and how many paths were only
+   counted.
+5. Turn Wi-Fi on and wait for it to join, then turn it off again. After
+   each, a page loads within seconds.
+6. Turn Airplane Mode on for 10 seconds, then off. A page loads within
+   seconds of the signal coming back.
+7. On the Mac:
+   `python3 ios/device-kit/kit.py collect --label L12-moves --last 5`.
+   The tunnel's lines show a `network changed` line with `interfaces`
+   for each Wi-Fi switch, and one with `back` after Airplane Mode.
+
+Pass: pages load at every step, `collect` shows no `stop` line, every
+`network changed` line of the new build has words after its number, and
+steps 5 and 6 each give their `network changed` line.
+
+Record: from step 4, the number of `network changed` lines with the count
+of each word, and the number of paths only counted, with the number of
+`network unchanged` lines. From steps 5 and 6, the words of each
+`network changed` line and the seconds to a working page. If step 4 shows
+more than 10 `network changed` lines, the word that came most often is the
+part of the path iOS keeps changing on that network: tell the team.

@@ -68,6 +68,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var nat64 = Nat64Memory()
     private var nat64Sent: [String] = []
     private var nat64Reading = 0
+    /// Which paths do the network-change work, from the path at start
+    /// (PathWork). On `work` only.
+    private var pathWork = PathWork(first: nil)
 
     /// The extension's own lines, fixed words and numbers, for the
     /// diagnostics the app sends with a failure.
@@ -146,6 +149,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         monitor.onChange = { [weak self] path in self?.work.async { self?.pathChanged(path) } }
         path = monitor
         let firstPath = monitor.current(wait: 2)
+        pathWork = PathWork(first: firstPath.map { PathKey($0) })
         setOnline(firstPath.map { $0.status == .satisfied } ?? true)
         let nat64 = applyNat64(firstPath)
         if nat64["ipv4"] as? Bool == false {
@@ -414,14 +418,35 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     // MARK: - Path changes, sleep and wake
 
-    /// A new network: its NAT64 facts, then the core's networkChanged call.
+    /// A new path: when the network really changed or came back
+    /// (PathWork), its NAT64 facts, then the core's networkChanged call.
+    /// The same network again is counted, and its NAT64 prefix is read
+    /// again only while the last reading guessed it. The line says what
+    /// changed, in the log as a number (PathKey.bits).
     private func pathChanged(_ newPath: Network.NWPath) {
         setOnline(newPath.status == .satisfied)
-        guard running, newPath.status == .satisfied else { return }
-        _ = applyNat64(newPath)
-        _ = core.call("networkChanged", nil)
-        note("network changed: \(PhysicalPath.networkName(newPath))")
-        os_log("network changed", log: log, type: .default)
+        switch pathWork.take(PathKey(newPath), running: running) {
+        case .nothing:
+            return
+        case .repeated:
+            if let params = nat64.readAgain(newPath, sent: nat64Sent) {
+                sendNat64(params)
+                note("nat64 prefix read again")
+                _ = core.call("networkChanged", nil)
+            }
+            // The phone's uptime, not its clock, so setting the clock back
+            // does not hold the line back.
+            let uptimeMs = Int64(ProcessInfo.processInfo.systemUptime * 1000)
+            if let count = pathWork.repeatsToNote(nowMs: uptimeMs) {
+                note("network unchanged \(count) times")
+                os_log("network unchanged %{public}ld times", log: log, type: .default, count)
+            }
+        case .work(let words):
+            _ = applyNat64(newPath)
+            _ = core.call("networkChanged", nil)
+            note("network changed: \(PhysicalPath.networkName(newPath)) (\(words.joined(separator: ", ")))")
+            os_log("network changed %{public}ld", log: log, type: .default, PathKey.bits(words))
+        }
     }
 
     /// Tells the core the network's NAT64 facts for a path and answers the
@@ -447,9 +472,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// since. A prefix found now replaces the one guessed, and the core is
     /// told the network changed.
     private func readNat64Again(_ reading: Int) {
-        guard reading == nat64Reading, let monitor = path, let current = monitor.current() else { return }
-        let params = nat64.params(current)
-        guard !nat64.guessed, (params["prefixes"] as? [String] ?? []) != nat64Sent else { return }
+        guard reading == nat64Reading, let monitor = path, let current = monitor.current(),
+              let params = nat64.readAgain(current, sent: nat64Sent) else { return }
         sendNat64(params)
         note("nat64 prefix read again")
         if running { _ = core.call("networkChanged", nil) }

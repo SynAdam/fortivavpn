@@ -1471,10 +1471,14 @@ def fetch_reports(tools: Tools, device: Device, tmp: Path, since: dt.datetime) -
 # found it off already (the app's own stop); after a start the app did not
 # make, turned it on (the Settings switch, Control Center, Shortcuts) or
 # found it on already (Connect On Demand's own start); or could not read or
-# save it, or dropped a save whose start or stop was over. kit_test checks
-# that these patterns match every os_log line of the extension except the
-# memory lines.
-LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed|sleep|wake"
+# save it, or dropped a save whose start or stop was over. "network changed
+# N" is a path that did the network-change work, with what changed as a
+# number (NETWORK_WORDS); older builds write it with no number. "network
+# unchanged N times" counts the paths of the same network since the last
+# such line. kit_test checks that these patterns match every os_log line of
+# the extension except the memory lines.
+LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|network changed(?: \d+)?"
+                        r"|network unchanged \d+ times|sleep|wake"
                         r"|doors ready: \d+|stop \d+|kept the end of the last start"
                         r"|on demand off after stop \d+|on demand already off at stop \d+"
                         r"|on demand on after a start outside the app|on demand already on at start"
@@ -1482,6 +1486,12 @@ LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|net
                         r"|on demand not changed: (?:no configuration|a newer start or stop)"
                         r"|self check passed, checks \d+|self check stalled, stalls \d+ of \d+"
                         r"|self check not run|self check ended at sleep)$")
+# What changed in a "network changed N" line: a bit for each word, in this
+# order (PathKey.words in ios/Shared/PathFacts.swift, which kit_test reads).
+NETWORK_WORDS = ("first", "status", "interfaces", "addresses", "ipv4", "ipv6", "dns", "expensive",
+                 "constrained", "back")
+NETWORK_CHANGED = re.compile(r"^network changed(?: (\d+))?$")
+NETWORK_UNCHANGED = re.compile(r"^network unchanged (\d+) times$")
 # The app's fixed lines (ios/Runner): what its check for another VPN read
 # (NetworkFacts.vpnInterfaceIsUp, which the channel's otherVpn answers from
 # while our tunnel is down), with how many interfaces of each kind it saw,
@@ -1499,10 +1509,12 @@ LIFE_LINES = re.compile(r"^(?:start|start failed|connected|ipv6-only network|net
 # writes "reload after stop failed" when it could not load the configuration
 # again after its stop. The "status" and "start ... at the check" lines are
 # the statuses the app leaves out while a start waits or the tunnel is up
-# (clients PR #602). kit_test checks that these patterns match every os_log
-# line of ios/Runner.
+# (clients PR #602). "slot taken for a tap" is a tap that chose our
+# configuration while another app's VPN held the slot (takeSlot), and
+# "choosing ours failed" is iOS's error code when that save failed. kit_test
+# checks that these patterns match every os_log line of ios/Runner.
 APP_LINES = re.compile(r"^(?:other vpn: (?:yes|no); scoped interfaces: tun \d+, ipsec \d+, ppp \d+, tap \d+, other \d+"
-                       r"|other vpn: unknown"
+                       r"|other vpn: unknown|slot taken for a tap|choosing ours failed, code -?\d+"
                        r"|channel error [A-Z_]+(?: while saving)?: "
                        r"(?:NEVPNErrorDomain code=-?\d+|another domain, code -?\d+)"
                        r"|on demand [01] after event \d+|on demand save failed, code -?\d+"
@@ -1659,8 +1671,42 @@ def life_lines(events: list[dict]) -> list[str]:
             if message.startswith("stop "):
                 code = int(message.split()[1])
                 message += f" ({STOP_CODES.get(code, 'other')})"
+            changed = NETWORK_CHANGED.match(message)
+            if changed and changed.group(1):
+                message += f" ({', '.join(network_words(int(changed.group(1)))) or 'nothing'})"
             out.append(f"{stamp} {message}")
     return out
+
+
+def network_words(bits: int) -> list[str]:
+    """The words of a "network changed N" line's number, and "other" for a
+    bit the kit does not know."""
+    words = [word for place, word in enumerate(NETWORK_WORDS) if bits >> place & 1]
+    return words + ["other"] if bits >> len(NETWORK_WORDS) else words
+
+
+def network_line(events: list[dict]) -> str:
+    """How many paths did the extension's network-change work, with how
+    often each word came in their lines, and how many it counted as the same
+    network."""
+    changed = unchanged = unchanged_lines = 0
+    words: collections.Counter = collections.Counter()
+    for event in events:
+        if process_of(event) != EXTENSION_PROCESS:
+            continue
+        message = (event.get("eventMessage") or "").strip()
+        m = NETWORK_CHANGED.match(message)
+        if m:
+            changed += 1
+            words.update(network_words(int(m.group(1))) if m.group(1) else ["no words"])
+        m = NETWORK_UNCHANGED.match(message)
+        if m:
+            unchanged += int(m.group(1))
+            unchanged_lines += 1
+    order = list(NETWORK_WORDS) + ["other", "no words"]
+    said = ", ".join(f"{word} {words[word]}" for word in order if words[word])
+    return (f"Network lines: changed {changed} time(s)" + (f" ({said})" if said else "")
+            + f", unchanged {unchanged} time(s) in {unchanged_lines} line(s)")
 
 
 def app_lines(events: list[dict]) -> list[str]:
@@ -1721,6 +1767,7 @@ def cmd_collect(args, tools: Tools) -> int:
         if events is not None:
             life = life_lines(events)
             lines.append("Tunnel lines: " + ("; ".join(life[-40:]) if life else "none in this window"))
+            lines.append(network_line(events))
             app = app_lines(events)
             lines.append("App lines: " + ("; ".join(app[-40:]) if app else "none in this window"))
             mem = memory_from_log(events)

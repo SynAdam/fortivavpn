@@ -772,6 +772,17 @@ def flutter_events(messages: list[str]) -> list[dict]:
     return list(kit.log_events(event(i, m) for i, m in enumerate(messages)))
 
 
+def extension_events(messages: list[str]) -> list[dict]:
+    """Log events of the extension's own lines, a second apart."""
+    def event(seconds: int, message: str) -> str:
+        stamp = (dt.datetime(2026, 12, 8, 10, 0, 0) + dt.timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S.%f")
+        return json.dumps({"timestamp": stamp + "-0600", "eventType": "logEvent", "processID": 321,
+                           "processImagePath": "/private/var/containers/Bundle/Application/X/Runner.app/tunnel-ext",
+                           "senderImagePath": "/usr/lib/tunnel-ext",
+                           "subsystem": "com.example.fortivavpn.tunnel-ext", "eventMessage": message})
+    return list(kit.log_events(event(i, m) for i, m in enumerate(messages)))
+
+
 class LogTests(unittest.TestCase):
     def setUp(self):
         self.events = list(kit.log_events(log_lines()))
@@ -815,6 +826,32 @@ class LogTests(unittest.TestCase):
         self.assertEqual([line.split(" ", 1)[1] for line in life],
                          ["start", "doors ready: 5", "connected", "sleep", "wake", "network changed",
                           "stop 1 (the person stopped it)", "on demand off after stop 1"])
+
+    def test_the_network_lines_say_what_changed(self):
+        # The number is a bit for each word: interfaces 4 and addresses 8
+        # make 12, back is 512, and 2048 is a bit the kit does not know. A
+        # line with no number comes from an older build.
+        events = extension_events(["network changed 1", "network unchanged 12 times", "network changed 12",
+                                   "network changed 512", "network unchanged 3 times", "network changed",
+                                   "network changed 2048"])
+        self.assertEqual([line.split(" ", 1)[1] for line in kit.life_lines(events)],
+                         ["network changed 1 (first)", "network unchanged 12 times",
+                          "network changed 12 (interfaces, addresses)", "network changed 512 (back)",
+                          "network unchanged 3 times", "network changed", "network changed 2048 (other)"])
+        self.assertEqual(kit.network_line(events),
+                         "Network lines: changed 5 time(s) (first 1, interfaces 1, addresses 1, back 1, other 1, "
+                         "no words 1), unchanged 15 time(s) in 2 line(s)")
+        self.assertEqual(kit.network_line([]), "Network lines: changed 0 time(s), unchanged 0 time(s) in 0 line(s)")
+        self.assertFalse(kit.LIFE_LINES.match("network changed 12 at 192.0.2.1"))
+        self.assertFalse(kit.LIFE_LINES.match("network unchanged 3 times on 192.0.2.1"))
+
+    def test_the_network_words_are_the_swift_ones(self):
+        # A word added or moved in PathKey.words and not here would name the
+        # wrong parts in `collect`.
+        swift = (Path(__file__).resolve().parent.parent / "Shared" / "PathFacts.swift").read_text()
+        listed = re.search(r"static let words = \[([^\]]*)\]", swift)
+        self.assertIsNotNone(listed)
+        self.assertEqual(tuple(re.findall(r'"([a-z0-9]+)"', listed.group(1))), kit.NETWORK_WORDS)
 
     def test_a_start_that_kept_the_last_end_is_in_the_life(self):
         # Connect On Demand started the tunnel again after iOS ended it.
