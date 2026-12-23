@@ -23,6 +23,7 @@ import 'package:fortiva_vpn/data/models/in_app_message.dart';
 import 'package:fortiva_vpn/data/models/review_prompt_rules.dart';
 import 'package:fortiva_vpn/data/models/version_info.dart';
 import 'package:fortiva_vpn/screens/home_screen.dart';
+import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/screens/invite_tree_intro_screen.dart';
 import 'package:fortiva_vpn/services/invite_share.dart';
 import 'package:fortiva_vpn/services/notice_channel.dart';
@@ -31,6 +32,7 @@ import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
 import 'package:fortiva_vpn/widgets/message_dialog.dart';
 import 'package:fortiva_vpn/widgets/power_button.dart';
+import 'package:fortiva_vpn/widgets/settings_premium_card.dart';
 import 'package:fortiva_vpn/widgets/update_dialog.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -43,8 +45,8 @@ import 'helpers/review_ask_report.dart';
 /// The invite card at its two moments: right after a good session the user
 /// ended with the power button, and with a short wait when the app comes to
 /// the front with the tunnel up long enough already. The rating card, the
-/// Premium card, the introduction to the invite tree and the notification
-/// question keep their turn before it at both.
+/// Premium page that opens by itself, the introduction to the invite tree
+/// and the notification question keep their turn before it at both.
 void main() {
   final card = find.byKey(const Key('invite-card'));
   late NoticePermissionPrompt originalNotice;
@@ -144,6 +146,19 @@ void main() {
   Future<void> tapPower(WidgetTester tester) async {
     await tester.tap(find.byType(PowerButton));
     await tester.pump();
+  }
+
+  /// Open the Premium page from the home screen's Premium card, as the
+  /// user would, and close it.
+  Future<void> openFromHomeCard(WidgetTester tester) async {
+    final homeCard = find.byType(SettingsPremiumCard);
+    await tester.ensureVisible(homeCard);
+    await tester.tap(homeCard);
+    await settle(tester);
+    final page = find.byType(PremiumScreen);
+    expect(tester.widget<PremiumScreen>(page).source, PremiumSource.homeCard);
+    Navigator.of(tester.element(page)).pop();
+    await settle(tester);
   }
 
   void hide(WidgetTester tester) {
@@ -799,12 +814,18 @@ void main() {
       await inviteHomeDone(tester);
     });
 
-    testWidgets('never in a run the Premium card showed in', (tester) async {
+    testWidgets('never in a run the Premium page opened by itself in', (
+      tester,
+    ) async {
       final billing = calmCardBilling();
       final premium = PremiumPrompt(billing: billing);
       await pumpReady(tester, billing: billing, premium: premium);
       await waitSeconds(tester, 20);
       expect(premium.shownThisRun, isTrue);
+      final page = find.byType(PremiumScreen);
+      expect(page, findsOneWidget);
+      Navigator.of(tester.element(page)).pop();
+      await settle(tester);
       await tapPower(tester);
       await waitSeconds(tester, 10);
       expect(card, findsNothing);
@@ -1034,12 +1055,12 @@ void main() {
       await inviteHomeDone(tester);
     });
 
-    testWidgets('gives way to the Premium card when it is due', (tester) async {
+    testWidgets('gives way to the Premium page when it is due', (tester) async {
       final billing = calmCardBilling();
       final premium = PremiumPrompt(billing: billing);
       final r = await pumpReady(tester, billing: billing, premium: premium);
-      // Stopped before the Premium card's wait was over: it is due, and
-      // has not shown.
+      // Stopped before the Premium page's wait was over: it is due, and
+      // has not opened.
       await waitSeconds(tester, 1);
       await tapPower(tester);
       await waitSeconds(tester, 10);
@@ -1049,8 +1070,28 @@ void main() {
       await inviteHomeDone(tester);
     });
 
+    testWidgets('does not give way to the Premium page in a run the user '
+        'opened it in, because it will not open by itself then', (
+      tester,
+    ) async {
+      final billing = calmCardBilling();
+      final premium = PremiumPrompt(billing: billing);
+      final r = await pumpReady(tester, billing: billing, premium: premium);
+      // The page is due by the backend's numbers and the saved record.
+      expect(await premium.due(billing), isTrue);
+      await openFromHomeCard(tester);
+      expect(await premium.due(billing), isFalse);
+      await tapPower(tester);
+      await waitSeconds(tester, 10);
+      expect(premium.shownThisRun, isFalse);
+      expect(find.byType(PremiumScreen), findsNothing);
+      expect(card, findsOneWidget);
+      expect(actions(r.events), ['after_disconnect/shown']);
+      await inviteHomeDone(tester);
+    });
+
     testWidgets('never while the payments have not answered', (tester) async {
-      // At app start, before the payments' first answer, the Premium card
+      // At app start, before the payments' first answer, the Premium page
       // cannot tell whether it is due.
       final r = await pumpReady(tester, billing: _LateBilling());
       await waitSeconds(tester, 1);
@@ -1284,7 +1325,7 @@ void main() {
       await inviteHomeDone(tester);
     });
 
-    testWidgets('the Premium card keeps its turn', (tester) async {
+    testWidgets('the Premium page keeps its turn', (tester) async {
       final billing = calmCardBilling();
       final premium = PremiumPrompt(billing: billing);
       await pumpReady(tester, billing: billing, premium: premium);
@@ -1292,12 +1333,32 @@ void main() {
       expect(card, findsNothing);
       await waitSeconds(tester, 15);
       expect(premium.shownThisRun, isTrue);
-      expect(find.text('Want no daily limit?'), findsOneWidget);
+      final page = find.byType(PremiumScreen);
+      expect(page, findsOneWidget);
+      Navigator.of(tester.element(page)).pop();
+      await settle(tester);
+      await waitSeconds(tester, 30);
       expect(card, findsNothing);
       await inviteHomeDone(tester);
     });
 
-    testWidgets('the Premium card keeps its turn when the payments answer '
+    testWidgets('does not give way to the Premium page in a run the user '
+        'opened it in, because it will not open by itself then', (
+      tester,
+    ) async {
+      final billing = calmCardBilling();
+      final premium = PremiumPrompt(billing: billing);
+      final r = await pumpReady(tester, billing: billing, premium: premium);
+      await openFromHomeCard(tester);
+      await waitSeconds(tester, 30);
+      expect(premium.shownThisRun, isFalse);
+      expect(find.byType(PremiumScreen), findsNothing);
+      expect(card, findsOneWidget);
+      expect(actions(r.events), ['after_connect/shown']);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('the Premium page keeps its turn when the payments answer '
         'after the short wait', (tester) async {
       // At app start the payments answer some seconds after the screen is
       // built, and the short wait counts from their answer.
@@ -1322,7 +1383,7 @@ void main() {
       final r = await pumpReady(tester, billing: billing);
       await waitSeconds(tester, 6);
       expect(card, findsNothing);
-      // No Premium card is offered here, so the card has its turn.
+      // The Premium page is not offered here, so the card has its turn.
       billing.adoptForTest(const BillingInfo(enabled: false));
       await waitSeconds(tester, 3);
       expect(card, findsNothing);
@@ -1535,7 +1596,7 @@ void main() {
   });
 }
 
-/// Payments offering the calm Premium card.
+/// Payments that let the Premium page open by itself.
 final _calmCardInfo = BillingInfo(
   enabled: true,
   plans: const [

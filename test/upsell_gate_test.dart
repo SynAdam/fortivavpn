@@ -237,7 +237,7 @@ void main() {
       expect(read(100)?.nudgeUsedPercent, 100);
     });
 
-    test('the calm card numbers must be whole numbers above zero', () {
+    test('the Premium page numbers must be whole numbers above zero', () {
       final upsell = Upsell.fromJson({
         'prompt_every_hours': 0,
         'prompt_max': '3',

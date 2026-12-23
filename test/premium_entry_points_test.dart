@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/billing_service.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
+import 'package:fortiva_vpn/core/design_system.dart';
+import 'package:fortiva_vpn/core/form_factor.dart';
 import 'package:fortiva_vpn/core/state/app_config_state.dart';
 import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
@@ -19,6 +21,7 @@ import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/screens/settings_screen.dart';
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:fortiva_vpn/widgets/premium_offers.dart';
+import 'package:fortiva_vpn/widgets/quota_card.dart';
 import 'package:fortiva_vpn/widgets/settings_premium_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,7 +29,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The ways into the Premium screen: the card at the top of Settings, and
-/// "Get unlimited" on the quota card and on the spent-allowance notice.
+/// "Get unlimited" on the quota card and on the spent-allowance notice. On
+/// My servers neither the quota card nor the notice has one of its own
+/// while the Premium card is at the top (the owner, 2026-12-22).
 ///
 /// Payments ship dark. A backend with sales off (the default) or one that
 /// cannot be reached shows nothing new, with one exception: a device that
@@ -41,11 +46,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// here), such as the APK posted in the Telegram channel: it is offered
 /// nothing to buy anywhere, and the code box stays one tap away.
 ///
-/// The offers the backend turns on one by one (BillingInfo.upsell) add a
-/// Premium card on My servers once invites can add no more data, and
-/// locked Premium locations under this device's own servers. Each
-/// shows with sales on and its surface named, and hides for sales off, a
-/// Premium device and the codes-only answer.
+/// My servers also has the Settings card at its top, from the first open
+/// (the owner, 2026-12-22), and the locked Premium locations with the
+/// crown after this device's own servers, which the backend turns on with
+/// their surface. Both hide for sales off, a Premium device, the codes-only
+/// answer, a copy that cannot buy and a TV.
 ///
 /// Every way in, old and new, needs the backend's offer block
 /// (BillingState.offersAllowed), and with no block nobody is offered
@@ -314,6 +319,35 @@ ReferralState _invited({required int bonus, int? most}) =>
         maxBonusBytes: most,
       ),
     );
+
+/// "Get unlimited" on the quota card.
+final _quotaOffer = find.descendant(
+  of: find.byType(QuotaCard),
+  matching: find.text('Get unlimited'),
+);
+
+/// The spent-allowance notice on My servers, and its own "Get unlimited".
+final _spentNotice = find.byWidgetPredicate(
+  (w) => w.runtimeType.toString() == '_BlockedNotice',
+);
+final _noticeOffer = find.descendant(
+  of: _spentNotice,
+  matching: find.text('Get unlimited'),
+);
+
+/// What happened to [surface]'s offer, as the events waiting to be sent
+/// say.
+List<Object?> _actions(BillingState billing, UpsellSurface surface) => [
+  for (final e in billing.pendingUpsellEvents)
+    if (e['surface'] == surface.wire) e['action'],
+];
+
+/// Take the screen away and stop [billing]'s wait before offer events are
+/// sent.
+Future<void> _done(WidgetTester tester, BillingState billing) async {
+  await tester.pumpWidget(const SizedBox());
+  billing.dispose();
+}
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(
@@ -677,16 +711,93 @@ void main() {
   });
 
   group('the quota card', () {
-    testWidgets('offers Get unlimited while sales are on', (tester) async {
+    // Under the Premium card at the top of My servers the quota card has no
+    // Get unlimited of its own, so a free user sees it once (the owner,
+    // 2026-12-22). Where the card is not at the top, the quota card keeps
+    // its own.
+    testWidgets('has no Get unlimited of its own under the Premium card', (
+      tester,
+    ) async {
+      final billing = _FixedBilling(_on);
       await tester.pumpWidget(
-        _app(const MyServersScreen(), billing: _FixedBilling(_on)),
+        _app(
+          const MyServersScreen(),
+          billing: billing,
+          dedicated: _WithServer(),
+        ),
       );
       await tester.pump();
 
+      expect(find.byType(SettingsPremiumCard), findsOneWidget);
+      expect(find.byType(QuotaCard), findsOneWidget);
+      expect(_quotaOffer, findsNothing);
+      // The card's own, once on the screen.
       expect(find.text('Get unlimited'), findsOneWidget);
-      await tester.tap(find.text('Get unlimited'));
+      expect(
+        find.descendant(
+          of: find.byType(SettingsPremiumCard),
+          matching: find.text('Get unlimited'),
+        ),
+        findsOneWidget,
+      );
+      await _done(tester, billing);
+    });
+
+    testWidgets('offers Get unlimited while the Premium card waits for the '
+        'next open, and gives it up once the card is at the top', (
+      tester,
+    ) async {
+      // The payments answer once the rows are drawn, so the card waits
+      // for the next open (PremiumCardHold).
+      final billing = _FixedBilling(_off);
+      Future<void> open() async {
+        await tester.pumpWidget(
+          _app(
+            const MyServersScreen(),
+            billing: billing,
+            dedicated: _WithServer(),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await open();
+      billing.adoptForTest(_on);
+      await tester.pump();
+      expect(find.byType(SettingsPremiumCard), findsNothing);
+      expect(_quotaOffer, findsOneWidget);
+      await tester.tap(_quotaOffer);
       await tester.pumpAndSettle();
-      expect(find.byType(PremiumScreen), findsOneWidget);
+      expect(
+        tester.widget<PremiumScreen>(find.byType(PremiumScreen)).source,
+        PremiumSource.quotaCard,
+      );
+      expect(find.text('No daily limit'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.byType(SettingsPremiumCard), findsOneWidget);
+      expect(_quotaOffer, findsNothing);
+      expect(find.text('Get unlimited'), findsOneWidget);
+      await _done(tester, billing);
+    });
+
+    testWidgets('offers Get unlimited on a TV, where no Premium card shows', (
+      tester,
+    ) async {
+      FormFactor.isTvForTest = true;
+      addTearDown(() => FormFactor.isTvForTest = false);
+      await tester.pumpWidget(
+        _app(
+          const MyServersScreen(),
+          billing: _FixedBilling(_on),
+          dedicated: _WithServer(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(SettingsPremiumCard), findsNothing);
+      expect(_quotaOffer, findsOneWidget);
     });
 
     for (final (name, info) in [
@@ -741,140 +852,152 @@ void main() {
 
       expect(find.text('Get unlimited'), findsNothing);
     });
-
-    testWidgets('leads the Premium screen with no daily limit', (tester) async {
-      await tester.pumpWidget(
-        _app(const MyServersScreen(), billing: _FixedBilling(_on)),
-      );
-      await tester.pump();
-      await tester.tap(find.text('Get unlimited'));
-      await tester.pumpAndSettle();
-      expect(find.text('No daily limit'), findsOneWidget);
-    });
   });
 
-  group('the Premium next-step card', () {
-    final title = find.text('The next step is Premium');
+  group('the Premium card on My servers', () {
+    final card = find.byType(SettingsPremiumCard);
 
-    testWidgets('shows when invites are off', (tester) async {
-      final billing = _FixedBilling(_with(_on, {UpsellSurface.myServersCard}));
+    testWidgets('offers Premium at the top, from the first open', (
+      tester,
+    ) async {
+      // No surface listed and no connection yet: the card waits for
+      // neither (the owner, 2026-12-22).
+      final billing = _FixedBilling(_on)..adoptWorkedForTest(worked: false);
       await tester.pumpWidget(
         _app(
           const MyServersScreen(),
           billing: billing,
           dedicated: _WithServer(),
-          config: await _config(invites: false),
         ),
       );
       await tester.pump();
 
-      expect(title, findsOneWidget);
+      expect(card, findsOneWidget);
       expect(
-        find.text(
-          'You already have the most free data. Premium has no daily limit.',
-        ),
+        find.descendant(of: card, matching: find.text('Premium')),
         findsOneWidget,
       );
-      // Its own Get unlimited, next to the quota card's.
-      expect(find.text('Get unlimited'), findsNWidgets(2));
-      await tester.tap(find.text('Get unlimited').at(1));
+      // Above everything else on the screen.
+      final top = tester.getRect(card).bottom;
+      expect(top, lessThan(tester.getTopLeft(find.byType(QuotaCard)).dy));
+      expect(top, lessThan(tester.getTopLeft(find.text('Fortiva DE')).dy));
+      // The card that waited for invites to run out is gone.
+      expect(find.text('The next step is Premium'), findsNothing);
+
+      await tester.tap(card);
       await tester.pumpAndSettle();
-      expect(find.byType(PremiumScreen), findsOneWidget);
-      expect(
-        [for (final e in billing.pendingUpsellEvents) e['action']],
-        ['shown', 'tapped'],
-      );
-      // Stops the wait before the events are sent.
-      await tester.pumpWidget(const SizedBox());
-      billing.dispose();
+      final page = tester.widget<PremiumScreen>(find.byType(PremiumScreen));
+      expect(page.source, PremiumSource.myServersCard);
+      expect(_actions(billing, UpsellSurface.myServersCard), [
+        'shown',
+        'tapped',
+      ]);
+      await _done(tester, billing);
     });
 
-    for (final (name, info) in [
-      ('sales are off', _off),
-      ('the device has Premium', _onAndPremium),
-      ('only the code box is on offer', _codesOnly),
-    ]) {
-      testWidgets('is not there when $name', (tester) async {
-        await tester.pumpWidget(
-          _app(
-            const MyServersScreen(),
-            billing: _FixedBilling(_with(info, {UpsellSurface.myServersCard})),
-            dedicated: _WithServer(),
-            config: await _config(invites: false),
-          ),
-        );
-        await tester.pump();
-        expect(title, findsNothing);
-      });
-    }
-
-    // The card says the user already has the most free data. While invites
-    // can still add some, that is not true, and invites come first.
-    testWidgets('is not there while invites can still add data', (
-      tester,
-    ) async {
-      final config = await _config(invites: true);
-      for (final referrals in [
-        // The invite screen has not loaded the invites yet.
-        ReferralState(),
-        _invited(bonus: 2 << 30, most: 10 << 30),
-        // The backend did not say how much invites give at most.
-        _invited(bonus: 2 << 30),
-      ]) {
-        await tester.pumpWidget(
-          _app(
-            const MyServersScreen(),
-            billing: _FixedBilling(_with(_on, {UpsellSurface.myServersCard})),
-            dedicated: _WithServer(),
-            config: config,
-            referrals: referrals,
-          ),
-        );
-        await tester.pump();
-        expect(title, findsNothing);
-      }
-    });
-
-    testWidgets('is not there before the config says whether invites are '
-        'on', (tester) async {
-      await tester.pumpWidget(
-        _app(
-          const MyServersScreen(),
-          billing: _FixedBilling(_with(_on, {UpsellSurface.myServersCard})),
-          dedicated: _WithServer(),
-        ),
-      );
-      await tester.pump();
-      expect(title, findsNothing);
-    });
-
-    testWidgets('is there once invites have given all they can', (
-      tester,
-    ) async {
-      final billing = _FixedBilling(_with(_on, {UpsellSurface.myServersCard}));
+    testWidgets('shows while invites can still add data', (tester) async {
+      final billing = _FixedBilling(_on);
       await tester.pumpWidget(
         _app(
           const MyServersScreen(),
           billing: billing,
           dedicated: _WithServer(),
           config: await _config(invites: true),
-          referrals: _invited(bonus: 10 << 30, most: 10 << 30),
+          referrals: _invited(bonus: 2 << 30, most: 10 << 30),
         ),
       );
       await tester.pump();
-      expect(title, findsOneWidget);
-      // Stops the wait before the events are sent.
+      expect(card, findsOneWidget);
+      await _done(tester, billing);
+    });
+
+    testWidgets('a card the payments offer once the rows are drawn waits for '
+        'the next open, so no row moves under a tap', (tester) async {
+      // The payments answer some seconds after the app starts.
+      final billing = _FixedBilling(_off);
+      Future<void> open() async {
+        await tester.pumpWidget(
+          _app(
+            const MyServersScreen(),
+            billing: billing,
+            dedicated: _WithServer(),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await open();
+      expect(card, findsNothing);
+      // The first block under the place the card would take. The quota
+      // card grows its own Get unlimited when the payments answer, which
+      // is older than this card, so the rows under it are not measured.
+      final quota = find.byType(QuotaCard);
+      final top = tester.getTopLeft(quota);
+
+      billing.adoptForTest(_on);
+      await tester.pump();
+      expect(card, findsNothing);
+      expect(tester.getTopLeft(quota), top);
+
+      // The next time the screen opens, the card is at the top.
       await tester.pumpWidget(const SizedBox());
-      billing.dispose();
+      await open();
+      expect(card, findsOneWidget);
+      expect(
+        tester.getRect(card).bottom,
+        lessThan(tester.getTopLeft(find.text('Fortiva DE')).dy),
+      );
+
+      // A card in the list stays while it is offered, and goes when it is
+      // not.
+      billing.adoptForTest(_off);
+      await tester.pump();
+      expect(card, findsNothing);
+      await _done(tester, billing);
+    });
+
+    for (final (name, info, signed) in [
+      ('sales are off', _off, true),
+      ('the device has Premium', _onAndPremium, true),
+      ('only the code box is on offer', _codesOnly, true),
+      ('the backend sent no offer block', _onNoBlock, true),
+      ('this copy cannot buy through Google Play', _on, false),
+    ]) {
+      testWidgets('is not there when $name', (tester) async {
+        await tester.pumpWidget(
+          _app(
+            const MyServersScreen(),
+            billing: _FixedBilling(info, googleSigned: signed),
+            dedicated: _WithServer(),
+          ),
+        );
+        await tester.pump();
+        expect(card, findsNothing);
+      });
+    }
+
+    testWidgets('is not there on a TV', (tester) async {
+      FormFactor.isTvForTest = true;
+      addTearDown(() => FormFactor.isTvForTest = false);
+      await tester.pumpWidget(
+        _app(
+          const MyServersScreen(),
+          billing: _FixedBilling(_on),
+          dedicated: _WithServer(),
+        ),
+      );
+      await tester.pump();
+      expect(card, findsNothing);
     });
   });
 
   group('locked Premium locations', () {
     final tile = find.byType(LockedServerTile);
 
-    testWidgets('show under this device\'s servers, and a tap explains '
-        'them', (tester) async {
-      final billing = _FixedBilling(_with(_on, {UpsellSurface.lockedServers}));
+    testWidgets('show with the crown after this device\'s servers, from the '
+        'first open, and a tap opens the Premium page', (tester) async {
+      final billing = _FixedBilling(_with(_on, {UpsellSurface.lockedServers}))
+        ..adoptWorkedForTest(worked: false);
       await tester.pumpWidget(
         _app(
           const MyServersScreen(),
@@ -893,6 +1016,17 @@ void main() {
         find.descendant(of: tile, matching: find.text('Premium')),
         findsOneWidget,
       );
+      final crown = tester.widget<Icon>(
+        find.descendant(
+          of: tile,
+          matching: find.byIcon(Icons.workspace_premium_outlined),
+        ),
+      );
+      expect(crown.color, AppDesign.brandBright);
+      expect(
+        find.descendant(of: tile, matching: find.byIcon(Icons.lock_outline)),
+        findsNothing,
+      );
       // Below the device's own server.
       expect(
         tester.getTopLeft(tile).dy,
@@ -901,29 +1035,15 @@ void main() {
 
       await tester.tap(tile);
       await tester.pumpAndSettle();
-      expect(find.text('Unlock Helsinki with Premium'), findsOneWidget);
-      expect(
-        find.text(
-          'This location is for Premium. Your free servers stay the same.',
-        ),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('Not now'));
-      await tester.pumpAndSettle();
-      expect(find.text('Unlock Helsinki with Premium'), findsNothing);
-
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Get unlimited').last);
-      await tester.pumpAndSettle();
-      expect(find.byType(PremiumScreen), findsOneWidget);
+      final page = tester.widget<PremiumScreen>(find.byType(PremiumScreen));
+      expect(page.source, PremiumSource.lockedServer);
+      expect(page.place, 'Helsinki');
       // The Premium screen leads with the place.
       expect(find.text('Unlock Helsinki with Premium'), findsOneWidget);
-      expect(
-        [for (final e in billing.pendingUpsellEvents) e['action']],
-        ['shown', 'dismissed', 'tapped'],
-      );
+      expect(_actions(billing, UpsellSurface.lockedServers), [
+        'shown',
+        'tapped',
+      ]);
       await tester.pumpWidget(const SizedBox());
       billing.dispose();
     });
@@ -964,38 +1084,137 @@ void main() {
       );
       await tester.pump();
       expect(tile, findsNothing);
-      expect(find.text('The next step is Premium'), findsNothing);
+      expect(find.byType(SettingsPremiumCard), findsNothing);
+    });
+
+    testWidgets('are not there on a TV', (tester) async {
+      FormFactor.isTvForTest = true;
+      addTearDown(() => FormFactor.isTvForTest = false);
+      await tester.pumpWidget(
+        _app(
+          const MyServersScreen(),
+          billing: _FixedBilling(_with(_on, {UpsellSurface.lockedServers})),
+          dedicated: _WithServer(),
+        ),
+      );
+      await tester.pump();
+      expect(tile, findsNothing);
     });
 
     testWidgets('are not there when the backend lists none', (tester) async {
+      final billing = _FixedBilling(
+        _with(_on, {UpsellSurface.lockedServers}, locked: const []),
+      );
       await tester.pumpWidget(
         _app(
           const MyServersScreen(),
-          billing: _FixedBilling(
-            _with(_on, {UpsellSurface.lockedServers}, locked: const []),
-          ),
+          billing: billing,
           dedicated: _WithServer(),
         ),
       );
       await tester.pump();
       expect(tile, findsNothing);
+      await _done(tester, billing);
     });
 
     testWidgets('are not there while the surface is off', (tester) async {
+      final billing = _FixedBilling(_with(_on, {UpsellSurface.topChip}));
       await tester.pumpWidget(
         _app(
           const MyServersScreen(),
-          billing: _FixedBilling(_with(_on, {UpsellSurface.topChip})),
+          billing: billing,
           dedicated: _WithServer(),
         ),
       );
       await tester.pump();
       expect(tile, findsNothing);
+      await _done(tester, billing);
     });
   });
 
   group('the spent-allowance notice', () {
-    testWidgets('offers Get unlimited too', (tester) async {
+    // Under the Premium card at the top of My servers the notice has no
+    // Get unlimited of its own (the owner, 2026-12-22). It still says the
+    // data is used up and that it resets. Where the card is not at the
+    // top, the notice keeps its own.
+    testWidgets('has no Get unlimited of its own under the Premium card', (
+      tester,
+    ) async {
+      final billing = _FixedBilling(_on);
+      await tester.pumpWidget(
+        _app(
+          const MyServersScreen(),
+          billing: billing,
+          dedicated: _FakeDedicated(_quota(blocked: true)),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(SettingsPremiumCard), findsOneWidget);
+      expect(_spentNotice, findsOneWidget);
+      expect(find.text('You have used today\'s data'), findsOneWidget);
+      expect(
+        find.text('Your allowance resets automatically. Check back soon.'),
+        findsOneWidget,
+      );
+      expect(_noticeOffer, findsNothing);
+      expect(_quotaOffer, findsNothing);
+      // The card's own, once on the screen.
+      expect(find.text('Get unlimited'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SettingsPremiumCard),
+          matching: find.text('Get unlimited'),
+        ),
+        findsOneWidget,
+      );
+      await _done(tester, billing);
+    });
+
+    testWidgets('offers Get unlimited while the Premium card waits for the '
+        'next open, and gives it up once the card is at the top', (
+      tester,
+    ) async {
+      // The payments answer once the screen is drawn, so the card waits
+      // for the next open (PremiumCardHold).
+      final billing = _FixedBilling(_off);
+      Future<void> open() async {
+        await tester.pumpWidget(
+          _app(
+            const MyServersScreen(),
+            billing: billing,
+            dedicated: _FakeDedicated(_quota(blocked: true)),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await open();
+      billing.adoptForTest(_on);
+      await tester.pump();
+      expect(find.byType(SettingsPremiumCard), findsNothing);
+      expect(_noticeOffer, findsOneWidget);
+      await tester.tap(_noticeOffer);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PremiumScreen>(find.byType(PremiumScreen)).source,
+        PremiumSource.spentNotice,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.byType(SettingsPremiumCard), findsOneWidget);
+      expect(_noticeOffer, findsNothing);
+      expect(find.text('You have used today\'s data'), findsOneWidget);
+      expect(find.text('Get unlimited'), findsOneWidget);
+      await _done(tester, billing);
+    });
+
+    testWidgets('offers Get unlimited on a TV, where no Premium card shows', (
+      tester,
+    ) async {
+      FormFactor.isTvForTest = true;
+      addTearDown(() => FormFactor.isTvForTest = false);
       await tester.pumpWidget(
         _app(
           const MyServersScreen(),
@@ -1005,9 +1224,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('You have used today\'s data'), findsOneWidget);
-      // One on the card, one on the notice.
-      expect(find.text('Get unlimited'), findsNWidgets(2));
+      expect(find.byType(SettingsPremiumCard), findsNothing);
+      expect(_noticeOffer, findsOneWidget);
     });
 
     for (final (name, info, signed) in [

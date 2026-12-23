@@ -34,7 +34,9 @@ enum InviteSurface {
   treeIntro('tree_intro'),
 
   /// The invite link on the server card while the daily data is used up
-  /// opened the limit sheet.
+  /// opened the limit sheet. Since 2026-12-22 the spent home shows the data
+  /// card there with no link of its own, so this build never sends it.
+  /// Kept for the events older copies send.
   serverCard('server_card'),
 
   /// The invite link on the home data line, offered before the daily data

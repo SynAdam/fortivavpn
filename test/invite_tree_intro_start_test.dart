@@ -12,6 +12,7 @@ import 'package:fortiva_vpn/core/state/invite_tree_intro.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/core/state/message_state.dart';
 import 'package:fortiva_vpn/core/state/notice_permission_prompt.dart';
+import 'package:fortiva_vpn/core/state/premium_prompt.dart';
 import 'package:fortiva_vpn/core/state/referral_state.dart';
 import 'package:fortiva_vpn/core/state/review_prompt.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
@@ -22,6 +23,7 @@ import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/data_notice_screen.dart';
 import 'package:fortiva_vpn/screens/invite_tree_intro_screen.dart';
 import 'package:fortiva_vpn/screens/language_setup_screen.dart';
+import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/invite_share.dart';
 import 'package:fortiva_vpn/services/notice_channel.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
@@ -90,6 +92,7 @@ void main() {
     MessageState? messages,
     InvitePrompt? invite,
     ReviewPrompt? review,
+    PremiumPrompt? premium,
     bool withDevice = false,
   }) async {
     final fake = vpn ?? FakeVpn(VpnStatus.connected);
@@ -111,6 +114,7 @@ void main() {
       invite: invite,
       events: invite == null ? null : keptEvents(),
       review: review,
+      premium: premium,
       device: withDevice
           ? await registeredDevice(
               inviteDevice(
@@ -637,6 +641,250 @@ void main() {
     await inviteHomeDone(tester);
   });
 
+  group('the Premium page that opens by itself (the owner, 2026-12-22)', () {
+    final page = find.byType(PremiumScreen);
+
+    /// How long the home screen must be calm before the page opens by
+    /// itself, in seconds (the home screen's pageSettle).
+    const pageSettle = 15;
+
+    /// Payments that offer Premium and let the page open by itself, with
+    /// the backend's two numbers unless a test leaves one out.
+    BillingInfo pageOn({int? every = 72, int? most = 3}) => BillingInfo(
+      enabled: true,
+      plans: const [
+        Plan(
+          code: 'unlimited_30d',
+          google: PlayProductRef(productId: 'premium', basePlanId: 'p30'),
+        ),
+      ],
+      rails: const Rails(googlePlay: true, codes: true),
+      upsell: Upsell(
+        surfaces: {UpsellSurface.calmCard},
+        promptEveryHours: every,
+        promptMax: most,
+      ),
+    );
+
+    /// Let the page slide in or out.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> closePage(WidgetTester tester) async {
+      Navigator.of(tester.element(page)).pop();
+      await settle(tester);
+    }
+
+    /// What the page's offer events say so far.
+    List<Object?> shown(BillingState billing) => [
+      for (final e in billing.pendingUpsellEvents)
+        if (e['surface'] == UpsellSurface.calmCard.wire) e['action'],
+    ];
+
+    testWidgets('opens in the same run once the story is closed and the '
+        'home screen has been calm for the usual wait', (tester) async {
+      final billing = FixedBilling(pageOn());
+      final premium = PremiumPrompt(billing: billing);
+      final backend = ReferralBackend(answer: treeAnswer());
+      await pumpHome(
+        tester,
+        referrals: backend.state,
+        billing: billing,
+        premium: premium,
+      );
+      // The story first.
+      await waitSeconds(tester, 7);
+      expect(intro, findsOneWidget);
+      expect(page, findsNothing);
+      // Never over the story, however long it stays up.
+      await waitSeconds(tester, 40);
+      expect(page, findsNothing);
+      expect(premium.shownThisRun, isFalse);
+
+      await closeStory(tester);
+      await waitSeconds(tester, pageSettle - 2);
+      expect(page, findsNothing, reason: 'the wait starts at the close');
+      await waitSeconds(tester, 3);
+      await settle(tester);
+      expect(page, findsOneWidget);
+      expect(tester.widget<PremiumScreen>(page).source, PremiumSource.calmCard);
+      expect(premium.shownThisRun, isTrue);
+      await closePage(tester);
+      expect(shown(billing), ['shown', 'dismissed']);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('waits for a story whose referral answer is slow, and the '
+        'story still goes first', (tester) async {
+      final billing = FixedBilling(pageOn());
+      final premium = PremiumPrompt(billing: billing);
+      final referrals = _HeldReferral(ReferralStatus.fromJson(treeAnswer()));
+      final home = await pumpHome(
+        tester,
+        referrals: referrals,
+        billing: billing,
+        premium: premium,
+      );
+      // The story's wait is over and its answer is on the way, past the
+      // page's own wait.
+      await waitSeconds(tester, 30);
+      expect(referrals.reads, 1);
+      expect(intro, findsNothing);
+      expect(page, findsNothing);
+      expect(premium.shownThisRun, isFalse);
+
+      referrals.gate.complete();
+      await waitSeconds(tester, 2);
+      expect(intro, findsOneWidget);
+      expect(await home.record.seen(), isTrue);
+      await closeStory(tester);
+      await waitSeconds(tester, pageSettle + 1);
+      await settle(tester);
+      expect(page, findsOneWidget);
+      expect(premium.shownThisRun, isTrue);
+      await closePage(tester);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('after the story, the page still keeps its own rules', (
+      tester,
+    ) async {
+      // Without either of the backend's numbers it never opens by itself.
+      for (final info in [pageOn(every: null), pageOn(most: null)]) {
+        SharedPreferences.setMockInitialValues({});
+        final billing = FixedBilling(info);
+        final premium = PremiumPrompt(billing: billing);
+        await pumpHome(
+          tester,
+          referrals: ReferralBackend(answer: treeAnswer()).state,
+          billing: billing,
+          premium: premium,
+        );
+        await waitSeconds(tester, 7);
+        expect(intro, findsOneWidget);
+        await closeStory(tester);
+        await waitSeconds(tester, 60);
+        expect(page, findsNothing);
+        expect(premium.shownThisRun, isFalse);
+        await inviteHomeDone(tester);
+      }
+
+      // Not while a connect runs or ends, and the wait starts again once
+      // the tunnel is up.
+      SharedPreferences.setMockInitialValues({});
+      final billing = FixedBilling(pageOn());
+      final home = await pumpHome(
+        tester,
+        referrals: ReferralBackend(answer: treeAnswer()).state,
+        billing: billing,
+        premium: PremiumPrompt(billing: billing),
+      );
+      await waitSeconds(tester, 7);
+      expect(intro, findsOneWidget);
+      await closeStory(tester);
+      await waitSeconds(tester, 5);
+      home.vpn.become(VpnStatus.disconnecting);
+      await waitSeconds(tester, 30);
+      expect(page, findsNothing);
+      home.vpn.become(VpnStatus.connected);
+      await waitSeconds(tester, pageSettle - 2);
+      expect(page, findsNothing);
+      await waitSeconds(tester, 3);
+      await settle(tester);
+      expect(page, findsOneWidget);
+      await closePage(tester);
+      home.vpn.become(VpnStatus.disconnected);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('not after the story in a run the user opened the page in', (
+      tester,
+    ) async {
+      final billing = FixedBilling(pageOn());
+      final premium = PremiumPrompt(billing: billing);
+      final home = await pumpHome(
+        tester,
+        referrals: ReferralBackend(answer: treeAnswer()).state,
+        billing: billing,
+        premium: premium,
+        vpn: FakeVpn(VpnStatus.disconnected),
+      );
+      // The user opens the page from the home screen's card.
+      await tester.tap(find.byKey(const Key('home-premium-card')));
+      await settle(tester);
+      expect(page, findsOneWidget);
+      await closePage(tester);
+      expect(page, findsNothing);
+
+      home.vpn.become(VpnStatus.connected);
+      await waitSeconds(tester, 7);
+      expect(intro, findsOneWidget);
+      await closeStory(tester);
+      await waitSeconds(tester, 60);
+      expect(page, findsNothing);
+      expect(premium.shownThisRun, isFalse);
+      expect(shown(billing), isEmpty);
+      home.vpn.become(VpnStatus.disconnected);
+      await inviteHomeDone(tester);
+    });
+
+    testWidgets('the rating card, the invite card and the notification '
+        'question still wait for the next run', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        ...inviteRecord(),
+        ...reviewRecord(),
+      });
+      NoticePermissionPrompt.instance = NoticePermissionPrompt(
+        permission: () async => NoticePermission.ask,
+        ask: () async {
+          noticeAsks++;
+          return NoticePermission.granted;
+        },
+        rationale: () async => false,
+        openSettings: () async => true,
+        isTv: () => false,
+      );
+      final asked = <int>[];
+      final review = ReviewPrompt(
+        installer: () async => ReviewPrompt.playInstaller,
+        request: () async {
+          asked.add(1);
+          return null;
+        },
+        report: FakeReviewAskReport(),
+      );
+      final invite = InvitePrompt();
+      final billing = FixedBilling(pageOn());
+      final premium = PremiumPrompt(billing: billing);
+      await pumpHome(
+        tester,
+        referrals: ReferralBackend(answer: treeAnswer()).state,
+        invite: invite,
+        review: review,
+        reviewOn: true,
+        withDevice: true,
+        billing: billing,
+        premium: premium,
+      );
+      await waitSeconds(tester, 7);
+      expect(intro, findsOneWidget);
+      await closeStory(tester);
+      await waitSeconds(tester, pageSettle + 1);
+      await settle(tester);
+      expect(page, findsOneWidget);
+      await closePage(tester);
+      await waitSeconds(tester, 60);
+      expect(asked, isEmpty, reason: 'the rating card');
+      expect(invite.shownThisRun, isFalse, reason: 'the invite card');
+      expect(noticeAsks, 0, reason: 'the notification question');
+      expect(shown(billing), ['shown', 'dismissed']);
+      await inviteHomeDone(tester);
+    });
+  });
+
   test('the config names the rule, and only a rule the app knows', () async {
     for (final (value, tree) in <(Object?, bool)>[
       ('tree', true),
@@ -654,4 +902,19 @@ void main() {
     expect(off.inviteTreeOn, isFalse);
     expect(jsonEncode(off.flags.toJson()), contains('"referral_rules":"tree"'));
   });
+}
+
+/// A referral state whose status read waits for [gate], then loads
+/// [answer]. [reads] counts the reads.
+class _HeldReferral extends CountingReferral {
+  _HeldReferral(ReferralStatus answer) : super(answer: answer);
+
+  final gate = Completer<void>();
+
+  @override
+  Future<void> refresh() async {
+    reads++;
+    await gate.future;
+    adoptForTest(answer!);
+  }
 }

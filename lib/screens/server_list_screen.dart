@@ -5,16 +5,20 @@ import 'package:provider/provider.dart';
 import '../core/design_system.dart';
 import '../core/haptics.dart';
 import '../core/return_home.dart';
+import '../core/state/billing_state.dart';
 import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
 import '../core/state/server_state.dart';
+import '../data/models/billing.dart';
 import '../data/models/server.dart';
 import '../services/connect_trace.dart';
 import '../services/vpn_service.dart';
+import '../widgets/premium_offers.dart';
 import '../widgets/remote_refresh_button.dart';
 import '../widgets/server_card.dart';
 import '../widgets/server_title.dart';
+import '../widgets/settings_premium_card.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/server_sort.dart';
 
@@ -49,6 +53,9 @@ class _ServerListScreenState extends State<ServerListScreen> {
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+
+  /// Whether the Premium card is in the list. See PremiumCardHold.
+  final _premiumHold = PremiumCardHold();
 
   @override
   void dispose() {
@@ -445,13 +452,35 @@ class _ServerListScreenState extends State<ServerListScreen> {
           ];
     final lead = fastest != null ? 1 : 0;
 
+    // Premium at the top for anyone who can buy, and the Premium places
+    // with the crown after the free ones, from the first open (the owner,
+    // 2026-12-22). Not over search results: those are what was asked for.
+    // The card joins only before the rows are drawn (PremiumCardHold), so
+    // it never moves a row under the user's finger.
+    final billing = context.watch<BillingState?>();
+    final searching = _searchQuery.isNotEmpty;
+    final card =
+        _premiumHold.admit(
+          offered: SettingsPremiumCard.shows(
+            billing,
+            place: PremiumCardPlace.serverList,
+          ),
+        ) &&
+        !searching;
+    final locked = searching
+        ? const <LockedServer>[]
+        : lockedServersFor(billing);
+    final head = card ? 1 : 0;
+    // The place after the last server's row.
+    final end = head + lead + rows.length;
+
     // Where each server's row is now. Results re-sort the list during
     // Test all, and the lead row changes hands. With this the list moves a
     // row's element along with its server instead of rebuilding it in
     // place, so a TV remote's focus stays on the server it was on.
     final indexOf = <String, int>{
-      if (fastest != null) fastest.id: 0,
-      for (var i = 0; i < rows.length; i++) rows[i].id: i + lead,
+      if (fastest != null) fastest.id: head,
+      for (var i = 0; i < rows.length; i++) rows[i].id: head + lead + i,
     };
 
     return ListView.builder(
@@ -461,10 +490,30 @@ class _ServerListScreenState extends State<ServerListScreen> {
         context,
         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
-      itemCount: rows.length + lead,
-      findChildIndexCallback: (key) =>
-          key is ValueKey<String> ? indexOf[key.value] : null,
-      itemBuilder: (context, index) {
+      itemCount: end + (locked.isNotEmpty ? 1 : 0),
+      findChildIndexCallback: (key) => switch (key) {
+        ValueKey<String>(:final value) => indexOf[value],
+        ValueKey<_Extra>(value: _Extra.card) => card ? 0 : null,
+        ValueKey<_Extra>(value: _Extra.places) =>
+          locked.isNotEmpty ? end : null,
+        _ => null,
+      },
+      itemBuilder: (context, at) {
+        if (card && at == 0) {
+          return const Padding(
+            key: ValueKey(_Extra.card),
+            padding: EdgeInsets.only(bottom: AppDesign.space16),
+            child: SettingsPremiumCard(place: PremiumCardPlace.serverList),
+          );
+        }
+        if (at == end) {
+          return Padding(
+            key: const ValueKey(_Extra.places),
+            padding: const EdgeInsets.only(top: AppDesign.space8),
+            child: LockedServerList(servers: locked),
+          );
+        }
+        final index = at - head;
         if (fastest != null && index == 0) {
           return _buildRow(
             fastest,
@@ -634,3 +683,7 @@ class _CommunityExplainer extends StatelessWidget {
     );
   }
 }
+
+/// The rows of the shared list that are not servers, keyed apart from the
+/// servers' ids.
+enum _Extra { card, places }

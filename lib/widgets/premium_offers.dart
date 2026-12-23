@@ -17,13 +17,14 @@ import 'server_card.dart' show FlagDisc, ServerRow;
 import 'redeem_code_dialog.dart';
 import 'server_title.dart' show appLanguage;
 import 'ui/pressable.dart';
-import 'ui/sheet_handle.dart';
 
 /// The places that offer Premium, outside the Premium screen itself.
 ///
-/// Each one shows only when BillingState.upsellOn says its surface is on,
-/// and draws nothing without a BillingState above it, so a screen built
-/// without payments looks as it did before. The crest's color means an
+/// Each one shows only when BillingState.upsellOn says its surface is on
+/// (the Premium locations: BillingState.offerListed), and draws nothing
+/// without a BillingState above it, so a screen built without payments
+/// looks as it did before. The Premium cards are in
+/// settings_premium_card.dart. The crest's color means an
 /// offer, and protected green means Premium is on. None of them names a
 /// number of its own.
 
@@ -193,100 +194,6 @@ class _Pill extends StatelessWidget {
   }
 }
 
-/// An offer card in the app's shared card look: the Premium mark in the
-/// crest's color, a title, a line, and "Get unlimited", with "Not now"
-/// when [onNotNow] is set.
-class PremiumOfferCard extends StatelessWidget {
-  const PremiumOfferCard({
-    super.key,
-    required this.title,
-    required this.body,
-    required this.onGetUnlimited,
-    this.onNotNow,
-    this.margin = EdgeInsets.zero,
-  });
-
-  final String title;
-  final String body;
-  final VoidCallback onGetUnlimited;
-  final VoidCallback? onNotNow;
-  final EdgeInsetsGeometry margin;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = S.of(context)!;
-    final notNow = onNotNow;
-    return Container(
-      margin: margin,
-      padding: const EdgeInsets.all(AppDesign.space16),
-      decoration: BoxDecoration(
-        color: AppDesign.surfaceLow,
-        borderRadius: AppDesign.borderRadiusLarge,
-        border: Border.all(color: AppDesign.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.workspace_premium_outlined,
-                color: AppDesign.brandBright,
-                size: 20,
-              ),
-              const SizedBox(width: AppDesign.space12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppDesign.textTheme.titleSmall?.copyWith(
-                    color: AppDesign.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppDesign.space8),
-          Text(body, style: AppDesign.textTheme.bodyMedium),
-          const SizedBox(height: AppDesign.space12),
-          // The full width, so the buttons sit at the card's end: a Wrap
-          // alone is only as wide as its buttons.
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: AppDesign.space8,
-              runSpacing: AppDesign.space4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (notNow != null)
-                  TextButton(
-                    onPressed: notNow,
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppDesign.textSecondary,
-                    ),
-                    child: Text(l10n.premiumNotNow),
-                  ),
-                FilledButton.icon(
-                  onPressed: onGetUnlimited,
-                  icon: const Icon(Icons.all_inclusive_rounded, size: 18),
-                  label: Text(l10n.premiumGetUnlimited),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(64, AppDesign.space48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDesign.space20,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The reminder before Premium that does not renew by itself ends, and the
 /// note once after it ended, on the home screen.
 ///
@@ -441,12 +348,16 @@ class _RenewalCardState extends State<RenewalCard> {
   }
 }
 
-/// A Premium location this device may not use yet, on My servers: flag,
-/// city, the Premium tag and a lock. It sits between the rows of Your
-/// servers, so it has their look (ServerRow): the same fill, corners,
+/// A Premium location this device may not use yet, in the server lists:
+/// flag, city, the Premium tag and the crown. It sits between the rows of
+/// a list, so it has their look (ServerRow): the same fill, corners,
 /// padding, height and flag disc. Its city is a step dimmer, in the text
-/// color rather than an Opacity layer. It carries no address. A tap opens
-/// [showLockedServerSheet].
+/// color rather than an Opacity layer. It carries no address.
+///
+/// A tap opens the Premium screen for that place (PremiumSource
+/// lockedServer), whose headline names the city, and counts as a tap on
+/// the offer (UpsellSurface.lockedServers). Until 2026-12-22 it opened a
+/// sheet first, and the crown was a lock.
 class LockedServerTile extends StatelessWidget {
   const LockedServerTile({super.key, required this.server});
 
@@ -459,7 +370,19 @@ class LockedServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = S.of(context)!;
     return Pressable(
-      onTap: () => showLockedServerSheet(context, server),
+      onTap: () {
+        context.read<BillingState?>()?.logUpsell(
+          UpsellSurface.lockedServers,
+          UpsellAction.tapped,
+        );
+        unawaited(
+          PremiumScreen.open(
+            context,
+            source: PremiumSource.lockedServer,
+            place: server.city,
+          ),
+        );
+      },
       color: AppDesign.surfaceLow,
       padding: const EdgeInsetsDirectional.fromSTEB(
         AppDesign.space12,
@@ -507,10 +430,12 @@ class LockedServerTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppDesign.space12),
+            // The crest's crown, as on the Premium cards and the top bar's
+            // pill: a place Premium opens, not one that is shut.
             const Icon(
-              Icons.lock_outline_rounded,
-              color: AppDesign.textTertiary,
-              size: 18,
+              Icons.workspace_premium_outlined,
+              color: AppDesign.brandBright,
+              size: 20,
             ),
           ],
         ),
@@ -519,83 +444,40 @@ class LockedServerTile extends StatelessWidget {
   }
 }
 
-/// The sheet a locked location opens, such as "Unlock Helsinki with
-/// Premium": what the location is, and the way to it.
-Future<void> showLockedServerSheet(
-  BuildContext context,
-  LockedServer server,
-) async {
-  final billing = context.read<BillingState?>();
-  final buy = await showModalBottomSheet<bool>(
-    context: context,
-    builder: (sheetContext) {
-      final l10n = S.of(sheetContext)!;
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppDesign.space24,
-            0,
-            AppDesign.space24,
-            AppDesign.space12,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHandle(),
-              const SizedBox(height: AppDesign.space8),
-              Center(
-                child: FlagDisc(
-                  flag: Server.flagFor(server.countryCode),
-                  size: 56,
-                ),
-              ),
-              const SizedBox(height: AppDesign.space16),
-              Text(
-                l10n.premiumLockedTitle(
-                  PlaceNames.cityIn(server.city, appLanguage(sheetContext)),
-                ),
-                textAlign: TextAlign.center,
-                style: AppDesign.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: AppDesign.space8),
-              Text(
-                l10n.premiumLockedBody,
-                textAlign: TextAlign.center,
-                style: AppDesign.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: AppDesign.space24),
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(sheetContext, true),
-                icon: const Icon(Icons.all_inclusive_rounded, size: 18),
-                label: Text(l10n.premiumGetUnlimited),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-              ),
-              const SizedBox(height: AppDesign.space4),
-              TextButton(
-                onPressed: () => Navigator.pop(sheetContext, false),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppDesign.textSecondary,
-                ),
-                child: Text(l10n.premiumNotNow),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-  if (buy != true) {
-    billing?.logUpsell(UpsellSurface.lockedServers, UpsellAction.dismissed);
-    return;
+/// The Premium locations a server list shows for [billing]: those the
+/// backend sends, while it lists the surface (BillingState.offerListed).
+/// They show from the first open, before any tunnel has worked. None on a
+/// TV, on a platform that may not sell Premium, for a copy that cannot
+/// buy, and for a device that has Premium.
+List<LockedServer> lockedServersFor(BillingState? billing) {
+  if (billing == null || !billing.offerListed(UpsellSurface.lockedServers)) {
+    return const [];
   }
-  billing?.logUpsell(UpsellSurface.lockedServers, UpsellAction.tapped);
-  if (!context.mounted) return;
-  await PremiumScreen.open(
-    context,
-    source: PremiumSource.lockedServer,
-    place: server.city,
-  );
+  return billing.upsell?.lockedServers ?? const [];
+}
+
+/// [servers] as rows, each [gap] above the next, counted once per run as
+/// the Premium locations shown (UpsellSurface.lockedServers).
+class LockedServerList extends StatelessWidget {
+  const LockedServerList({super.key, required this.servers, this.gap = 8});
+
+  final List<LockedServer> servers;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return UpsellShown(
+      surface: UpsellSurface.lockedServers,
+      child: Column(
+        children: [
+          for (final server in servers)
+            Padding(
+              key: ValueKey('locked-${server.id}'),
+              padding: EdgeInsets.only(bottom: gap),
+              child: LockedServerTile(server: server),
+            ),
+        ],
+      ),
+    );
+  }
 }

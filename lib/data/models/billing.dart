@@ -171,11 +171,27 @@ class Rails {
 enum UpsellSurface {
   topChip('top_chip'),
   limitSheet('limit_sheet'),
+
+  /// "Get unlimited" on the home server card while the daily data is used
+  /// up. Since 2026-12-22 the spent home shows the data card there with no
+  /// offer of its own, so nothing in this build offers through it. Kept
+  /// because the backend may still list it, and for the events older
+  /// copies send.
   serverCard('server_card'),
   quotaLine('quota_line'),
   myServersCard('my_servers_card'),
   calmCard('calm_card'),
-  lockedServers('locked_servers');
+  lockedServers('locked_servers'),
+
+  /// The Premium card on the home screen, above Speed test and Invite
+  /// friends. It shows for every device that can buy and does not wait for
+  /// the backend to name it, so the name is used only for its events. A
+  /// backend that does not know the name drops them.
+  homeCard('home_card'),
+
+  /// The Premium card at the top of the shared server list. As [homeCard],
+  /// the name is used only for its events.
+  serverListCard('server_list_card');
 
   const UpsellSurface(this.wire);
 
@@ -206,7 +222,9 @@ enum PremiumSource {
   spentNotice('spent_notice'),
   myServersCard('my_servers_card'),
   calmCard('calm_card'),
-  lockedServer('locked_server');
+  lockedServer('locked_server'),
+  homeCard('home_card'),
+  serverListCard('server_list_card');
 
   const PremiumSource(this.wire);
 
@@ -278,8 +296,9 @@ class Upsell {
   /// data line offers Premium. Null unless it is between 1 and 100.
   final int? nudgeUsedPercent;
 
-  /// The shortest gap between two calm cards, and the most there may ever
-  /// be. The calm card stays hidden while either is null.
+  /// The shortest gap between two times the app opens the Premium page by
+  /// itself, and the most times it ever may (the calm_card surface, see
+  /// PremiumPrompt). It never opens by itself while either is null.
   final int? promptEveryHours;
   final int? promptMax;
   final List<LockedServer> lockedServers;

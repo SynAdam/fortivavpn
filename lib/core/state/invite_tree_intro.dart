@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// One record lives for the whole run of the app, so [shownThisRun] is
 /// the run's: the story counts as the run's one popup, and the cards and
 /// questions that come after it on the home screen wait for the next run.
+/// The Premium page that opens by itself is the one exception (the owner,
+/// 2026-12-22): it may follow the story in the same run.
 class InviteTreeIntroRecord {
   InviteTreeIntroRecord({Future<SharedPreferences> Function()? prefs})
     : _prefs = prefs ?? SharedPreferences.getInstance;

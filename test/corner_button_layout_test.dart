@@ -79,6 +79,70 @@ Future<RenderCornerButtonLayout> _layout(
 const _columnKey = Key('column');
 const _topKey = Key('top part');
 
+/// The layout in a view [view] tall, [width] wide, with a 56 corner button
+/// (none when [button] is false) and a top room of 20: a column of a part
+/// 150 tall and [partWidth] wide over a line 30 tall and [lineWidth] wide,
+/// which is drawn smaller, as a spent day's status line is, when the column
+/// is laid out narrower than it.
+Future<void> _spentLayout(
+  WidgetTester tester, {
+  required double view,
+  double width = 360,
+  double partWidth = 160,
+  double lineWidth = 160,
+  bool button = true,
+  bool keepTopRoom = true,
+  double? leastScale = 0.85,
+}) async {
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          width: width,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: view),
+            child: CornerButtonLayout(
+              besideWidth: 220,
+              topRoom: 20,
+              keepTopRoom: keepTopRoom,
+              leastScale: leastScale,
+              button: SizedBox.square(
+                key: _buttonKey,
+                dimension: button ? 56 : 0,
+              ),
+              content: Column(
+                key: _columnKey,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(width: partWidth, height: 150),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      key: _lineKey,
+                      width: lineWidth,
+                      height: 30,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+const _buttonKey = Key('button');
+const _lineKey = Key('line');
+
+/// Whether the button sits beside the column rather than under it.
+bool _besideColumn(WidgetTester tester) =>
+    tester.getRect(find.byKey(_buttonKey)).top <
+    tester.getRect(find.byKey(_columnKey)).bottom;
+
 void main() {
   group('CornerButtonLayout.fitsWith', () {
     // Each case: the view now, the change asked about, the column's width
@@ -171,6 +235,76 @@ void main() {
 
     testWidgets('no room asked for centres as before', (tester) async {
       expect(await _top(tester, view: 270, column: 250, topRoom: 0), 10);
+    });
+  });
+
+  group('CornerButtonLayout on a spent day', () {
+    // 150 + 30 tall, and the button under it keeps 56 + 14 + 8: in a view
+    // 270 tall the column would move up to 12 from the top, into the 20
+    // kept for the power button's glow.
+    testWidgets('with keepTopRoom the button moves closer to the side '
+        'rather than push the column into the top room', (tester) async {
+      await _spentLayout(tester, view: 270, partWidth: 214, leastScale: null);
+      expect(_besideColumn(tester), isTrue);
+      final layout = tester.getTopLeft(find.byType(CornerButtonLayout)).dx;
+      expect(tester.getTopRight(find.byKey(_buttonKey)).dx - layout, 360 - 12);
+      expect(tester.getTopLeft(find.byKey(_columnKey)).dy, 45);
+    });
+
+    testWidgets('without keepTopRoom the column moves into the top room, as '
+        'before', (tester) async {
+      await _spentLayout(
+        tester,
+        view: 270,
+        partWidth: 214,
+        keepTopRoom: false,
+        leastScale: null,
+      );
+      expect(_besideColumn(tester), isFalse);
+      expect(tester.getTopLeft(find.byKey(_columnKey)).dy, 12);
+    });
+
+    testWidgets('a line too wide for the button beside it is drawn as '
+        'narrow as the room beside the button', (tester) async {
+      await _spentLayout(tester, view: 270, lineWidth: 254);
+      expect(_besideColumn(tester), isTrue);
+      // 360 less 12, 56 and a gap of 2 on each side.
+      expect(tester.getSize(find.byKey(_columnKey)).width, 220);
+      expect(tester.getRect(find.byKey(_lineKey)).width, closeTo(220, 0.01));
+      expect(tester.getTopLeft(find.byKey(_columnKey)).dy, greaterThan(20));
+    });
+
+    testWidgets('never under leastScale of the column', (tester) async {
+      // 220 of 254 is about 87%.
+      await _spentLayout(tester, view: 270, lineWidth: 254, leastScale: 0.9);
+      expect(_besideColumn(tester), isFalse);
+      expect(tester.getRect(find.byKey(_lineKey)).width, 254);
+    });
+
+    testWidgets('never narrower than the usual width', (tester) async {
+      // At 356 the button keeps 20 from the side, so the room beside it is
+      // 200, under the 220 of the usual width.
+      await _spentLayout(
+        tester,
+        view: 270,
+        width: 356,
+        lineWidth: 230,
+        leastScale: 0.5,
+      );
+      expect(_besideColumn(tester), isFalse);
+      expect(tester.getRect(find.byKey(_lineKey)).width, 230);
+    });
+
+    testWidgets('not narrower where the button fits under the column with '
+        'the top room kept', (tester) async {
+      await _spentLayout(tester, view: 400, lineWidth: 254);
+      expect(_besideColumn(tester), isFalse);
+      expect(tester.getRect(find.byKey(_lineKey)).width, 254);
+    });
+
+    testWidgets('not narrower without a button', (tester) async {
+      await _spentLayout(tester, view: 200, lineWidth: 254, button: false);
+      expect(tester.getRect(find.byKey(_lineKey)).width, 254);
     });
   });
 }

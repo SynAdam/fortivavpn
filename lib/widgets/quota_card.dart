@@ -4,6 +4,7 @@ import '../api/config_service.dart';
 import '../core/design_system.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/number_localizer.dart';
+import 'ui/pressable.dart';
 
 /// Shows the device's rolling 24h allowance.
 ///
@@ -30,7 +31,28 @@ class QuotaCard extends StatelessWidget {
   /// (BillingState.offersAllowed).
   final VoidCallback? onGetUnlimited;
 
-  const QuotaCard({super.key, required this.quota, this.onGetUnlimited});
+  /// Makes the whole card one tap target, which ends its amount's line in
+  /// a chevron, as the home screen's data card on a spent day opens Your
+  /// servers. Null: the card takes no taps, as on Your servers.
+  final VoidCallback? onTap;
+
+  /// Whether a spent allowance whose reset time the backend did not send
+  /// says that it resets by itself (myServersBlockedWait), on a line under
+  /// the amount. Your servers leaves that to its spent notice, which says
+  /// it already.
+  final bool saysWait;
+
+  /// Space between the card's edge and what it holds.
+  final EdgeInsetsGeometry padding;
+
+  const QuotaCard({
+    super.key,
+    required this.quota,
+    this.onGetUnlimited,
+    this.onTap,
+    this.saysWait = false,
+    this.padding = const EdgeInsets.all(AppDesign.space16),
+  });
 
   static String formatBytes(int bytes) {
     if (bytes >= 1 << 30) return '${(bytes / (1 << 30)).toStringAsFixed(1)} GB';
@@ -61,8 +83,8 @@ class QuotaCard extends StatelessWidget {
   ///
   /// The number is written in the language's own digits (NumberLocalizer),
   /// so Persian reads "۲۳", not "23". Every place that shows the reset
-  /// (this card, the spent server card on home, the limit sheet and the
-  /// update dialog) goes through here.
+  /// (this card on Your servers and on the spent home, the limit sheet and
+  /// the update dialog) goes through here.
   static String resetLabel(S l10n, QuotaStatus quota) {
     final resets = quota.resetsAt;
     if (resets == null) return '';
@@ -130,6 +152,17 @@ class QuotaCard extends StatelessWidget {
     }
 
     final onGetUnlimited = this.onGetUnlimited;
+    final amountLine = Text(
+      l10n.quotaLeftOf(
+        amount((quota.limitBytes - quota.usedBytes).clamp(0, quota.limitBytes)),
+        amount(quota.limitBytes),
+      ),
+      style: text.titleMedium?.copyWith(
+        color: AppDesign.textPrimary,
+        fontFeatures: AppDesign.numberFeatures,
+      ),
+    );
+    final reset = resetLabel(l10n, quota);
     return _shell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,7 +184,7 @@ class QuotaCard extends StatelessWidget {
               ),
               const SizedBox(width: AppDesign.space8),
               Text(
-                resetLabel(l10n, quota),
+                reset,
                 style: text.bodySmall?.copyWith(
                   color: AppDesign.textTertiary,
                   fontFeatures: AppDesign.numberFeatures,
@@ -168,18 +201,20 @@ class QuotaCard extends StatelessWidget {
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
           const SizedBox(height: AppDesign.space8),
-          Text(
-            l10n.quotaLeftOf(
-              amount(
-                (quota.limitBytes - quota.usedBytes).clamp(0, quota.limitBytes),
-              ),
-              amount(quota.limitBytes),
+          if (onTap == null)
+            amountLine
+          else
+            Row(
+              children: [
+                Expanded(child: amountLine),
+                const SizedBox(width: AppDesign.space4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppDesign.textTertiary,
+                  size: 20,
+                ),
+              ],
             ),
-            style: text.titleMedium?.copyWith(
-              color: AppDesign.textPrimary,
-              fontFeatures: AppDesign.numberFeatures,
-            ),
-          ),
           // Broken out rather than folded into the total, so a user who
           // invited someone can see the invite is what raised the number.
           if (quota.hasReferralBonus) ...[
@@ -187,6 +222,13 @@ class QuotaCard extends StatelessWidget {
             Text(
               l10n.quotaBonusIncluded(amount(quota.bonusBytes)),
               style: text.bodySmall?.copyWith(color: AppDesign.protected),
+            ),
+          ],
+          if (saysWait && blocked && reset.isEmpty) ...[
+            const SizedBox(height: AppDesign.space4),
+            Text(
+              l10n.myServersBlockedWait,
+              style: text.bodySmall?.copyWith(color: AppDesign.textTertiary),
             ),
           ],
           if (onGetUnlimited != null)
@@ -210,10 +252,19 @@ class QuotaCard extends StatelessWidget {
   /// The shared card look: the low surface and the large radius, as the
   /// notices on Your servers. No hairline: the card is a step lighter than
   /// the canvas it sits on, and an edge is only for equal surfaces (spec
-  /// 2.3).
+  /// 2.3). With [onTap], the same look as one tap target.
   Widget _shell({required Widget child}) {
+    final onTap = this.onTap;
+    if (onTap != null) {
+      return Pressable(
+        onTap: onTap,
+        borderRadius: AppDesign.borderRadiusLarge,
+        padding: padding,
+        child: child,
+      );
+    }
     return Container(
-      padding: const EdgeInsets.all(AppDesign.space16),
+      padding: padding,
       decoration: BoxDecoration(
         color: AppDesign.surfaceLow,
         borderRadius: AppDesign.borderRadiusLarge,

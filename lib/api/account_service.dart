@@ -204,10 +204,10 @@ class AccountService {
     // more, and still clears what an older build left.
     'billing_play_auto_restored',
     // Premium offers: the refill the limit sheet last opened for, when the
-    // calm card last showed and how often, the end of Premium the note
-    // after the end last showed for, and whether the tunnel has worked on
-    // this install. All of it is about this account's use and Premium, so
-    // a new account starts as a first launch does.
+    // Premium page last opened by itself and how often, the end of Premium
+    // the note after the end last showed for, and whether the tunnel has
+    // worked on this install. All of it is about this account's use and
+    // Premium, so a new account starts as a first launch does.
     'limit_sheet_shown_for',
     'premium_prompt_state',
     // The invite card: its good days, the last failure, how often and when

@@ -14,6 +14,7 @@ import 'package:fortiva_vpn/utils/places.dart';
 import 'package:fortiva_vpn/widgets/limit_sheet.dart';
 import 'package:fortiva_vpn/widgets/premium_offers.dart';
 import 'package:fortiva_vpn/widgets/redeem_code_dialog.dart';
+import 'package:fortiva_vpn/widgets/settings_premium_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -26,8 +27,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// digit on screen would be one the app wrote itself. Every screen is drawn
 /// in all 18 languages.
 ///
-/// The Premium offers (the limit sheet, the calm card, the next-step card,
-/// locked locations, the reminders) follow the same rule, and so does the
+/// The Premium offers (the limit sheet, the Premium cards, locked
+/// locations, the reminders) follow the same rule, and so does the
 /// line a copy that cannot buy through Google Play shows. Their texts also
 /// never name a way to pay outside Google Play, because every copy shows
 /// them, and never use a dash in place of punctuation.
@@ -262,45 +263,35 @@ void main() {
             lang,
           ),
         );
+        // The tile itself: the city and the Premium tag.
+        final l10n = lookupS(Locale(lang));
+        expect(_shown(tester), contains(l10n.premiumLockedTag));
+        expect(_shown(tester).where(_digit.hasMatch), isEmpty);
+
+        // A tap opens the Premium page, whose headline names the city in
+        // the app's language (PlaceNames).
         await tester.tap(find.byType(LockedServerTile));
         await tester.pumpAndSettle();
-
         final texts = _shown(tester);
-        final l10n = lookupS(Locale(lang));
-        // The city in the app's language (PlaceNames).
         final city = PlaceNames.cityIn('Helsinki', lang);
-        expect(texts, contains(l10n.premiumLockedTitle(city)));
-        expect(texts, contains(l10n.premiumLockedBody));
-        expect(texts, contains(l10n.premiumLockedTag));
+        expect(texts, contains(l10n.premiumHeadlineLocked(city)));
         expect(texts.where(_digit.hasMatch), isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        billing.dispose();
       });
 
-      testWidgets('the offer cards name no number', (tester) async {
+      testWidgets('the Premium cards name no number', (tester) async {
         final billing = _FixedBilling(_offers);
         await tester.pumpWidget(
           _app(
             billing,
-            Builder(
-              builder: (context) {
-                final l10n = S.of(context)!;
-                return Scaffold(
-                  body: ListView(
-                    children: [
-                      PremiumOfferCard(
-                        title: l10n.premiumCalmTitle,
-                        body: l10n.premiumCalmBody,
-                        onGetUnlimited: () {},
-                        onNotNow: () {},
-                      ),
-                      PremiumOfferCard(
-                        title: l10n.premiumNextStepTitle,
-                        body: l10n.premiumNextStepBody,
-                        onGetUnlimited: () {},
-                      ),
-                    ],
-                  ),
-                );
-              },
+            Scaffold(
+              body: ListView(
+                children: [
+                  for (final place in PremiumCardPlace.values)
+                    SettingsPremiumCard(place: place),
+                ],
+              ),
             ),
             lang,
           ),
@@ -308,8 +299,11 @@ void main() {
         await tester.pump();
 
         final texts = _shown(tester);
-        expect(texts, contains(lookupS(Locale(lang)).premiumCalmBody));
+        final l10n = lookupS(Locale(lang));
+        expect(texts, contains(l10n.premiumTileSubtitle));
         expect(texts.where(_digit.hasMatch), isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        billing.dispose();
       });
 
       for (final (source, place) in [

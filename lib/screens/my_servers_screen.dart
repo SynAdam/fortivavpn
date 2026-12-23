@@ -8,15 +8,12 @@ import '../core/design_system.dart';
 import '../core/haptics.dart';
 import '../core/page_transitions.dart';
 import '../core/return_home.dart';
-import '../core/state/app_config_state.dart';
 import '../core/state/billing_state.dart';
 import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
-import '../core/state/referral_state.dart';
 import '../core/state/server_state.dart';
 import '../core/store_rules.dart';
-import '../data/models/billing.dart';
 import '../data/models/server.dart';
 import '../data/models/server_location.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -30,6 +27,7 @@ import '../widgets/readable_width.dart';
 import '../widgets/remote_refresh_button.dart';
 import '../widgets/server_card.dart';
 import '../widgets/server_title.dart';
+import '../widgets/settings_premium_card.dart';
 import '../widgets/ui/app_card.dart';
 import '../widgets/ui/pressable.dart';
 import '../widgets/ui/signal_bars.dart';
@@ -58,6 +56,9 @@ class _MyServersScreenState extends State<MyServersScreen> {
   /// Space between the blocks of the screen, and between two rows.
   static const double _blockGap = AppDesign.space12;
   static const double _rowGap = AppDesign.space8;
+
+  /// Whether the Premium card is in the list. See PremiumCardHold.
+  final _premiumHold = PremiumCardHold();
 
   @override
   void initState() {
@@ -209,19 +210,6 @@ class _MyServersScreenState extends State<MyServersScreen> {
     _nowUsing(landed ?? picked, app);
   }
 
-  /// Whether invites can add no more daily data on this device: the config
-  /// has arrived and invites are off, or this device has already earned
-  /// the most that invites give (ReferralStatus.maxBonusBytes). Anything
-  /// not known counts as no. The invite status is loaded by the invite
-  /// screen, so before the user has opened it, invites still count as a
-  /// free way to more data, and they come before Premium.
-  bool _invitesSpent(BuildContext context) {
-    final config = context.watch<AppConfigState?>();
-    if (config?.config == null) return false;
-    if (!config!.referralsEnabled) return true;
-    return context.watch<ReferralState?>()?.dataBonusSpent ?? false;
-  }
-
   void _toast(String message) =>
       _showToast(ScaffoldMessenger.of(context), message);
 
@@ -300,17 +288,22 @@ class _MyServersScreenState extends State<MyServersScreen> {
           final upsell = billing?.offersAllowed ?? false;
           VoidCallback? from(PremiumSource source) =>
               upsell ? () => PremiumScreen.open(context, source: source) : null;
-          // Premium is the next step once invites can add no more data
-          // (_invitesSpent), when the backend turns the card on. The card
-          // says the user already has the most free data, which is not
-          // true while invites can still add some.
-          final nextStep =
-              _invitesSpent(context) &&
-              (billing?.upsellOn(UpsellSurface.myServersCard) ?? false);
-          final locked =
-              billing != null && billing.upsellOn(UpsellSurface.lockedServers)
-              ? billing.upsell?.lockedServers ?? const <LockedServer>[]
-              : const <LockedServer>[];
+          // The Premium locations, from the first open: the backend lists
+          // them, and they do not wait for a first working tunnel (the
+          // owner, 2026-12-22).
+          final locked = lockedServersFor(billing);
+          // Premium at the top of the list, for anyone who can buy (the
+          // owner, 2026-12-22): the card at the top of Settings. It took
+          // the place of the card that offered Premium once invites could
+          // add no more data, so the screen never shows two. It joins only
+          // before the rows are drawn (PremiumCardHold), so it never moves
+          // a row under the user's finger.
+          final premiumCard = _premiumHold.admit(
+            offered: SettingsPremiumCard.shows(
+              billing,
+              place: PremiumCardPlace.myServers,
+            ),
+          );
 
           return RefreshIndicator(
             onRefresh: state.refresh,
@@ -322,41 +315,34 @@ class _MyServersScreenState extends State<MyServersScreen> {
                 const EdgeInsets.all(16),
               ),
               children: [
+                if (premiumCard) ...[
+                  const SettingsPremiumCard(place: PremiumCardPlace.myServers),
+                  const SizedBox(height: _blockGap),
+                ],
                 const _Explainer(),
                 const SizedBox(height: _blockGap),
+                // Under the Premium card neither the quota card nor the
+                // spent-allowance notice has a Get unlimited of its own, so
+                // a free user sees it once (the owner, 2026-12-22). Without
+                // the card at the top, as on a TV or while the card waits
+                // for the next open, both keep their own.
                 if (state.quota != null)
                   QuotaCard(
                     quota: state.quota!,
-                    onGetUnlimited: from(PremiumSource.quotaCard),
+                    onGetUnlimited: premiumCard
+                        ? null
+                        : from(PremiumSource.quotaCard),
                   ),
                 if (state.quota != null) const SizedBox(height: _blockGap),
-                if (nextStep) ...[
-                  UpsellShown(
-                    surface: UpsellSurface.myServersCard,
-                    child: PremiumOfferCard(
-                      title: l10n.premiumNextStepTitle,
-                      body: l10n.premiumNextStepBody,
-                      onGetUnlimited: () {
-                        billing!.logUpsell(
-                          UpsellSurface.myServersCard,
-                          UpsellAction.tapped,
-                        );
-                        PremiumScreen.open(
-                          context,
-                          source: PremiumSource.myServersCard,
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: _blockGap),
-                ],
                 if (state.errorMessage != null) ...[
                   _ErrorBanner(message: state.errorMessage!),
                   const SizedBox(height: _blockGap),
                 ],
                 if (state.isBlocked)
                   _BlockedNotice(
-                    onGetUnlimited: from(PremiumSource.spentNotice),
+                    onGetUnlimited: premiumCard
+                        ? null
+                        : from(PremiumSource.spentNotice),
                   )
                 else if (!state.hasServers)
                   _EmptyNotice(onRetry: state.refresh)
@@ -379,21 +365,6 @@ class _MyServersScreenState extends State<MyServersScreen> {
                       ),
                     ),
                   ),
-                  // Premium locations, locked. Each sits apart from this
-                  // device's own servers and carries no address.
-                  if (locked.isNotEmpty)
-                    UpsellShown(
-                      surface: UpsellSurface.lockedServers,
-                      child: Column(
-                        children: [
-                          for (final server in locked)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: _rowGap),
-                              child: LockedServerTile(server: server),
-                            ),
-                        ],
-                      ),
-                    ),
                 ],
                 // The other places this device may pick. The link of one
                 // comes once it is picked (_pickPlace).
@@ -409,6 +380,10 @@ class _MyServersScreenState extends State<MyServersScreen> {
                         onSelect: () => unawaited(_pickPlace(place)),
                       ),
                     ),
+                // Premium locations, with the crown, after every place this
+                // device may pick. Each carries no address.
+                if (!state.isBlocked && state.hasServers && locked.isNotEmpty)
+                  LockedServerList(servers: locked, gap: _rowGap),
                 // Set apart from the rows above it, so the way out does
                 // not read as one more server to pick. Not where the app
                 // uses no community links (StoreRules.usesCommunityLinks).
@@ -743,7 +718,8 @@ class _LocationTile extends StatelessWidget {
 }
 
 class _BlockedNotice extends StatelessWidget {
-  /// Opens the Premium screen, or null when it is not offered.
+  /// Opens the Premium screen. Null hides the button: where Premium is not
+  /// offered, and where the Premium card at the top of the screen offers it.
   final VoidCallback? onGetUnlimited;
 
   const _BlockedNotice({this.onGetUnlimited});

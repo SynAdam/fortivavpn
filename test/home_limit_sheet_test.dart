@@ -21,11 +21,13 @@ import 'helpers/invite_tree.dart';
 import 'helpers/limit_sheet.dart';
 
 /// The limit sheet from the home screen once the daily data is used up: on
-/// every tap that finds it used up, on a late answer that the tap's search
-/// gave up waiting for, and from the invite link on the spent server card.
+/// every tap that finds it used up, and on a late answer that the tap's
+/// search gave up waiting for. The data card in the server card's place
+/// has no invite link of its own (the owner, 2026-12-22).
 void main() {
   final sheet = find.text("Today's data is used up");
   final link = find.byKey(const Key('server-card-invite'));
+  final card = find.byKey(HomeScreen.dataCardKey);
   late NoticePermissionPrompt originalNotice;
 
   setUp(() {
@@ -189,8 +191,13 @@ void main() {
     });
   });
 
-  group('the invite link on the spent server card', () {
-    testWidgets('opens the sheet and notes server_card', (tester) async {
+  // The spent server card had an Invite friends link that opened the
+  // sheet. The data card in its place has none: Invite friends is in the
+  // shortcuts under the Premium card, once on the screen.
+  group('the data card on a spent phone', () {
+    testWidgets('has no invite link where the spent card had one', (
+      tester,
+    ) async {
       screenFor(tester);
       final events = keptEvents();
       await pumpInviteHome(
@@ -202,61 +209,18 @@ void main() {
         referrals: heldStatus(tree()),
         dedicated: FakeDedicated(inviteQuota(blocked: true)),
       );
-      expect(link, findsOneWidget);
-      expect(find.text('Invite friends'), findsWidgets);
-      await tester.tap(link);
-      await settle(tester);
-      expect(sheet, findsOneWidget);
-      expect(
-        [for (final e in events.queued) '${e['surface']}/${e['action']}'],
-        ['server_card/shown', 'limit_sheet_offer/shown'],
-      );
-      await closeSheet(tester);
-      await inviteHomeDone(tester);
-    });
-
-    for (final (name, invitesOn, status, blocked) in [
-      ('data left', true, ReferralStatus.fromJson(treeAnswer()), false),
-      ('invites off', false, ReferralStatus.fromJson(treeAnswer()), true),
-      (
-        'invites at the most',
-        true,
-        ReferralStatus.fromJson(oldAnswer()..['bonus_bytes'] = 10 << 30),
-        true,
-      ),
-      (
-        'no next amount under the tree',
-        true,
-        ReferralStatus.fromJson(treeAnswer(nextInviteBytes: null)),
-        true,
-      ),
-    ]) {
-      testWidgets('is not there with $name', (tester) async {
-        screenFor(tester);
-        await pumpInviteHome(
-          tester,
-          vpn: FakeVpn(VpnStatus.disconnected),
-          config: await inviteConfig(referrals: invitesOn),
-          billing: FixedBilling(),
-          referrals: heldStatus(status),
-          dedicated: FakeDedicated(inviteQuota(blocked: blocked)),
-        );
-        expect(link, findsNothing);
-        await inviteHomeDone(tester);
-      });
-    }
-
-    testWidgets('is not there while the sheet is switched off', (tester) async {
-      screenFor(tester);
-      await pumpInviteHome(
-        tester,
-        vpn: FakeVpn(VpnStatus.disconnected),
-        config: await inviteConfig(limitSheet: false),
-        billing: FixedBilling(),
-        referrals: heldStatus(tree()),
-        dedicated: FakeDedicated(inviteQuota(blocked: true)),
-      );
+      expect(card, findsOneWidget);
       expect(link, findsNothing);
+      expect(
+        find.descendant(of: card, matching: find.text('Invite friends')),
+        findsNothing,
+      );
+      expect(find.text('Invite friends'), findsOneWidget);
+      expect(sheet, findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      expect([
+        for (final e in events.queued) '${e['surface']}/${e['action']}',
+      ], isNot(contains('server_card/shown')));
       await inviteHomeDone(tester);
     });
   });

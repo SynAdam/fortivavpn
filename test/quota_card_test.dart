@@ -126,6 +126,72 @@ void main() {
     );
   });
 
+  // The home screen's data card on a spent day (the owner, 2026-12-22) is
+  // this card with a tap, the wait line and the server card's padding. On
+  // Your servers it stays as it was.
+  group('as the home data card', () {
+    QuotaStatus spent({bool reset = true}) => QuotaStatus(
+      unlimited: false,
+      limitBytes: 10 << 30,
+      usedBytes: 10 << 30,
+      remainingBytes: 0,
+      blocked: true,
+      resetsAt: reset ? DateTime.now().add(const Duration(hours: 3)) : null,
+    );
+    Widget card(QuotaCard card) => MaterialApp(
+      localizationsDelegates: S.localizationsDelegates,
+      supportedLocales: S.supportedLocales,
+      locale: const Locale('en'),
+      home: Scaffold(body: card),
+    );
+    const wait = 'Your allowance resets automatically. Check back soon.';
+
+    testWidgets('is one tap target ending in a chevron, with onTap', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        card(QuotaCard(quota: spent(), onTap: () => taps++)),
+      );
+      expect(find.byType(InkWell), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+      await tester.tap(find.text('Daily limit reached'));
+      await tester.tap(find.text('0 B of 10.0 GB left'));
+      expect(taps, 2);
+    });
+
+    testWidgets('takes no taps and has no chevron without onTap', (
+      tester,
+    ) async {
+      await tester.pumpWidget(card(QuotaCard(quota: spent())));
+      expect(find.byType(InkWell), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+    });
+
+    testWidgets('says the allowance resets by itself where no reset time '
+        'came, only when asked to', (tester) async {
+      await tester.pumpWidget(
+        card(QuotaCard(quota: spent(reset: false), saysWait: true)),
+      );
+      expect(find.text(wait), findsOneWidget);
+      // Your servers: its spent notice says so already.
+      await tester.pumpWidget(card(QuotaCard(quota: spent(reset: false))));
+      expect(find.text(wait), findsNothing);
+      // With a reset time, the reset says when.
+      await tester.pumpWidget(card(QuotaCard(quota: spent(), saysWait: true)));
+      expect(find.text(wait), findsNothing);
+      expect(find.text('Resets in 2h'), findsOneWidget);
+    });
+
+    testWidgets('keeps 16 all round on Your servers', (tester) async {
+      await tester.pumpWidget(card(QuotaCard(quota: spent())));
+      final box = tester.getRect(find.byType(QuotaCard));
+      final heading = tester.getRect(find.text('Daily limit reached'));
+      expect(heading.left - box.left, 16);
+      expect(heading.top - box.top, greaterThanOrEqualTo(16));
+    });
+  });
+
   group('the bar reads like a fuel gauge', () {
     Color barColor(WidgetTester tester) =>
         (tester

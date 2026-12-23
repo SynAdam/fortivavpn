@@ -63,7 +63,8 @@ enum RestoreOutcome {
 }
 
 /// What the Premium card at the top of Settings shows (BillingState.tile,
-/// SettingsPremiumCard).
+/// SettingsPremiumCard). The cards on the home screen and in the server
+/// lists follow it too.
 enum PremiumTile {
   /// Nothing.
   hidden,
@@ -218,6 +219,13 @@ class BillingState extends ChangeNotifier {
   /// purchase made there carries the newest one as its source.
   final List<PremiumSource> _screens = [];
 
+  bool _premiumScreenOpenedThisRun = false;
+
+  /// Whether a Premium screen opened in this run of the app, from any
+  /// place. The home screen does not open the Premium page by itself in a
+  /// run the user has seen it in already.
+  bool get premiumScreenOpenedThisRun => _premiumScreenOpenedThisRun;
+
   /// The source of the Play purchase whose sheet is open.
   PremiumSource? _buyingSource;
 
@@ -334,6 +342,22 @@ class BillingState extends ChangeNotifier {
   /// least once.
   bool upsellOn(UpsellSurface s) =>
       offersAllowed && upsellListed(s) && _hasWorked;
+
+  /// Whether [s] may offer Premium from the first time the app opens:
+  /// [upsellOn] without the wait for the first working tunnel. The
+  /// backend's list still decides. Premium-only locations in the server
+  /// lists ask this (the owner, 2026-12-22): someone choosing a server
+  /// sees them before the first connection.
+  bool offerListed(UpsellSurface s) => offersAllowed && upsellListed(s);
+
+  /// Whether the Premium cards on the home screen and in the server lists
+  /// offer Premium: the Settings card would offer it ([tile]), and this is
+  /// not a TV. They do not wait for the backend's surface list or for the
+  /// first working tunnel, because the owner wants the offer always in
+  /// sight for anyone who can buy (2026-12-22). A TV is never offered
+  /// anything (2026-12-08).
+  bool get cardOffers =>
+      !FormFactor.isTv && tile == PremiumTile.premium && !premium.active;
 
   /// Whether the tunnel has worked on this install: noted on a checked
   /// connection, or seen in the allowance used so far today.
@@ -1145,6 +1169,7 @@ class BillingState extends ChangeNotifier {
   /// that may not see offers.
   void premiumScreenOpened(PremiumSource source) {
     _screens.add(source);
+    _premiumScreenOpenedThisRun = true;
     unawaited(sendUpsellEvents());
   }
 

@@ -16,8 +16,12 @@ part of 'home_screen.dart';
 /// The story waits for the same calm screen as a message popup, and gives
 /// way to everything that comes before it: the update dialog, the limit
 /// sheet and a message popup. It counts as the run's one popup, so the
-/// notification question, the rating card, the calm Premium card and the
-/// invite card wait for the next run once it has opened. Before it opens,
+/// notification question, the rating card and the invite card wait for the
+/// next run once it has opened. The Premium page that opens by itself
+/// comes after it in the same run (the owner, 2026-12-22): it waits while
+/// the story may open now ([waiting]) or is open ([deciding]), and opens
+/// once the home screen has been calm again for
+/// _HomeScreenState.pageSettle after the story closed. Before it opens,
 /// the invite card also gives way, at both of its moments, while the story
 /// may still open in this run ([pending]). It never opens on a TV, in the
 /// run that asked for the language (that run is for the first connect), or
@@ -84,8 +88,9 @@ class _HomeTreeIntro {
       (record != null && !_settled && _treeKnown() && !_blockedForRun());
 
   /// Whether the last look before the story opens is under way, with the
-  /// referral answer it loads perhaps still on its way. Its end looks at
-  /// the invite card again.
+  /// referral answer it loads perhaps still on its way, or the story it
+  /// opened is still up. Its end looks at the invite card and the Premium
+  /// page again.
   bool get deciding => _busy;
 
   /// Listen for the moment to open the story. Read here, not in build, so
@@ -182,8 +187,9 @@ class _HomeTreeIntro {
   /// Something that lasts the whole run keeps the story closed: a TV,
   /// Premium, or another popup or card that has shown in this run (the
   /// update dialog, a message, the limit sheet, the notification question,
-  /// the rating card, the calm Premium card or the invite card). The limit
-  /// sheet goes first, and has its own way into the story.
+  /// the rating card, the Premium page that opens by itself or the invite
+  /// card). The limit sheet goes first, and has its own way into the
+  /// story.
   bool _blockedForRun() {
     if (FormFactor.isTv) return true;
     if (_billing?.premium.active ?? false) return true;
@@ -206,7 +212,7 @@ class _HomeTreeIntro {
     if (host._messages?.pendingPopup != null) return true;
     if (host._limitSheetOpen) return true;
     if (_dedicated?.isBlocked ?? false) return true;
-    if (host._calmCardUp || host._invite.up) return true;
+    if (host._premiumPageUp || host._invite.up) return true;
     return false;
   }
 
@@ -264,6 +270,7 @@ class _HomeTreeIntro {
     }
     _busy = true;
     var retry = false;
+    var opened = false;
     try {
       if (await record.seen()) {
         _settled = true;
@@ -297,6 +304,7 @@ class _HomeTreeIntro {
       _settled = true;
       _timer?.cancel();
       _timer = null;
+      opened = true;
       await InviteTreeIntroScreen.open(host.context);
     } catch (e) {
       debugPrint('HomeScreen: invite tree introduction not opened ($e)');
@@ -305,6 +313,9 @@ class _HomeTreeIntro {
       if (retry) _again();
       // The invite card may have waited for this look (see [deciding]).
       if (host.mounted) host._invite.check();
+      // The Premium page comes after the story, a calm while after it
+      // closed.
+      if (opened && host.mounted) host._premiumAfterIntro();
     }
   }
 }

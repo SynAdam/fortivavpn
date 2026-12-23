@@ -187,9 +187,9 @@ class FortivaVpnApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (ctx) => BillingState(dedicated: ctx.read<DedicatedState>()),
         ),
-        // The calm Premium card's record. It hears every Premium grant, so
-        // a purchase stops the card for good, and is created at launch for
-        // that reason.
+        // The record of the Premium page that opens by itself. It hears
+        // every Premium grant, so a purchase stops the page for good, and is
+        // created at launch for that reason.
         ChangeNotifierProvider(
           lazy: false,
           create: (ctx) => PremiumPrompt(billing: ctx.read<BillingState>()),

@@ -161,9 +161,9 @@ void main() {
     });
 
     test('the Premium offers start over for a new account', () {
-      // When the limit sheet and the calm card last showed, the note after
-      // Premium ended, and whether the tunnel has worked: all of it is
-      // about this account's use and Premium.
+      // When the limit sheet and the Premium page last opened, the note
+      // after Premium ended, and whether the tunnel has worked: all of it
+      // is about this account's use and Premium.
       expect(
         AccountService.accountPrefKeys,
         containsAll([

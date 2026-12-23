@@ -267,6 +267,26 @@ void main() {
       expect(find.text('Your servers'), findsOneWidget);
     });
 
+    testWidgets('gives way to the data card, which opens Your servers', (
+      tester,
+    ) async {
+      final servers = _Servers()..selectServer(_theirs);
+      await pumpHome(
+        tester,
+        dedicated: _FakeDedicated(_quota(blocked: true)),
+        servers: servers,
+        vpn: _FakeVpn(),
+      );
+
+      expect(find.text('COMMUNITY SERVER'), findsNothing);
+      await tester.tap(find.byKey(HomeScreen.dataCardKey));
+      await tester.pumpAndSettle();
+
+      // The data card leads where the limit can be raised, as the spent
+      // server card did.
+      expect(find.text('Your servers'), findsOneWidget);
+    });
+
     testWidgets('does not survive a spent allowance', (tester) async {
       final vpn = _FakeVpn();
       final servers = _Servers()..selectServer(_theirs);

@@ -11,10 +11,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The calm Premium card's record: how often it may show, how many times
-/// ever, and never again once the device has had Premium. The numbers come
-/// from the backend (Upsell.promptEveryHours and promptMax), and without
-/// either the card never shows.
+/// The record of the Premium page that opens by itself: how often it may
+/// open, how many times ever, and never again once the device has had
+/// Premium. The numbers come from the backend (Upsell.promptEveryHours and
+/// promptMax), and without either the page never opens by itself.
 
 class _FixedBilling extends BillingState {
   _FixedBilling(BillingInfo info)
@@ -107,6 +107,18 @@ void main() {
       expect(await prompt(billing).due(billing), isFalse);
     });
   }
+
+  test('is never due in a run the user opened a Premium page in, so the '
+      'cards that give way to it do not wait for it', () async {
+    final billing = _FixedBilling(_on());
+    final card = prompt(billing);
+    expect(await card.due(billing), isTrue);
+    billing.premiumScreenOpened(PremiumSource.homeCard);
+    billing.premiumScreenClosed(PremiumSource.homeCard);
+    expect(await card.due(billing), isFalse);
+    // Nothing was counted: the next run may open it.
+    expect(await saved(), isNull);
+  });
 
   test('shows once per run, and counts at once', () async {
     final billing = _FixedBilling(_on());

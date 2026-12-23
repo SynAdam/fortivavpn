@@ -36,6 +36,19 @@ import 'package:flutter/widgets.dart';
 /// that much to spare, so what it draws past its top edge (the power
 /// button's glow) is not cut by the view. With less to spare it moves down
 /// by what there is, and it never moves out of the view.
+///
+/// With [keepTopRoom], the button also moves closer to the side where the
+/// column, moved up to clear it, would go into [topRoom]. With [leastScale],
+/// where the column is too wide for the button beside it and the button
+/// under it would go out of view or into [topRoom], the column is laid out
+/// again as narrow as the room beside the button, so a part that can be
+/// drawn smaller makes the room. That room keeps the gap the button keeps
+/// from the usual width, and it is used only where it is at least that
+/// width and at least [leastScale] of the column's own width.
+///
+/// The home screen sets both only on a day the daily data is used up,
+/// where its status line can be too wide for the chatbot button on a 360
+/// wide phone (the owner, 2026-12-22).
 class CornerButtonLayout extends MultiChildRenderObjectWidget {
   CornerButtonLayout({
     super.key,
@@ -48,6 +61,8 @@ class CornerButtonLayout extends MultiChildRenderObjectWidget {
     this.maxEdge = 20,
     this.leastEdge = 12,
     this.topRoom = 0,
+    this.keepTopRoom = false,
+    this.leastScale,
   }) : super(children: [content, button]);
 
   /// The width the column takes in its usual state. The button's distance
@@ -74,6 +89,15 @@ class CornerButtonLayout extends MultiChildRenderObjectWidget {
   /// The room kept above a centred column when the view has it to spare.
   final double topRoom;
 
+  /// Whether the button moves closer to the side, down to [leastEdge],
+  /// rather than let the column move up into [topRoom].
+  final bool keepTopRoom;
+
+  /// How much narrower than its own width the column may be laid out to
+  /// sit beside the button, where it would not otherwise, as a share of
+  /// that width. Null: never narrower than the view.
+  final double? leastScale;
+
   @override
   RenderCornerButtonLayout createRenderObject(BuildContext context) =>
       RenderCornerButtonLayout(
@@ -85,6 +109,8 @@ class CornerButtonLayout extends MultiChildRenderObjectWidget {
         maxEdge: maxEdge,
         leastEdge: leastEdge,
         topRoom: topRoom,
+        keepTopRoom: keepTopRoom,
+        leastScale: leastScale,
       );
 
   @override
@@ -100,7 +126,9 @@ class CornerButtonLayout extends MultiChildRenderObjectWidget {
       ..minEdge = minEdge
       ..maxEdge = maxEdge
       ..leastEdge = leastEdge
-      ..topRoom = topRoom;
+      ..topRoom = topRoom
+      ..keepTopRoom = keepTopRoom
+      ..leastScale = leastScale;
   }
 }
 
@@ -119,6 +147,8 @@ class RenderCornerButtonLayout extends RenderBox
     required double maxEdge,
     required double leastEdge,
     double topRoom = 0,
+    bool keepTopRoom = false,
+    double? leastScale,
   }) : _textDirection = textDirection,
        _besideWidth = besideWidth,
        _bottom = bottom,
@@ -126,7 +156,9 @@ class RenderCornerButtonLayout extends RenderBox
        _minEdge = minEdge,
        _maxEdge = maxEdge,
        _leastEdge = leastEdge,
-       _topRoom = topRoom;
+       _topRoom = topRoom,
+       _keepTopRoom = keepTopRoom,
+       _leastScale = leastScale;
 
   TextDirection _textDirection;
   set textDirection(TextDirection value) {
@@ -184,6 +216,20 @@ class RenderCornerButtonLayout extends RenderBox
     markNeedsLayout();
   }
 
+  bool _keepTopRoom;
+  set keepTopRoom(bool value) {
+    if (value == _keepTopRoom) return;
+    _keepTopRoom = value;
+    markNeedsLayout();
+  }
+
+  double? _leastScale;
+  set leastScale(double? value) {
+    if (value == _leastScale) return;
+    _leastScale = value;
+    markNeedsLayout();
+  }
+
   /// Between the power button and the chatbot button side by side.
   static const double _gap = 2;
 
@@ -204,12 +250,21 @@ class RenderCornerButtonLayout extends RenderBox
     content.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
     button.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
     final view = constraints.minHeight;
-    final (:top, :height, :edge, :beside) = _place(
-      width,
-      view,
-      content.size,
-      button.size,
-    );
+    var placed = _place(width, view, content.size, button.size);
+    final leastScale = _leastScale;
+    if (leastScale != null &&
+        !placed.beside &&
+        _cramped(view, content.size, button.size)) {
+      final room = _roomBeside(width, button.size);
+      final column = content.size.width;
+      if (column > room &&
+          room >= _besideWidth &&
+          room >= column * leastScale) {
+        content.layout(BoxConstraints(maxWidth: room), parentUsesSize: true);
+        placed = _place(width, view, content.size, button.size);
+      }
+    }
+    final (:top, :height, :edge, :beside) = placed;
     size = constraints.constrain(Size(width, height));
 
     (content.parentData! as CornerButtonParentData).offset = Offset(
@@ -226,6 +281,26 @@ class RenderCornerButtonLayout extends RenderBox
       x,
       floor - _bottom - button.size.height,
     );
+  }
+
+  /// Whether a button under a column of size [content] would be out of
+  /// view, or with [keepTopRoom] would push the column into [topRoom], in
+  /// a view [view] tall. Never without a button.
+  bool _cramped(double view, Size content, Size button) {
+    if (button.isEmpty) return false;
+    final reserve = button.height + _bottom + _clearance;
+    return content.height + reserve + (_keepTopRoom ? _topRoom : 0) > view;
+  }
+
+  /// The widest a column may be laid out to sit beside a button of size
+  /// [button], with the button as close to the side as it may go
+  /// ([leastEdge] where that still keeps it beside the usual width, else
+  /// its usual distance) and the gap it keeps from the usual width.
+  double _roomBeside(double width, Size button) {
+    final fits = (width - _besideWidth) / 2 - button.width - _gap;
+    final edge = fits.clamp(_minEdge, math.max(_minEdge, _maxEdge)).toDouble();
+    final closest = fits >= _leastEdge ? math.min(fits, edge) : edge;
+    return width - 2 * (closest + button.width + _gap);
   }
 
   /// Where the column goes in a view [view] tall, for a column of size
@@ -252,10 +327,11 @@ class RenderCornerButtonLayout extends RenderBox
     var beside = besideAt(edge);
     final reserve = button.height + _bottom + _clearance;
     // Under the column, the button would be out of view until the user
-    // scrolls. Closer to the side, beside the column, it is in view.
+    // scrolls, or with keepTopRoom the column would go up into the top
+    // room. Closer to the side, beside the column, it is in view.
     if (hasButton &&
         !beside &&
-        h + reserve > view &&
+        _cramped(view, content, button) &&
         fits >= _leastEdge &&
         besideAt(fits)) {
       edge = fits;
@@ -295,12 +371,21 @@ class RenderCornerButtonLayout extends RenderBox
   /// the column would stay in sight without a frame drawn to find out. True
   /// when it cannot be told: nothing laid out yet, or [through] not in the
   /// column.
-  bool fitsWith(double viewChange, {RenderBox? through}) {
+  ///
+  /// [columnChange] is how much taller the column would be then, or
+  /// shorter when it is negative, all of it above [through]: on the home
+  /// screen the power button is drawn smaller or larger as the parts under
+  /// the view change (_PowerCore in home_screen.dart).
+  bool fitsWith(
+    double viewChange, {
+    RenderBox? through,
+    double columnChange = 0,
+  }) {
     final content = firstChild;
     final button = content == null ? null : childAfter(content);
     if (!hasSize || content == null || button == null) return true;
     if (!content.hasSize || !button.hasSize) return true;
-    var bottom = content.size.height;
+    var bottom = content.size.height + columnChange;
     if (through != null) {
       if (!through.attached || !through.hasSize) return true;
       RenderObject? up = through;
@@ -308,12 +393,18 @@ class RenderCornerButtonLayout extends RenderBox
         up = up.parent;
       }
       if (up == null) return true;
-      bottom = through
-          .localToGlobal(Offset(0, through.size.height), ancestor: content)
-          .dy;
+      bottom =
+          through
+              .localToGlobal(Offset(0, through.size.height), ancestor: content)
+              .dy +
+          columnChange;
     }
     final view = constraints.minHeight + viewChange;
-    final top = _place(size.width, view, content.size, button.size).top;
+    final column = Size(
+      content.size.width,
+      math.max(0.0, content.size.height + columnChange),
+    );
+    final top = _place(size.width, view, column, button.size).top;
     return top >= -0.5 && top + bottom <= view + 0.5;
   }
 

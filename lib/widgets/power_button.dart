@@ -71,6 +71,12 @@ class PowerButton extends StatefulWidget {
   /// The size the home screen draws it at.
   static const double defaultSize = 220;
 
+  /// How far the halo round the shield reaches past the top of a button
+  /// [size] tall. Its picture is taller than the button, which paints it
+  /// there, so whatever holds the button keeps that much room above it.
+  static double haloReach(double size) =>
+      (_Art.box(Size.square(size)).height - size) / 2;
+
   /// Decodes the button's pictures at the size it draws them, so a button
   /// built once this is done has them on its first frame. The splash
   /// screen calls it while it holds.

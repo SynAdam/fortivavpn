@@ -18,6 +18,7 @@ import 'package:fortiva_vpn/core/state/invite_prompt.dart';
 import 'package:fortiva_vpn/core/state/invite_tree_intro.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/core/state/message_state.dart';
+import 'package:fortiva_vpn/core/state/support_state.dart';
 import 'package:fortiva_vpn/core/state/notice_permission_prompt.dart';
 import 'package:fortiva_vpn/core/state/premium_prompt.dart';
 import 'package:fortiva_vpn/core/state/referral_state.dart';
@@ -365,8 +366,20 @@ const shareStatus = ReferralStatus(
   shareExcludePackages: ['ir.eitaa.messenger'],
 );
 
+/// The support chat, on, as on phones in production: the home screen
+/// draws its chatbot button.
+class _ChatOn extends SupportState {
+  _ChatOn() : super(deviceId: () async => 'DEV-1', register: () async {});
+
+  @override
+  bool get enabled => true;
+  @override
+  int get unseenReplies => 0;
+}
+
 /// Draw the home screen with whichever providers are given. A provider
-/// left out is not there at all, as in the screen's other tests.
+/// left out is not there at all, as in the screen's other tests. With
+/// [chat], the support chat is on and the chatbot button is drawn.
 Future<void> pumpInviteHome(
   WidgetTester tester, {
   required VpnService vpn,
@@ -384,6 +397,7 @@ Future<void> pumpInviteHome(
   ConnectFlow? flow,
   InviteTreeIntroRecord? treeIntro,
   String locale = 'en',
+  bool chat = false,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.pumpWidget(
@@ -423,6 +437,8 @@ Future<void> pumpInviteHome(
           ChangeNotifierProvider<ReviewPrompt>.value(value: review),
         if (premium != null)
           ChangeNotifierProvider<PremiumPrompt>.value(value: premium),
+        if (chat)
+          ChangeNotifierProvider<SupportState>(create: (_) => _ChatOn()),
         if (messages != null)
           ChangeNotifierProvider<MessageState>(
             lazy: false,
@@ -885,13 +901,15 @@ Future<({Finder link, Finder amounts, Finder target})> _pumpQuotaOffer(
   expect(tester.takeException(), isNull);
 
   final linkWords = lookupS(Locale(locale)).premiumGetUnlimited;
-  final link = find.text(linkWords);
+  // On the data line. The Premium card under it has words of its own.
+  final line = find.byKey(const Key('quota-line'));
+  final link = find.descendant(of: line, matching: find.text(linkWords));
   expect(link, findsOneWidget);
   expect(find.byKey(const Key('home-have-code')), findsOneWidget);
   // Only the link is a tap target, as before the redesign. The amounts are
   // not inside any.
   final amounts = find.descendant(
-    of: find.byType(UpsellShown),
+    of: find.descendant(of: line, matching: find.byType(UpsellShown)),
     matching: find.byWidgetPredicate((w) => w is Text && w.data != linkWords),
   );
   expect(amounts, findsOneWidget);

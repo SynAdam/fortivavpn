@@ -14,6 +14,7 @@ import 'package:fortiva_vpn/core/state/invite_tree_intro.dart';
 import 'package:fortiva_vpn/core/state/referral_state.dart';
 import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/screens/home_screen.dart';
 import 'package:fortiva_vpn/screens/invite_tree_intro_screen.dart';
 import 'package:fortiva_vpn/screens/invite_tree_questions_screen.dart';
 import 'package:fortiva_vpn/widgets/invite_slots.dart';
@@ -549,8 +550,8 @@ void endEvents() {
 }
 
 /// The home screen of a spent phone on a small phone, for [locales]: the
-/// invite link on the server card fits, and the power button stays wholly
-/// on screen beside it.
+/// data card in the server card's place (the owner, 2026-12-22) fits its
+/// width, and the power button stays wholly on screen beside it.
 void spentCardLayoutTests(List<String> locales) {
   late NoticePermissionPrompt originalNotice;
 
@@ -578,7 +579,7 @@ void spentCardLayoutTests(List<String> locales) {
   ]) {
     for (final locale in locales) {
       testWidgets('[$locale ${size.width.toInt()}x${size.height.toInt()} at '
-          '$scale] the power button stays on screen beside the invite link', (
+          '$scale] the power button stays on screen beside the data card', (
         tester,
       ) async {
         screenFor(tester, size: size, textScale: scale);
@@ -593,10 +594,11 @@ void spentCardLayoutTests(List<String> locales) {
         );
         await tester.pump(const Duration(seconds: 1));
         expect(tester.takeException(), isNull);
-        final link = find.byKey(const Key('server-card-invite'));
-        expect(link, findsOneWidget);
+        final card = find.byKey(HomeScreen.dataCardKey);
+        expect(card, findsOneWidget);
+        expect(find.byKey(const Key('server-card-invite')), findsNothing);
         expectPowerButtonOnScreen(tester, size, locale);
-        final rect = tester.getRect(link);
+        final rect = tester.getRect(card);
         expect(rect.left, greaterThanOrEqualTo(0));
         expect(rect.right, lessThanOrEqualTo(size.width));
         await inviteHomeDone(tester);

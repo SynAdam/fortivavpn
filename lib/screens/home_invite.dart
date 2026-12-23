@@ -7,7 +7,7 @@ part of 'home_screen.dart';
 ///
 /// * While the tunnel is up (InviteSurface.afterConnect). It waits for a
 ///   calm screen with a checked tunnel that has been up the backend's
-///   min_session_minutes, as the rating card and the Premium card do. When
+///   min_session_minutes, as the rating card does. When
 ///   the app comes to the front with the tunnel up that long already, the
 ///   wait is short ([resumeSettle]), because most people connect and leave
 ///   the app and come back to it only for a moment.
@@ -20,7 +20,7 @@ part of 'home_screen.dart';
 ///   button again, when a page or a sheet opens, and when the app is
 ///   hidden.
 ///
-/// It gives way at both moments to the rating card, the Premium card and
+/// It gives way at both moments to the rating card, the Premium page and
 /// the question about notifications when any of them is due, and to the
 /// introduction to the invite tree while it may still open by itself in
 /// this run (_HomeTreeIntro.pending): the rating card first, the Premium
@@ -29,8 +29,12 @@ part of 'home_screen.dart';
 /// sheet and the introduction to the invite tree, which takes this card's
 /// turn in a run where it opens. The limit sheet always keeps priority,
 /// because it is the only sign that the daily allowance is spent. The
-/// power button comes before all of it: where the card would push the
-/// button out of sight, the card gives way and is not counted. The card is
+/// power button comes before all of it, and the home screen's Premium
+/// card always stays (the owner, 2026-12-22): where the card would push
+/// the button out of sight beside them, as on most phones between about
+/// 720 and 790 tall with the Premium card there, it gives way, is not
+/// counted and is not tried again in this run ([_noRoom]). It stays due,
+/// so it shows in a later run where it fits. The card is
 /// tried first without moving anything on screen ([trial]). Once it may
 /// show, it grows into its place and fades in, so the button above glides
 /// up instead of jumping, and it shrinks out of its place when it goes.
@@ -55,7 +59,7 @@ class _HomeInviteCard {
   final VoidCallback onChanged;
 
   /// How long the screen must have been calm before the card shows while
-  /// the tunnel is up. Longer than the rating card's and the Premium card's
+  /// the tunnel is up. Longer than the rating card's and the Premium page's
   /// waits, so both go first when they are due. UI timing, not a rule of
   /// the service.
   static const shareCardSettle = Duration(seconds: 20);
@@ -63,7 +67,7 @@ class _HomeInviteCard {
   /// The wait in place of [shareCardSettle] when the app came to the front,
   /// or the screen was first built, with the tunnel already up for the
   /// backend's min_session_minutes. Shorter than the waits of the message
-  /// popup, the rating card and the Premium card, so the card asks each
+  /// popup, the rating card and the Premium page, so the card asks each
   /// that goes first whether it is due, and gives way. UI timing.
   static const resumeSettle = Duration(seconds: 4);
 
@@ -127,10 +131,10 @@ class _HomeInviteCard {
   DateTime? _refusedFor;
   int? _refusedInVisit;
 
-  /// The connection the card did not fit beside the power button in. The
-  /// screen does not change within a connection, so the card is not tried
-  /// again until the next one.
-  DateTime? _noRoomFor;
+  /// The card did not fit beside the power button in this run. The screen
+  /// does not change within a run, so the card is not tried again until
+  /// the next one. It was not counted, so it is still due then.
+  bool _noRoom = false;
 
   /// The good session the user just ended with the power button, while its
   /// card may still come. Null once it has been asked for, and once the
@@ -269,10 +273,10 @@ class _HomeInviteCard {
     if (upSince == null || _refused(upSince)) return;
     final rules = _device?.device?.invitePrompt;
     if (rules == null) return;
-    // The Premium card can tell whether it is due only once the payments
+    // The Premium page can tell whether it is due only once the payments
     // have answered, so the wait starts after that answer. At app start
     // they answer some seconds after the screen is built, and the short
-    // wait would otherwise take the Premium card's turn.
+    // wait would otherwise take the Premium page's turn.
     if (_paymentsPending()) return;
     final least = Duration(minutes: rules.minSessionMinutes);
     final back = _cameBack;
@@ -307,7 +311,7 @@ class _HomeInviteCard {
   }
 
   /// Whether the payments have not answered yet in this run: no load has
-  /// ended, well or badly. Until then the Premium card, which comes before
+  /// ended, well or badly. Until then the Premium page, which comes before
   /// this one, cannot tell whether it is due. Their answer calls [check].
   bool _paymentsPending() {
     final billing = _billing;
@@ -315,8 +319,7 @@ class _HomeInviteCard {
   }
 
   bool _refused(DateTime upSince) =>
-      upSince == _noRoomFor ||
-      (upSince == _refusedFor && _visit == _refusedInVisit);
+      upSince == _refusedFor && _visit == _refusedInVisit;
 
   void _refuse(DateTime? upSince) {
     _refusedFor = upSince;
@@ -331,6 +334,7 @@ class _HomeInviteCard {
     if (p == null || vpn == null || !host.mounted || p.shownThisRun) {
       return false;
     }
+    if (_noRoom) return false;
     if (FormFactor.isTv) return false;
     final context = host.context;
     if (!(context.read<AppConfigState?>()?.referralsEnabled ?? false)) {
@@ -340,7 +344,7 @@ class _HomeInviteCard {
     if (rules == null) return false;
     final billing = context.read<BillingState?>();
     if (billing == null) return false;
-    // The Premium card goes first and cannot tell yet whether it is due.
+    // The Premium page goes first and cannot tell yet whether it is due.
     if (!billing.hasLoaded && !billing.loadFailed) return false;
     if (moment == InviteSurface.afterDisconnect) {
       if (!rules.afterDisconnect || !_resting()) return false;
@@ -353,7 +357,7 @@ class _HomeInviteCard {
     if (host._treeIntro.pending) return false;
     if (host._review?.askedThisRun ?? false) return false;
     if (host._limitSheetShownThisRun || host._limitSheetOpen) return false;
-    if (host._calmCardUp) return false;
+    if (host._premiumPageUp) return false;
     // The APN guide is a card of its own, and it matters more.
     if (host._apnGuide?.shows(connecting: false) ?? false) return false;
     // The renewal reminder in the footer would show beside the card.
@@ -365,7 +369,7 @@ class _HomeInviteCard {
   }
 
   /// Whether a card or question that goes before this one is due, so this
-  /// one gives way: the rating card, the Premium card, or the question
+  /// one gives way: the rating card, the Premium page, or the question
   /// about notifications where the screen asks it. While the tunnel is up
   /// the rating card waits for a long enough connection of its own, so it
   /// is asked whether it would be due on one. After the user's [stop] it is
@@ -436,7 +440,7 @@ class _HomeInviteCard {
       }
       // The answers took a moment. Anything that changed meanwhile wins.
       if (!_mayShow(InviteSurface.afterConnect)) return;
-      if (!await _present(InviteSurface.afterConnect)) _noRoomFor = upSince;
+      await _present(InviteSurface.afterConnect);
     } catch (e) {
       debugPrint('HomeScreen: invite card failed ($e)');
     }
@@ -481,9 +485,11 @@ class _HomeInviteCard {
 
   /// Put the card up for [moment]. It is laid out first for one frame,
   /// offstage, where it takes no room and nothing on screen moves: on a
-  /// short screen, or with a large font, it would push the power button
-  /// out of sight, and the power button always comes first. Then the card
-  /// gives way, is not counted, and this returns false.
+  /// short screen, with a large font, or beside the home screen's Premium
+  /// card, it would push the power button out of sight, and the power
+  /// button and the Premium card always come first. Then the card gives
+  /// way, is not counted, is not tried again in this run, and this returns
+  /// false.
   Future<bool> _present(InviteSurface moment) async {
     final p = prompt;
     if (p == null) return true;
@@ -494,6 +500,7 @@ class _HomeInviteCard {
     await WidgetsBinding.instance.endOfFrame;
     if (!host.mounted || !up) return true;
     if (!_buttonFits()) {
+      _noRoom = true;
       _takeAway();
       return false;
     }
@@ -527,8 +534,11 @@ class _HomeInviteCard {
   /// large font the card left the button in view but scrolled the line out
   /// of it. Read from the [trial], where the card is measured offstage: the
   /// area loses the card's height and gets back the code row's, which goes
-  /// when the card shows. True when it cannot be told, as on a wide screen,
-  /// where the card is beside the button and takes no room from it.
+  /// when the card shows. The footer that loses it gives the power button
+  /// back the room it gave the Premium card (_HeroOverFooter), so the
+  /// button is counted at the size it would be drawn at then. True when it
+  /// cannot be told, as on a wide screen, where the card is beside the
+  /// button and takes no room from it.
   bool _buttonFits() {
     final layout = host._buttonLayoutKey.currentContext?.findRenderObject();
     final card = trialKey.currentContext?.findRenderObject();
@@ -541,10 +551,13 @@ class _HomeInviteCard {
 
     // The card's place may still hold a card on its way out.
     final grows = card.size.height - height(_slotKey);
+    final leaves = height(host._haveCodeKey);
     final line = host._statusLineKey.currentContext?.findRenderObject();
     return layout.fitsWith(
-      height(host._haveCodeKey) - grows,
+      leaves - grows,
       through: line is RenderBox ? line : null,
+      columnChange:
+          _RenderHeroOverFooter.above(layout)?.coreGrowsWith(-leaves) ?? 0,
     );
   }
 

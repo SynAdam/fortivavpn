@@ -86,8 +86,8 @@ class ReferralState extends ChangeNotifier {
   /// friend adds nothing (ReferralStatus.nextInviteBytes is null) for a
   /// reason that more friends do not change. False while no status is
   /// loaded, so before then invites still count as a free way to more
-  /// data. The limit sheet, the invite link on the spent server card, the
-  /// home data line and the tree introduction all ask this one question.
+  /// data. The limit sheet, the home data line and the tree introduction
+  /// all ask this one question.
   ///
   /// Under the tree the backend also sends no next amount while the bonus
   /// is the part kept from the old rule and one more friend would not lift

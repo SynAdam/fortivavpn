@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
+import 'package:fortiva_vpn/core/design_system.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
@@ -239,6 +240,12 @@ void main() {
       expect(find.text('Daily data used up'), findsOneWidget);
       expect(find.text('Daily limit reached'), findsOneWidget);
       expect(find.text('Resets in 2h'), findsOneWidget);
+      // One color for the spent day (the owner, 2026-12-22): the status
+      // line in the red of the data card's heading under it.
+      Color? color(String text) =>
+          tester.widget<Text>(find.text(text)).style?.color;
+      expect(color('Daily data used up'), AppDesign.error);
+      expect(color('Daily limit reached'), AppDesign.error);
 
       await tester.tap(find.byType(PowerButton));
       await tester.pump();
@@ -263,6 +270,19 @@ void main() {
   });
 
   group('home screen within the allowance', () {
+    testWidgets('draws the status line in the usual color', (tester) async {
+      await pumpHome(
+        tester,
+        dedicated: _FakeDedicated(_quota(blocked: false)),
+        servers: _FakeServers(),
+        vpn: _FakeVpn(),
+      );
+      final line = find.text('Tap to connect');
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).style?.color, AppDesign.textPrimary);
+      expect(find.byKey(HomeScreen.dataCardKey), findsNothing);
+    });
+
     testWidgets('still uses the shared server before provisioning lands', (
       tester,
     ) async {

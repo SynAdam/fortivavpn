@@ -30,6 +30,7 @@ import 'package:fortiva_vpn/utils/number_localizer.dart';
 import 'package:fortiva_vpn/widgets/message_dialog.dart';
 import 'package:fortiva_vpn/widgets/power_button.dart';
 import 'package:fortiva_vpn/widgets/premium_offers.dart';
+import 'package:fortiva_vpn/widgets/settings_premium_card.dart';
 import 'package:fortiva_vpn/widgets/update_dialog.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -38,15 +39,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The offers on the home screen: the Premium chip in the top bar, "Get
 /// unlimited" on the spent server card and after the data line, the
-/// limit sheet, the calm card after a working connection, and the
+/// limit sheet, the Premium card above Speed test and Invite friends, the
+/// Premium page that opens by itself after a good connection, and the
 /// reminder before Premium ends.
 ///
 /// Each one shows only through BillingState.upsellOn (see
 /// test/upsell_gate_test.dart), never while a connect is under way or an
-/// error is on screen, and never on a TV. A copy that cannot buy through
-/// Google Play, such as the APK posted in the Telegram channel, shows none
-/// of them. The home screen with no BillingState above it is the one the
-/// other home tests draw, and it is unchanged.
+/// error is on screen, and never on a TV. The Premium card follows the
+/// Settings card instead (BillingState.cardOffers), and shows from the
+/// first open. A copy that cannot buy through Google Play, such as the APK
+/// posted in the Telegram channel, shows none of them. The home screen
+/// with no BillingState above it is the one the other home tests draw, and
+/// it is unchanged.
 
 const _shared = Server(
   id: 'official-1',
@@ -106,11 +110,12 @@ class _IdlePlay implements PlayBilling {
   Future<List<PlayPurchase>> owned() async => const [];
 }
 
-/// A button whose type is FilledButton or one made by FilledButton.icon.
-Finder _filled(String text) => find.ancestor(
-  of: find.text(text),
-  matching: find.byWidgetPredicate((w) => w is FilledButton),
-);
+/// What happened to [surface]'s offer, as the events waiting to be sent
+/// say. The Premium card on the home screen counts its own.
+List<Object?> _actions(BillingState billing, UpsellSurface surface) => [
+  for (final e in billing.pendingUpsellEvents)
+    if (e['surface'] == surface.wire) e['action'],
+];
 
 BillingInfo _on(
   Set<UpsellSurface> surfaces, {
@@ -295,16 +300,35 @@ class _Servers extends ServerState {
   Future<void> pingServer(Server server) async {}
 }
 
+/// Every fake tunnel a test made, taken down when the test is done, so the
+/// timers VpnService keeps while it is up stop with it.
+final _vpns = <_Vpn>[];
+
 class _Vpn extends VpnService {
-  _Vpn(this._fake) : _since = DateTime.now().subtract(const Duration(hours: 1));
+  _Vpn(this._fake)
+    : _since = DateTime.now().subtract(const Duration(hours: 1)) {
+    _vpns.add(this);
+  }
 
   VpnStatus _fake;
-  final DateTime _since;
+  DateTime _since;
 
   void become(VpnStatus status) {
     _fake = status;
     notifyListeners();
   }
+
+  /// A connection that comes up now.
+  void connectNow() {
+    _since = DateTime.now();
+    become(VpnStatus.connected);
+  }
+
+  /// The failure on screen (VpnService.errorMessage), none when null.
+  String? errorForTest;
+
+  @override
+  String? get errorMessage => errorForTest;
 
   @override
   VpnStatus get status => _fake;
@@ -428,6 +452,12 @@ void main() {
   /// service's first status poll run.
   Future<void> done(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
+    for (final vpn in _vpns) {
+      if (vpn.status != VpnStatus.disconnected) {
+        vpn.become(VpnStatus.disconnected);
+      }
+    }
+    _vpns.clear();
     await tester.pump(const Duration(seconds: 3));
     for (final billing in _made) {
       billing.dispose();
@@ -449,27 +479,29 @@ void main() {
     }
   }
 
-  final chip = find.widgetWithIcon(InkWell, Icons.workspace_premium_outlined);
-  final premiumPill = find.widgetWithIcon(InkWell, Icons.all_inclusive_rounded);
+  // In the top bar. The Premium card draws the same icons.
+  final chip = find.descendant(
+    of: find.byType(PremiumTopChip),
+    matching: find.widgetWithIcon(InkWell, Icons.workspace_premium_outlined),
+  );
+  final premiumPill = find.descendant(
+    of: find.byType(PremiumTopChip),
+    matching: find.widgetWithIcon(InkWell, Icons.all_inclusive_rounded),
+  );
+  final homeCard = find.byType(SettingsPremiumCard);
 
   group('the top bar chip', () {
     testWidgets('offers Premium when the backend turns it on', (tester) async {
       final billing = _FixedBilling(_on({UpsellSurface.topChip}));
       await pumpHome(tester, billing: billing);
       expect(chip, findsOneWidget);
-      expect(
-        billing.pendingUpsellEvents.single,
-        containsPair('action', 'shown'),
-      );
+      expect(_actions(billing, UpsellSurface.topChip), ['shown']);
 
       await tester.tap(chip);
       await tester.pumpAndSettle();
       expect(find.byType(PremiumScreen), findsOneWidget);
       expect(find.text('Get unlimited data'), findsOneWidget);
-      expect(
-        [for (final e in billing.pendingUpsellEvents) e['action']],
-        ['shown', 'tapped'],
-      );
+      expect(_actions(billing, UpsellSurface.topChip), ['shown', 'tapped']);
       await done(tester);
     });
 
@@ -598,7 +630,13 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
 
-        await pumpHome(tester, billing: _FixedBilling(_off), locale: locale);
+        // The Premium card is there in both, and the chip alone changes.
+        await pumpHome(
+          tester,
+          billing: _FixedBilling(_on(const {})),
+          locale: locale,
+        );
+        expect(chip, findsNothing);
         final without = tester.getRect(find.byType(PowerButton));
         await done(tester);
 
@@ -617,25 +655,83 @@ void main() {
     }
   });
 
-  group('the spent server card', () {
-    final button = _filled('Get unlimited');
+  // Over the allowance the server card's place shows the data card Your
+  // servers shows (the owner, 2026-12-22), with no offer of its own.
+  group('the data card on a spent day', () {
+    final card = find.byKey(HomeScreen.dataCardKey);
+    Finder inCard(Finder what) => find.descendant(of: card, matching: what);
 
-    testWidgets('offers Get unlimited, which leads with no daily limit', (
-      tester,
-    ) async {
+    testWidgets('takes the server card\'s place: Daily limit reached in red '
+        'with the reset, then the empty bar, then the amount', (tester) async {
+      // A phone, where the card is under the power button.
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpHome(tester, dedicated: _Dedicated(_quota(blocked: true)));
+      expect(card, findsOneWidget);
+      expect(find.text('YOUR SERVER'), findsNothing);
+      final heading = inCard(find.text('Daily limit reached'));
+      expect(heading, findsOneWidget);
+      expect(tester.widget<Text>(heading).style?.color, AppDesign.error);
+      // _quota resets in a little under 3 hours.
+      final reset = inCard(find.text('Resets in 2h'));
+      expect(reset, findsOneWidget);
+      final bar = inCard(find.byType(LinearProgressIndicator));
+      expect(tester.widget<LinearProgressIndicator>(bar).value, 0);
+      final amount = inCard(find.text('0 B of 100 MB left'));
+      expect(amount, findsOneWidget);
+      // The reset at the end of the heading's line, the bar under them,
+      // the amount under the bar.
+      expect(
+        tester.getRect(reset).left,
+        greaterThan(tester.getRect(heading).right),
+      );
+      expect(
+        tester.getRect(bar).top,
+        greaterThanOrEqualTo(tester.getRect(heading).bottom),
+      );
+      expect(
+        tester.getRect(amount).top,
+        greaterThanOrEqualTo(tester.getRect(bar).bottom),
+      );
+      // Right under the power button and its line.
+      expect(
+        tester.getRect(card).top,
+        greaterThan(tester.getRect(find.text('Daily data used up')).bottom),
+      );
+      expect(find.text('Daily data used up'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('has no Get unlimited of its own: the Premium card under it '
+        'holds the only one', (tester) async {
       final billing = _FixedBilling(_on({UpsellSurface.serverCard}));
       await pumpHome(
         tester,
         billing: billing,
         dedicated: _Dedicated(_quota(blocked: true, reset: false)),
       );
-      expect(find.text('Daily limit reached'), findsOneWidget);
-      expect(button, findsOneWidget);
-
-      await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.byType(PremiumScreen), findsOneWidget);
-      expect(find.text('No daily limit'), findsOneWidget);
+      expect(card, findsOneWidget);
+      expect(homeCard, findsOneWidget);
+      expect(
+        tester.getRect(homeCard).top,
+        greaterThanOrEqualTo(tester.getRect(card).bottom),
+      );
+      expect(inCard(find.text('Get unlimited')), findsNothing);
+      expect(
+        inCard(find.byWidgetPredicate((w) => w is ButtonStyleButton)),
+        findsNothing,
+      );
+      for (final e in find.text('Get unlimited').evaluate()) {
+        expect(
+          e.findAncestorWidgetOfExactType<SettingsPremiumCard>(),
+          isNotNull,
+          reason: 'only the Premium card says Get unlimited',
+        );
+      }
+      await wait(tester, const Duration(seconds: 3));
+      // Nothing counts a spent-day offer as the server card's any more.
+      expect(_actions(billing, UpsellSurface.serverCard), isEmpty);
       await done(tester);
     });
 
@@ -643,47 +739,100 @@ void main() {
       ('sales are off', _off),
       ('the device has Premium', _onAndPremium({UpsellSurface.serverCard})),
       ('only the code box is on offer', _codesOnly({UpsellSurface.serverCard})),
-      ('the surface is off', _on(const {})),
     ]) {
-      testWidgets('has no button when $name', (tester) async {
+      testWidgets('offers nothing when $name, as no Premium card offers', (
+        tester,
+      ) async {
         await pumpHome(
           tester,
           billing: _FixedBilling(info),
           dedicated: _Dedicated(_quota(blocked: true, reset: false)),
         );
-        expect(find.text('Daily limit reached'), findsOneWidget);
-        expect(button, findsNothing);
+        expect(card, findsOneWidget);
+        expect(find.text('Get unlimited'), findsNothing);
         await done(tester);
       });
     }
 
-    testWidgets('in Persian says when the data refills in Persian digits', (
+    testWidgets('says the allowance resets by itself when the backend sent '
+        'no reset time', (tester) async {
+      await pumpHome(
+        tester,
+        dedicated: _Dedicated(_quota(blocked: true, reset: false)),
+      );
+      expect(
+        inCard(
+          find.text('Your allowance resets automatically. Check back soon.'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Resets'), findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('in Persian says when the data resets in Persian digits', (
       tester,
     ) async {
+      // Wide enough for the test font, whose letters are all as wide as
+      // they are tall: in it the Persian reset alone is about 310 wide,
+      // more than the card at the test's 800. The shipped font takes about
+      // half that (home_premium_card_layout_rtl_test, 360x640).
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpHome(
         tester,
         dedicated: _Dedicated(_quota(blocked: true)),
         locale: 'fa',
       );
-      // _quota refills in a little under 3 hours.
+      // _quota resets in a little under 3 hours.
       final latin = lookupS(const Locale('fa')).quotaResetsInHours(2);
       expect(latin, contains('2'));
       expect(
-        find.text(NumberLocalizer.localizeForLocale(latin, 'fa')),
+        inCard(find.text(NumberLocalizer.localizeForLocale(latin, 'fa'))),
         findsOneWidget,
       );
       expect(find.text(latin), findsNothing);
       await done(tester);
     });
 
-    testWidgets('has no button on a TV', (tester) async {
+    // A TV gets the same card in the right half (the owner, 2026-12-22):
+    // no offer, and the server card's one stop in the remote's focus
+    // order, no more.
+    testWidgets('on a TV is the same card, with no offer and no new focus '
+        'stop', (tester) async {
       FormFactor.isTvForTest = true;
+      tester.view.physicalSize = const Size(960, 540);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      int stops() => FocusManager.instance.rootScope.traversalDescendants
+          .where((node) => node.canRequestFocus && !node.skipTraversal)
+          .length;
+      final every = _on(UpsellSurface.values.toSet(), nudge: 1, every: 1);
+
       await pumpHome(
         tester,
-        billing: _FixedBilling(_on({UpsellSurface.serverCard})),
-        dedicated: _Dedicated(_quota(blocked: true, reset: false)),
+        billing: _FixedBilling(every),
+        dedicated: _Dedicated(_quota()),
       );
-      expect(button, findsNothing);
+      final before = stops();
+      expect(card, findsNothing);
+      await done(tester);
+
+      await pumpHome(
+        tester,
+        billing: _FixedBilling(every),
+        dedicated: _Dedicated(_quota(blocked: true)),
+      );
+      expect(card, findsOneWidget);
+      expect(inCard(find.text('Daily limit reached')), findsOneWidget);
+      expect(
+        tester.getRect(card).left,
+        greaterThanOrEqualTo(tester.getRect(find.byType(PowerButton)).right),
+      );
+      expect(find.text('Get unlimited'), findsNothing);
+      expect(homeCard, findsNothing);
+      expect(stops(), before);
       await done(tester);
     });
   });
@@ -796,10 +945,10 @@ void main() {
       await tester.tap(find.text('Not now'));
       await settle(tester);
       expect(sheet, findsNothing);
-      expect(
-        [for (final e in billing.pendingUpsellEvents) e['action']],
-        ['shown', 'dismissed'],
-      );
+      expect(_actions(billing, UpsellSurface.limitSheet), [
+        'shown',
+        'dismissed',
+      ]);
 
       // Every tap.
       await tester.tap(find.byType(PowerButton));
@@ -867,7 +1016,7 @@ void main() {
       await tester.tap(find.text('Not now'));
       await settle(tester);
       // Nothing about an offer is noted: none was shown.
-      expect(billing.pendingUpsellEvents, isEmpty);
+      expect(_actions(billing, UpsellSurface.limitSheet), isEmpty);
       await done(tester);
     });
 
@@ -1125,118 +1274,537 @@ void main() {
     });
   });
 
-  group('the calm card', () {
-    final card = find.text('Want no daily limit?');
+  group('the Premium card', () {
+    final shortcuts = find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == '_Shortcuts',
+    );
 
-    PremiumPrompt promptFor(BillingState billing) =>
-        PremiumPrompt(billing: billing);
+    testWidgets('offers Premium above Speed test and Invite friends, and '
+        'under the data line', (tester) async {
+      final billing = _FixedBilling(_on(const {}));
+      await pumpHome(tester, billing: billing);
+      expect(homeCard, findsOneWidget);
+      expect(
+        find.descendant(of: homeCard, matching: find.text('Premium')),
+        findsOneWidget,
+      );
+      // The line is laid out whole and cut to one line, and the screen
+      // draws one of them (GivesWay). Here it is whole.
+      expect(
+        find
+            .descendant(
+              of: homeCard,
+              matching: find.text('Unlimited data with no daily limit'),
+            )
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find
+                  .descendant(
+                    of: homeCard,
+                    matching: find.text('Unlimited data with no daily limit'),
+                  )
+                  .hitTestable(),
+            )
+            .maxLines,
+        isNull,
+      );
+      final card = tester.getRect(homeCard);
+      expect(
+        card.bottom,
+        lessThanOrEqualTo(tester.getRect(shortcuts).top + 0.5),
+      );
+      expect(
+        card.top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.byKey(const Key('quota-line'))).bottom - 0.5,
+        ),
+      );
+      expect(
+        find.descendant(of: shortcuts, matching: find.text('Speed test')),
+        findsOneWidget,
+      );
 
-    BillingInfo calmOn() => _on({UpsellSurface.calmCard}, every: 168, most: 3);
+      await tester.tap(homeCard);
+      await tester.pumpAndSettle();
+      final page = tester.widget<PremiumScreen>(find.byType(PremiumScreen));
+      expect(page.source, PremiumSource.homeCard);
+      expect(page.source.wire, 'home_card');
+      expect(_actions(billing, UpsellSurface.homeCard), ['shown', 'tapped']);
+      expect(UpsellSurface.homeCard.wire, 'home_card');
+      await done(tester);
+    });
 
-    testWidgets('shows once the tunnel has been up and the screen calm', (
+    testWidgets('shows from the first open, before any connection and with '
+        'no surface listed', (tester) async {
+      final billing = _FixedBilling(_on(const {}))
+        ..adoptWorkedForTest(worked: false);
+      await pumpHome(
+        tester,
+        billing: billing,
+        dedicated: _Dedicated(_quota(used: 0)),
+      );
+      expect(billing.upsellOn(UpsellSurface.topChip), isFalse);
+      expect(homeCard, findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('stays while a connect is under way, so the button keeps its '
+        'size', (tester) async {
+      final vpn = _Vpn(VpnStatus.disconnected);
+      await pumpHome(tester, billing: _FixedBilling(_on(const {})), vpn: vpn);
+      final idle = tester.getSize(find.byType(PowerButton));
+      vpn.become(VpnStatus.connecting);
+      await tester.pump();
+      expect(homeCard, findsOneWidget);
+      expect(tester.getSize(find.byType(PowerButton)), idle);
+      await done(tester);
+    });
+
+    testWidgets('says Premium is on, in green, on a Premium device', (
       tester,
     ) async {
-      final billing = _FixedBilling(calmOn());
-      final prompt = promptFor(billing);
+      final billing = _FixedBilling(_onAndPremium(const {}));
+      await pumpHome(tester, billing: billing);
+      expect(homeCard, findsOneWidget);
+      final title = tester.widget<Text>(
+        find.descendant(of: homeCard, matching: find.text('Premium is on')),
+      );
+      expect(title.data, 'Premium is on');
+      expect(
+        find
+            .descendant(of: homeCard, matching: find.text('Unlimited data'))
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: homeCard,
+          matching: find.byIcon(Icons.all_inclusive_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Get unlimited'), findsNothing);
+      await tester.tap(homeCard);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PremiumScreen>(find.byType(PremiumScreen)).source,
+        PremiumSource.homeCard,
+      );
+      expect(billing.pendingUpsellEvents, isEmpty);
+      await done(tester);
+    });
+
+    testWidgets('gives way to the reminder before Premium ends', (
+      tester,
+    ) async {
+      final end = DateTime.now().add(const Duration(hours: 10));
+      await pumpHome(
+        tester,
+        billing: _FixedBilling(
+          BillingInfo(
+            enabled: true,
+            premium: Premium(active: true, source: 'voucher', until: end),
+            plans: const [_plan],
+            rails: const Rails(googlePlay: true),
+            renewal: Renewal(until: end, noticeHours: 48),
+          ),
+        ),
+      );
+      expect(find.byType(RenewalCard), findsOneWidget);
+      expect(homeCard, findsNothing);
+      await done(tester);
+    });
+
+    for (final (name, info, signed) in [
+      ('sales are off', _off, true),
+      ('the backend sent no offer block', _noBlock, true),
+      ('only the code box is on offer', _codesOnly(const {}), true),
+      ('this copy cannot buy through Google Play', _on(const {}), false),
+    ]) {
+      testWidgets('is not there when $name', (tester) async {
+        await pumpHome(
+          tester,
+          billing: _FixedBilling(info, googleSigned: signed),
+        );
+        expect(homeCard, findsNothing);
+        await done(tester);
+      });
+    }
+
+    testWidgets('is not there without payments state', (tester) async {
+      await pumpHome(tester);
+      expect(homeCard, findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('a copy that can only enter a code keeps its key pill and '
+        'gets no card', (tester) async {
+      await pumpHome(
+        tester,
+        billing: _FixedBilling(_on(const {}), googleSigned: false),
+      );
+      expect(find.byKey(PremiumTopChip.keyPillKey), findsOneWidget);
+      expect(homeCard, findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('on a TV, with Premium or without, there is no card', (
+      tester,
+    ) async {
+      FormFactor.isTvForTest = true;
+      for (final info in [
+        _on(UpsellSurface.values.toSet()),
+        _onAndPremium(const {}),
+      ]) {
+        await pumpHome(tester, billing: _FixedBilling(info));
+        expect(homeCard, findsNothing);
+        await done(tester);
+      }
+    });
+
+    testWidgets('on a wide screen it sits above Speed test too', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpHome(tester, billing: _FixedBilling(_on(const {})));
+      expect(homeCard, findsOneWidget);
+      expect(
+        tester.getRect(homeCard).bottom,
+        lessThanOrEqualTo(tester.getRect(shortcuts).top + 0.5),
+      );
+      await done(tester);
+    });
+
+    for (final size in [const Size(360, 740), const Size(412, 915)]) {
+      testWidgets('[${size.width.toInt()}x${size.height.toInt()}] grows into '
+          'its place when the payments answer late, and takes taps once it '
+          'is there', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final server = find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_ServerCard',
+        );
+        // The payments answer some seconds after the screen is built.
+        final billing = _FixedBilling(_off);
+        await pumpHome(tester, billing: billing);
+        await wait(tester, const Duration(seconds: 2));
+        expect(homeCard, findsNothing);
+        final before = tester.getRect(server);
+
+        billing.adoptForTest(_on(const {}));
+        await tester.pump();
+        expect(homeCard, findsOneWidget);
+        // The server card glides up: no frame moves it more than a third
+        // of the way.
+        final steps = <double>[];
+        var last = before;
+        for (var i = 0; i < 30; i++) {
+          if (i == 3) {
+            // A tap on the card while it grows in opens nothing: it was
+            // meant for what moved away from under the finger.
+            await tester.tap(homeCard, warnIfMissed: false);
+          }
+          await tester.pump(const Duration(milliseconds: 16));
+          final now = tester.getRect(server);
+          steps.add((now.top - last.top).abs());
+          last = now;
+        }
+        expect(find.byType(PremiumScreen), findsNothing);
+        final moved = (last.top - before.top).abs();
+        expect(moved, greaterThan(40), reason: 'the card took its room');
+        for (final step in steps) {
+          expect(step, lessThanOrEqualTo(moved / 3));
+        }
+        expect(_actions(billing, UpsellSurface.homeCard), ['shown']);
+
+        // Once it is in place, it takes taps.
+        await wait(tester, const Duration(seconds: 1));
+        await tester.tap(homeCard);
+        await settle(tester);
+        expect(
+          tester.widget<PremiumScreen>(find.byType(PremiumScreen)).source,
+          PremiumSource.homeCard,
+        );
+        expect(_actions(billing, UpsellSurface.homeCard), ['shown', 'tapped']);
+        await done(tester);
+      });
+    }
+  });
+
+  group('the Premium page by itself', () {
+    final page = find.byType(PremiumScreen);
+
+    BillingInfo pageOn({int? every = 72, int? most = 3}) =>
+        _on({UpsellSurface.calmCard}, every: every, most: most);
+
+    List<Object?> events(BillingState billing) =>
+        _actions(billing, UpsellSurface.calmCard);
+
+    Future<void> close(WidgetTester tester) async {
+      Navigator.of(tester.element(page)).pop();
+      await settle(tester);
+    }
+
+    testWidgets('opens a moment after the first good connection', (
+      tester,
+    ) async {
+      // A new install: no connection has worked yet.
+      final billing = _FixedBilling(pageOn())
+        ..adoptWorkedForTest(worked: false);
+      final prompt = PremiumPrompt(billing: billing);
+      final vpn = _Vpn(VpnStatus.disconnected);
       await pumpHome(
         tester,
         billing: billing,
         prompt: prompt,
-        vpn: _Vpn(VpnStatus.connected),
-      );
-      await wait(tester, const Duration(seconds: 10));
-      expect(card, findsNothing);
-      await wait(tester, const Duration(seconds: 6));
-      expect(card, findsOneWidget);
-      expect(prompt.shownThisRun, isTrue);
-
-      await tester.tap(find.text('Not now'));
-      await tester.pump();
-      expect(card, findsNothing);
-      expect(
-        [for (final e in billing.pendingUpsellEvents) e['action']],
-        ['shown', 'dismissed'],
-      );
-      await done(tester);
-    });
-
-    testWidgets('Get unlimited opens the Premium screen', (tester) async {
-      final billing = _FixedBilling(calmOn());
-      await pumpHome(
-        tester,
-        billing: billing,
-        prompt: promptFor(billing),
-        vpn: _Vpn(VpnStatus.connected),
-      );
-      await wait(tester, const Duration(seconds: 16));
-      await tester.tap(_filled('Get unlimited'));
-      await settle(tester);
-      expect(find.byType(PremiumScreen), findsOneWidget);
-      await done(tester);
-    });
-
-    testWidgets('never with the tunnel down', (tester) async {
-      final billing = _FixedBilling(calmOn());
-      await pumpHome(tester, billing: billing, prompt: promptFor(billing));
-      await wait(tester, const Duration(seconds: 30));
-      expect(card, findsNothing);
-      await done(tester);
-    });
-
-    testWidgets('goes away when the tunnel does', (tester) async {
-      final billing = _FixedBilling(calmOn());
-      final vpn = _Vpn(VpnStatus.connected);
-      await pumpHome(
-        tester,
-        billing: billing,
-        prompt: promptFor(billing),
         vpn: vpn,
+        dedicated: _Dedicated(_quota(used: 0)),
       );
-      await wait(tester, const Duration(seconds: 16));
-      expect(card, findsOneWidget);
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+
+      // The first connection comes up and its traffic is checked. There
+      // is no wait for a long connection.
+      vpn.connectNow();
+      await billing.noteWorkingConnection();
+      await wait(tester, const Duration(seconds: 10));
+      expect(page, findsNothing);
+      await wait(tester, const Duration(seconds: 6));
+      await settle(tester);
+      expect(page, findsOneWidget);
+      expect(tester.widget<PremiumScreen>(page).source, PremiumSource.calmCard);
+      expect(prompt.shownThisRun, isTrue);
+      expect(events(billing), ['shown']);
+
+      await close(tester);
+      expect(events(billing), ['shown', 'dismissed']);
+
+      // Never twice in one run.
       vpn.become(VpnStatus.disconnected);
       await tester.pump();
-      expect(card, findsNothing);
+      vpn.connectNow();
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
       await done(tester);
     });
 
-    testWidgets('goes away when the device gets Premium another way', (
+    testWidgets('not again before prompt_every_hours, and again after', (
       tester,
     ) async {
-      final billing = _FixedBilling(calmOn());
+      final start = DateTime.now();
+      Future<void> run(Duration later, {required bool opens}) async {
+        final billing = _FixedBilling(pageOn(every: 72));
+        await pumpHome(
+          tester,
+          billing: billing,
+          prompt: PremiumPrompt(
+            billing: billing,
+            clock: () => start.add(later),
+          ),
+          vpn: _Vpn(VpnStatus.connected),
+        );
+        await wait(tester, const Duration(seconds: 16));
+        await settle(tester);
+        expect(page, opens ? findsOneWidget : findsNothing, reason: '$later');
+        await done(tester);
+      }
+
+      await run(Duration.zero, opens: true);
+      await run(const Duration(hours: 71), opens: false);
+      await run(const Duration(hours: 73), opens: true);
+    });
+
+    testWidgets('opens no more than prompt_max times', (tester) async {
+      final start = DateTime.now();
+      for (final (later, opens) in [
+        (Duration.zero, true),
+        (const Duration(hours: 2), true),
+        (const Duration(hours: 4), false),
+        (const Duration(days: 30), false),
+      ]) {
+        final billing = _FixedBilling(pageOn(every: 1, most: 2));
+        await pumpHome(
+          tester,
+          billing: billing,
+          prompt: PremiumPrompt(
+            billing: billing,
+            clock: () => start.add(later),
+          ),
+          vpn: _Vpn(VpnStatus.connected),
+        );
+        await wait(tester, const Duration(seconds: 16));
+        await settle(tester);
+        expect(page, opens ? findsOneWidget : findsNothing, reason: '$later');
+        await done(tester);
+      }
+    });
+
+    for (final (name, info) in [
+      ('without prompt_max', _on({UpsellSurface.calmCard}, every: 72)),
+      ('without prompt_every_hours', _on({UpsellSurface.calmCard}, most: 3)),
+      ('without the calm_card surface', _on(const {}, every: 72, most: 3)),
+    ]) {
+      testWidgets('never $name', (tester) async {
+        final billing = _FixedBilling(info);
+        await pumpHome(
+          tester,
+          billing: billing,
+          prompt: PremiumPrompt(billing: billing),
+          vpn: _Vpn(VpnStatus.connected),
+        );
+        await wait(tester, const Duration(seconds: 30));
+        expect(page, findsNothing);
+        await done(tester);
+      });
+    }
+
+    testWidgets('never on a TV', (tester) async {
+      FormFactor.isTvForTest = true;
+      final billing = _FixedBilling(pageOn());
       await pumpHome(
         tester,
         billing: billing,
-        prompt: promptFor(billing),
+        prompt: PremiumPrompt(billing: billing),
         vpn: _Vpn(VpnStatus.connected),
       );
-      await wait(tester, const Duration(seconds: 16));
-      expect(card, findsOneWidget);
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+      await done(tester);
+    });
 
-      // Bought through the top chip, say, while the card was up.
-      billing.adoptForTest(
+    testWidgets('never for a Premium device', (tester) async {
+      final billing = _FixedBilling(
         _on(
           {UpsellSurface.calmCard},
-          every: 168,
+          every: 72,
           most: 3,
           premium: const Premium(active: true, source: 'google_play'),
         ),
       );
-      await tester.pump();
-      expect(card, findsNothing);
-      await done(tester);
-    });
-
-    testWidgets('never without the backend\'s numbers', (tester) async {
-      final billing = _FixedBilling(_on({UpsellSurface.calmCard}));
       await pumpHome(
         tester,
         billing: billing,
-        prompt: promptFor(billing),
+        prompt: PremiumPrompt(billing: billing),
         vpn: _Vpn(VpnStatus.connected),
       );
       await wait(tester, const Duration(seconds: 30));
-      expect(card, findsNothing);
+      expect(page, findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('never while connecting or disconnecting, and the wait '
+        'starts again once connected', (tester) async {
+      final billing = _FixedBilling(pageOn());
+      final vpn = _Vpn(VpnStatus.connecting);
+      await pumpHome(
+        tester,
+        billing: billing,
+        prompt: PremiumPrompt(billing: billing),
+        vpn: vpn,
+      );
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+
+      vpn.connectNow();
+      await wait(tester, const Duration(seconds: 10));
+      vpn.become(VpnStatus.disconnecting);
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+
+      vpn.connectNow();
+      await wait(tester, const Duration(seconds: 16));
+      await settle(tester);
+      expect(page, findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('never while a connect is busy', (tester) async {
+      late _Flow flow;
+      final billing = _FixedBilling(pageOn());
+      await pumpHome(
+        tester,
+        billing: billing,
+        prompt: PremiumPrompt(billing: billing),
+        vpn: _Vpn(VpnStatus.connected),
+        flow: (vpn) => flow = _Flow(vpn: vpn),
+      );
+      flow.busy(true);
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('never with an error on screen', (tester) async {
+      final billing = _FixedBilling(pageOn());
+      final vpn = _Vpn(VpnStatus.connected)..errorForTest = 'No network';
+      await pumpHome(
+        tester,
+        billing: billing,
+        prompt: PremiumPrompt(billing: billing),
+        vpn: vpn,
+      );
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('never with another page on top, and only a while after it '
+        'closes', (tester) async {
+      final billing = _FixedBilling(pageOn());
+      await pumpHome(
+        tester,
+        billing: billing,
+        prompt: PremiumPrompt(billing: billing),
+        vpn: _Vpn(VpnStatus.connected),
+      );
+      await wait(tester, const Duration(seconds: 5));
+      final navigator = Navigator.of(tester.element(find.byType(HomeScreen)));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Another page')),
+          ),
+        ),
+      );
+      await settle(tester);
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+
+      navigator.pop();
+      await settle(tester);
+      await wait(tester, const Duration(seconds: 10));
+      expect(page, findsNothing);
+      await wait(tester, const Duration(seconds: 16));
+      await settle(tester);
+      expect(page, findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('not in a run the user opened the page in', (tester) async {
+      final billing = _FixedBilling(pageOn());
+      final vpn = _Vpn(VpnStatus.disconnected);
+      await pumpHome(
+        tester,
+        billing: billing,
+        prompt: PremiumPrompt(billing: billing),
+        vpn: vpn,
+      );
+      await tester.tap(homeCard);
+      await settle(tester);
+      expect(page, findsOneWidget);
+      await close(tester);
+
+      vpn.connectNow();
+      await wait(tester, const Duration(seconds: 30));
+      expect(page, findsNothing);
+      expect(events(billing), isEmpty);
       await done(tester);
     });
 
@@ -1265,11 +1833,11 @@ void main() {
         flushDelay: const Duration(days: 1),
       );
       await messages.refresh();
-      final billing = _FixedBilling(calmOn());
+      final billing = _FixedBilling(pageOn());
       await pumpHome(
         tester,
         billing: billing,
-        prompt: promptFor(billing),
+        prompt: PremiumPrompt(billing: billing),
         messages: messages,
         vpn: _Vpn(VpnStatus.connected),
       );
@@ -1278,7 +1846,7 @@ void main() {
       await tester.tap(find.byType(TextButton).last);
       await settle(tester);
       await wait(tester, const Duration(seconds: 30));
-      expect(card, findsNothing);
+      expect(page, findsNothing);
       await done(tester);
     });
   });
@@ -1453,11 +2021,12 @@ void main() {
   // payments at all.
   group('where no offer may show, the home screen offers nothing new', () {
     /// What a screen shows and what can be pressed on it, apart from the
-    /// teal pill of a Premium device, which is status and follows Premium
-    /// alone.
+    /// teal pill and the green Premium card of a Premium device, which are
+    /// status and follow Premium alone.
     List<String> drawn(WidgetTester tester) {
       bool outside(Element e) =>
-          e.findAncestorWidgetOfExactType<PremiumTopChip>() == null;
+          e.findAncestorWidgetOfExactType<PremiumTopChip>() == null &&
+          e.findAncestorWidgetOfExactType<SettingsPremiumCard>() == null;
       Iterable<T> all<T extends Widget>() => [
         for (final e in find.byType(T).evaluate())
           if (outside(e)) e.widget as T,
@@ -1522,6 +2091,12 @@ void main() {
             premiumPill,
             info.premium.active ? findsOneWidget : findsNothing,
           );
+          // The Premium card says Premium is on, and offers nothing.
+          expect(
+            find.text('Premium is on'),
+            info.premium.active ? findsOneWidget : findsNothing,
+          );
+          expect(find.text('Get unlimited'), findsNothing);
           if (quota.blocked) {
             // The limit sheet opens for every phone, and offers nothing.
             await tester.tap(find.byType(PowerButton));
@@ -1548,48 +2123,56 @@ void main() {
     );
     expect(chip, findsNothing);
     expect(find.text('Get unlimited'), findsNothing);
+    expect(homeCard, findsNothing);
     await done(tester);
   });
 
-  // The offer card's buttons sit at its end, "Get unlimited" last, in
-  // either direction.
-  for (final locale in ['en', 'fa']) {
-    testWidgets('[$locale] the offer card\'s buttons sit at its end', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: S.localizationsDelegates,
-          supportedLocales: S.supportedLocales,
-          locale: Locale(locale),
-          home: Scaffold(
-            body: PremiumOfferCard(
-              title: 'Want no daily limit?',
-              body: 'Premium has no daily limit.',
-              onGetUnlimited: () {},
-              onNotNow: () {},
-            ),
-          ),
-        ),
-      );
-      final card = tester.getRect(find.byType(PremiumOfferCard));
-      final buy = tester.getRect(
-        find.ancestor(
-          of: find.byIcon(Icons.all_inclusive_rounded),
-          matching: find.byWidgetPredicate((w) => w is FilledButton),
-        ),
-      );
-      final notNow = tester.getRect(
-        find.byWidgetPredicate((w) => w is TextButton),
-      );
-      // The card's 1dp edge and its 16dp padding.
-      if (locale == 'en') {
-        expect(buy.right, closeTo(card.right - 17, 0.5));
-        expect(notNow.right, lessThanOrEqualTo(buy.left));
-      } else {
-        expect(buy.left, closeTo(card.left + 17, 0.5));
-        expect(notNow.left, greaterThanOrEqualTo(buy.right));
+  // A TV is offered nothing (2026-12-08): with every offer on, its home is
+  // the one drawn with no payments at all, apart from the key pill, and
+  // the power button keeps its place and size.
+  for (final premium in [false, true]) {
+    testWidgets('a TV home is unchanged by the Premium card '
+        '(${premium ? 'with' : 'without'} Premium)', (tester) async {
+      FormFactor.isTvForTest = true;
+      tester.view.physicalSize = const Size(960, 540);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      List<String> drawn() {
+        bool outside(Element e) =>
+            e.findAncestorWidgetOfExactType<PremiumTopChip>() == null;
+        String words(Text text) =>
+            text.data ?? text.textSpan?.toPlainText() ?? '';
+        return [
+          for (final e in find.byType(Text).evaluate())
+            if (outside(e)) 'text ${words(e.widget as Text)}',
+          'taps ${find.byType(InkWell).evaluate().where(outside).length}',
+        ];
       }
+
+      await pumpHome(tester, vpn: _Vpn(VpnStatus.connected));
+      final before = drawn();
+      final button = tester.getRect(find.byType(PowerButton));
+      await done(tester);
+
+      await pumpHome(
+        tester,
+        billing: _FixedBilling(
+          premium
+              ? _onAndPremium(UpsellSurface.values.toSet())
+              : _on(UpsellSurface.values.toSet(), every: 1, most: 9),
+        ),
+        vpn: _Vpn(VpnStatus.connected),
+      );
+      expect(homeCard, findsNothing);
+      expect(drawn(), before);
+      expect(tester.getRect(find.byType(PowerButton)), button);
+      expect(
+        find.byKey(PremiumTopChip.keyPillKey),
+        premium ? findsNothing : findsOneWidget,
+      );
+      await wait(tester, const Duration(seconds: 30));
+      expect(find.byType(PremiumScreen), findsNothing);
+      await done(tester);
     });
   }
 }

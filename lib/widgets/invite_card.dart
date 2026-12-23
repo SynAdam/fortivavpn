@@ -14,7 +14,7 @@ export '../services/invite_share.dart' show InviteTarget;
 /// buttons (Telegram, WhatsApp, Copy link, Other apps). See InvitePrompt
 /// and _HomeInviteCard for when it shows.
 ///
-/// It sits where PremiumOfferCard does and looks like it, and is kept as
+/// It sits over the server card in the app's shared card look, and is kept
 /// short: the buttons go in one row, with a label on two lines where one
 /// does not fit a quarter of the width, or in two rows with the icon beside
 /// the label when even two lines do not fit. Every button is a 48dp tap

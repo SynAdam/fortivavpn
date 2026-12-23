@@ -17,6 +17,7 @@ import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/in_app_message.dart';
 import 'package:fortiva_vpn/data/models/version_info.dart';
 import 'package:fortiva_vpn/screens/home_screen.dart';
+import 'package:fortiva_vpn/screens/premium_screen.dart';
 import 'package:fortiva_vpn/services/invite_share.dart';
 import 'package:fortiva_vpn/services/notice_channel.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
@@ -407,7 +408,9 @@ void main() {
       await inviteHomeDone(tester);
     });
 
-    testWidgets('never in a run the Premium card showed in', (tester) async {
+    testWidgets('never in a run the Premium page opened by itself in', (
+      tester,
+    ) async {
       final billing = FixedBilling(
         BillingInfo(
           enabled: true,
@@ -429,7 +432,11 @@ void main() {
       await pumpReady(tester, billing: billing, premium: premium);
       await waitSeconds(tester, 60);
       expect(premium.shownThisRun, isTrue);
-      expect(find.text('Want no daily limit?'), findsOneWidget);
+      final page = find.byType(PremiumScreen);
+      expect(page, findsOneWidget);
+      Navigator.of(tester.element(page)).pop();
+      await settle(tester);
+      await waitSeconds(tester, 60);
       expect(card, findsNothing);
       await inviteHomeDone(tester);
     });

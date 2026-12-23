@@ -45,6 +45,7 @@ import '../utils/countries.dart';
 import '../utils/number_localizer.dart';
 import '../widgets/apn_guide_card.dart';
 import '../widgets/elapsed_time.dart';
+import '../widgets/gives_way.dart';
 import '../widgets/power_button.dart';
 import '../widgets/power_face.dart';
 import '../widgets/state_wash.dart';
@@ -64,6 +65,7 @@ import '../widgets/server_card.dart' show FlagDisc;
 import '../widgets/support_button.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/server_title.dart';
+import '../widgets/settings_premium_card.dart';
 import 'data_notice_screen.dart';
 import 'inbox_screen.dart';
 import 'invite_screen.dart';
@@ -138,6 +140,9 @@ class HomeScreen extends StatefulWidget {
   /// question keeps running, and its answer turns the phone blocked a
   /// moment later. App-side timing, not a rule of the service.
   static const tapSheetLate = Duration(seconds: 15);
+
+  /// The data card in the server card's place over the allowance.
+  static const dataCardKey = Key('home-data-card');
 
   /// Whether the server card opens Your servers rather than the community
   /// list: once the device has servers of its own or its allowance is
@@ -315,8 +320,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// timing.
   static const reviewAfterStop = _HomeInviteCard.afterStopSettle;
 
-  /// What the calm Premium card watches. Null when there is no
-  /// PremiumPrompt or BillingState above this screen.
+  /// What the Premium page that opens by itself watches. Null when there
+  /// is no PremiumPrompt or BillingState above this screen.
   PremiumPrompt? _premiumPrompt;
   BillingState? _promptBilling;
   VpnService? _promptVpn;
@@ -324,8 +329,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _premiumTimer;
   DateTime? _premiumRefusedFor;
 
-  /// Whether the calm Premium card is on screen.
-  bool _calmCardUp = false;
+  /// Whether another page or a dialog had the screen when the wait for
+  /// the Premium page last ended. See [_premiumLookAgain].
+  bool _premiumCovered = false;
+
+  /// Whether the Premium page this screen opened by itself is open.
+  bool _premiumPageUp = false;
+
+  /// How long the screen must have been calm with the tunnel up before the
+  /// Premium page opens by itself: the rating card's wait and the message
+  /// popup's after it, so both go first when they are due. UI timing.
+  static const pageSettle = Duration(seconds: 15);
 
   /// The invite card. See _HomeInviteCard, in home_invite.dart. First read
   /// in initState, where reading a provider is allowed.
@@ -571,7 +585,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (message == null) return;
       // One popup per run. The card is asked for only when no message is
       // waiting, so this is a message that arrived after it; it waits in
-      // the inbox with the badge. The same goes for the calm Premium card.
+      // the inbox with the badge. The same goes for the Premium page that
+      // opens by itself.
       if (_review?.askedThisRun ?? false) return;
       if (_premiumPrompt?.shownThisRun ?? false) return;
       if (_invite.prompt?.shownThisRun ?? false) return;
@@ -674,7 +689,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_noticeCalmWith(vpn, flow)) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     if (UpdateDialog.isShowing || MessageDialog.isShowing) return false;
-    if (_calmCardUp || _limitSheetOpen) return false;
+    if (_premiumPageUp || _limitSheetOpen) return false;
     if (_review?.askedThisRun ?? false) return false;
     if ((_invite.prompt?.shownThisRun ?? false) || _invite.up) return false;
     // The introduction to the invite tree goes first, and once it has
@@ -987,21 +1002,26 @@ class _HomeScreenState extends State<HomeScreen> {
     return screen && _runAllowsCard(vpn);
   }
 
-  /// The rule [_reviewMayShow] states, for the rating card and the calm
-  /// Premium card alike. Neither shows in a run the other showed in.
+  /// The rule [_reviewMayShow] states, for the Premium page that opens by
+  /// itself. The page and the rating card never show in a run the other
+  /// showed in. Unlike the rating card, the page may follow the
+  /// introduction to the invite tree in the same run (the owner,
+  /// 2026-12-22): see [_premiumMayOpen].
   bool _cardMayShow(VpnService vpn, ConnectFlow? flow) =>
-      _calmWith(vpn, flow) && _runAllowsCard(vpn);
+      _calmWith(vpn, flow) && _runAllowsCard(vpn, afterTreeIntro: true);
 
   /// [_cardMayShow] apart from the calm: what keeps any card or popup of
   /// this screen away, whether the tunnel is up or the user has just ended
-  /// it (see _HomeInviteCard).
-  bool _runAllowsCard(VpnService vpn) {
+  /// it (see _HomeInviteCard). Once the introduction to the invite tree has
+  /// opened, it is the run's popup, except for the Premium page that opens
+  /// by itself ([afterTreeIntro]), which may come after it.
+  bool _runAllowsCard(VpnService vpn, {bool afterTreeIntro = false}) {
     // Play's rating card is made for phones. On a TV the Settings item,
     // which opens the store, is the way to rate.
     if (FormFactor.isTv) return false;
     if (_premiumPrompt?.shownThisRun ?? false) return false;
     if (_invite.prompt?.shownThisRun ?? false) return false;
-    if (_treeIntro.shownThisRun) return false;
+    if (_treeIntro.shownThisRun && !afterTreeIntro) return false;
     if (NoticePermissionPrompt.instance.askedThisRun) return false;
     if (vpn.errorMessage != null || vpn.privateDnsHost != null) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
@@ -1029,8 +1049,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return true;
   }
 
-  /// Listen for the moment to show the calm Premium card. Read here, not in
-  /// [build], for the same reasons as [_watchForMessages].
+  /// Listen for the moment to open the Premium page by itself. Read here,
+  /// not in [build], for the same reasons as [_watchForMessages].
   void _watchForPremiumPrompt() {
     try {
       final prompt = context.read<PremiumPrompt?>();
@@ -1047,77 +1067,142 @@ class _HomeScreenState extends State<HomeScreen> {
       _promptFlow = flow;
       _checkPremiumPrompt();
     } catch (e) {
-      debugPrint('HomeScreen: Premium card not watched ($e)');
+      debugPrint('HomeScreen: Premium page not watched ($e)');
     }
   }
 
-  /// Start the wait for the calm Premium card while the screen is calm, and
-  /// take the card away as soon as it is not. The wait is the rating
-  /// card's, a little longer, so the rating card goes first when both are
-  /// due. Never throws.
+  /// Start the wait for the Premium page while the screen is calm with the
+  /// tunnel up, and stop it as soon as it is not. The owner decided on
+  /// 2026-12-22 that everyone who can buy should see the page: it opens
+  /// by itself [pageSettle] after a good connection, the first time
+  /// right after the first one, and then no more often than the backend's
+  /// numbers allow (PremiumPrompt.due). There is no wait for a long enough
+  /// connection: the small card it replaces waited for
+  /// ReviewPrompt.minSession, and most people have left the app by then.
+  /// Never throws.
   void _checkPremiumPrompt() {
     try {
       final prompt = _premiumPrompt;
       if (!mounted || prompt == null) return;
       final vpn = _promptVpn;
-      final offered = _promptBilling?.upsellOn(UpsellSurface.calmCard) ?? false;
-      // A card up when the device got Premium (bought through another way
-      // in), or when the offer was turned off or the phone's reading
-      // changed, goes away at once.
-      if (!offered && _calmCardUp) setState(() => _calmCardUp = false);
       if (!_calmWith(vpn, _promptFlow)) {
         _premiumTimer?.cancel();
         _premiumTimer = null;
-        if (_calmCardUp) setState(() => _calmCardUp = false);
         return;
       }
-      if (prompt.shownThisRun || _premiumTimer != null) return;
-      if (!offered) return;
+      if (prompt.shownThisRun || _premiumPageUp || _premiumTimer != null) {
+        return;
+      }
+      final billing = _promptBilling;
+      if (billing == null || billing.premiumScreenOpenedThisRun) return;
+      if (!billing.upsellOn(UpsellSurface.calmCard)) return;
       final upSince = vpn?.currentConnection?.startTime;
       if (upSince == null || upSince == _premiumRefusedFor) return;
-      final untilLongEnough =
-          ReviewPrompt.minSession - DateTime.now().difference(upSince);
-      final settle = reviewSettle + popupSettle;
-      final wait = untilLongEnough > settle ? untilLongEnough : settle;
-      _premiumTimer = Timer(wait, () => unawaited(_askPremiumPrompt()));
+      _premiumTimer = Timer(
+        pageSettle,
+        () => unawaited(_openPremiumByItself()),
+      );
     } catch (e) {
-      debugPrint('HomeScreen: Premium card check failed ($e)');
+      debugPrint('HomeScreen: Premium page check failed ($e)');
     }
   }
 
-  /// Show the calm Premium card if everything still allows it.
-  Future<void> _askPremiumPrompt() async {
+  /// Whether the Premium page may open by itself now: the screen is calm
+  /// with the tunnel up and is the top route, nothing else popped up or is
+  /// about to in this run (see [_runAllowsCard], which also keeps it off a
+  /// TV), no connect is starting, the limit sheet is shut, and the user
+  /// has not opened the page in this run already, from a card or the chip.
+  ///
+  /// The introduction to the invite tree goes first (the owner,
+  /// 2026-12-22): while it may open at this calm moment, or is open, the
+  /// page waits. Once it is closed the page may open in the same run, after
+  /// the home screen has been calm for [pageSettle] again
+  /// ([_premiumAfterIntro]). Before, the introduction was the run's one
+  /// popup, so on a new install the page waited for the next start of the
+  /// app.
+  bool _premiumMayOpen(VpnService vpn) {
+    if (_starting || _limitSheetOpen || _premiumPageUp) return false;
+    if (_review?.askedThisRun ?? false) return false;
+    if (_promptBilling?.premiumScreenOpenedThisRun ?? false) return false;
+    if (_treeIntro.waiting || _treeIntro.deciding) return false;
+    return _cardMayShow(vpn, _promptFlow);
+  }
+
+  /// Whether another page or a dialog has the screen now, or the
+  /// introduction to the invite tree is about to open or is open.
+  bool get _premiumCoveredNow =>
+      !(ModalRoute.of(context)?.isCurrent ?? false) ||
+      UpdateDialog.isShowing ||
+      MessageDialog.isShowing ||
+      _limitSheetOpen ||
+      _treeIntro.waiting ||
+      _treeIntro.deciding;
+
+  /// The introduction to the invite tree has closed. The Premium page may
+  /// follow it in this run, once the home screen has been calm for
+  /// [pageSettle] from now, so the wait starts again here. Never throws.
+  void _premiumAfterIntro() {
+    if (!mounted) return;
+    _premiumTimer?.cancel();
+    _premiumTimer = null;
+    _premiumCovered = false;
+    _checkPremiumPrompt();
+  }
+
+  /// The wait ended while the page could not open. When another page or
+  /// a dialog had the screen, or had it at the last look, look again after
+  /// [pageSettle]: the page then opens only once the home screen has
+  /// been back on top for a while, never the moment the user comes back.
+  /// Anything else that kept it shut waits for the tunnel, the connect or
+  /// the payments to change ([_checkPremiumPrompt]).
+  void _premiumLookAgain() {
+    if (!mounted) return;
+    final covered = _premiumCoveredNow;
+    final wasCovered = _premiumCovered;
+    _premiumCovered = covered;
+    if (!covered && !wasCovered) return;
+    _premiumTimer?.cancel();
+    _premiumTimer = Timer(pageSettle, () => unawaited(_openPremiumByItself()));
+  }
+
+  /// Open the Premium page by itself if everything still allows it. It
+  /// counts as shown (UpsellSurface.calmCard) when it opens, and as
+  /// dismissed when it closes on a device that still has no Premium.
+  Future<void> _openPremiumByItself() async {
     _premiumTimer = null;
     try {
       final prompt = _premiumPrompt;
       final vpn = _promptVpn;
       final billing = _promptBilling;
       if (!mounted || prompt == null || vpn == null || billing == null) return;
-      if (_review?.askedThisRun ?? false) return;
-      if (!_cardMayShow(vpn, _promptFlow)) return;
+      if (billing.premiumScreenOpenedThisRun) return;
+      if (_premiumCovered || !_premiumMayOpen(vpn)) {
+        _premiumLookAgain();
+        return;
+      }
       final upSince = vpn.currentConnection?.startTime;
       if (!await prompt.due(billing)) {
         _premiumRefusedFor = upSince;
         return;
       }
       // The answer took a moment. Anything that changed meanwhile wins.
-      if (!mounted || !_cardMayShow(vpn, _promptFlow)) return;
-      if (_review?.askedThisRun ?? false) return;
-      setState(() => _calmCardUp = true);
+      if (!mounted || !_premiumMayOpen(vpn)) return;
+      _premiumPageUp = true;
+      // Counted before the page is pushed, so nothing else pops up over it
+      // and an app that dies on the page does not open it again at once.
+      unawaited(prompt.shown());
       billing.logUpsell(UpsellSurface.calmCard, UpsellAction.shown);
-      await prompt.shown();
+      try {
+        await PremiumScreen.open(context, source: PremiumSource.calmCard);
+      } finally {
+        _premiumPageUp = false;
+      }
+      if (!billing.premium.active) {
+        billing.logUpsell(UpsellSurface.calmCard, UpsellAction.dismissed);
+      }
     } catch (e) {
-      debugPrint('HomeScreen: Premium card failed ($e)');
+      debugPrint('HomeScreen: Premium page failed ($e)');
     }
-  }
-
-  void _closeCalmCard({required bool buy}) {
-    setState(() => _calmCardUp = false);
-    _promptBilling?.logUpsell(
-      UpsellSurface.calmCard,
-      buy ? UpsellAction.tapped : UpsellAction.dismissed,
-    );
-    if (buy) PremiumScreen.open(context, source: PremiumSource.calmCard);
   }
 
   /// Listen for the allowance running out, to open the limit sheet once
@@ -1252,15 +1337,6 @@ class _HomeScreenState extends State<HomeScreen> {
       await prefs.setString(_limitSheetKey, resets.toUtc().toIso8601String());
     } catch (e) {
       debugPrint('HomeScreen: limit sheet not noted ($e)');
-    }
-  }
-
-  /// Note an invite event while the user shares diagnostics. Never throws.
-  void _logInvite(InviteSurface surface, InviteAction action) {
-    try {
-      context.read<InviteEvents?>()?.log(surface, action);
-    } catch (e) {
-      debugPrint('HomeScreen: invite event not kept ($e)');
     }
   }
 
@@ -1975,6 +2051,8 @@ class _HomeScreenState extends State<HomeScreen> {
       stopped: _stoppedNote?.isActive ?? false,
       community: named?.isCommunity ?? false,
     );
+    // The line says the daily data is used up.
+    final spent = status == l10n.quotaUsedUp;
     final face = _powerFace(
       vpn,
       flow,
@@ -1982,8 +2060,8 @@ class _HomeScreenState extends State<HomeScreen> {
       starting: _starting,
     );
 
-    final button = <Widget>[
-      PowerButton(
+    final core = _PowerCore(
+      button: PowerButton(
         focusNode: _powerFocus,
         // The checklist is part of connecting, so the button animates
         // through it rather than sitting idle while the rows fill in.
@@ -2001,26 +2079,35 @@ class _HomeScreenState extends State<HomeScreen> {
             : null,
         onTap: () => _toggle(vpn, flow, active, fromButton: true),
       ),
-      const SizedBox(height: AppDesign.space24),
-      _StatusLine(
-        key: _statusLineKey,
-        label: status,
-        sentence: _isSentence(l10n, status),
-        // Elapsed time only once connected: a timer counting nothing is
-        // noise.
-        timer: isConnected && vpn.currentConnection != null
-            ? ElapsedTime(startTime: vpn.currentConnection!.startTime)
-            : null,
-        // While a search runs, a second line once it has run a while. A
-        // tap's first try counts from the tap, so the wait for this
-        // device's servers before it counts too.
-        searchSince: isConnected
-            ? null
-            : _starting
-            ? _tapAt
-            : flow.searchStarted,
+      below: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: AppDesign.space24),
+          _StatusLine(
+            key: _statusLineKey,
+            label: status,
+            sentence: _isSentence(l10n, status),
+            // "Daily data used up" in the red of the data card's heading
+            // under it, so the spent day has one color (the owner,
+            // 2026-12-22).
+            spent: spent,
+            // Elapsed time only once connected: a timer counting nothing is
+            // noise.
+            timer: isConnected && vpn.currentConnection != null
+                ? ElapsedTime(startTime: vpn.currentConnection!.startTime)
+                : null,
+            // While a search runs, a second line once it has run a while. A
+            // tap's first try counts from the tap, so the wait for this
+            // device's servers before it counts too.
+            searchSince: isConnected
+                ? null
+                : _starting
+                ? _tapAt
+                : flow.searchStarted,
+          ),
+        ],
       ),
-    ];
+    );
 
     // The stages of the search, from the first second of a tap, the wait
     // for this device's servers included.
@@ -2093,18 +2180,6 @@ class _HomeScreenState extends State<HomeScreen> {
           onNotNow: () => unawaited(apnGuide.dismiss()),
         ),
 
-      // One quiet offer after a working connection, when nothing else is
-      // on screen. See PremiumPrompt. Drawn only while the offer is still
-      // on, so a device that got Premium meanwhile never sees it.
-      if (_calmCardUp && isConnected && offer(UpsellSurface.calmCard))
-        PremiumOfferCard(
-          margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          title: l10n.premiumCalmTitle,
-          body: l10n.premiumCalmBody,
-          onGetUnlimited: () => _closeCalmCard(buy: true),
-          onNotNow: () => _closeCalmCard(buy: false),
-        ),
-
       // Send Fortiva to a friend, after good days, while the tunnel is up
       // or right after the user ended a good session. See _HomeInviteCard.
       // Always in the list, so the card grows into its place and shrinks
@@ -2124,27 +2199,12 @@ class _HomeScreenState extends State<HomeScreen> {
       // carrying data: on the backup network the card names that. A
       // stalled tunnel stays calm, as the button turns to its warning.
       connected: isConnected && !vpn.stalled && !dedicated.isBlocked,
+      // Over the allowance the card's place shows the data card Your
+      // servers shows (the owner, 2026-12-22), with no offer and no
+      // invite link of its own: the Premium card under it holds the only
+      // "Get unlimited", and the shortcuts the only Invite friends.
       blockedQuota: dedicated.isBlocked ? dedicated.quota : null,
       onTap: _openServerList,
-      onGetUnlimited: dedicated.isBlocked && offer(UpsellSurface.serverCard)
-          ? () {
-              billing?.logUpsell(UpsellSurface.serverCard, UpsellAction.tapped);
-              PremiumScreen.open(context, source: PremiumSource.serverCard);
-            }
-          : null,
-      // Invites, the free way to more data, one tap from the spent card:
-      // the link opens the limit sheet, which shares from where it is.
-      onInvite:
-          dedicated.isBlocked &&
-              (context.watch<AppConfigState?>()?.referralsEnabled ?? false) &&
-              !FormFactor.isTv &&
-              _limitSheetOn() &&
-              !(context.watch<ReferralState?>()?.invitesAddNoMore ?? false)
-          ? () {
-              _logInvite(InviteSurface.serverCard, InviteAction.shown);
-              unawaited(_openLimitSheet());
-            }
-          : null,
     );
 
     final nudge = billing?.upsell?.nudgeUsedPercent;
@@ -2183,13 +2243,21 @@ class _HomeScreenState extends State<HomeScreen> {
     // short phone pushed the power button out of sight.
     final twoLinks = inviteNudge && premiumNudge && !dedicated.isBlocked;
 
+    final premiumCard = SettingsPremiumCard.shows(
+      billing,
+      place: PremiumCardPlace.home,
+    );
+
     final footer = <Widget>[
       // Not beside the invite card, which needs the room, nor beside the
       // data line's two links. The invite link opens the invite screen,
       // which has "Have an invite code?" too. It stays while the invite
       // card is only being tried (_HomeInviteCard.trial), so the trial
       // moves nothing, and it shrinks away as the card grows in, so the
-      // server card glides down instead of jumping.
+      // server card glides down instead of jumping. On a phone it also
+      // gives way first where the footer does not fit with the Premium
+      // card (GivesWay), and Invite friends still leads to it: the invite
+      // screen has "Have an invite code?" too.
       AnimatedSize(
         key: _haveCodeKey,
         duration: _HomeInviteCard.slideIn,
@@ -2197,10 +2265,10 @@ class _HomeScreenState extends State<HomeScreen> {
         alignment: Alignment.topCenter,
         child: _invite.showing || twoLinks
             ? const SizedBox(width: double.infinity)
-            : const _HaveCodeRow(),
+            : const GivesWay(turn: GiveWayTurn.codeRow, child: _HaveCodeRow()),
       ),
-      // Over the allowance the status line and the card already say so; a
-      // third mention would be nagging.
+      // Over the allowance the data card in the server card's place says
+      // how much is left; a second line would say it again.
       if (!dedicated.isBlocked)
         _QuotaLine(
           key: const Key('quota-line'),
@@ -2226,6 +2294,19 @@ class _HomeScreenState extends State<HomeScreen> {
               : null,
         ),
       RenewalCard(key: const ValueKey('renewal'), calm: offerCalm),
+      // Premium, always in sight for anyone who can buy, and its status
+      // for anyone who has it (the owner, 2026-12-22). The same card as
+      // at the top of Settings. Nothing on a TV, and nothing for a copy
+      // that can only enter a code, whose key pill is in the top bar. On a
+      // phone the power button gives it its room (_HeroOverFooter). It
+      // always stays: where the invite card does not fit beside it, the
+      // invite card gives way (_HomeInviteCard). Always in the list, so it
+      // grows into its place when the payments answer after the screen is
+      // built.
+      _HomePremiumSlot(
+        key: const ValueKey('premium card place'),
+        shown: premiumCard,
+      ),
       const _Shortcuts(),
       const _TestPointLine(),
     ];
@@ -2239,7 +2320,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? _wide(
                   topBar,
                   face,
-                  button,
+                  core,
                   checklist,
                   notices,
                   serverCard,
@@ -2251,11 +2332,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: _narrow(
                     topBar,
                     face,
-                    button,
+                    core,
                     checklist,
                     notices,
                     serverCard,
                     footer,
+                    giveRoom: premiumCard,
+                    spent: spent,
                   ),
                 ),
         ),
@@ -2263,16 +2346,20 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// A phone held upright: one column, the button on top.
+  /// A phone held upright: one column, the button on top. With
+  /// [giveRoom] the Premium card is in the footer, and the power button is
+  /// drawn smaller to keep the column in view (_HeroOverFooter).
   Widget _narrow(
     Widget topBar,
     PowerFace face,
-    List<Widget> button,
+    Widget core,
     Widget? checklist,
     List<Widget> notices,
     Widget serverCard,
-    List<Widget> footer,
-  ) {
+    List<Widget> footer, {
+    required bool giveRoom,
+    required bool spent,
+  }) {
     return Column(
       children: [
         topBar,
@@ -2291,6 +2378,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: constraints.maxHeight),
                 child: _HeroOverFooter(
+                  giveRoom: giveRoom,
+                  glowRoom: _glowRoom,
                   // The button owns the screen. Everything else is a
                   // footnote.
                   //
@@ -2315,19 +2404,33 @@ class _HomeScreenState extends State<HomeScreen> {
                       // a button pressed to its top edge lost the top of
                       // its glow.
                       topRoom: _glowRoom,
+                      // On a spent day the status line can be too wide for
+                      // the chatbot button beside it on a 360 wide phone,
+                      // as in Russian, and under the column the button
+                      // pushed the column out of view or cut the top of the
+                      // glow. There the button moves closer to the side
+                      // before it cuts the glow, and the line is drawn a
+                      // little smaller, never under _StatusLine.leastScale,
+                      // to sit beside it (the owner, 2026-12-22). Other
+                      // days are as they were.
+                      keepTopRoom: spent,
+                      leastScale: spent ? _StatusLine.leastScale : null,
                       // Draws nothing until the backend says the chat is
                       // on, and rebuilds on its own.
                       button: const ChatbotButton(),
                       content: Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: [...button, ?checklist],
+                        children: [core, ?checklist],
                       ),
                     ),
+                  ),
+                  notices: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: notices,
                   ),
                   footer: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ...notices,
                       serverCard,
                       ...footer,
                       const SizedBox(height: 16),
@@ -2343,8 +2446,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// How far the halo round the power button's shield reaches past the
-  /// top of the button (its picture ends about 19 above it), kept clear
-  /// above it so the scroll view does not cut it.
+  /// top of the button at its own size (its picture ends about 18.5 above
+  /// it, PowerButton.haloReach), kept clear above it so the scroll view
+  /// does not cut it. A button drawn smaller draws its halo smaller too,
+  /// and keeps that much less (_HeroOverFooter).
   static const double _glowRoom = 20;
 
   /// Above the power button on a wide screen, where there is height to
@@ -2369,7 +2474,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _wide(
     Widget topBar,
     PowerFace face,
-    List<Widget> button,
+    Widget core,
     Widget? checklist,
     List<Widget> notices,
     Widget serverCard,
@@ -2410,10 +2515,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             besideWidth: PowerButton.defaultSize,
                             topRoom: _heroRoom,
                             button: const SizedBox.shrink(),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: button,
-                            ),
+                            content: core,
                           ),
                         ),
                       ),
@@ -2464,28 +2566,73 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 /// The phone's home screen under the top bar: the [hero] (the power button,
-/// the status line and the checklist) over the [footer] (the notices, the
-/// server card, the data line and the shortcuts).
+/// the status line and the checklist) over the [notices] (warnings and
+/// cards about the connection) and the [footer] (the server card, the data
+/// line, the Premium card and the shortcuts).
 ///
-/// It goes inside the scroll view that holds both, with the height of that
-/// view as its minimum height. The footer is laid out first, at its own
-/// height. The hero then gets the rest of the view as its minimum height,
-/// as an Expanded would give it, and is as tall as it needs when that is
-/// more. So while everything fits, the hero fills the room and the footer
-/// sits at the bottom of the view, as before. When it does not fit, the
-/// two are taller than the view together and the view scrolls: nothing is
-/// drawn over anything else, and every part can be scrolled to.
+/// It goes inside the scroll view that holds all three, with the height of
+/// that view as its minimum height. The notices and the footer are laid
+/// out first, at their own height. The hero then gets the rest of the view
+/// as its minimum height, as an Expanded would give it, and is as tall as
+/// it needs when that is more. So while everything fits, the hero fills
+/// the room and the footer sits at the bottom of the view, as before. When
+/// it does not fit, they are taller than the view together and the view
+/// scrolls: nothing is drawn over anything else, and every part can be
+/// scrolled to.
+///
+/// With [giveRoom] (the Premium card is in the footer) the power button
+/// gives up room first (the owner, 2026-12-22): it is drawn smaller, but
+/// not under [_PowerCore.leastButton], until the button and its line fit
+/// above the footer with the glow's room above them, as they did before
+/// the card. That room is [glowRoom] at the button's own size, and smaller
+/// in step with a button drawn smaller, whose glow is smaller too. The
+/// notices are left out of that sum, so a warning or a card that comes and
+/// goes never changes the button's size: with one up the view scrolls as
+/// before. So does the checklist under the status line.
+///
+/// Where even the least button leaves too little room for the whole
+/// footer, parts of it give way before anything scrolls (GivesWay), in
+/// their turn (GiveWayTurn): "Have an invite code?", as on a 360x640
+/// phone, then the server card's note, then the Premium card's line goes
+/// to one line, as on a 360x640 phone with its status bar and navigation
+/// bar. The same sum decides each, counted with it and the parts after it
+/// whole, so a part stays wherever the button at no less than its least
+/// size, its line and the glow's room at that size fit above a footer
+/// that holds it. It comes back once they do.
+///
+/// Where every part has given way and the column still does not fit, the
+/// button is drawn smaller again, but not under [_PowerCore.lastButton]
+/// (the owner, 2026-12-22), so nothing scrolls and the top of its glow
+/// stays in view. Only below that does the view scroll.
 ///
 /// The hero reads the room it gets as its view (CornerButtonLayout), so
 /// CornerButtonLayout.fitsWith still tells whether the power button and
-/// the status line fit above the footer.
+/// the status line fit above the notices and the footer.
 class _HeroOverFooter extends MultiChildRenderObjectWidget {
-  _HeroOverFooter({required Widget hero, required Widget footer})
-    : super(children: [hero, footer]);
+  _HeroOverFooter({
+    required Widget hero,
+    required Widget notices,
+    required Widget footer,
+    required this.giveRoom,
+    required this.glowRoom,
+  }) : super(children: [hero, notices, footer]);
+
+  final bool giveRoom;
+  final double glowRoom;
 
   @override
   _RenderHeroOverFooter createRenderObject(BuildContext context) =>
-      _RenderHeroOverFooter();
+      _RenderHeroOverFooter(giveRoom: giveRoom, glowRoom: glowRoom);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeroOverFooter renderObject,
+  ) {
+    renderObject
+      ..giveRoom = giveRoom
+      ..glowRoom = glowRoom;
+  }
 }
 
 class _HeroOverFooterParentData extends ContainerBoxParentData<RenderBox> {}
@@ -2493,7 +2640,35 @@ class _HeroOverFooterParentData extends ContainerBoxParentData<RenderBox> {}
 class _RenderHeroOverFooter extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _HeroOverFooterParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _HeroOverFooterParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _HeroOverFooterParentData>,
+        GiveWayHost {
+  _RenderHeroOverFooter({required bool giveRoom, required double glowRoom})
+    : _giveRoom = giveRoom,
+      _glowRoom = glowRoom;
+
+  bool _giveRoom;
+  set giveRoom(bool value) {
+    if (value == _giveRoom) return;
+    _giveRoom = value;
+    markNeedsLayout();
+  }
+
+  double _glowRoom;
+  set glowRoom(double value) {
+    if (value == _glowRoom) return;
+    _glowRoom = value;
+    markNeedsLayout();
+  }
+
+  /// The power button and its status line in the hero, which names itself
+  /// here when it is attached (_RenderPowerCore).
+  _RenderPowerCore? _core;
+
+  /// Parts of the footer give way only to give the Premium card its room.
+  /// Without it the screen is as it was.
+  @override
+  bool get mayGiveWay => _giveRoom;
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _HeroOverFooterParentData) {
@@ -2504,24 +2679,107 @@ class _RenderHeroOverFooter extends RenderBox
   @override
   void performLayout() {
     final hero = firstChild!;
-    final footer = childAfter(hero)!;
+    final notices = childAfter(hero)!;
+    final footer = childAfter(notices)!;
     final width = constraints.maxWidth.isFinite
         ? constraints.maxWidth
         : constraints.minWidth;
-    footer.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
-    final room = math.max(0.0, constraints.minHeight - footer.size.height);
-    hero.layout(
-      BoxConstraints(minWidth: width, maxWidth: width, minHeight: room),
-      parentUsesSize: true,
+    final across = BoxConstraints.tightFor(width: width);
+    notices.layout(across, parentUsesSize: true);
+    footer.layout(across, parentUsesSize: true);
+    BoxConstraints heroConstraints() => BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      minHeight: math.max(
+        0.0,
+        constraints.minHeight - notices.size.height - footer.size.height,
+      ),
     );
+    hero.layout(heroConstraints(), parentUsesSize: true);
+    final core = _core;
+    if (core != null && core.hasSize) {
+      // The parts that do not fit give way, and the footer is laid out
+      // again without them.
+      final moved = decideGiveWay(
+        footer.size.height,
+        fits: (footer) => _shrinkNeeded(core, footer) <= core.mostShrink + 0.5,
+      );
+      if (moved) footer.layout(across, parentUsesSize: true);
+      final shrink = _shrinkFor(core, footer.size.height);
+      if ((shrink - core.shrink).abs() > 0.5) {
+        // The core is in the hero, which is laid out again right away.
+        invokeLayoutCallback<BoxConstraints>((_) => core.shrink = shrink);
+      }
+      // Lays out nothing again unless the footer or the button changed.
+      hero.layout(heroConstraints(), parentUsesSize: true);
+    }
+    final under = notices.size.height + footer.size.height;
     (hero.parentData! as _HeroOverFooterParentData).offset = Offset.zero;
-    (footer.parentData! as _HeroOverFooterParentData).offset = Offset(
+    (notices.parentData! as _HeroOverFooterParentData).offset = Offset(
       0,
       hero.size.height,
     );
-    size = constraints.constrain(
-      Size(width, hero.size.height + footer.size.height),
+    (footer.parentData! as _HeroOverFooterParentData).offset = Offset(
+      0,
+      hero.size.height + notices.size.height,
     );
+    size = constraints.constrain(Size(width, hero.size.height + under));
+  }
+
+  /// How much smaller the power button is drawn over a footer [footer]
+  /// tall: as much as it needs to fit above it ([_shrinkNeeded]), at most
+  /// down to the least button, and down to the last button once every part
+  /// of the footer has given way. Nothing without the Premium card.
+  ///
+  /// Past the least button it is counted on the footer as it will be once
+  /// each part has glided to where it goes, so the button does not go
+  /// under that size while a part glides closed, as the server note does,
+  /// and grow back after.
+  double _shrinkFor(_RenderPowerCore core, double footer) {
+    if (!_giveRoom) return 0;
+    final needed = _shrinkNeeded(core, footer);
+    if (needed <= core.mostShrink || !allGivenWay) {
+      return needed.clamp(0.0, core.mostShrink).toDouble();
+    }
+    final settled = _shrinkNeeded(core, footer - gliding);
+    return math
+        .min(needed, settled)
+        .clamp(core.mostShrink, core.lastShrink)
+        .toDouble();
+  }
+
+  /// How much smaller the power button must be drawn for it and its line
+  /// to fit above a footer [footer] tall, with the glow's room above it.
+  /// The glow is drawn with the button, so its room is [glowRoom] at the
+  /// button's own size and shrinks with it, to about 15 at the least
+  /// button (the owner, 2026-12-22): each point the button gives up also
+  /// frees glowRoom / button of the room above it.
+  double _shrinkNeeded(_RenderPowerCore core, double footer) {
+    final view = math.max(0.0, constraints.minHeight - footer);
+    final lack = core.fullHeight + _glowRoom - view;
+    final button = core.buttonHeight;
+    return button <= 0 ? lack : lack / (1 + _glowRoom / button);
+  }
+
+  /// How much taller the power button and its line would be drawn with a
+  /// footer [footerChange] taller than now, or shorter when it is
+  /// negative: the footer that loses a part gives the button back some of
+  /// the room it gave the Premium card. Zero when nothing is laid out yet.
+  double coreGrowsWith(double footerChange) {
+    final core = _core;
+    final footer = lastChild;
+    if (!hasSize || core == null || !core.hasSize) return 0;
+    if (footer == null || !footer.hasSize) return 0;
+    return core.shrink - _shrinkFor(core, footer.size.height + footerChange);
+  }
+
+  /// The box above [box], if [box] is in one.
+  static _RenderHeroOverFooter? above(RenderObject box) {
+    RenderObject? up = box.parent;
+    while (up != null && up is! _RenderHeroOverFooter) {
+      up = up.parent;
+    }
+    return up as _RenderHeroOverFooter?;
   }
 
   @override
@@ -2532,6 +2790,274 @@ class _RenderHeroOverFooter extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     return defaultHitTestChildren(result, position: position);
+  }
+}
+
+/// The Premium card's place on the home screen: as tall as the card while
+/// it is [shown], and empty otherwise. It is always in the footer, so the
+/// card grows into its place and shrinks out of it, and everything around
+/// it glides: the payments answer some seconds after the screen is built,
+/// and a card that came in one frame moved the server card about 80 up
+/// and put the card where the server card had been. The power button
+/// gives the room back as smoothly, because _HeroOverFooter reads the
+/// footer's height at every layout.
+///
+/// A card that comes while the screen is up takes taps only after
+/// _HomeInviteCard.armAfter, so a tap meant for the server card or the
+/// data line as they move never opens the Premium page. A card there from
+/// the first frame takes them at once.
+class _HomePremiumSlot extends StatefulWidget {
+  const _HomePremiumSlot({super.key, required this.shown});
+
+  final bool shown;
+
+  @override
+  State<_HomePremiumSlot> createState() => _HomePremiumSlotState();
+}
+
+class _HomePremiumSlotState extends State<_HomePremiumSlot> {
+  bool _armed = true;
+  Timer? _armTimer;
+
+  @override
+  void didUpdateWidget(_HomePremiumSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shown && !oldWidget.shown) {
+      _armed = false;
+      _armTimer?.cancel();
+      _armTimer = Timer(_HomeInviteCard.armAfter, () {
+        if (mounted) setState(() => _armed = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _armTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: _HomeInviteCard.slideIn,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: widget.shown
+          ? IgnorePointer(
+              ignoring: !_armed,
+              child: const Padding(
+                key: Key('home-premium-card'),
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: SettingsPremiumCard(place: PremiumCardPlace.home),
+              ),
+            )
+          : const SizedBox(width: double.infinity),
+    );
+  }
+}
+
+/// The power button over the lines under it ([below]: the gap and the
+/// status line), centred. The button is laid out at its own size, and is
+/// drawn [_RenderPowerCore.shrink] shorter, scaled about its top, when the
+/// home screen needs the room (_HeroOverFooter). It keeps its pictures,
+/// its tap area and its focus ring, all scaled with it, so nothing is
+/// decoded again and a tap anywhere on the smaller shield still lands.
+class _PowerCore extends MultiChildRenderObjectWidget {
+  _PowerCore({required Widget button, required Widget below})
+    : super(children: [button, below]);
+
+  /// The least size the power button is drawn at to make room while a
+  /// part of the footer can still give way, about three quarters of
+  /// PowerButton.defaultSize. UI layout.
+  static const double leastButton = 164;
+
+  /// The least size once every part of the footer has given way and the
+  /// column still does not fit, about two thirds of
+  /// PowerButton.defaultSize (the owner, 2026-12-22). It keeps the button,
+  /// its line and the top of its glow in view with nothing scrolling, as on
+  /// a 360x640 phone with a 24 status bar over a 48 three-button bar in
+  /// Russian. Below that the view scrolls instead. UI layout.
+  static const double lastButton = 149;
+
+  @override
+  _RenderPowerCore createRenderObject(BuildContext context) =>
+      _RenderPowerCore();
+}
+
+class _PowerCoreParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderPowerCore extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _PowerCoreParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _PowerCoreParentData> {
+  /// How much shorter the button is drawn than its own height.
+  double get shrink => _shrink;
+  double _shrink = 0;
+  set shrink(double value) {
+    if (value == _shrink) return;
+    _shrink = value;
+    markNeedsLayout();
+  }
+
+  /// The scale the button is drawn at, from the last layout.
+  double _scale = 1;
+
+  /// The height with the button at its own size, from the last layout.
+  double get fullHeight => _fullHeight;
+  double _fullHeight = 0;
+
+  /// The button's own height, from the last layout.
+  double get buttonHeight => _buttonHeight;
+  double _buttonHeight = 0;
+
+  /// The most [shrink] can be while a part of the footer can still give
+  /// way, from the last layout: down to _PowerCore.leastButton. Kept here
+  /// because only this box may read its children's sizes.
+  double get mostShrink => _mostShrink;
+  double _mostShrink = 0;
+
+  /// The most [shrink] can be once every part has given way, from the last
+  /// layout: down to _PowerCore.lastButton.
+  double get lastShrink => _lastShrink;
+  double _lastShrink = 0;
+
+  _RenderHeroOverFooter? _host;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _PowerCoreParentData) {
+      child.parentData = _PowerCoreParentData();
+    }
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    final host = _RenderHeroOverFooter.above(this);
+    host?._core = this;
+    _host = host;
+  }
+
+  @override
+  void detach() {
+    final host = _host;
+    if (host != null && host._core == this) host._core = null;
+    _host = null;
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    final button = firstChild!;
+    final below = childAfter(button)!;
+    final loose = BoxConstraints(maxWidth: constraints.maxWidth);
+    button.layout(loose, parentUsesSize: true);
+    below.layout(loose, parentUsesSize: true);
+    final own = button.size;
+    _scale = own.height <= 0
+        ? 1.0
+        : ((own.height - _shrink) / own.height).clamp(0.0, 1.0).toDouble();
+    final drawn = own * _scale;
+    final width = constraints.constrainWidth(
+      math.max(drawn.width, below.size.width),
+    );
+    (button.parentData! as _PowerCoreParentData).offset = Offset(
+      (width - drawn.width) / 2,
+      0,
+    );
+    (below.parentData! as _PowerCoreParentData).offset = Offset(
+      (width - below.size.width) / 2,
+      drawn.height,
+    );
+    _fullHeight = own.height + below.size.height;
+    _buttonHeight = own.height;
+    _mostShrink = math.max(0.0, own.height - _PowerCore.leastButton);
+    _lastShrink = math.max(_mostShrink, own.height - _PowerCore.lastButton);
+    size = constraints.constrain(Size(width, drawn.height + below.size.height));
+  }
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final button = firstChild;
+    final below = button == null ? null : childAfter(button);
+    if (button == null || below == null) return constraints.smallest;
+    final loose = BoxConstraints(maxWidth: constraints.maxWidth);
+    final own = button.getDryLayout(loose);
+    final rest = below.getDryLayout(loose);
+    final scale = own.height <= 0
+        ? 1.0
+        : ((own.height - _shrink) / own.height).clamp(0.0, 1.0).toDouble();
+    return constraints.constrain(
+      Size(
+        math.max(own.width * scale, rest.width),
+        own.height * scale + rest.height,
+      ),
+    );
+  }
+
+  /// From the button's own coordinates to this box's.
+  Matrix4 _buttonTransform() {
+    final at = (firstChild!.parentData! as _PowerCoreParentData).offset;
+    return Matrix4.translationValues(at.dx, at.dy, 0)
+      ..multiply(Matrix4.diagonal3Values(_scale, _scale, 1));
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (child == firstChild) {
+      transform.multiply(_buttonTransform());
+    } else {
+      super.applyPaintTransform(child, transform);
+    }
+  }
+
+  final _buttonLayer = LayerHandle<TransformLayer>();
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final button = firstChild!;
+    final below = childAfter(button)!;
+    final at = offset + (button.parentData! as _PowerCoreParentData).offset;
+    if (_scale == 1) {
+      _buttonLayer.layer = null;
+      context.paintChild(button, at);
+    } else {
+      _buttonLayer.layer = context.pushTransform(
+        needsCompositing,
+        at,
+        Matrix4.diagonal3Values(_scale, _scale, 1),
+        (context, offset) => context.paintChild(button, offset),
+        oldLayer: _buttonLayer.layer,
+      );
+    }
+    context.paintChild(
+      below,
+      offset + (below.parentData! as _PowerCoreParentData).offset,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final button = firstChild!;
+    final below = childAfter(button)!;
+    final hitBelow = result.addWithPaintOffset(
+      offset: (below.parentData! as _PowerCoreParentData).offset,
+      position: position,
+      hitTest: (result, at) => below.hitTest(result, position: at),
+    );
+    if (hitBelow) return true;
+    return result.addWithPaintTransform(
+      transform: _buttonTransform(),
+      position: position,
+      hitTest: (result, at) => button.hitTest(result, position: at),
+    );
+  }
+
+  @override
+  void dispose() {
+    _buttonLayer.layer = null;
+    super.dispose();
   }
 }
 
@@ -2560,11 +3086,16 @@ class _StatusLine extends StatelessWidget {
     required this.label,
     required this.timer,
     this.sentence = false,
+    this.spent = false,
     this.searchSince,
   });
 
   final String label;
   final bool sentence;
+
+  /// The line says the daily data is used up, and is drawn in the error
+  /// color, as the data card's heading under it is.
+  final bool spent;
 
   /// Null draws an empty slot of the same height.
   final Widget? timer;
@@ -2578,6 +3109,11 @@ class _StatusLine extends StatelessWidget {
 
   /// The widest the line may be.
   static const double measure = PowerButton.defaultSize + 40;
+
+  /// The smallest a spent day's line is drawn, to sit beside the chatbot
+  /// button on a narrow phone (CornerButtonLayout.leastScale): 85% of its
+  /// size, so it stays easy to read. UI layout.
+  static const double leastScale = 0.85;
 
   @override
   Widget build(BuildContext context) {
@@ -2593,27 +3129,39 @@ class _StatusLine extends StatelessWidget {
               ).scale(timerStyle.fontSize ?? 14) *
               (timerStyle.height ?? 1.2);
           final since = searchSince;
+          final line = ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: measure),
+            // Polite: a screen reader says the new words when the line
+            // changes, and only then.
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                textWidthBasis: TextWidthBasis.longestLine,
+                style:
+                    (sentence
+                            ? AppDesign.textTheme.bodyLarge
+                            : AppDesign.textTheme.titleLarge)
+                        ?.copyWith(
+                          color: spent
+                              ? AppDesign.error
+                              : AppDesign.textPrimary,
+                        ),
+              ),
+            ),
+          );
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: measure),
-                // Polite: a screen reader says the new words when the line
-                // changes, and only then.
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    textWidthBasis: TextWidthBasis.longestLine,
-                    style:
-                        (sentence
-                                ? AppDesign.textTheme.bodyLarge
-                                : AppDesign.textTheme.titleLarge)
-                            ?.copyWith(color: AppDesign.textPrimary),
-                  ),
-                ),
-              ),
+              if (spent)
+                // Drawn smaller, not wrapped, when the home screen lays the
+                // column out narrower than the line to keep the chatbot
+                // button beside it, never under leastScale of the line
+                // (CornerButtonLayout.leastScale).
+                FittedBox(fit: BoxFit.scaleDown, child: line)
+              else
+                line,
               const SizedBox(height: AppDesign.space8),
               if (timer == null && since != null)
                 _SearchHint(since: since, minHeight: timerHeight)
@@ -2785,8 +3333,15 @@ class _TopBar extends StatelessWidget {
 ///
 /// It is calm on purpose: a tonal card with a hairline edge, the same while
 /// idle and connecting. Only a working tunnel through it turns the edge and
-/// the heading protected, and only a spent allowance turns them red, each
-/// with words that say so.
+/// the heading protected, with words that say so.
+///
+/// Over the allowance the backend sends no server, so the card has none to
+/// name. Its place right under the power button then shows the data card
+/// Your servers shows (QuotaCard, the owner 2026-12-22): "Daily limit
+/// reached" in red with when it resets, the empty bar and the amount left.
+/// A tap opens Your servers, as the card does, and on a TV it is the same
+/// one stop in the remote's focus order. It never gives way on a small
+/// phone, because it is the sign that the data is spent.
 class _ServerCard extends StatelessWidget {
   final Server? server;
   final int? ping;
@@ -2795,18 +3350,11 @@ class _ServerCard extends StatelessWidget {
   /// is not stalled.
   final bool connected;
 
-  /// Set while the allowance is spent. The card then stands in for the
-  /// server it cannot offer: it names the limit and when it refills, and
-  /// leads to the screen where the limit can be raised.
+  /// Set while the allowance is spent. The data card then stands in for
+  /// the server the card cannot offer, and leads to the screen where the
+  /// limit can be raised.
   final QuotaStatus? blockedQuota;
   final VoidCallback onTap;
-
-  /// Opens the Premium screen from the spent card. Null hides the button.
-  final VoidCallback? onGetUnlimited;
-
-  /// Opens the limit sheet from the spent card, beside the reset time.
-  /// Null hides the link.
-  final VoidCallback? onInvite;
 
   /// On the backup network, the region its traffic leaves from once the
   /// tunnel has said, as two capital letters.
@@ -2818,20 +3366,15 @@ class _ServerCard extends StatelessWidget {
     required this.connected,
     required this.onTap,
     this.blockedQuota,
-    this.onGetUnlimited,
-    this.onInvite,
     this.backupRegion,
   });
-
-  bool get _blocked => blockedQuota != null;
 
   bool get _isCommunity => server?.isCommunity ?? false;
 
   bool get _isBackup => server?.isPsiphon ?? false;
 
   /// Before provisioning lands there is nothing to call shared: what is
-  /// being set up is this device's own server. The same holds over the
-  /// allowance, which is a property of this device's server.
+  /// being set up is this device's own server.
   bool get _isOwn => server?.isDedicated ?? true;
 
   /// The country [backupRegion] names in [language], when the app knows
@@ -2858,7 +3401,6 @@ class _ServerCard extends StatelessWidget {
   }
 
   String _place(BuildContext context, S l10n) {
-    if (_blocked) return l10n.quotaLimitReached;
     final s = server;
     if (s == null) return l10n.homePreparing;
     final language = appLanguage(context);
@@ -2876,11 +3418,6 @@ class _ServerCard extends StatelessWidget {
   }
 
   String _caption(S l10n) {
-    final quota = blockedQuota;
-    if (quota != null) {
-      final refill = QuotaCard.resetLabel(l10n, quota);
-      return refill.isEmpty ? l10n.myServersBlockedWait : refill;
-    }
     if (_isBackup) return l10n.backupNetworkCaption;
     if (_isOwn) return l10n.yourServerCaption;
     return _isCommunity ? l10n.communityServerCaption : l10n.ourServerCaption;
@@ -2902,16 +3439,31 @@ class _ServerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final quota = blockedQuota;
+    if (quota != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppDesign.space20),
+        child: QuotaCard(
+          key: HomeScreen.dataCardKey,
+          quota: quota,
+          onTap: onTap,
+          saysWait: true,
+          // The server card's padding, as it sits in that card's place in
+          // the home screen's height budget: 12 above and below, and the
+          // chevron's glyph has its own air on the end side.
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            AppDesign.space16,
+            AppDesign.space12,
+            AppDesign.space12,
+            AppDesign.space12,
+          ),
+        ),
+      );
+    }
     final l10n = S.of(context)!;
-    final up = connected && !_blocked;
-    final accent = _blocked
-        ? AppDesign.error
-        : up
-        ? AppDesign.protected
-        : AppDesign.textTertiary;
-    final edge = _blocked
-        ? AppDesign.error.withValues(alpha: 0.35)
-        : up
+    final up = connected;
+    final accent = up ? AppDesign.protected : AppDesign.textTertiary;
+    final edge = up
         ? AppDesign.protected.withValues(alpha: 0.35)
         : AppDesign.hairline;
     final ping = this.ping;
@@ -2943,7 +3495,7 @@ class _ServerCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                FlagDisc(flag: _flag, spent: _blocked),
+                FlagDisc(flag: _flag),
                 const SizedBox(width: AppDesign.space12),
                 Expanded(
                   child: _CardLines(
@@ -2998,59 +3550,29 @@ class _ServerCard extends StatelessWidget {
                 ),
               ],
             ),
-            SizedBox(height: tallLines ? 0 : AppDesign.space6),
             // From the card's start, under the disc, not lined up with the
             // text beside the disc: the extra 52dp of width keeps a long
             // caption to fewer lines, and the card is in the height budget.
-            if (_blocked && onInvite != null)
-              // The link goes under the reset time where a long language
-              // has no room beside it.
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppDesign.space8,
-                children: [
-                  Text(
-                    _caption(l10n),
-                    style: text.bodySmall?.copyWith(
-                      color: AppDesign.textTertiary,
-                    ),
-                  ),
-                  TextButton.icon(
-                    key: const Key('server-card-invite'),
-                    onPressed: onInvite,
-                    icon: const Icon(Icons.card_giftcard_outlined, size: 16),
-                    label: Text(l10n.inviteTitle),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppDesign.brandBright,
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDesign.space8,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            else
-              Text(
-                _caption(l10n),
-                style: text.bodySmall?.copyWith(color: AppDesign.textTertiary),
-              ),
-            if (_blocked && onGetUnlimited != null) ...[
-              const SizedBox(height: AppDesign.space12),
-              UpsellShown(
-                surface: UpsellSurface.serverCard,
-                child: FilledButton.icon(
-                  onPressed: onGetUnlimited,
-                  icon: const Icon(Icons.all_inclusive_rounded, size: 18),
-                  label: Text(l10n.premiumGetUnlimited),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppDesign.brand,
-                    foregroundColor: AppDesign.onBrand,
+            //
+            // On a phone with the Premium card the note about the server
+            // gives way, with the gap above it, where the footer does not
+            // fit with it (GivesWay), as on a 360x640 phone with its
+            // status bar and navigation bar (the owner, 2026-12-22). Where
+            // it fits nothing changes.
+            GivesWay(
+              turn: GiveWayTurn.serverNote,
+              glide: _HomeInviteCard.slideIn,
+              child: Padding(
+                key: const Key('server-note'),
+                padding: EdgeInsets.only(top: tallLines ? 0 : AppDesign.space6),
+                child: Text(
+                  _caption(l10n),
+                  style: text.bodySmall?.copyWith(
+                    color: AppDesign.textTertiary,
                   ),
                 ),
               ),
-            ],
+            ),
           ],
         ),
       ),
