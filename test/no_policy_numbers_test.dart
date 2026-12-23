@@ -193,6 +193,13 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'How long a rating card ask waits on the phone for a route to the '
         'backend. Report delivery tuning, never shown.',
   ),
+  'lib/services/connect_trace.dart': (
+    hits: ['Duration(hours: 24)'],
+    reason:
+        'How long the trace of a tap made before the first config waits on '
+        'the phone for a config to say whether to send it. Report delivery '
+        'tuning, never shown.',
+  ),
   'lib/services/desktop_update.dart': (
     hits: ['150 << 20'],
     reason:

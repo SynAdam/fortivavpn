@@ -64,9 +64,11 @@ class AppConfigState extends ChangeNotifier {
   /// landed had no such block.
   static const checklistKey = 'remote_checklist';
 
-  /// Set while the backend's last config turned the connect trace on (the
-  /// `connect_trace` block). Missing when the last config that landed had
-  /// it off or had no such block.
+  /// Whether the backend's last config turned the connect trace on (the
+  /// `connect_trace` block): true, or false when it had it off or had no
+  /// such block. Missing on a phone no config has reached yet, and on one
+  /// whose last config came to an earlier build and had it off, until its
+  /// next config: the trace is then held, not sent (ConnectTraces.enabled).
   static const connectTraceKey = 'remote_connect_trace';
 
   /// Set while the backend's last config turned standby doors on (the
@@ -120,7 +122,9 @@ class AppConfigState extends ChangeNotifier {
   final PsiphonEntries _psiphonEntries;
 
   /// Files the trace of a run the last launch left open
-  /// (ConnectTraces.fileAbandoned). Tests pass their own.
+  /// (ConnectTraces.fileAbandoned), and sends or drops the traces held
+  /// until a config said whether the trace is on
+  /// (ConnectTraces.releaseHeld). Tests pass their own.
   final ConnectTraces Function() _connectTraces;
 
   /// Whether this launch has filed it. Only the first load does: a run of
@@ -285,6 +289,8 @@ class AppConfigState extends ChangeNotifier {
       await _keepChecklist(_config!.checklist);
       ConnectTraces.enabled = _config!.connectTrace;
       await _keepConnectTrace(_config!.connectTrace);
+      // The traces held until a config said are sent now, or dropped.
+      unawaited(_connectTraces().releaseHeld());
       _apnGuide = _config!.apnGuide;
       await _keepApnGuide(_apnGuide);
       ConnectionData.current = _config!.connectionData;
@@ -492,37 +498,40 @@ class AppConfigState extends ChangeNotifier {
     }
   }
 
-  /// Put the connect trace back on when an earlier launch's config turned
-  /// it on.
+  /// Put the connect trace back on or off as an earlier launch's config
+  /// left it.
   ///
   /// Kept for the reason the checklist settings are: the taps whose trace
   /// we most need are on a line that blocks our calls, and there the fetch
-  /// fails too. Nothing saved leaves the trace as it is, which is off on a
-  /// phone the backend has never answered.
+  /// fails too. Nothing saved leaves the trace as it is, which on a phone
+  /// the backend has never answered is neither: its traces are held until
+  /// a config says (ConnectTraces.enabled).
   ///
   /// Then, on the first load of a launch, the trace of a run the last
-  /// launch left open is filed as abandoned, or dropped while the trace is
-  /// off. Not waited for, so the fetch does not wait on it.
+  /// launch left open is filed as abandoned, held, or dropped while the
+  /// trace is off, and the traces held on an earlier launch are sent or
+  /// dropped when the saved config said. Not waited for, so the fetch
+  /// does not wait on it.
   Future<void> _restoreConnectTrace() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(connectTraceKey) == true) ConnectTraces.enabled = true;
+      final saved = prefs.getBool(connectTraceKey);
+      if (saved != null) ConnectTraces.enabled = saved;
     } catch (e) {
       debugPrint('AppConfigState: could not read the connect trace ($e)');
     }
     if (_abandonedFiled) return;
     _abandonedFiled = true;
-    unawaited(_connectTraces().fileAbandoned());
+    final traces = _connectTraces();
+    unawaited(traces.fileAbandoned().then((_) => traces.releaseHeld()));
   }
 
+  /// Kept as false rather than removed when [on] is false: nothing saved
+  /// is a phone no config has reached (_restoreConnectTrace).
   Future<void> _keepConnectTrace(bool on) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (on) {
-        await prefs.setBool(connectTraceKey, true);
-      } else {
-        await prefs.remove(connectTraceKey);
-      }
+      await prefs.setBool(connectTraceKey, on);
     } catch (e) {
       debugPrint('AppConfigState: could not save the connect trace ($e)');
     }

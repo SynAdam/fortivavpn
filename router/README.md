@@ -404,7 +404,9 @@ them.
   The app also keeps a copy while a connect runs and, when it was closed
   before the connect ended, sends it at its next start as `abandoned`
   (`ConnectTraces` in `lib/services/connect_trace.dart`). The router would
-  send one after a restart in the middle of a connect.
+  send one after a restart in the middle of a connect. Before its first
+  config, the app holds the trace of a connect and sends it only if that
+  config turns the trace on.
 - Leaving the door that last worked when the backend marks its server
   `busy` or `drain`, as the app on a phone does (`_leavesBusy` in
   `lib/core/state/connect_flow.dart`): the phone then connects where the

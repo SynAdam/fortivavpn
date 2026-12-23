@@ -426,19 +426,30 @@ class ConnectTrace {
   /// when nothing set it. A backend that does not know the key ignores it,
   /// and one that does not know the word stores none.
   Future<List<Map<String, dynamic>>> items() async {
+    return parts(await _head(), [for (final s in _steps) s.toJson()]);
+  }
+
+  /// [items] for a trace held until a config says whether the trace is on
+  /// (ConnectTraces.send): with no more steps than fit in
+  /// ConnectTraces.openParts uploads, left out the way the copy of a
+  /// running tap leaves them out (ConnectTraces.openSteps).
+  Future<List<Map<String, dynamic>>> heldItems() async {
+    final head = await _head();
     return parts(
-      {
-        'attempt_id': attemptId,
-        'client_ts': startedAt.toUtc().toIso8601String(),
-        'network_type': await _networkType,
-        'transport': await _transport,
-        'outcome': (_outcome ?? TraceOutcome.stopped).wire,
-        'chosen': _chosen,
-        'trigger': _trigger?.wire,
-      },
-      [for (final s in _steps) s.toJson()],
+      head,
+      ConnectTraces.openSteps(head, [for (final s in _steps) s.toJson()]),
     );
   }
+
+  Future<Map<String, dynamic>> _head() async => {
+    'attempt_id': attemptId,
+    'client_ts': startedAt.toUtc().toIso8601String(),
+    'network_type': await _networkType,
+    'transport': await _transport,
+    'outcome': (_outcome ?? TraceOutcome.stopped).wire,
+    'chosen': _chosen,
+    'trigger': _trigger?.wire,
+  };
 
   /// [steps] cut into items that each fit an upload of at most
   /// [VpnEventReporter.probeUploadBytes] on their own, numbered from 0 in
@@ -548,10 +559,18 @@ class ConnectTrace {
 /// trace is kept on the phone ([saveOpen]), and the next launch files it
 /// as [TraceOutcome.abandoned] ([fileAbandoned]). Without it, a tap the
 /// user gave up on left no record at all.
+///
+/// On a phone no config has reached yet, the trace is recorded too, and
+/// held on the phone instead of sent ([heldKey]). The first config sends
+/// what is held when it turns the trace on, and drops it otherwise
+/// ([releaseHeld]). Until this, the trace was off until the first config
+/// arrived, so a new phone's first tap often left no trace: in the week
+/// the activation study read (2026-12-05), about 18 new devices tapped
+/// and left neither a trace nor an event.
 class ConnectTraces {
   ConnectTraces({
     ReportQueue? queue,
-    bool Function()? enabled,
+    bool? Function()? enabled,
     NetworkTypeProbe? networkType,
     Future<Map<String, Object>> Function()? linkFacts,
     DateTime Function()? clock,
@@ -562,9 +581,11 @@ class ConnectTraces {
        _linkFacts = linkFacts ?? LinkFacts().read,
        _clock = clock ?? DateTime.now;
 
-  /// From the app config's `connect_trace.enabled`. Off until the backend
-  /// says otherwise.
-  static bool enabled = false;
+  /// From the app config's `connect_trace.enabled`: true or false once a
+  /// config has said, in this launch or an earlier one (AppConfigState).
+  /// Null on a phone no config has reached yet: its traces are held
+  /// ([heldKey]) until one says.
+  static bool? enabled;
 
   /// Where the copy of the running tap's trace is kept ([saveOpen]). Only
   /// the app's main engine writes it.
@@ -572,13 +593,27 @@ class ConnectTraces {
 
   /// The copy keeps at most the steps that fit in this many uploads of at
   /// most [VpnEventReporter.probeUploadBytes], as [fileAbandoned] sends it.
+  /// A held trace keeps as many ([ConnectTrace.heldItems]).
   static const openParts = 4;
+
+  /// Where the traces of taps made before any config said whether the
+  /// trace is on wait for one to say ([send], [releaseHeld]): a list of
+  /// traces, oldest first, each the list of its parts. Only the app's main
+  /// engine writes it.
+  static const heldKey = 'connect_trace_held';
+
+  /// At most this many traces are held, the oldest dropped first, so a
+  /// phone that no config reaches keeps a few KB at most.
+  static const maxHeld = 3;
+
+  /// A held trace is dropped this long after its tap began.
+  static const heldFor = Duration(hours: 24);
 
   /// The copy is written at most this often.
   final Duration saveEvery;
 
   final ReportQueue _queue;
-  final bool Function() _enabled;
+  final bool? Function() _enabled;
   final NetworkTypeProbe _networkType;
   final Future<Map<String, Object>> Function() _linkFacts;
   final DateTime Function() _clock;
@@ -594,7 +629,9 @@ class ConnectTraces {
   /// Whether this instance has written a copy and not removed it since.
   bool _wrote = false;
 
-  /// A trace for the tap [attemptId], or null when the trace is off.
+  /// A trace for the tap [attemptId], or null when a config has turned the
+  /// trace off. Before any config has said, there is one, which [send]
+  /// holds.
   ///
   /// The network type and the transport are read now, for the network the
   /// tap runs on, and not waited for here. Both reads have a time limit,
@@ -607,7 +644,7 @@ class ConnectTraces {
   /// From here until [clearOpen], a copy of the trace is kept on the phone
   /// ([saveOpen]).
   ConnectTrace? start(String attemptId) {
-    if (!_enabled()) return null;
+    if (_enabled() == false) return null;
     final networkType = _read(
       () => _networkType().timeout(DeliveryLog.networkTimeout),
     );
@@ -651,7 +688,9 @@ class ConnectTraces {
   /// changes that come sooner are written together at the end of that
   /// time. The copy keeps at most [openParts] uploads of steps
   /// ([openSteps]). Nothing is written while the user has sharing off or
-  /// the backend has the trace off. Errors are logged, never thrown.
+  /// the backend has the trace off. Before any config has said, it is
+  /// written, and the next launch holds it ([fileAbandoned]). Errors are
+  /// logged, never thrown.
   void saveOpen(ConnectTrace trace) {
     if (!identical(trace, _open) || _saveTimer != null) return;
     final saved = _savedAt;
@@ -675,7 +714,7 @@ class ConnectTraces {
       final prefs = await SharedPreferences.getInstance();
       // From the check to the write nothing waits, so a [clearOpen] cannot
       // come between them and have its copy written back after it.
-      if (!identical(trace, _open) || !_enabled()) return;
+      if (!identical(trace, _open) || _enabled() == false) return;
       if (prefs.get(VpnEventReporter.sharePrefKey) == false) return;
       final copy = jsonEncode(openCopy(trace));
       _wrote = true;
@@ -711,7 +750,8 @@ class ConnectTraces {
   /// has the trace off or the user has sharing off, or for a tap that
   /// began more than [VpnEventReporter.closedProbesKeptFor] ago, which is
   /// as long as a trace waits in the queue: the copy is only removed.
-  /// Never throws.
+  /// Before any config has said whether the trace is on, the trace is held
+  /// instead of queued, as [send] holds one. Never throws.
   ///
   /// Called once a launch, by AppConfigState, once it has put
   /// [ConnectTraces.enabled] back as the last config left it. A run of
@@ -723,17 +763,22 @@ class ConnectTraces {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.get(openKey);
       if (raw == null) return;
+      final on = _enabled();
       final send =
           raw is String &&
-          _enabled() &&
+          on != false &&
           prefs.get(VpnEventReporter.sharePrefKey) != false;
       final items = send
           ? abandonedItems(raw, now: _clock())
           : const <Map<String, dynamic>>[];
-      if (items.isNotEmpty) await _queue.add(items);
+      var queued = false;
+      if (items.isNotEmpty && (on != null || !await _hold(items))) {
+        await _queue.add(items);
+        queued = true;
+      }
       // Unless a run of this launch has written its own copy meanwhile.
       if (prefs.get(openKey) == raw) await prefs.remove(openKey);
-      if (items.isEmpty) return;
+      if (!queued) return;
       debugPrint(
         'ConnectTraces: filed a run the app was closed in, '
         '${items.length} part(s)',
@@ -897,9 +942,16 @@ class ConnectTraces {
   /// a flush of them is running and its upload then fails; when one did
   /// not, they are not tried now, since this one just failed on every
   /// route.
+  ///
+  /// Before any config has said whether the trace is on, nothing is sent:
+  /// the trace is held on the phone ([heldKey]), cut to at most
+  /// [openParts] uploads ([ConnectTrace.heldItems]), until a config says
+  /// ([releaseHeld]).
   Future<void> send(ConnectTrace trace) async {
     try {
-      if (!_enabled()) return;
+      final on = _enabled();
+      if (on == false) return;
+      if (on == null && await _hold(await trace.heldItems())) return;
       final now = _queue.addAndSend(trace.items);
       _sending.add(now);
       final bool sent;
@@ -934,12 +986,117 @@ class ConnectTraces {
   /// and for 61 of them the trace was stored before that request.
   Future<void> sendWaiting() async {
     try {
-      if (!_enabled()) return;
+      if (_enabled() != true) return;
       await Future.wait(_sending.toList());
       await _queue.sendFirst();
     } catch (e) {
       debugPrint('ConnectTraces: could not send the waiting traces: $e');
     }
+  }
+
+  /// Hold [items], the parts of one trace, until a config says whether the
+  /// trace is on ([releaseHeld]). At most [maxHeld] traces are held, the
+  /// oldest dropped first, and none whose tap began more than [heldFor]
+  /// ago.
+  ///
+  /// True when the trace is done with: held, or dropped because a config
+  /// has turned the trace off or the user has sharing off. False when a
+  /// config has turned the trace on since the caller looked, so the
+  /// caller sends it the usual way. The state is read inside [_heldLock],
+  /// so a config that lands meanwhile either finds the trace held or is
+  /// seen here.
+  Future<bool> _hold(List<Map<String, dynamic>> items) => _heldLock(() async {
+    final prefs = await SharedPreferences.getInstance();
+    final on = _enabled();
+    if (on != null) return !on;
+    // From the check to the write nothing waits, so the sharing switch
+    // cannot be turned off between them and its drop come before the
+    // write (VpnEventReporter.setSharing).
+    if (prefs.get(VpnEventReporter.sharePrefKey) == false) return true;
+    if (items.isEmpty) return true;
+    final held = [...heldTraces(prefs.get(heldKey), now: _clock()), items];
+    while (held.length > maxHeld) {
+      held.removeAt(0);
+    }
+    await prefs.setString(heldKey, jsonEncode(held));
+    debugPrint(
+      'ConnectTraces: held a trace until a config says, '
+      '${held.length} held',
+    );
+    return true;
+  });
+
+  /// Send or drop the traces held while no config had said whether the
+  /// trace is on ([send], [fileAbandoned]), now that one has. With the
+  /// trace on, they go into the queue and are sent with it, oldest first,
+  /// as a trace no route carried is. With it off, or with sharing off,
+  /// they are removed and nothing is sent. Nothing while no config has
+  /// said. Never throws.
+  ///
+  /// AppConfigState calls it each time it puts [enabled] in force: after a
+  /// fetch that lands, and at launch when an earlier config was kept.
+  Future<void> releaseHeld() async {
+    try {
+      final items = await _heldLock(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final on = _enabled();
+        final raw = prefs.get(heldKey);
+        if (on == null || raw == null) return const <Map<String, dynamic>>[];
+        final items = on && prefs.get(VpnEventReporter.sharePrefKey) != false
+            ? [for (final trace in heldTraces(raw, now: _clock())) ...trace]
+            : const <Map<String, dynamic>>[];
+        if (items.isNotEmpty) await _queue.add(items);
+        await prefs.remove(heldKey);
+        return items;
+      });
+      if (items.isEmpty) return;
+      debugPrint(
+        'ConnectTraces: sent the traces held until the config, '
+        '${items.length} part(s)',
+      );
+      await _queue.flush(queued: true);
+    } catch (e) {
+      debugPrint('ConnectTraces: could not send the held traces: $e');
+    }
+  }
+
+  /// The traces held under [heldKey], as [raw] stores them, oldest first:
+  /// each the list of its parts. None when [raw] cannot be read, and none
+  /// whose tap began more than [heldFor] before [now].
+  @visibleForTesting
+  static List<List<Map<String, dynamic>>> heldTraces(
+    Object? raw, {
+    required DateTime now,
+  }) {
+    if (raw is! String) return const [];
+    try {
+      final held = jsonDecode(raw);
+      if (held is! List) return const [];
+      return [
+        for (final trace in held)
+          if (trace is List && trace.isNotEmpty && trace.every((p) => p is Map))
+            if (_heldFresh(trace.first as Map, now))
+              [for (final part in trace) (part as Map).cast<String, dynamic>()],
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Whether the tap of the held part [part] began [heldFor] or less
+  /// before [now].
+  static bool _heldFresh(Map part, DateTime now) {
+    final began = DateTime.tryParse('${part['client_ts']}');
+    return began != null && now.difference(began) <= heldFor;
+  }
+
+  /// Every change to the held traces, one at a time, across instances.
+  static Future<void> _heldChain = Future.value();
+
+  static Future<T> _heldLock<T>(Future<T> Function() body) {
+    final run = _heldChain.then((_) => body());
+    _heldChain = run.then((_) {}, onError: (_) {});
+    return run;
   }
 
   static Future<String?> _read(Future<String?> Function() read) async {

@@ -17,6 +17,7 @@ import 'package:fortiva_vpn/data/models/connection_info.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/data/models/version_info.dart';
 import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
+import 'package:fortiva_vpn/services/connect_trace.dart';
 import 'package:fortiva_vpn/services/desktop_update.dart';
 import 'package:fortiva_vpn/services/ipv6_reach.dart';
 import 'package:fortiva_vpn/services/path_finder.dart';
@@ -335,6 +336,9 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     UpdateDialog.resetForTest();
+    // As after a config with the trace off: these tests read no trace,
+    // and the reads a trace starts leave timers behind.
+    ConnectTraces.enabled = false;
     opened = [];
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -352,6 +356,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(tunnel, null);
     messenger.setMockStreamHandler(statusChannel, null);
+    ConnectTraces.enabled = null;
   });
 
   Future<void> pump(

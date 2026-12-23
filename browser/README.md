@@ -631,7 +631,9 @@ do (above):
   the app does: the proxies it tried, in order, and how the connect ended.
   The app also keeps a copy while a connect runs and, when it was closed
   before the connect ended, sends it at its next start as `abandoned`
-  (`ConnectTraces` in `lib/services/connect_trace.dart`).
+  (`ConnectTraces` in `lib/services/connect_trace.dart`). Before its
+  first config, the app holds the trace of a connect and sends it only
+  if that config turns the trace on.
 - A link to rate the extension on its own store page, as the app's
   Settings item opens its Google Play listing.
 - A Premium card on the popup, as the app's home has. The app's card

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
 import '../api/device_service.dart';
+import 'connect_trace.dart';
 import 'device_place.dart';
 import 'link_facts.dart';
 import '../data/models/connection_data.dart';
@@ -247,8 +248,9 @@ class VpnEventReporter {
 
   /// Set the settings switch. Turning it off also drops every report
   /// waiting on the phone (events, door checks, size probe readings,
-  /// connect traces, the delivery log and rating asks), because the user
-  /// has said no and a report queued earlier must not go out after that.
+  /// connect traces, the ones held until a config says included, the
+  /// delivery log and rating asks), because the user has said no and a
+  /// report queued earlier must not go out after that.
   /// Door checks can wait up to [closedProbesKeptFor] and are tried on a
   /// timer and on every network change, so they would otherwise keep going
   /// out for hours.
@@ -261,6 +263,7 @@ class VpnEventReporter {
       await prefs.remove(probeStorageKey);
     });
     await ReportQueue.clear(ReportQueue.allKeys);
+    await prefs.remove(ConnectTraces.heldKey);
   }
 
   /// Whether the user lets the app send reports. Unset means yes. Read

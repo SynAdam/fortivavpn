@@ -59,14 +59,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     TlsFragment.spec = TlsFragment.builtIn;
     ChecklistSettings.current = null;
-    ConnectTraces.enabled = false;
+    ConnectTraces.enabled = null;
     StandbyDoors.enabled = false;
   });
 
   tearDown(() {
     TlsFragment.spec = TlsFragment.builtIn;
     ChecklistSettings.current = null;
-    ConnectTraces.enabled = false;
+    ConnectTraces.enabled = null;
     StandbyDoors.enabled = false;
   });
 
@@ -198,9 +198,12 @@ void main() {
   group('connect trace', () {
     const on = {'enabled': true};
 
-    test('off before the backend has ever answered', () async {
+    test('neither on nor off before the backend has ever answered, and '
+        'nothing is saved', () async {
       await AppConfigState(fetch: unreachable, retryGaps: const []).load();
-      expect(ConnectTraces.enabled, isFalse);
+      expect(ConnectTraces.enabled, isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey(AppConfigState.connectTraceKey), isFalse);
     });
 
     test('turned on by the backend and kept for the next launch', () async {
@@ -210,13 +213,14 @@ void main() {
       expect(ConnectTraces.enabled, isTrue);
 
       // The next launch, with the backend out of reach.
-      ConnectTraces.enabled = false;
+      ConnectTraces.enabled = null;
       await AppConfigState(fetch: unreachable, retryGaps: const []).load();
       expect(ConnectTraces.enabled, isTrue);
     });
 
     test('a config without the block, or with enabled false, turns it off, '
-        'and on the next launch too', () async {
+        'and on the next launch too: the off is saved, so it is not read '
+        'as no config yet', () async {
       for (final off in [
         null,
         const {'enabled': false},
@@ -230,8 +234,10 @@ void main() {
         ).load();
         expect(ConnectTraces.enabled, isFalse);
         final prefs = await SharedPreferences.getInstance();
-        expect(prefs.containsKey(AppConfigState.connectTraceKey), isFalse);
+        expect(prefs.getBool(AppConfigState.connectTraceKey), isFalse);
 
+        // The next launch, with the backend out of reach.
+        ConnectTraces.enabled = null;
         await AppConfigState(fetch: unreachable, retryGaps: const []).load();
         expect(ConnectTraces.enabled, isFalse);
       }

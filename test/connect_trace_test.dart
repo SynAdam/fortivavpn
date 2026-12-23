@@ -784,11 +784,14 @@ void main() {
       expect(tried, isEmpty);
     });
 
-    test('the default follows ConnectTraces.enabled, which is off until a '
-        'config turns it on', () {
-      addTearDown(() => ConnectTraces.enabled = false);
+    test('the default follows ConnectTraces.enabled, which says neither on '
+        'nor off until a config says', () {
+      addTearDown(() => ConnectTraces.enabled = null);
       final t = ConnectTraces(queue: queue);
-      expect(ConnectTraces.enabled, isFalse);
+      expect(ConnectTraces.enabled, isNull);
+      // A trace, which the send holds until a config says.
+      expect(t.start('x'), isNotNull);
+      ConnectTraces.enabled = false;
       expect(t.start('x'), isNull);
       ConnectTraces.enabled = true;
       expect(t.start('x'), isNotNull);

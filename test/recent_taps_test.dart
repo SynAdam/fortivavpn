@@ -224,7 +224,8 @@ void main() {
     test(
       'records each run with its trace word while the trace is off',
       () async {
-        expect(ConnectTraces.enabled, isFalse);
+        ConnectTraces.enabled = false;
+        addTearDown(() => ConnectTraces.enabled = null);
         final f = flow(_FakeVpn({}));
 
         await f.connect(paths);

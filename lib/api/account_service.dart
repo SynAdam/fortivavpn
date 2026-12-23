@@ -156,6 +156,10 @@ class AccountService {
     // The copy of the trace of a tap still running (ConnectTraces.openKey),
     // which the next launch sends as abandoned. The same kind of record.
     'connect_trace_open',
+    // The traces of taps made before any config said whether the trace is
+    // on, held until one does (ConnectTraces.heldKey). The same kind of
+    // record.
+    'connect_trace_held',
     // The rating card asks waiting to be reported. They name this device's
     // asks, so they go with the account. The record of the asks themselves
     // (review_prompt_state) is kept, so a new account is not asked again,
@@ -315,7 +319,7 @@ class AccountService {
     'remote_checklist',
     // Whether the backend last turned the connect trace on. The same for
     // every device and nothing about the account; without it a phone that
-    // cannot reach us records no trace of its taps.
+    // cannot reach us holds the trace of its taps instead of sending it.
     'remote_connect_trace',
     // The backend's last standby doors flag. A setting of the app, kept
     // like the connect trace flag above.
