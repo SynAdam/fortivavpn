@@ -513,9 +513,27 @@ func TestTheTallyCountsWhatEveryReaderTookAndLeavesTheCountersToThem(t *testing.
 // set, it answers nothing until the request ends.
 func groupWeb(t *testing.T) (url, addr string, hits *atomic.Int32, hang *atomic.Bool) {
 	t.Helper()
+	return serveGroupWeb(t, nil)
+}
+
+// gatedGroupWeb is groupWeb behind a tlsGate. open opens the gate.
+func gatedGroupWeb(t *testing.T) (url, addr string, hits *atomic.Int32, open func()) {
+	t.Helper()
+	var gate *tlsGate
+	url, addr, hits, _ = serveGroupWeb(t, func(l net.Listener) net.Listener {
+		gate = &tlsGate{Listener: l, opened: make(chan struct{})}
+		return gate
+	})
+	return url, addr, hits, gate.open
+}
+
+// serveGroupWeb is groupWeb. When wrap is not nil, the server listens on
+// the listener wrap returns.
+func serveGroupWeb(t *testing.T, wrap func(net.Listener) net.Listener) (url, addr string, hits *atomic.Int32, hang *atomic.Bool) {
+	t.Helper()
 	hits, hang = new(atomic.Int32), new(atomic.Bool)
 	stop := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if hang.Load() {
 			select {
@@ -526,11 +544,76 @@ func groupWeb(t *testing.T) (url, addr string, hits *atomic.Int32, hang *atomic.
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	if wrap != nil {
+		srv.Listener = wrap(srv.Listener)
+	}
+	srv.Start()
 	// Cleanups run last first: the waiting requests end, then the server.
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(stop) })
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
 	return "http://" + probeHost + ":" + strconv.Itoa(port) + "/generate_204", srv.Listener.Addr().String(), hits, hang
+}
+
+// tlsGate is a listener that holds every connection which begins with a
+// TLS handshake until open is called. After that the connection goes on
+// to the server, which answers it with a plain HTTP error, as it does
+// without the gate.
+//
+// The door group checks its doors with an https page (config.ProbeURL).
+// The test doors send that check to the test's web server too, and the
+// server cannot answer it, so every check of the group fails. A failed
+// check can mark a door dead when the group has not yet seen the door
+// carry a connection. When that happens to the chosen door before the
+// connect's own fetch has gone through it, the group moves to another
+// door. While the gate is shut, a check can end only at its own time
+// limit, 5 seconds for each of its two pages.
+type tlsGate struct {
+	net.Listener
+	opened chan struct{}
+	once   sync.Once
+}
+
+func (g *tlsGate) open() { g.once.Do(func() { close(g.opened) }) }
+
+func (g *tlsGate) Accept() (net.Conn, error) {
+	c, err := g.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &gatedConn{Conn: c, opened: g.opened, closed: make(chan struct{})}, nil
+}
+
+// gatedConn is one connection of a tlsGate. Its first read waits for the
+// gate when the bytes begin a TLS handshake record (type 22), or until the
+// connection is closed.
+type gatedConn struct {
+	net.Conn
+	opened    <-chan struct{}
+	closed    chan struct{}
+	closeOnce sync.Once
+	begun     bool
+}
+
+func (c *gatedConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if c.begun || n == 0 {
+		return n, err
+	}
+	c.begun = true
+	if b[0] == 0x16 {
+		select {
+		case <-c.opened:
+		case <-c.closed:
+			return 0, net.ErrClosed
+		}
+	}
+	return n, err
+}
+
+func (c *gatedConn) Close() error {
+	c.closeOnce.Do(func() { close(c.closed) })
+	return c.Conn.Close()
 }
 
 // groupState is the state the running door group reports.
@@ -680,8 +763,25 @@ func checkNow(t *testing.T, e *Engine) {
 	w.seen = seen
 }
 
+// waitCarried waits until the running group has seen its door tag carry a
+// connection. Only a connection can show that here, because no check of
+// the group passes in these tests (tlsGate).
+func waitCarried(t *testing.T, tag string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, m := range groupState(t).Members {
+			if m.Tag == tag && m.LastSuccessAgoMs >= 0 {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the group did not see %s carry a connection within 10s: %+v", tag, groupState(t))
+}
+
 func TestTheTunnelChecksTheDoorInUseThroughTheEngine(t *testing.T) {
-	url, webAddr, hits, _ := groupWeb(t)
+	url, webAddr, hits, openTLS := gatedGroupWeb(t)
 	a, closeA := door(t, webAddr)
 	b, closeB := door(t, webAddr)
 	defer closeB()
@@ -700,6 +800,13 @@ func TestTheTunnelChecksTheDoorInUseThroughTheEngine(t *testing.T) {
 		t.Fatalf("state %s with %d doors (%s: %s), want a group of two", st.State, st.Doors, st.Reason, st.Error)
 	}
 	defer e.Disconnect()
+	// The group's checks wait at the gate until the group has seen the
+	// chosen door carry the connect's fetch. For 30 seconds after that
+	// fetch at least, a failed check makes the door suspect, not dead, and
+	// the group keeps a suspect door while no other door has passed a
+	// check.
+	waitCarried(t, config.MemberTag(0))
+	openTLS()
 
 	// Right after the connect the app is there.
 	if got := e.SelfCheck(context.Background(), true); got.Result != SelfCheckApp {
