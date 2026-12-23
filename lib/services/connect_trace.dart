@@ -307,6 +307,20 @@ class ConnectTrace {
   /// The run was started by [trigger].
   void startedBy(TraceTrigger trigger) => _trigger = trigger;
 
+  /// Whether the tap checked or dialled this device's own IPv4 REALITY
+  /// doors after its other doors, because one of them carried nothing on
+  /// this network lately or earlier in the tap (ConnectFlow, clients
+  /// #591). Only when that changed the order.
+  bool get reality4Weak => _reality4Weak;
+  bool _reality4Weak = false;
+
+  /// The tap changed its order for [reality4Weak].
+  void reality4Reordered() {
+    if (_reality4Weak) return;
+    _reality4Weak = true;
+    _changed?.call();
+  }
+
   /// How the tap ended, or null while it runs.
   TraceOutcome? get outcome => _outcome;
 
@@ -425,6 +439,10 @@ class ConnectTrace {
   /// `trigger` says what started the run ([TraceTrigger]). It is left out
   /// when nothing set it. A backend that does not know the key ignores it,
   /// and one that does not know the word stores none.
+  ///
+  /// `reality4_weak` is true when the tap changed its order for
+  /// [reality4Weak], and left out otherwise. A backend that does not know
+  /// the key ignores it.
   Future<List<Map<String, dynamic>>> items() async {
     return parts(await _head(), [for (final s in _steps) s.toJson()]);
   }
@@ -449,14 +467,15 @@ class ConnectTrace {
     'outcome': (_outcome ?? TraceOutcome.stopped).wire,
     'chosen': _chosen,
     'trigger': _trigger?.wire,
+    'reality4_weak': _reality4Weak ? true : null,
   };
 
   /// [steps] cut into items that each fit an upload of at most
   /// [VpnEventReporter.probeUploadBytes] on their own, numbered from 0 in
   /// `part`, each carrying [head]. A trace with no steps is one item. A
   /// step that does not fit beside [head] on its own goes alone. A null
-  /// `trigger` in [head] is left out of every item, and so is a null
-  /// `last_ms`, which only an abandoned trace has
+  /// `trigger` or `reality4_weak` in [head] is left out of every item, and
+  /// so is a null `last_ms`, which only an abandoned trace has
   /// (ConnectTraces.fileAbandoned).
   @visibleForTesting
   static List<Map<String, dynamic>> parts(
@@ -472,6 +491,7 @@ class ConnectTrace {
       'outcome': head['outcome'],
       'chosen': head['chosen'],
       'trigger': ?head['trigger'],
+      'reality4_weak': ?head['reality4_weak'],
       'last_ms': ?head['last_ms'],
       'steps': s,
     };
@@ -798,6 +818,7 @@ class ConnectTraces {
       'network_type': trace._networkTypeKnown,
       'transport': trace._transportKnown,
       'trigger': trace._trigger?.wire,
+      'reality4_weak': trace._reality4Weak ? true : null,
       'last_ms': lastMs(trace._steps),
     };
     copy['steps'] = openSteps(_abandonedHead(copy), [
@@ -843,6 +864,7 @@ class ConnectTraces {
     'outcome': TraceOutcome.abandoned.wire,
     'chosen': null,
     'trigger': copy['trigger'],
+    'reality4_weak': copy['reality4_weak'] == true ? true : null,
     'last_ms': copy['last_ms'],
   };
 

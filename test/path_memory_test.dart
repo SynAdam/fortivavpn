@@ -563,6 +563,100 @@ void main() {
     });
   });
 
+  // An IPv4 REALITY door whose tunnel came up and carried nothing on a
+  // network puts that network's IPv4 REALITY doors after the other kinds
+  // in the checklist for a few hours (ConnectFlow, clients #591). In Iran
+  // the failure sticks to the network and the kind, and the late morning
+  // works much better than the evening.
+  group('an IPv4 REALITY door that carried nothing', () {
+    const a = 'hel.example|tcp-reality';
+    const b = 'fsn.example|tcp-reality';
+
+    test('is written per network, and counts for 4 hours', () async {
+      final m = memory();
+      expect(await m.reality4Weak('mobile:MCI'), isFalse);
+      await m.markReality4Weak('mobile:MCI');
+      expect(await m.reality4Weak('mobile:MCI'), isTrue);
+      expect(await m.reality4Weak('mobile:Irancell'), isFalse);
+      expect(await m.reality4Weak('wifi'), isFalse);
+      now = now.add(const Duration(hours: 3, minutes: 59));
+      expect(await m.reality4Weak('mobile:MCI'), isTrue);
+      now = now.add(const Duration(minutes: 1));
+      expect(await m.reality4Weak('mobile:MCI'), isFalse);
+    });
+
+    test('a later failure starts the 4 hours again', () async {
+      final m = memory();
+      await m.markReality4Weak('wifi');
+      now = now.add(const Duration(hours: 3));
+      await m.markReality4Weak('wifi');
+      now = now.add(const Duration(hours: 3));
+      expect(await m.reality4Weak('wifi'), isTrue);
+    });
+
+    test('ends when an IPv4 REALITY dial verifies there', () async {
+      final m = memory();
+      await m.markReality4Weak('mobile:MCI');
+      await m.markReality4Weak('wifi');
+      await m.markReality4Carried('mobile:MCI');
+      expect(await m.reality4Weak('mobile:MCI'), isFalse);
+      expect(await m.reality4Weak('wifi'), isTrue);
+    });
+
+    test('a pass where nothing was written writes nothing', () async {
+      final m = memory();
+      await m.markReality4Carried('wifi');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(PathMemory.storageKey), isNull);
+    });
+
+    test('is apart from the Cloudflare mark', () async {
+      final m = memory();
+      await m.markReality4Weak('wifi');
+      expect(await m.cdnWeak('wifi'), isFalse);
+      await m.markCdnWeak('wifi');
+      await m.markReality4Carried('wifi');
+      expect(await m.cdnWeak('wifi'), isTrue);
+      expect(await m.reality4Weak('wifi'), isFalse);
+    });
+
+    test('is kept by every write that follows', () async {
+      final m = memory();
+      await m.remember('wifi', a);
+      await m.markFailed('wifi', b);
+      await m.markReality4Weak('wifi');
+      await m.remember('wifi', b);
+      await m.markFailed('wifi', a);
+      await m.forget('wifi', b);
+      await m.markClosed('wifi', [a]);
+      await m.markSwept('wifi', [b]);
+      await m.prefer('wifi', a);
+      await m.rememberShared('wifi', 'lid:x|');
+      await m.markBusySkipped('wifi');
+      await m.markCdnWeak('wifi');
+      await m.markCdnCarried('wifi');
+      expect(await m.reality4Weak('wifi'), isTrue);
+      expect(await m.recall('wifi'), a);
+    });
+
+    test(
+      'one from the future, after the clock went back, does not count',
+      () async {
+        final m = memory();
+        await m.markReality4Weak('wifi');
+        now = now.subtract(const Duration(hours: 1));
+        expect(await m.reality4Weak('wifi'), isFalse);
+      },
+    );
+
+    test('goes with the rest of the memory', () async {
+      final m = memory();
+      await m.markReality4Weak('wifi');
+      await m.clear();
+      expect(await m.reality4Weak('wifi'), isFalse);
+    });
+  });
+
   test('garbage in storage reads as no memory', () async {
     SharedPreferences.setMockInitialValues({
       PathMemory.storageKey: '{not json',

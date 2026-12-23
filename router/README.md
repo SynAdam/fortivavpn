@@ -447,6 +447,15 @@ them.
   router takes no throughput sample, and its standby doors are the doors
   after the one it connects through, in the backend's order (`Held` in
   `internal/agent/doors.go`).
+- Trying IPv6 and Cloudflare doors first after an IPv4 REALITY door's
+  tunnel came up and carried nothing, as the app does (`_anotherOwnDoor`
+  and `_reality4Last` in `lib/core/state/connect_flow.dart`). The app does
+  it in the same tap, and for 4 hours on that network its door checks
+  put IPv4 REALITY doors after the other kinds, unless an IPv4 REALITY
+  dial verifies there first (`PathMemory.reality4Weak`). After a
+  `verify_failed` the agent dials the next door its search found open, in
+  the backend's order (`nextOpen` in `internal/agent/agent.go`), and keeps
+  no such mark.
 
 ## What the router cannot do that phones do
 

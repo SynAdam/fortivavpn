@@ -53,6 +53,14 @@ class PathMemory {
   /// remembered door is trusted: what a network taught is kept a day.
   static const cdnWeakFor = fresh;
 
+  /// How long after an IPv4 REALITY door's tunnel came up and carried
+  /// nothing on a network ([markReality4Weak]) the checklist there checks
+  /// IPv4 REALITY doors after the others ([reality4Weak]), unless one
+  /// verifies before that. Hours, not a day: in Iran these failures rise
+  /// from the afternoon to early morning, and the late morning works much
+  /// better (clients #591).
+  static const reality4WeakFor = Duration(hours: 4);
+
   /// The networks kept. With a key per Wi-Fi network (NetworkKeys) a phone
   /// can meet many; the ones it met least lately go first.
   static const maxNetworks = 40;
@@ -336,6 +344,45 @@ class PathMemory {
     return !ago.isNegative && ago < cdnWeakFor;
   }
 
+  /// Record that the tunnel through one of this device's own IPv4 REALITY
+  /// doors on [network] came up and carried nothing just now, on a phone
+  /// that was online (ConnectFlow). The checklist there then checks IPv4
+  /// REALITY doors after IPv6 and Cloudflare doors for [reality4WeakFor].
+  /// In Iran such a failure sticks to the network and to IPv4 REALITY
+  /// doors as a kind: after one, another IPv4 door connected about half
+  /// the time (clients #591). So it is kept per network, as [markCdnWeak].
+  Future<void> markReality4Weak(String network) async {
+    final all = await _load();
+    final entry = Map<String, dynamic>.from(all[network] ?? const {});
+    entry['reality4_weak_at'] = _now().toUtc().toIso8601String();
+    all[network] = entry;
+    if (!NetworkKeys.mayKeep(network)) return;
+    await _store(all);
+  }
+
+  /// Record that a dial of an IPv4 REALITY door on [network] verified: the
+  /// record [markReality4Weak] wrote goes.
+  Future<void> markReality4Carried(String network) async {
+    final all = await _load();
+    final entry = all[network];
+    if (entry == null || !entry.containsKey('reality4_weak_at')) return;
+    all[network] = Map<String, dynamic>.from(entry)..remove('reality4_weak_at');
+    if (!NetworkKeys.mayKeep(network)) return;
+    await _store(all);
+  }
+
+  /// Whether an IPv4 REALITY door's tunnel carried nothing on [network]
+  /// less than [reality4WeakFor] ago, with no verified IPv4 REALITY dial
+  /// since ([markReality4Weak]). A record from the future, after the
+  /// phone's clock went back, does not count, as in [busySkippedLately].
+  Future<bool> reality4Weak(String network) async {
+    final raw = (await _load())[network]?['reality4_weak_at'];
+    final at = DateTime.tryParse(raw?.toString() ?? '');
+    if (at == null) return false;
+    final ago = _now().difference(at);
+    return !ago.isNegative && ago < reality4WeakFor;
+  }
+
   /// Record that a check on [network] found each of [pathKeys] closed.
   ///
   /// For shared links. Unlike [markFailed] this never makes a link
@@ -505,6 +552,7 @@ class PathMemory {
 
     see(entry['at']);
     see(entry['cdn_weak_at']);
+    see(entry['reality4_weak_at']);
     for (final part in ['swept', 'shared']) {
       final m = entry[part];
       if (m is Map) see(m['at']);

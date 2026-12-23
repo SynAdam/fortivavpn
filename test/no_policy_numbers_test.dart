@@ -345,12 +345,19 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
     reason: 'How often the app probes candidate servers in the background.',
   ),
   'lib/services/path_memory.dart': (
-    hits: ['Duration(hours: 24)', 'maxFailsPerDay = 3', 'Duration(hours: 24)'],
+    hits: [
+      'Duration(hours: 24)',
+      'maxFailsPerDay = 3',
+      'Duration(hours: 24)',
+      'Duration(hours: 4)',
+    ],
     reason:
         'How long a remembered door result stays fresh on the phone, '
-        'how many failures skip it, and how long a phone dials its '
+        'how many failures skip it, how long a phone dials its '
         'remembered door first again after one tap left it aside for a '
-        'busy server. Connection tuning.',
+        'busy server, and how long a network checks IPv4 REALITY doors '
+        'after the others once one carried nothing there. Connection '
+        'tuning.',
   ),
   'lib/services/session_tracker.dart': (
     hits: ['Duration(days: 7)'],

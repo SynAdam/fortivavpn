@@ -2365,6 +2365,10 @@ class ConnectFlow extends ChangeNotifier {
     // A platform read, or one from storage: no network call.
     _standbyIpv6 = await _ipv6.usable(network);
     _standbyCdnLast = await _memory.cdnWeak(network);
+    // Whether the checklist checks IPv4 REALITY doors after the others
+    // ([_reality4Last]). The standby doors and the remembered door do not
+    // follow it.
+    final reality4Weak = await _memory.reality4Weak(network);
     if (_halted(run)) return;
     // The first stage of the search: this device's own servers, from the
     // fast path on (clients #342).
@@ -2436,13 +2440,27 @@ class ConnectFlow extends ChangeNotifier {
     // with no check. Since #256 the phone keeps its own servers between
     // launches (DedicatedState.prefSaved), so most of those taps now run
     // that check.
-    final candidates = [
-      for (final p in ordered)
-        if (p != first && !demoted.contains(p.pathKey)) p,
-      for (final p in ordered)
-        if (p != first && demoted.contains(p.pathKey)) p,
-      ?first,
-    ];
+    //
+    // With [weak], IPv4 REALITY doors go after the others within each of
+    // those parts ([_reality4Last]), never out of them.
+    List<Server> checkOrder({required bool weak}) {
+      final doors = weak
+          ? _reality4Last(
+              ordered,
+              preferred,
+              ipv6: _standbyIpv6,
+              cdnWeak: _standbyCdnLast,
+            )
+          : ordered;
+      return [
+        for (final p in doors)
+          if (p != first && !demoted.contains(p.pathKey)) p,
+        for (final p in doors)
+          if (p != first && demoted.contains(p.pathKey)) p,
+        ?first,
+      ];
+    }
+
     // With the backend's FallbackSettings.after, the own doors get that
     // long before the shared links are checked.
     final early = shared == null ? null : settings?.fallback?.after;
@@ -2450,6 +2468,23 @@ class ConnectFlow extends ChangeNotifier {
     // failed: FallbackSettings.after, or PathFinder's default without it.
     final offlineFor =
         settings?.fallback?.after ?? PathFinder.defaultOfflineBudget;
+    final usual = checkOrder(weak: false);
+    // With the mark, the doors the search reaches in the time it surely has
+    // stay in that time ([_withinReach]).
+    final surely = early ?? _finder.budget;
+    final candidates = reality4Weak
+        ? _withinReach(
+            usual,
+            checkOrder(weak: true),
+            reach: _finder.checksWithin(
+              surely < offlineFor ? surely : offlineFor,
+              parallel: doorChecks.parallel,
+              stagger: doorChecks.stagger,
+            ),
+            skip: skip,
+          )
+        : usual;
+    if (!_sameOrder(candidates, usual)) trace?.reality4Reordered();
     // When the search started, beside the fast path's dial or after it.
     var searched = DateTime.now();
     Future<PathFinding> search() {
@@ -3068,7 +3103,10 @@ class ConnectFlow extends ChangeNotifier {
     // the cut, as it does when the dial of any other door fails then.
     if (wasSkipped) {
       final verdict = await settled;
-      if (!_offline(verdict)) await _markFailed(network, open.pathKey);
+      if (!_offline(verdict)) {
+        await _markFailed(network, open.pathKey);
+        if (starved) await _markReality4Weak(network, open);
+      }
       if (_halted(run)) return;
       _endAfterDial(verdict, open, run);
       return;
@@ -3084,11 +3122,16 @@ class ConnectFlow extends ChangeNotifier {
         control,
         trace,
         doorChecks,
+        // The order the rest of the tap takes after an IPv4 REALITY door's
+        // tunnel carried nothing. Made now, with what the checks taught
+        // about IPv6 ([_standbyIpv6]).
+        () => checkOrder(weak: true),
       );
       if (_stale(run)) return;
       if (next != null) {
         // A door answered, so the phone has internet and [open] failed.
         await _markFailed(network, open.pathKey);
+        await _markReality4Weak(network, open);
         marked = true;
         if (_halted(run, next)) return;
         _set(ConnectStage.connecting, next);
@@ -3101,9 +3144,12 @@ class ConnectFlow extends ChangeNotifier {
           return;
         }
         if (_stale(run) || _endOnNoInterface(next, run)) return;
+        // Read before anything else dials, as for [open].
+        final nextStarved = _vpn.failedAfterUp;
         if (await _spent(allowanceSpent, run, afterDial: true)) return;
         if (_stale(run)) return;
         await _markFailed(network, next.pathKey);
+        if (nextStarved) await _markReality4Weak(network, next);
         open = next;
       }
     }
@@ -3114,6 +3160,9 @@ class ConnectFlow extends ChangeNotifier {
     final verdict = marked ? null : await settled;
     if (!marked && !_offline(verdict)) {
       await _markFailed(network, open.pathKey);
+      // Not for a dial whose tunnel never came up: that is a door that
+      // failed, not one that carried nothing.
+      if (starved) await _markReality4Weak(network, open);
     }
     if (how == _Fallback.ended || _halted(run)) return;
     if (how == _Fallback.failed) {
@@ -3452,6 +3501,15 @@ class ConnectFlow extends ChangeNotifier {
   /// 699 of 6,732 tunnels that went on to carry traffic first carried it
   /// more than 6 seconds after they came up, and the core moves between
   /// the doors it holds by itself in that time.
+  ///
+  /// When [failed] is an IPv4 REALITY door ([_reality4]), the rows go in
+  /// [weakOrder] instead: the checklist's order with IPv4 REALITY doors
+  /// after the others ([_reality4Last]). The rows found open still come
+  /// before the rows not checked yet. In Iran, from the afternoon to early
+  /// morning, 19.3% of IPv4 REALITY and gRPC dials after a passed check
+  /// came up and carried nothing, against 4.1% for IPv6 doors and 10.8%
+  /// for Cloudflare doors, and after one another IPv4 door connected 48%
+  /// of the time (clients #591).
   Future<Server?> _anotherOwnDoor(
     PathFinding finding,
     Server failed,
@@ -3462,10 +3520,11 @@ class ConnectFlow extends ChangeNotifier {
     Future<bool> control,
     ConnectTrace? trace,
     DoorCheckSettings doorChecks,
+    List<Server> Function() weakOrder,
   ) async {
     bool tried(PathCheck c) =>
         c.path.pathKey == failed.pathKey || c.path.pathKey == leftOn?.pathKey;
-    final rows = [
+    var rows = [
       for (final c in finding.checks)
         if (!c.path.isCommunity &&
             !tried(c) &&
@@ -3476,6 +3535,11 @@ class ConnectFlow extends ChangeNotifier {
           c,
     ];
     if (rows.isEmpty) return null;
+    if (_reality4(failed)) {
+      final (reordered, changed) = _inWeakOrder(rows, weakOrder());
+      rows = reordered;
+      if (changed) trace?.reality4Reordered();
+    }
     if (rows.first.state == PathCheckState.open) return rows.first.path;
     final pending = [
       for (final c in rows)
@@ -3498,6 +3562,45 @@ class ConnectFlow extends ChangeNotifier {
     // checked here, in the checklist's order.
     final already = rows.where((c) => c.state == PathCheckState.open);
     return already.firstOrNull?.path ?? found.open;
+  }
+
+  /// [rows], the rows [_anotherOwnDoor] may take, as it takes them after
+  /// an IPv4 REALITY door's tunnel carried nothing: the open rows first,
+  /// then the rows not checked yet, each in [weakOrder]. A row [weakOrder]
+  /// does not hold keeps its place after the ones it does. Every row
+  /// stays. Also whether that changes which row is taken first, or the
+  /// order the rows not checked yet are checked in.
+  static (List<PathCheck>, bool) _inWeakOrder(
+    List<PathCheck> rows,
+    List<Server> weakOrder,
+  ) {
+    final rank = {for (final (i, d) in weakOrder.indexed) d.pathKey: i};
+    List<PathCheck> sorted(List<PathCheck> part) {
+      final indexed = part.indexed.toList()
+        ..sort((a, b) {
+          final ra = rank[a.$2.path.pathKey] ?? weakOrder.length;
+          final rb = rank[b.$2.path.pathKey] ?? weakOrder.length;
+          return ra != rb ? ra.compareTo(rb) : a.$1.compareTo(b.$1);
+        });
+      return [for (final (_, c) in indexed) c];
+    }
+
+    final open = [
+      for (final c in rows)
+        if (c.state == PathCheckState.open) c,
+    ];
+    final pending = [
+      for (final c in rows)
+        if (c.state != PathCheckState.open) c,
+    ];
+    final openSorted = sorted(open);
+    final pendingSorted = sorted(pending);
+    // The row taken first, when one is open, or else the order of the
+    // checks.
+    final changed = open.isNotEmpty
+        ? openSorted.first != open.first
+        : !listEquals(pendingSorted, pending);
+    return ([...openSorted, ...pendingSorted], changed);
   }
 
   /// Check again, one at a time and in the checklist's order, the rows of
@@ -4291,6 +4394,95 @@ class ConnectFlow extends ChangeNotifier {
     ];
   }
 
+  /// Whether [door] is one of this device's own IPv4 REALITY doors: the
+  /// kinds "a" and "b" of ConnectTrace.kindOf, with REALITY security, such
+  /// as xhttp-reality and grpc-reality-b.
+  static bool _reality4(Server door) {
+    final kind = ConnectTrace.kindOf(door);
+    return (kind == 'a' || kind == 'b') &&
+        VlessLink.security(door.connectionUri) == 'reality';
+  }
+
+  /// [ordered], as [_ordered] gives it, for a network where an IPv4
+  /// REALITY door's tunnel came up and carried nothing lately
+  /// (PathMemory.reality4Weak): IPv4 REALITY doors ([_reality4]) after the
+  /// other doors, among the picked server's doors and among the rest.
+  /// Every door stays: for many phones in Iran IPv4 REALITY is the only
+  /// kind of our doors they reach, and 73% of the taps with such a failure
+  /// had no IPv6 door (clients #591).
+  ///
+  /// IPv6 doors go after the others too when the phone has no IPv6 on
+  /// this network ([ipv6] false, see Ipv6Reach): their checks fail there,
+  /// and would only come before the doors that can carry.
+  ///
+  /// When a Cloudflare door also failed the throughput sample here
+  /// ([cdnWeak], PathMemory.cdnWeak), both kinds are weak on this network.
+  /// Then only the IPv6 doors go first, and the rest keep the backend's
+  /// order.
+  static List<Server> _reality4Last(
+    List<Server> ordered,
+    Server? preferred, {
+    required bool ipv6,
+    required bool cdnWeak,
+  }) {
+    bool ahead(Server d) => cdnWeak
+        ? ipv6 && StandbyDoors.dialsIpv6(d)
+        : !_reality4(d) && (ipv6 || !StandbyDoors.dialsIpv6(d));
+    List<Server> inOrder(Iterable<Server> doors) => [
+      ...doors.where(ahead),
+      ...doors.where((d) => !ahead(d)),
+    ];
+    if (preferred == null) return inOrder(ordered);
+    return [
+      ...inOrder(ordered.where((p) => _sameServer(p, preferred))),
+      ...inOrder(ordered.where((p) => !_sameServer(p, preferred))),
+    ];
+  }
+
+  /// [weak], the checklist's order with IPv4 REALITY doors after the others
+  /// ([_reality4Last]), with no door moved into or out of the time the
+  /// search surely has: the doors of [usual] up to its [reach]th door that
+  /// is checked (not in [skip]) come first, then the rest, each part in
+  /// [weak]'s order. [reach] is how many checks the search starts in that
+  /// time when none of them answers (PathFinder.checksWithin). So the mark
+  /// changes the order of those checks, but not which doors they reach
+  /// before the shared links: the backend's order and its
+  /// FallbackSettings.after still decide that.
+  ///
+  /// Found 2026-12-23 in review, in a test at a faster clock: 6 servers,
+  /// each with three IPv4 REALITY doors, a Cloudflare door and an IPv6
+  /// door, on a network where only the IPv4 REALITY doors answered. With
+  /// those doors after every other door, the 8 checks that start in the
+  /// backend's 8 seconds before the shared links, 4 at once, all went to
+  /// the other 12 doors and got no answer. The tap ended on a community
+  /// link, no IPv4 REALITY dial ended the mark, and every tap there did the
+  /// same for 4 hours. Without the mark, the first door checked was the
+  /// first server's xhttp-reality door, which carried the tunnel.
+  static List<Server> _withinReach(
+    List<Server> usual,
+    List<Server> weak, {
+    required int reach,
+    required Set<String> skip,
+  }) {
+    final reached = <String>{};
+    var checks = 0;
+    for (final d in usual) {
+      if (checks >= reach) break;
+      reached.add(d.pathKey);
+      if (!skip.contains(d.pathKey)) checks += 1;
+    }
+    return [
+      ...weak.where((d) => reached.contains(d.pathKey)),
+      ...weak.where((d) => !reached.contains(d.pathKey)),
+    ];
+  }
+
+  /// Whether [a] and [b] hold the same doors in the same order.
+  static bool _sameOrder(List<Server> a, List<Server> b) => listEquals(
+    [for (final d in a) d.pathKey],
+    [for (final d in b) d.pathKey],
+  );
+
   /// Tells [_onSwitchedServer] that the tunnel is on [door], when [door]
   /// belongs to another server than the selection names now ([_selection],
   /// or [preferred] without it). Nothing without either: there is no
@@ -4383,6 +4575,16 @@ class ConnectFlow extends ChangeNotifier {
     await _memory.markFailed(network, key);
   }
 
+  /// Writes down that the tunnel through [door] came up and carried
+  /// nothing on [network], on a phone that was online, when [door] is an
+  /// IPv4 REALITY door ([_reality4]). The checklist there then checks
+  /// those doors after the others for a few hours
+  /// (PathMemory.reality4Weak).
+  Future<void> _markReality4Weak(String network, Server door) async {
+    if (!_reality4(door)) return;
+    await _memory.markReality4Weak(network);
+  }
+
   /// Records what a verified tunnel taught, and returns the door it is on.
   ///
   /// That is [dialled], unless the core held standby doors and left it.
@@ -4398,6 +4600,8 @@ class ConnectFlow extends ChangeNotifier {
     if (used.pathKey == dialled.pathKey) {
       _dropHeld();
       await _memory.remember(network, used.pathKey, holding: _held);
+      // An IPv4 REALITY door carries here again.
+      if (_reality4(used)) await _memory.markReality4Carried(network);
     } else {
       if (_leftForFailure) await _memory.markFailed(network, dialled.pathKey);
       if (!_stale(run)) _holdUntilCarried(network, used);

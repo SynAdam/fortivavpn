@@ -363,6 +363,30 @@ class PathFinder extends ChangeNotifier {
   /// time the own doors get before the shared links.
   static const defaultOfflineBudget = Duration(seconds: 8);
 
+  /// How many checks a search starts within [time] when none of them
+  /// answers, so each one runs until [probeTimeout]: [parallel] at once,
+  /// the first ones [stagger] apart, and the next one as soon as one ends
+  /// ([_inOrder]). A check that ends sooner only lets the next one start
+  /// sooner, so a search with that much time checks at least this many
+  /// doors, the doors skipped for the day not counted. Only a check that
+  /// starts before [time] is over counts.
+  int checksWithin(
+    Duration time, {
+    required int parallel,
+    required Duration stagger,
+  }) {
+    final each = probeTimeout.inMicroseconds < 1
+        ? 1
+        : probeTimeout.inMicroseconds;
+    var checks = 0;
+    for (var i = 0; i < parallel; i++) {
+      final left = time.inMicroseconds - (stagger * i).inMicroseconds;
+      if (left <= 0) break;
+      checks += (left + each - 1) ~/ each;
+    }
+    return checks;
+  }
+
   List<PathCheck> _checks = const [];
   bool _cancelled = false;
 

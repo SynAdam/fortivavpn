@@ -1608,6 +1608,43 @@ void main() {
     });
   });
 
+  test('checksWithin says how many checks a search starts in that time when '
+      'no door answers', () {
+    final doors = [for (var i = 0; i < 30; i++) door('d$i', 'tcp-reality')];
+    // How many checks the search started, on the test's clock.
+    int started(Duration time, int parallel, Duration stagger) {
+      var probed = 0;
+      fakeAsync((clock) {
+        final t0 = DateTime(2026, 12, 23);
+        final finder = PathFinder(
+          probe: (p) {
+            probed += 1;
+            return Completer<int>().future;
+          },
+          internet: () async => true,
+          now: () => t0.add(clock.elapsed),
+        );
+        finder.find(doors, budget: time, parallel: parallel, stagger: stagger);
+        clock.elapse(const Duration(minutes: 1));
+        expect(
+          finder.checksWithin(time, parallel: parallel, stagger: stagger),
+          probed,
+        );
+      });
+      return probed;
+    }
+
+    const second = Duration(seconds: 1);
+    // DoorCheckSettings.standard and the backend's 8 seconds, just under.
+    expect(started(const Duration(milliseconds: 7900), 4, second), 8);
+    // The time ends before the fourth check's step.
+    expect(started(const Duration(milliseconds: 2500), 4, second), 3);
+    // One at a time.
+    expect(started(const Duration(milliseconds: 8500), 1, Duration.zero), 3);
+    // All at once.
+    expect(started(const Duration(seconds: 5), 3, Duration.zero), 6);
+  });
+
   test('listeners hear every row change', () async {
     final finder = PathFinder(
       probe: (p) async => p == hel2 ? 50 : -1,
