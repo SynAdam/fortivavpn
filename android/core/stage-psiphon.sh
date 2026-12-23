@@ -23,8 +23,8 @@ cd "$(dirname "$0")"
 # The version psiphon-tunnel-core requires. Bumping Psiphon can change it:
 # update both values, then check that the patch still applies (README.md,
 # "Psiphon").
-readonly QUIC_VERSION="v0.0.0-20250527153145-79fe45fb83b1"
-readonly QUIC_SUM="h1:zD7JvZCV8gjvtI0AZmE81Ffc/v7A+qwU1/YfUmN/Flk="
+readonly QUIC_VERSION="v0.0.0-20261103172121-ba3c8406711b"
+readonly QUIC_SUM="h1:ZQ0hWe+lJTCCP6HwsO9jvi8F6fcYXU4W66vU8TSevDY="
 readonly PATCH_DIR="patches/psiphon-quic-go"
 readonly DEST=".src/psiphon-quic-go"
 readonly STAMP="$DEST/.fortiva-stamp"

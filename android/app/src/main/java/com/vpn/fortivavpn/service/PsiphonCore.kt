@@ -282,8 +282,8 @@ object PsiphonCore {
      * PsiphonNotices.
      *
      * These are the methods of psi.PsiphonProvider at the pinned release
-     * (android/core/checksums.txt). Psiphon's master adds onAccessToken, so
-     * a change of the pin to a later commit adds that override here too.
+     * (android/core/checksums.txt). A new pin can add one, which then needs
+     * an override here too (android/core/README.md, "Bumping Psiphon").
      */
     private class Host(context: Context, private val id: Int, private val port: Int) : PsiphonProvider {
         private val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -318,6 +318,12 @@ object PsiphonCore {
 
         /** Never called: the library is started with useDeviceBinder false. */
         override fun bindToDevice(fileDescriptor: Long): String = ""
+
+        /**
+         * Called only when the config sets EnableDSLAccessTokenRegistration.
+         * The app has no use for the token: it is not kept, sent or logged.
+         */
+        override fun onAccessToken(token: String) {}
 
         override fun getDNSServersAsString(): String = try {
             val network = connectivity.activeNetwork

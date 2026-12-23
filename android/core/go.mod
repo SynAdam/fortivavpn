@@ -10,9 +10,9 @@
 // IS that tag: commit c634d1baea97 == v26.8.20.
 //
 // Psiphon (github.com/Psiphon-Labs/psiphon-tunnel-core, GPL-3.0) is pinned the
-// same way. Its release tags (`v2.0.41`) are not valid versions for a module
+// same way. Its release tags (`v2.0.44`) are not valid versions for a module
 // path without `/v2`, so the pseudo-version below names the tag's commit:
-// 96f782c6f662 == v2.0.41. tools.go keeps its MobileLibrary/psi package, which
+// 97c7eb11de4e == v2.0.44. tools.go keeps its MobileLibrary/psi package, which
 // build.sh binds, in the module graph. Psiphon's go.mod says `go 1.26.0`, so
 // this module has to say at least that.
 //
@@ -32,9 +32,9 @@ toolchain go1.26.12
 
 require (
 	github.com/2dust/AndroidLibXrayLite v0.0.0-20260820071603-c634d1baea97
-	github.com/Psiphon-Labs/psiphon-tls v0.0.0-20260612202619-4944f00a8304
-	github.com/Psiphon-Labs/psiphon-tunnel-core v1.0.11-0.20260821154217-96f782c6f662
-	github.com/Psiphon-Labs/quic-go v0.0.0-20250527153145-79fe45fb83b1
+	github.com/Psiphon-Labs/psiphon-tls v0.0.0-20261019151451-3e697502354d
+	github.com/Psiphon-Labs/psiphon-tunnel-core v1.0.11-0.20261126215730-97c7eb11de4e
+	github.com/Psiphon-Labs/quic-go v0.0.0-20261103172121-ba3c8406711b
 	github.com/xtls/xray-core v1.260327.1-0.20260728075948-5ca6f4b7d4dc
 	golang.org/x/mobile v0.0.0-20260709172247-6129f5bee9d5
 )
@@ -45,12 +45,12 @@ require (
 	filippo.io/keygen v0.0.0-20230306160926-5201437acf8e // indirect
 	github.com/AndreasBriese/bbloom v0.0.0-20190825152654-46b345b51c96 // indirect
 	github.com/Jigsaw-Code/outline-sdk v0.0.16 // indirect
-	github.com/Psiphon-Labs/bolt v0.0.0-20260624144735-04fba30caf38 // indirect
+	github.com/Psiphon-Labs/bolt v0.0.0-20261020160549-5e39149d57c2 // indirect
 	github.com/Psiphon-Labs/consistent v0.0.0-20240322131436-20aaa4e05737 // indirect
 	github.com/Psiphon-Labs/covert-dtls v0.0.0-20260423180104-2d3b15cbc8be // indirect
 	github.com/Psiphon-Labs/goptlib v0.0.0-20200406165125-c0e32a7a3464 // indirect
-	github.com/Psiphon-Labs/pion-ice/v4 v4.0.0-20260423180031-37d6e92d021f // indirect
-	github.com/Psiphon-Labs/pion-webrtc/v4 v4.0.0-20260423180049-7ff453f9681a // indirect
+	github.com/Psiphon-Labs/pion-ice/v4 v4.0.0-20261026204224-ea8b9a9ff059 // indirect
+	github.com/Psiphon-Labs/pion-webrtc/v4 v4.0.0-20261026144143-b3b8f4477c88 // indirect
 	github.com/Psiphon-Labs/utls v1.1.1-0.20260729134728-7a1fc711853d // indirect
 	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/apernet/quic-go v0.59.1-0.20260425001925-6c6cc9bcb716 // indirect
@@ -80,7 +80,7 @@ require (
 	github.com/huin/goupnp v1.3.0 // indirect
 	github.com/juju/ratelimit v1.0.2 // indirect
 	github.com/kamstrup/intmap v0.5.2 // indirect
-	github.com/klauspost/compress v1.20.2 // indirect
+	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
 	github.com/libp2p/go-reuseport v0.4.0 // indirect
 	github.com/marusama/semaphore v0.0.0-20171214154724-565ffd8e868a // indirect

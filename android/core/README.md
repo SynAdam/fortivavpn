@@ -8,7 +8,7 @@ consumes only the `.aar` this produces.
 |---|---|
 | Core | [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0), with the patches in `patches/` |
 | Java binding | [2dust/AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) (LGPL-3.0), plus our own `fortivacore/` |
-| Last resort | [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) (GPL-3.0) v2.0.41, its `MobileLibrary/psi` package, in the same `libgojni.so`. See [Psiphon](#psiphon). |
+| Last resort | [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) (GPL-3.0) v2.0.44, its `MobileLibrary/psi` package, in the same `libgojni.so`. See [Psiphon](#psiphon). |
 | Pinned versions | `go.mod` (exact), `go.sum` (checksums), `stage-xray.sh` (Xray-core version and checksum), `stage-psiphon.sh` (Psiphon's quic-go fork version and checksum) |
 | Toolchain | `Dockerfile` (Go, NDK, JDK, Android platform and base image, each by version and checksum); `build-in-linux.sh` builds in it |
 | Last built | `checksums.txt` |
@@ -344,9 +344,9 @@ interfaces itself, so the app needs no new permission.
 
 ### The pin
 
-- Release **v2.0.41**, commit `96f782c6f662cb0a884029d70e1375ab3c1dece2`,
-  published on 2026-09-01. It was the latest release when it was pinned.
-- `go.mod` holds it as `v1.0.11-0.20260821154217-96f782c6f662`. Psiphon's
+- Release **v2.0.44**, commit `97c7eb11de4e7f5ebb3cfe7ee4c823764ca6aa21`,
+  published on 2026-12-03. It was the latest release when it was pinned.
+- `go.mod` holds it as `v1.0.11-0.20261126215730-97c7eb11de4e`. Psiphon's
   `v2.x` tags are not valid versions for a module path without `/v2`, so Go
   can only address the release by its commit.
 - Pin releases only, never `master`. The Java API changes between releases
@@ -356,7 +356,7 @@ interfaces itself, so the app needs no new permission.
 
 ### What it takes to build next to Xray-core
 
-Two changes. Both were checked again at v2.0.41: without either one the
+Two changes. Both were checked again at v2.0.44: without either one the
 bind fails to compile.
 
 1. **`github.com/tailscale/netlink` is bumped** from the commit Psiphon pins,
@@ -387,17 +387,19 @@ go test -race ./psiphonquic/
 
 Other things to know:
 
-- Psiphon's `go.mod` has two `replace` lines (obfs4 and `pion/dtls/v2`). Go
-  ignores `replace` lines in a dependency, and both matter only with the
-  build tag `PSIPHON_ENABLE_REFRACTION_NETWORKING`. We do not set it, so the
+- Psiphon's `go.mod` has one `replace` line, for `pion/dtls/v2` (v2.0.44
+  dropped the one for obfs4). Go ignores `replace` lines in a dependency,
+  and this one matters only with the build tag
+  `PSIPHON_ENABLE_REFRACTION_NETWORKING`. We do not set it, so the
   core has no refraction networking (Conjure). Psiphon's own builds do.
   Building with the tag needs Psiphon's `replace/dtls`, which is not in the
   module download.
-- 19 of Psiphon's dependencies are built at a newer version than Psiphon
-  pins: andybalholm/brotli, klauspost/compress, klauspost/cpuid, miekg/dns,
-  pires/go-proxyproto, quic-go/qpack (patched), refraction-networking/utls,
-  syndtr/gocapability, tailscale/netlink, vishvananda/netlink and netns,
-  x/crypto, x/exp, x/net, x/sync, x/sys, x/text, wireguard and protobuf. For
+- 17 of Psiphon's dependencies are built at a newer version than Psiphon
+  pins: klauspost/cpuid, miekg/dns, pires/go-proxyproto, quic-go/qpack
+  (patched), refraction-networking/utls, syndtr/gocapability,
+  tailscale/netlink, vishvananda/netlink and netns, x/crypto, x/exp, x/net,
+  x/sync, x/sys, x/text, wireguard and protobuf. pion/dtls/v3 is newer too,
+  see the next point. For
   most of them, Xray-core needs the newer version. x/crypto, x/net, x/sync,
   x/sys and x/text are newer for the reason in the next point. syndtr/gocapability is different: gomobile builds in a
   module of its own that requires every module of ours directly, so a
@@ -418,7 +420,7 @@ Other things to know:
   with them. An AndroidLibXrayLite bump keeps these versions unless it
   requires newer ones.
 - `build.sh` sets `psiphon/common/buildinfo.buildRev` to the first 10 hex
-  digits of the commit (`96f782c6f6`), as Psiphon's own `make.bash` does with
+  digits of the commit (`97c7eb11de`), as Psiphon's own `make.bash` does with
   `git rev-parse --short=10`. Psiphon sends it to its servers as
   `client_build_rev`. `buildDate` stays empty, because a date would make
   every build different.
@@ -469,19 +471,20 @@ Other things to know:
 6. Compare the Java API with the one the app binds (below):
    `javap -classpath classes.jar psi.Psi psi.PsiphonProvider` on the old and
    new `.aar`. A change there still builds here and breaks the Kotlin layer.
-   For example, Psiphon's `master` after v2.0.41 adds `onAccessToken` to
-   `PsiphonProvider`. Also look for Go runtime settings that Psiphon changes
-   for the whole process, and extend `fortivacore/runtime.go` for any new one:
+   For example, v2.0.42 added `onAccessToken` to `PsiphonProvider`, which
+   `PsiphonCore.kt` then had to implement. Also look for Go runtime settings
+   that Psiphon changes for the whole process, and extend
+   `fortivacore/runtime.go` for any new one:
 
    ```bash
    cd "$(go list -m -f '{{.Dir}}' github.com/Psiphon-Labs/psiphon-tunnel-core)"
    grep -rn 'debug\.Set\|GOMAXPROCS(' psiphon MobileLibrary/psi --include='*.go' | grep -v _test.go
    ```
 
-   At v2.0.41 this finds `SetGCPercent` and `GOMAXPROCS`, which
+   At v2.0.44 this finds `SetGCPercent` and `GOMAXPROCS`, which
    `restoreRuntime()` undoes, and `SetPanicOnFault`, `SetTraceback` and
    `SetCrashOutput`, which Psiphon resets itself or which only run in calls
-   the app does not make.
+   the app does not make. The same as at v2.0.41.
 7. Test the fallback end to end against our own `psiphond` in Docker. Do not
    connect to Psiphon's network until Psiphon has given us partner IDs.
 8. Commit `go.mod`, `go.sum`, `stage-psiphon.sh`, the patch,
@@ -524,7 +527,7 @@ From `fortivacore/`, our own package bound next to AndroidLibXrayLite:
   ends a Psiphon session, after `Psi.stop()` returns, and also after a
   `Psi.start` that threw.
 
-From `psi/`, Psiphon's package (see [Psiphon](#psiphon)), at v2.0.41:
+From `psi/`, Psiphon's package (see [Psiphon](#psiphon)), at v2.0.44:
 
 - `Psi.start(config, embeddedServerEntryList, embeddedServerEntryListFilename,
   provider, useDeviceBinder, useIPv6Synthesizer, useHasIPv6RouteGetter)`:
@@ -539,7 +542,9 @@ From `psi/`, Psiphon's package (see [Psiphon](#psiphon)), at v2.0.41:
   - Before it reads the config, it sets the GC percent to 5 for the whole
     process (`psiphon.DoGarbageCollection`, `psiphon/utils.go`). Psiphon sets
     it again while it runs. Go's default is 100. So during a Psiphon session,
-    Xray-core runs with far more garbage collection.
+    Xray-core runs with far more garbage collection. Since v2.0.43 the config
+    key `DisableForcedGarbageCollection` stops the calls made after the
+    config is read, but not the one before it. The app does not set it.
   - If the config has `"LimitCPUThreads": true`, Psiphon sets GOMAXPROCS to 1
     for the whole process (`psiphon/controller.go`, `Controller.Run`). The app
     must therefore always set `LimitCPUThreads` to `false` itself, as it does
@@ -564,9 +569,12 @@ From `psi/`, Psiphon's package (see [Psiphon](#psiphon)), at v2.0.41:
   - `bindToDevice(long): String`, `iPv6Synthesize(String): String` and
     `hasIPv6Route(): long` must exist, but Psiphon calls each one only when
     its `use...` flag in `start` is true.
+  - `onAccessToken(String)`, new in v2.0.42: a token for Psiphon's own
+    server list service. Psiphon calls it only when the config sets
+    `EnableDSLAccessTokenRegistration`. The app does nothing with it.
 
 `PsiphonProvider` extends `PsiphonProviderNetwork` and
-`PsiphonProviderNoticeHandler`. At v2.0.41 it has no `onAccessToken`.
+`PsiphonProviderNoticeHandler`.
 
 `startLoop` is called with `tunFd = 0`, meaning the core does **not** open its
 own TUN device: routing stays with `tun2socks` over the SOCKS inbound that

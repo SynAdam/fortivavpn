@@ -169,7 +169,7 @@ package ourselves; we do not ship Psiphon's prebuilt `ca.psiphon.aar` or its
 `PsiphonTunnel.java`.
 
 - Upstream: https://github.com/Psiphon-Labs/psiphon-tunnel-core
-- Version: v2.0.41, commit `96f782c6f662cb0a884029d70e1375ab3c1dece2`,
+- Version: v2.0.44, commit `97c7eb11de4e7f5ebb3cfe7ee4c823764ca6aa21`,
   pinned in `android/core/go.mod`
 - Copyright: Psiphon Inc.
 - Licence: GNU General Public License v3.0, or (at your option) any later

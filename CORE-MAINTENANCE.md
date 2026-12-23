@@ -78,15 +78,15 @@ and the same `libgojni.so` as Xray-core. The mechanics are in
 |---|---|
 | Upstream | [Psiphon-Labs/psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core), GPL-3.0 |
 | What we bind | its `MobileLibrary/psi` package |
-| Pinned | release v2.0.41, commit `96f782c6f662` |
+| Pinned | release v2.0.44, commit `97c7eb11de4e` |
 | Pinned in | `android/core/go.mod` + `go.sum`; `android/core/stage-psiphon.sh` for its quic-go fork |
 | Patches | `android/core/patches/psiphon-quic-go/` (its quic-go fork moved to the qpack version Xray-core needs) |
 
 Update policy for Psiphon:
 
 - **Pin releases, never `master`.** Psiphon's `master` changes the Java API
-  between releases. For example, `master` after v2.0.41 adds a method to the
-  interface the app implements.
+  between releases. For example, v2.0.42 added a method to the interface the
+  app implements, which `master` had a month before.
 - **Watch, then triage.** `.github/workflows/core-upstream-watch.yml` opens an
   issue when Psiphon publishes a release whose commit is not the one we pin.
   Read the release notes and decide. Do not auto-merge.

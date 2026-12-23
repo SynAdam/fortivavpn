@@ -12,9 +12,9 @@ encoder API is the same in both versions. Inside psiphon-tunnel-core this
 code runs only for meek over QUIC (psiphon/common/quic/quic.go, the
 http3.RoundTripper that psiphon/meekConn.go uses).
 
-Base:    github.com/Psiphon-Labs/quic-go v0.0.0-20250527153145-79fe45fb83b1
-         (commit 79fe45fb83b1), the version psiphon-tunnel-core v2.0.41
-         (commit 96f782c6f662) requires.
+Base:    github.com/Psiphon-Labs/quic-go v0.0.0-20261103172121-ba3c8406711b
+         (commit ba3c8406711b), the version psiphon-tunnel-core v2.0.44
+         (commit 97c7eb11de4e) requires.
 Source:  written for Fortiva.
 Licence: MIT, the same as quic-go and Psiphon's fork of it.
 
