@@ -23,14 +23,42 @@
 #     writer does (ios/core/patches/xray-metrics-no-pprof.patch).
 #
 #   bash ios/scan_build.sh build/ios/iphoneos/Runner.app
+#   bash ios/scan_build.sh --debug build/ios/iphonesimulator/Runner.app
+#
+# A debug build runs its Dart code in the JIT, so it carries the whole Dart
+# program in App.framework/flutter_assets/kernel_blob.bin: the file paths of
+# the machine that built it, and the lists that Platform.isIOS leaves out of
+# a release build (ios/README.md, "No address of a site in Iran"). A debug
+# build is also built in the checkout, wherever that is, so its debug
+# binaries name that folder; ios/build.sh moves only a release build to
+# /Users/Shared. A debug build never goes to the App Store. With --debug, the
+# checks for text leave out the files named kernel_blob.bin, the check for a
+# home folder path is skipped, and the scan says both; every other check
+# reads the whole app as usual. --debug takes a .app only, because an archive
+# and an IPA are App Store builds. Without --debug, a kernel_blob.bin is
+# refused: a release build compiles the Dart code ahead of time and has none.
 #
 # Exits 1 when anything is found, 2 on wrong use or a missing name list.
 #
 set -euo pipefail
 
-[[ $# -eq 1 && -e "$1" ]] || { echo "usage: scan_build.sh APP|XCARCHIVE|IPA" >&2; exit 2; }
+debug=0
+if [[ ${1:-} == --debug ]]; then
+  debug=1
+  shift
+fi
+[[ $# -eq 1 && -e "$1" ]] || { echo "usage: scan_build.sh [--debug] APP|XCARCHIVE|IPA" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
-target="$1"
+target="${1%/}"
+if [[ $debug == 1 && ( "$target" != *.app || ! -d "$target" ) ]]; then
+  echo "scan_build.sh: --debug takes a debug build's .app; an archive and an IPA are App Store builds" >&2
+  exit 2
+fi
+# The files the checks for text leave out: with --debug, the Dart kernel.
+skip=()
+if [[ $debug == 1 ]]; then
+  skip=(--exclude=kernel_blob.bin)
+fi
 
 if [[ "$target" == *.ipa ]]; then
   unpacked=$(mktemp -d)
@@ -43,7 +71,7 @@ found=0
 check() {
   local what=$1; shift
   local hits
-  hits=$(grep -r -a -l "$@" "$target" 2>/dev/null || true)
+  hits=$(grep -r -a -l ${skip[@]+"${skip[@]}"} "$@" "$target" 2>/dev/null || true)
   if [[ -n "$hits" ]]; then
     printf '  found %s in:\n%s\n' "$what" "$(sed 's/^/    /' <<<"$hits")"
     found=1
@@ -53,6 +81,23 @@ check() {
 }
 
 echo "scan_build.sh: $(basename "$1")"
+# The Dart kernel of a debug build.
+kernels=""
+while IFS= read -r -d '' f; do
+  kernels+="    ${f#"$target"/}"$'\n'
+done < <(find "$target" -type f -name kernel_blob.bin -print0)
+if [[ $debug == 1 ]]; then
+  if [[ -n "$kernels" ]]; then
+    printf '  left out of the checks for text, as --debug asks: the Dart kernel of this debug build\n%s' "$kernels"
+  else
+    printf '  no Dart kernel (kernel_blob.bin) to leave out\n'
+  fi
+elif [[ -n "$kernels" ]]; then
+  printf '  found the Dart kernel of a debug build, which a release build does not have:\n%s' "$kernels"
+  found=1
+else
+  printf '  no Dart kernel of a debug build (kernel_blob.bin)\n'
+fi
 names_file="$here/../tool/ios_scan_names.txt"
 if [[ -f "$names_file" ]]; then
   names=$(grep -v -e '^#' -e '^[[:space:]]*$' "$names_file" || true)
@@ -87,11 +132,11 @@ in_iran=(
 )
 # Read as bytes (LC_ALL=C): every pattern here is ASCII, and a binary is no
 # text in any encoding.
-sites=$(LC_ALL=C grep -r -a -o -h -E "${not_routing[@]}" "${in_iran[@]}" "$target" 2>/dev/null \
+sites=$(LC_ALL=C grep -r -a -o -h -E ${skip[@]+"${skip[@]}"} "${not_routing[@]}" "${in_iran[@]}" "$target" 2>/dev/null \
   | LC_ALL=C sed -E 's/[^A-Za-z0-9.-]$//' | sort | uniq -c || true)
 if [[ -n "$sites" ]]; then
   printf '  found an address under a top-level domain of Iran:\n%s\n' "$(sed 's/^/    /' <<<"$sites")"
-  printf '  in:\n%s\n' "$(LC_ALL=C grep -r -a -l -E "${not_routing[@]}" "${in_iran[@]}" "$target" 2>/dev/null | sed 's/^/    /')"
+  printf '  in:\n%s\n' "$(LC_ALL=C grep -r -a -l -E ${skip[@]+"${skip[@]}"} "${not_routing[@]}" "${in_iran[@]}" "$target" 2>/dev/null | sed 's/^/    /')"
   found=1
 else
   printf '  no address under a top-level domain of Iran\n'
@@ -103,9 +148,15 @@ LC_ALL=C check "name of a site, an app or an operator in Iran" -F "${not_routing
   -e 'Irancell' -e 'irancell' -e 'Hamrah Aval' -e 'hamrah aval' -e 'hamrahe av' \
   -e 'Rightel' -e 'ir rightel' -e 'mcinet'
 # A home folder: /Users/<name>/ or /home/<name>/. /Users/Shared is no one's.
-homes=$(grep -r -a -o -h -E '/Users/[A-Za-z0-9._-]+/|/home/[a-z][A-Za-z0-9._-]*/' "$target" 2>/dev/null \
-  | grep -v '^/Users/Shared/$' | sort | uniq -c || true)
-if [[ -n "$homes" ]]; then
+# A debug build is built in the checkout, so its binaries name that folder.
+homes=""
+if [[ $debug == 0 ]]; then
+  homes=$(grep -r -a -o -h -E '/Users/[A-Za-z0-9._-]+/|/home/[a-z][A-Za-z0-9._-]*/' "$target" 2>/dev/null \
+    | grep -v '^/Users/Shared/$' | sort | uniq -c || true)
+fi
+if [[ $debug == 1 ]]; then
+  printf '  home folder paths not checked, as --debug asks: a debug build is built in the checkout\n'
+elif [[ -n "$homes" ]]; then
   printf '  found a home folder path:\n%s\n' "$(sed 's/^/    /' <<<"$homes")"
   found=1
 else

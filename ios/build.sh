@@ -25,7 +25,9 @@
 # debug map of every binary names (OBJROOT, through Flutter's
 # FLUTTER_XCODE_ build settings).
 #
-# After the build it runs ios/scan_build.sh on the app.
+# After the build it runs ios/scan_build.sh on the app, with --debug for a
+# debug build: the scan then leaves out the Dart kernel and does not look
+# for home folder paths, which a build in this checkout has.
 #
 # A release build is refused while the licence hold applies: until
 # LICENSING.md puts the windows/core packages FortivaCore is built from
@@ -105,6 +107,9 @@ example --no-codesign for a release build that is not signed, or
 A release, an archive and an IPA are built in a clean clone of this commit
 in /Users/Shared/fortiva-ios-<commit>, are refused while the licence hold
 applies (ios/core/licence_hold.sh), and are scanned with ios/scan_build.sh.
+A debug build is scanned with ios/scan_build.sh --debug, which leaves out
+its Dart kernel (kernel_blob.bin) and does not look for home folder paths:
+a debug build is built in this checkout and never goes to the App Store.
 The version and the build number come from pubspec.yaml, so --archive and
 --ipa take no other arguments. This script never uploads anything: the IPA
 is uploaded by hand, with Transporter.
@@ -113,6 +118,8 @@ EOF
 
 mode=build # build, archive or ipa
 release=1
+debug=0
+simulator=0
 codesign=1
 provisioning=0
 others=()
@@ -124,7 +131,9 @@ for arg in "$@"; do
       mode=${arg#--} ;;
     --allow-provisioning-updates) provisioning=1 ;;
     --no-codesign) codesign=0; others+=("$arg") ;;
-    --simulator|--debug|--profile) release=0; others+=("$arg") ;;
+    --debug) release=0; debug=1; others+=("$arg") ;;
+    --simulator) release=0; simulator=1; others+=("$arg") ;;
+    --profile) release=0; others+=("$arg") ;;
     *) others+=("$arg") ;;
   esac
 done
@@ -284,11 +293,19 @@ fi
 log "flutter build ios $*"
 flutter build ios "$@"
 
-if [[ $release == 1 ]]; then
-  app="$here/build/ios/iphoneos/Runner.app"
-else
+if [[ $simulator == 1 ]]; then
   app="$here/build/ios/iphonesimulator/Runner.app"
+else
+  app="$here/build/ios/iphoneos/Runner.app"
 fi
 [[ -d "$app" ]] || die "no app at $app"
-bash ios/scan_build.sh "$app"
+# A debug build carries its Dart kernel, which a release build does not,
+# is built in this checkout, and never goes to the App Store: the scan
+# leaves out the kernel and the home folder check (ios/scan_build.sh says
+# why).
+scan=()
+if [[ $debug == 1 ]]; then
+  scan=(--debug)
+fi
+bash ios/scan_build.sh ${scan[@]+"${scan[@]}"} "$app"
 log "built $app"

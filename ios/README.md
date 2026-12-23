@@ -60,7 +60,14 @@ intermediates in the clone's `build/ios/obj`. It then runs
 Psiphon, the GPL routing data), an address of a site in Iran ("No address
 of a site in Iran" below), a home folder path, and a binary that imports
 `mach_vm_region` or `proc_regionfilename`, which the iOS SDK does not
-declare.
+declare. After a debug build (`--debug`), it runs `ios/scan_build.sh
+--debug`. That scan leaves out the Dart kernel, `kernel_blob.bin`, and does
+not look for home folder paths; it runs every other check on the whole app.
+A debug build runs its Dart code in the JIT, so its kernel holds the whole
+Dart program with the lists a release build drops. It is built in the
+checkout, so its debug binaries name that folder. It never goes to the App
+Store. Without `--debug`, the scan refuses a `kernel_blob.bin`, because a
+release build has none.
 
 ### The Xcode of a release
 
