@@ -122,6 +122,32 @@ class DownloadCutOff implements Exception {
 /// How long a file's body may take, and how large it may be.
 typedef _File = ({Duration timeout, int maxBytes});
 
+/// Which calls on the phone's own network go on a connection of their own
+/// ([ApiClient.freshConnections]). Calls through the tunnel never do.
+@immutable
+class FreshConnections {
+  const FreshConnections({this.all = false, this.relays = const <String>{}});
+
+  /// None: one connection carries many calls on every route, as before.
+  static const none = FreshConnections();
+
+  /// Every call on the direct route and on every relay dialled from the
+  /// phone's own network.
+  static const every = FreshConnections(all: true);
+
+  /// Whether every call on the phone's own network does: its direct route
+  /// showed the cut on this network (SizeCut).
+  final bool all;
+
+  /// The relays, by [relayLabel], whose calls do although [all] is false:
+  /// each showed the cut on this network itself.
+  final Set<String> relays;
+
+  /// Whether a call through [relay], dialled from the phone's own network,
+  /// goes on a connection of its own.
+  bool forRelay(ApiRelay relay) => all || relays.contains(relayLabel(relay));
+}
+
 /// One try of one call on one route, as [ApiClient.onRouteAttempt] hears
 /// it.
 ///
@@ -212,7 +238,7 @@ class ApiClient {
     Future<void> Function(ApiRelay relay)? relayWorked,
     Future<void> Function(ApiRelay relay)? relayFailed,
     http.Client? directFresh,
-    Future<bool> Function()? freshConnections,
+    Future<FreshConnections> Function()? freshConnections,
   }) : _direct = direct,
        _newDirect = (() => directFresh ?? direct),
        _tunnelFor = tunnel ?? ((_) => direct),
@@ -297,17 +323,21 @@ class ApiClient {
   /// failed and another route carried the call.
   static const preferOthersFor = Duration(minutes: 10);
 
-  /// Whether each call on the phone's own network, the direct route and
-  /// the relays dialled from it, goes on a connection of its own, closed
-  /// after the answer. Set at startup (main.dart) to whether the size probe
-  /// found the cut on the network the phone is on ([SizeCut]); null, or an
-  /// answer of false, keeps one connection open for many calls, as before.
+  /// Which calls on the phone's own network, on the direct route and on
+  /// the relays dialled from it, go on a connection of their own, closed
+  /// after the answer. Set at startup (main.dart) to what the size probe
+  /// found on the network the phone is on (SizeCut.freshConnections): every
+  /// such call where the direct route showed the cut, otherwise the calls
+  /// through each relay that showed it itself. Null, or an answer of
+  /// [FreshConnections.none], keeps one connection open for many calls on
+  /// every route, as before.
   ///
   /// On a line that freezes a connection once a few kilobytes have crossed
-  /// it, a kept connection lets the small calls spend what the next larger
-  /// answer needed. Calls through the tunnel are left as they are: the
-  /// tunnel carries them abroad, past the line.
-  static Future<bool> Function()? freshConnections;
+  /// it, or cuts a kept connection to a relay after a few calls, a kept
+  /// connection makes the next call wait out its timeout. Calls through the
+  /// tunnel are left as they are: the tunnel carries them abroad, past the
+  /// line.
+  static Future<FreshConnections> Function()? freshConnections;
 
   /// How long one reading of [freshConnections] is used. A reading kept
   /// for longer could name the network the phone just left; read on every
@@ -334,10 +364,10 @@ class ApiClient {
   final http.Client Function() _newDirect;
   http.Client? _directFresh;
   final Map<ApiRelay, http.Client> _relayFreshClients = {};
-  final Future<bool> Function()? _freshConnections;
-  bool _fresh = false;
+  final Future<FreshConnections> Function()? _freshConnections;
+  FreshConnections _fresh = FreshConnections.none;
   DateTime? _freshReadAt;
-  Future<bool>? _freshRead;
+  Future<FreshConnections>? _freshRead;
   final http.Client Function(LocalSocks socks) _tunnelFor;
   final http.Client Function(ApiRelay relay) _relayFor;
 
@@ -750,14 +780,22 @@ class ApiClient {
 
   /// Whether a call on [route] goes on a connection of its own
   /// ([freshConnections]). Only the direct route and the relays dialled
-  /// from the phone's own network. Calls that start together share one
-  /// read, and none waits for it longer than [freshWait]: past that it
-  /// goes the way the last reading said, kept connections at first.
-  /// Never throws.
+  /// from the phone's own network: the direct route where its own readings
+  /// showed the cut, and a relay where the direct route's or that relay's
+  /// own did. Never throws.
   Future<bool> _freshFor(_Route route) async {
-    if (route.kind != _RouteKind.direct && route.kind != _RouteKind.relay) {
-      return false;
-    }
+    return switch (route.kind) {
+      _RouteKind.direct => (await _freshReading()).all,
+      _RouteKind.relay => (await _freshReading()).forRelay(route.relay!),
+      _ => false,
+    };
+  }
+
+  /// The reading of [freshConnections] for the network the phone is on.
+  /// Calls that start together share one read, and none waits for it
+  /// longer than [freshWait]: past that it goes the way the last reading
+  /// said, kept connections at first. Never throws.
+  Future<FreshConnections> _freshReading() async {
     final now = _now();
     final readAt = _freshReadAt;
     if (readAt != null && now.difference(readAt).abs() < freshCheckFor) {
@@ -776,10 +814,12 @@ class ApiClient {
     }
   }
 
-  Future<bool> _readFresh(DateTime at) async {
-    var fresh = false;
+  Future<FreshConnections> _readFresh(DateTime at) async {
+    var fresh = FreshConnections.none;
     try {
-      fresh = await (_freshConnections ?? freshConnections)?.call() ?? false;
+      fresh =
+          await (_freshConnections ?? freshConnections)?.call() ??
+          FreshConnections.none;
     } catch (e) {
       debugPrint('ApiClient: could not tell how to connect ($e)');
     }

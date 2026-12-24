@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_routes.dart';
+import 'package:fortiva_vpn/api/size_cut.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/services/report_queue.dart';
 import 'package:fortiva_vpn/services/network_keys.dart';
@@ -12,6 +13,9 @@ import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// The relay route of the runner's tests, as the rows name it.
+const _relay = 'relay:203.0.113.5';
 
 /// The size probe: which transfer sizes reach the backend from this
 /// network, on each route. A line can carry small calls and none of the
@@ -126,7 +130,7 @@ void main() {
 
     SizeProbeRunner runner({
       Future<String> Function()? networkKey,
-      Future<void> Function(String network, bool cut)? noteCut,
+      Future<void> Function(String network, String route, bool cut)? noteCut,
     }) => SizeProbeRunner(
       settings: () => settings,
       busy: () => busy,
@@ -255,7 +259,7 @@ void main() {
     // then gives each call a connection of its own on this network.
     test('a run whose direct route lost a transfer and carried another '
         'notes the network as cut', () async {
-      final noted = <(String, bool)>[];
+      final noted = <(String, String, bool)>[];
       answer = (request, route) {
         if (request.method == 'GET' &&
             request.url.queryParameters['n'] == '6000') {
@@ -263,34 +267,182 @@ void main() {
         }
         return honest(request, route);
       };
-      await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
-      // The relay route lost the same transfer, and is not noted: only
-      // the phone's own line says what its network does.
-      expect(noted, [('wifi', true)]);
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      // The relay route lost the same transfer, and is noted for itself.
+      expect(noted, [('wifi', 'direct', true), ('wifi', _relay, true)]);
     });
 
-    test(
-      'a run whose direct route carried everything clears the network',
-      () async {
-        final noted = <(String, bool)>[];
-        await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
-        expect(noted, [('wifi', false)]);
-      },
-    );
+    test('a run whose routes carried everything clears the network', () async {
+      final noted = <(String, String, bool)>[];
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      expect(noted, [('wifi', 'direct', false), ('wifi', _relay, false)]);
+    });
 
     test('a direct route that carried nothing is down, not cut', () async {
-      final noted = <(String, bool)>[];
+      final noted = <(String, String, bool)>[];
       answer = (request, route) => route.name == 'direct'
           ? throw TimeoutException('no answer')
           : honest(request, route);
-      await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
-      expect(noted, [('wifi', false)]);
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      expect(noted, [('wifi', 'direct', false), ('wifi', _relay, false)]);
     });
 
+    // A kept connection to one relay that stops answering after a few
+    // calls: its downloads came back whole and the small upload after
+    // them, on the same connection, got no answer. The direct route
+    // carried everything. ApiClient then gives each call through that
+    // relay, and only that relay, a connection of its own here.
+    test('a relay whose small upload got no answer after its downloads '
+        'arrived is noted as cut for itself', () async {
+      final noted = <(String, String, bool)>[];
+      answer = (request, route) {
+        if (route.name == _relay &&
+            request.method == 'POST' &&
+            request.bodyBytes.length == 200) {
+          throw TimeoutException('no answer');
+        }
+        return honest(request, route);
+      };
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      expect(noted, [('wifi', 'direct', false), ('wifi', _relay, true)]);
+    });
+
+    // Each route starts on a new connection, so a first transfer that gets
+    // no answer is a connect that stalled. On a relay, transfers after it
+    // that all arrive show the kept connection carrying them. On the
+    // direct route, the same rows still show the cut.
+    test('a first transfer with no answer is no cut on a relay, and still one '
+        'on the direct route', () async {
+      final noted = <(String, String, bool)>[];
+      answer = (request, route) {
+        if (request.method == 'GET' &&
+            request.url.queryParameters['n'] == '200') {
+          throw TimeoutException('no answer');
+        }
+        return honest(request, route);
+      };
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      expect(noted, [('wifi', 'direct', true), ('wifi', _relay, false)]);
+    });
+
+    test('that relay is kept as cut on this network only, and the next run '
+        'that does not show it clears it', () async {
+      final cut = <bool>[true];
+      answer = (request, route) {
+        if (cut.last &&
+            route.name == _relay &&
+            request.method == 'POST' &&
+            request.bodyBytes.length == 200) {
+          throw TimeoutException('no answer');
+        }
+        return honest(request, route);
+      };
+      // SizeCut stamps a finding with the phone's own clock.
+      await runner().maybeRun();
+      expect(await SizeCut.relaysOn('wifi'), {_relay});
+      expect(await SizeCut.on('wifi'), isFalse);
+      expect(await SizeCut.relaysOn('mobile:Carrier'), isEmpty);
+
+      cut.add(false);
+      now = now.add(const Duration(minutes: 361));
+      await runner().maybeRun();
+      expect(await SizeCut.relaysOn('wifi'), isEmpty);
+    });
+
+    // A relay that gave a reset, or no answer to anything, is some other
+    // fault: a new connection for each call would not bring it back. A
+    // relay that carried nothing was not measured, so it is not noted.
+    test('a relay that carried nothing, or was reset, is not cut', () async {
+      for (final fault in <Object>[
+        TimeoutException('no answer'),
+        const SocketException('Connection reset by peer'),
+      ]) {
+        final noted = <(String, String, bool)>[];
+        SharedPreferences.setMockInitialValues({});
+        answer = (request, route) {
+          final everything = fault is TimeoutException;
+          if (route.name == _relay &&
+              (everything || request.method == 'POST')) {
+            throw fault;
+          }
+          return honest(request, route);
+        };
+        await runner(
+          noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+        ).maybeRun();
+        expect(noted, [
+          ('wifi', 'direct', false),
+          if (fault is! TimeoutException) ('wifi', _relay, false),
+        ], reason: '$fault');
+      }
+    });
+
+    // The cut came first, then a rate limit ended the route: the rows
+    // before the answer still show the cut, so the relay is noted cut.
+    test('a relay cut before an answer other than 200 is noted cut', () async {
+      final noted = <(String, String, bool)>[];
+      answer = (request, route) {
+        if (route.name == _relay && request.method == 'POST') {
+          if (request.bodyBytes.length == 200) {
+            throw TimeoutException('no answer');
+          }
+          return http.Response('slow down', 429);
+        }
+        return honest(request, route);
+      };
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      expect(noted, [('wifi', 'direct', false), ('wifi', _relay, true)]);
+    });
+
+    // A run in which nothing came back from a relay did not measure it, so
+    // the relay's last finding on the network stands.
+    for (final fault in <Object>[
+      TimeoutException('no answer'),
+      const SocketException('Connection reset by peer'),
+    ]) {
+      test('a relay found cut stays cut after a run where it carried '
+          'nothing ($fault)', () async {
+        answer = (request, route) {
+          if (route.name == _relay &&
+              request.method == 'POST' &&
+              request.bodyBytes.length == 200) {
+            throw TimeoutException('no answer');
+          }
+          return honest(request, route);
+        };
+        await runner().maybeRun();
+        expect(await SizeCut.relaysOn('wifi'), {_relay});
+
+        answer = (request, route) {
+          if (route.name == _relay) throw fault;
+          return honest(request, route);
+        };
+        now = now.add(const Duration(minutes: 361));
+        expect(await runner().maybeRun(), greaterThan(0));
+        expect(await SizeCut.relaysOn('wifi'), {_relay});
+        expect(await SizeCut.on('wifi'), isFalse);
+      });
+    }
+
     // A deploy or a rate limit answered after the small sizes arrived.
-    // The answer crossed the line, so the network is not cut.
-    test('a run stopped by an answer other than 200 is not a cut', () async {
-      final noted = <(String, bool)>[];
+    // The answer crossed the line, so the direct route is noted as not cut
+    // from the rows it has. A relay that such an answer ended was not
+    // measured in full, and is not noted at all.
+    test('a run stopped by an answer other than 200 is not a cut, and a '
+        'relay it stopped is not noted', () async {
+      final noted = <(String, String, bool)>[];
       answer = (request, route) {
         if (request.method == 'GET' &&
             request.url.queryParameters['n'] == '6000') {
@@ -298,16 +450,63 @@ void main() {
         }
         return honest(request, route);
       };
-      await runner(noteCut: (n, cut) async => noted.add((n, cut))).maybeRun();
-      expect(noted, [('wifi', false)]);
+      await runner(
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
+      ).maybeRun();
+      expect(noted, [('wifi', 'direct', false)]);
     });
 
+    // A deploy (502) or a rate limit (429) says nothing about the size, so
+    // a run that such an answer ended on a relay keeps that relay's last
+    // finding on the network, until SizeCut.keepFor runs out or a run
+    // measures the relay in full.
+    for (final (what, refuse)
+        in <(String, http.Response? Function(http.Request))>[
+          ('answers 502 to everything', (_) => http.Response('busy', 502)),
+          (
+            'answers 429 to the uploads',
+            (request) => request.method == 'POST'
+                ? http.Response('slow down', 429)
+                : null,
+          ),
+        ]) {
+      test('a relay found cut stays cut after a run where it $what', () async {
+        // The first run: the relay's small upload got no answer after its
+        // downloads arrived.
+        answer = (request, route) {
+          if (route.name == _relay &&
+              request.method == 'POST' &&
+              request.bodyBytes.length == 200) {
+            throw TimeoutException('no answer');
+          }
+          return honest(request, route);
+        };
+        await runner().maybeRun();
+        expect(await SizeCut.relaysOn('wifi'), {_relay});
+
+        answer = (request, route) =>
+            (route.name == _relay ? refuse(request) : null) ??
+            honest(request, route);
+        now = now.add(const Duration(minutes: 361));
+        requests.clear();
+        expect(await runner().maybeRun(), greaterThan(0));
+        expect(
+          requests.where((r) => r.url.host == '203.0.113.5'),
+          isNotEmpty,
+          reason: 'the second run reached the relay',
+        );
+        expect(await SizeCut.relaysOn('wifi'), {_relay});
+        // The direct route, measured in full, is noted as usual.
+        expect(await SizeCut.on('wifi'), isFalse);
+      });
+    }
+
     test('a run the network changed under notes nothing', () async {
-      final noted = <(String, bool)>[];
+      final noted = <(String, String, bool)>[];
       var reads = 0;
       await runner(
         networkKey: () async => reads++ == 0 ? 'wifi' : 'mobile:Carrier',
-        noteCut: (n, cut) async => noted.add((n, cut)),
+        noteCut: (n, route, cut) async => noted.add((n, route, cut)),
       ).maybeRun();
       expect(noted, isEmpty);
     });

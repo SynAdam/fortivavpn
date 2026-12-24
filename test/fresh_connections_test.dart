@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/api_routes.dart';
+import 'package:fortiva_vpn/api/size_cut.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,6 +20,28 @@ import 'app_config_state_test.dart' as base show configWith;
 /// calls, as before.
 const _pin = 'abababababababababababababababababababababababababababababababab';
 const _relay = ApiRelay(url: 'https://203.0.113.5:443', pin: _pin);
+const _other = ApiRelay(url: 'https://198.51.100.7:443', pin: _pin);
+
+/// What the size probe found where only [_relay]'s own readings showed the
+/// cut: a kept connection to it stops answering after a few calls.
+final _relayCut = FreshConnections(relays: {relayLabel(_relay)});
+
+/// A client for each relay that keeps, by the relay's host, whether each
+/// request it was sent kept its connection, and answers unless [refuse]
+/// names the relay.
+(http.Client Function(ApiRelay), Map<String, List<bool>>) _relayRecording({
+  Set<ApiRelay> refuse = const {},
+}) {
+  final seen = <String, List<bool>>{};
+  http.Client client(ApiRelay relay) => MockClient((request) async {
+    seen
+        .putIfAbsent(request.url.host, () => [])
+        .add(request.persistentConnection);
+    if (refuse.contains(relay)) throw const SocketException('reset');
+    return _ok();
+  });
+  return (client, seen);
+}
 
 http.Response _ok() => http.Response(jsonEncode({'ok': true}), 200);
 
@@ -51,7 +74,7 @@ void main() {
     final c = ApiClient.forTest(
       direct: kept,
       directFresh: fresh,
-      freshConnections: () async => true,
+      freshConnections: () async => FreshConnections.every,
     );
 
     await c.post('/api/v1/configs/dedicated', body: {'device_id': 'DEV-1'});
@@ -72,7 +95,7 @@ void main() {
     final c = ApiClient.forTest(
       direct: kept,
       directFresh: fresh,
-      freshConnections: () async => false,
+      freshConnections: () async => FreshConnections.none,
     );
 
     await c.post('/api/v1/configs/dedicated', body: {'device_id': 'DEV-1'});
@@ -118,7 +141,7 @@ void main() {
       direct: MockClient((_) async => throw const SocketException('reset')),
       relay: (_) => relay,
       relays: () async => const [_relay],
-      freshConnections: () async => true,
+      freshConnections: () async => FreshConnections.every,
     );
 
     await c.get('/api/v1/app/config');
@@ -135,7 +158,7 @@ void main() {
       direct: MockClient((_) async => throw const SocketException('reset')),
       tunnel: (_) => tunnel,
       tunnelSocks: () async => const LocalSocks.noAuth(10808),
-      freshConnections: () async => true,
+      freshConnections: () async => FreshConnections.every,
     );
 
     await c.get('/api/v1/app/config');
@@ -153,7 +176,7 @@ void main() {
       now: () => now,
       freshConnections: () async {
         reads++;
-        return false;
+        return FreshConnections.none;
       },
     );
 
@@ -173,7 +196,7 @@ void main() {
       directFresh: MockClient((_) async => throw TimeoutException('no answer')),
       relay: (_) => relay,
       relays: () async => const [_relay],
-      freshConnections: () async => true,
+      freshConnections: () async => FreshConnections.every,
     );
 
     final answer = await c.get('/api/v1/app/config');
@@ -184,7 +207,7 @@ void main() {
 
   test('calls that start together share one read of the network', () async {
     var reads = 0;
-    final answer = Completer<bool>();
+    final answer = Completer<FreshConnections>();
     final (kept, _) = _recording();
     final (fresh, freshSeen) = _recording();
     final c = ApiClient.forTest(
@@ -201,7 +224,7 @@ void main() {
       c.get('/api/v1/messages'),
       c.post('/api/v1/configs/dedicated', body: {'device_id': 'DEV-1'}),
     ];
-    answer.complete(true);
+    answer.complete(FreshConnections.every);
     await Future.wait(calls);
 
     expect(reads, 1);
@@ -210,7 +233,7 @@ void main() {
 
   test('a call does not wait for a slow read: it goes on the kept '
       'connection, and the answer counts for the calls after it', () async {
-    final answer = Completer<bool>();
+    final answer = Completer<FreshConnections>();
     final (kept, keptSeen) = _recording();
     final (fresh, freshSeen) = _recording();
     final c = ApiClient.forTest(
@@ -230,10 +253,154 @@ void main() {
       lessThan(ApiClient.freshWait + const Duration(seconds: 1)),
     );
 
-    answer.complete(true);
+    answer.complete(FreshConnections.every);
     await Future<void>.delayed(Duration.zero);
     await c.get('/api/v1/app/config');
     expect(freshSeen, hasLength(1));
+  });
+
+  group('where only a relay showed the cut', () {
+    test('the direct route keeps its connection', () async {
+      final (kept, keptSeen) = _recording();
+      final (fresh, freshSeen) = _recording();
+      final c = ApiClient.forTest(
+        direct: kept,
+        directFresh: fresh,
+        relays: () async => const [_relay],
+        freshConnections: () async => _relayCut,
+      );
+
+      await c.get('/api/v1/app/config');
+
+      expect(freshSeen, isEmpty);
+      expect(keptSeen.single.persistentConnection, isTrue);
+    });
+
+    test('a call through that relay goes on a connection of its own, and '
+        'one through another relay keeps its', () async {
+      final (relay, seen) = _relayRecording(refuse: {_other});
+      final c = ApiClient.forTest(
+        direct: MockClient((_) async => throw const SocketException('reset')),
+        relay: relay,
+        relays: () async => const [_other, _relay],
+        freshConnections: () async => _relayCut,
+      );
+
+      final answer = await c.get('/api/v1/app/config');
+
+      expect(answer, {'ok': true});
+      expect(seen, {
+        '198.51.100.7': [true],
+        '203.0.113.5': [false],
+      });
+    });
+
+    // dart:io's HttpClient takes an idle connection from its pool even for
+    // a request that says it will not keep it. So a call through that relay
+    // that goes on a connection of its own must go through a client no kept
+    // call used, or it lands on the kept connection that was cut.
+    test('a call through that relay goes through a client no kept call to it '
+        'used', () async {
+      final calls = <({int client, bool kept})>[];
+      var made = 0;
+      http.Client relay(ApiRelay _) {
+        final id = made++;
+        return MockClient((request) async {
+          calls.add((client: id, kept: request.persistentConnection));
+          return _ok();
+        });
+      }
+
+      var reading = FreshConnections.none;
+      var now = DateTime.utc(2026, 12, 14, 6);
+      final c = ApiClient.forTest(
+        direct: MockClient((_) async => throw const SocketException('reset')),
+        relay: relay,
+        relays: () async => const [_relay],
+        now: () => now,
+        freshConnections: () async => reading,
+      );
+
+      await c.get('/api/v1/app/config');
+      // The next reading finds that relay cut on this network.
+      reading = _relayCut;
+      now = now.add(ApiClient.freshCheckFor + const Duration(seconds: 1));
+      await c.get('/api/v1/app/config');
+
+      expect(calls, hasLength(2));
+      expect(calls.first.kept, isTrue);
+      expect(calls.last.kept, isFalse);
+      expect(calls.last.client, isNot(calls.first.client));
+    });
+
+    test('a file through that relay goes on a connection of its own', () async {
+      final (relay, seen) = _relayRecording();
+      final c = ApiClient.forTest(
+        direct: MockClient((_) async => throw const SocketException('reset')),
+        relay: relay,
+        relays: () async => const [_relay],
+        freshConnections: () async => _relayCut,
+      );
+
+      await c.getBytes('/api/v1/app/psiphon/server-entries');
+
+      expect(seen, {
+        '203.0.113.5': [false],
+      });
+    });
+
+    // Dialled while this app's calls go into the tunnel, the relay is
+    // reached from abroad, past the line.
+    test('that relay keeps its connection while this app\'s calls go into '
+        'the tunnel', () async {
+      final (relay, seen) = _relayRecording();
+      final c = ApiClient.forTest(
+        direct: MockClient((_) async => throw const SocketException('reset')),
+        relay: relay,
+        relays: () async => const [_relay],
+        appTrafficInTunnel: () => true,
+        freshConnections: () async => _relayCut,
+      );
+
+      await c.get('/api/v1/app/config');
+
+      expect(seen, {
+        '203.0.113.5': [true],
+      });
+    });
+
+    // The findings as the size probe keeps them (SizeCut), read for the
+    // network the phone is on, as main.dart wires them.
+    test('only on the network where that relay showed it', () async {
+      await SizeCut.note(
+        'mobile:Carrier',
+        route: relayLabel(_relay),
+        cut: true,
+      );
+      var network = 'mobile:Carrier';
+      var now = DateTime.utc(2026, 12, 14, 6);
+      final (relay, seen) = _relayRecording();
+      final c = ApiClient.forTest(
+        direct: MockClient((_) async => throw const SocketException('reset')),
+        relay: relay,
+        relays: () async => const [_relay],
+        now: () => now,
+        freshConnections: () => SizeCut.freshConnections(
+          allowed: true,
+          network: () async => network,
+        ),
+      );
+
+      await c.get('/api/v1/app/config');
+      // The phone moves to another network; the next reading is of that one.
+      network = 'wifi';
+      now = now.add(ApiClient.freshCheckFor + const Duration(seconds: 1));
+      await c.get('/api/v1/app/config');
+
+      expect(seen, {
+        '203.0.113.5': [false, true],
+      });
+    });
   });
 
   group('the backend switch in the size probe block', () {
@@ -266,6 +433,41 @@ void main() {
       final config = configWith(block(enabled: false, fresh: false));
       expect(config.sizeProbe, isNull);
       expect(config.apiFreshConnections, isFalse);
+    });
+
+    // As main.dart wires it: the config's switch, then what the size
+    // probe found on the network the phone is on.
+    test('without it a relay that showed the cut gets connections of its '
+        'own, and false turns that off', () async {
+      await SizeCut.note(
+        'mobile:Carrier',
+        route: relayLabel(_relay),
+        cut: true,
+      );
+      for (final (sizeProbe, fresh) in [
+        (null, true),
+        (block(), true),
+        (block(fresh: false), false),
+        (block(enabled: false, fresh: false), false),
+      ]) {
+        final config = configWith(sizeProbe);
+        final (relay, seen) = _relayRecording();
+        final c = ApiClient.forTest(
+          direct: MockClient((_) async => throw const SocketException('reset')),
+          relay: relay,
+          relays: () async => const [_relay],
+          freshConnections: () => SizeCut.freshConnections(
+            allowed: config.apiFreshConnections,
+            network: () async => 'mobile:Carrier',
+          ),
+        );
+
+        await c.get('/api/v1/app/config');
+
+        expect(seen, {
+          '203.0.113.5': [!fresh],
+        }, reason: '$sizeProbe');
+      }
     });
 
     test('it goes back out with the config, with the probe on or off', () {

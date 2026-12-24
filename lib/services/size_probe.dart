@@ -21,6 +21,15 @@ import 'vpn_service.dart' show newAttemptId;
 /// answer came, and what went wrong, or null when the size arrived whole.
 typedef _Reading = ({String at, int ms, int? status, String? error});
 
+/// What one route's transfers gave: a row for each, whether a connect that
+/// started stopped them early, and whether an answer other than 200 ended
+/// them before every size was tried.
+typedef _Measured = ({
+  List<Map<String, dynamic>> rows,
+  bool stopped,
+  bool otherAnswer,
+});
+
 /// One way the size probe reaches the backend: the phone's own network, or
 /// one relay. Never the tunnel.
 class SizeProbeRoute {
@@ -97,7 +106,7 @@ class SizeProbeRunner {
     DateTime Function()? now,
     String Function()? newId,
     Random? random,
-    Future<void> Function(String network, bool cut)? noteCut,
+    Future<void> Function(String network, String route, bool cut)? noteCut,
   }) : _settings = settings,
        _busy = busy,
        _throughTunnel = throughTunnel ?? (() => false),
@@ -112,7 +121,9 @@ class SizeProbeRunner {
        _newId = newId ?? newAttemptId,
        _random = random ?? Random(),
        _noteCut =
-           noteCut ?? ((network, cut) => SizeCut.note(network, cut: cut));
+           noteCut ??
+           ((network, route, cut) =>
+               SizeCut.note(network, route: route, cut: cut));
 
   /// Where the "measured this network at this time" marks live.
   static const marksKey = 'fortiva_size_probe_marks';
@@ -137,9 +148,10 @@ class SizeProbeRunner {
   final String Function() _newId;
   final Random _random;
 
-  /// Keeps whether the direct route of a finished run showed the cut
-  /// ([SizeCut]), for ApiClient to give each call a fresh connection there.
-  final Future<void> Function(String network, bool cut) _noteCut;
+  /// Keeps whether each route measured whole showed the cut ([SizeCut]),
+  /// by its name: the direct route, for ApiClient to give each call a
+  /// fresh connection there, and each relay, for the calls through it.
+  final Future<void> Function(String network, String route, bool cut) _noteCut;
 
   bool _running = false;
 
@@ -207,7 +219,7 @@ class SizeProbeRunner {
       var queued = 0;
       var finished = true;
       for (final route in await _routes()) {
-        final (rows, stopped) = await _measure(
+        final (:rows, :stopped, :otherAnswer) = await _measure(
           route,
           settings,
           networkType: networkType,
@@ -226,10 +238,23 @@ class SizeProbeRunner {
           finished = false;
           break;
         }
-        // Only the phone's own line, measured whole on this network.
-        if (route.name == 'direct') {
-          await _noteCut(network, SizeCut.readingsShowCut(rows));
+        // Each route measured on this network: the phone's own line, and
+        // each relay for itself, each by the rule for its kind.
+        final cut = SizeCut.readingsShowCut(rows, route: route.name);
+        // A relay run that does not show the cut clears the relay's last
+        // finding only when it measured the relay: something arrived, and
+        // no answer other than 200 ended it early (such an answer says
+        // nothing about the size, see _measure). Otherwise the last finding
+        // on this network stands until SizeCut.keepFor runs out or such a
+        // run. A cut seen before an answer other than 200 is still noted.
+        // The direct route is noted from the rows it has, whatever ended
+        // them.
+        if (route.name != SizeCut.direct &&
+            !cut &&
+            (otherAnswer || !rows.any((row) => row['ok'] == true))) {
+          continue;
         }
+        await _noteCut(network, route.name, cut);
       }
       // A run cut short by a connect or a change of network is not marked,
       // so the next try measures this network again.
@@ -248,9 +273,9 @@ class SizeProbeRunner {
   /// route is the phone's own line.
   bool _free() => !_busy() && !_throughTunnel();
 
-  /// Every transfer of [settings] on [route]. The second value is true when
-  /// it stopped early because a connect started.
-  Future<(List<Map<String, dynamic>>, bool)> _measure(
+  /// Every transfer of [settings] on [route], up to the first answer other
+  /// than 200 (otherAnswer), or until a connect starts (stopped).
+  Future<_Measured> _measure(
     SizeProbeRoute route,
     SizeProbeSettings settings, {
     required String? networkType,
@@ -264,7 +289,7 @@ class SizeProbeRunner {
         ('up', settings.upSizes),
       ]) {
         for (final size in sizes) {
-          if (!_free()) return (rows, true);
+          if (!_free()) return (rows: rows, stopped: true, otherAnswer: false);
           final reading = direction == 'down'
               ? await _download(client, route, size, settings.timeout)
               : await _upload(client, route, size, settings.timeout);
@@ -286,10 +311,12 @@ class SizeProbeRunner {
           // read as a size cut where the answer began. The one row keeps
           // the cause visible.
           final status = reading.status;
-          if (status != null && status != 200) return (rows, false);
+          if (status != null && status != 200) {
+            return (rows: rows, stopped: false, otherAnswer: true);
+          }
         }
       }
-      return (rows, false);
+      return (rows: rows, stopped: false, otherAnswer: false);
     } finally {
       client.close();
     }

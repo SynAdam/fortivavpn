@@ -391,6 +391,10 @@ them.
   measured on a Mac only.
 - Choosing which devices on the network use Fortiva. Today every device
   does.
+- A new connection for each call to the backend on a network where a kept
+  connection stops answering after a few calls, as the app does. On such a
+  network a call from the router can wait 10 seconds before it goes another
+  way.
 - Sending where the router is, as the app sends its place and the browser
   extension its time zone. The router's registration (`register` in
   `internal/agent/agent.go`) sends none, so the backend has only the

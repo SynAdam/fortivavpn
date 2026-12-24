@@ -571,14 +571,14 @@ class _AppBootstrapState extends State<_AppBootstrap> {
       );
       // Where the size probe found that a connection to us freezes once a
       // few kilobytes have crossed it, each call on the phone's own network
-      // goes on a connection of its own (SizeCut). The backend can turn
-      // that off in the size probe block. A phone that never found the cut
-      // anywhere reads no network for it.
-      ApiClient.freshConnections = () async {
-        if (!appConfig.apiFreshConnections) return false;
-        if (!await SizeCut.any()) return false;
-        return SizeCut.on(await ConnectFlow.currentNetworkKey());
-      };
+      // goes on a connection of its own (SizeCut). Where only a relay's own
+      // readings showed it, only the calls through that relay do. The
+      // backend can turn both off in the size probe block. A phone that
+      // never found the cut anywhere reads no network for it.
+      ApiClient.freshConnections = () => SizeCut.freshConnections(
+        allowed: appConfig.apiFreshConnections,
+        network: ConnectFlow.currentNetworkKey,
+      );
       _variantTests = VariantTester(
         dedicated,
         // Never beside a connect, a tunnel going down, a list being tested
