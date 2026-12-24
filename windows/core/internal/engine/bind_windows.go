@@ -40,6 +40,8 @@ type WindowsBinder struct {
 	active   bool
 	index4   uint32
 	index6   uint32
+	luid4    winipcfg.LUID
+	luid6    winipcfg.LUID
 	network  string
 	onChange func()
 
@@ -91,7 +93,7 @@ func (b *WindowsBinder) Network() string {
 
 func (b *WindowsBinder) refresh() {
 	luid4, index4 := defaultInterface(windows.AF_INET)
-	_, index6 := defaultInterface(windows.AF_INET6)
+	luid6, index6 := defaultInterface(windows.AF_INET6)
 	network := ""
 	if luid4 != 0 {
 		network = networkKind(luid4)
@@ -105,20 +107,55 @@ func (b *WindowsBinder) refresh() {
 	// tunnel, and the core then carries its own traffic round and round.
 	if b.active {
 		if index4 == 0 {
-			index4, network = b.index4, b.network
+			index4, luid4, network = b.index4, b.luid4, b.network
 		}
 		if index6 == 0 {
-			index6 = b.index6
+			index6, luid6 = b.index6, b.luid6
 		}
 	}
 	changed := index4 != b.index4 || index6 != b.index6
 	b.index4, b.index6, b.network = index4, index6, network
+	b.luid4, b.luid6 = luid4, luid6
 	notify := changed && b.active && b.onChange != nil
 	b.mu.Unlock()
 
 	if notify {
 		go b.onChange()
 	}
+}
+
+// Resolvers implements networkResolvers: the DNS servers of the adapters
+// the binder binds to, as Windows has them. The tunnel never changes them:
+// it gives its own adapter its own resolvers, and the filters keep every
+// other program from asking these while it is up.
+func (b *WindowsBinder) Resolvers() []netip.AddrPort {
+	b.mu.RLock()
+	active, luid4, luid6, index6 := b.active, b.luid4, b.luid6, b.index6
+	b.mu.RUnlock()
+	if !active {
+		return nil
+	}
+	// The IPv4 resolvers of the IPv4 network, and the IPv6 ones of the
+	// IPv6 network, which can be another adapter.
+	var addrs []netip.Addr
+	for _, family := range []struct {
+		luid winipcfg.LUID
+		v4   bool
+	}{{luid4, true}, {luid6, false}} {
+		if family.luid == 0 {
+			continue
+		}
+		dns, err := family.luid.DNS()
+		if err != nil {
+			continue
+		}
+		for _, a := range dns {
+			if a.Unmap().Is4() == family.v4 {
+				addrs = append(addrs, a)
+			}
+		}
+	}
+	return resolverOrder(addrs, index6 != 0, zoneOf(int(index6)))
 }
 
 // defaultInterface returns the interface the system sends to the internet

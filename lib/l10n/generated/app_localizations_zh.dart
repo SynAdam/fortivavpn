@@ -2875,4 +2875,13 @@ class SZh extends S {
 
   @override
   String get vpnPermissionTryAgain => '重试';
+
+  @override
+  String get trayOpen => '打开 Fortiva VPN';
+
+  @override
+  String get trayQuit => '退出 Fortiva VPN';
+
+  @override
+  String get trayStillRunning => 'Fortiva VPN 仍在运行。可通过它的图标打开、断开连接或退出。';
 }

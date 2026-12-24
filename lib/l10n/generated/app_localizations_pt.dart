@@ -3110,4 +3110,14 @@ class SPt extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Tentar de novo';
+
+  @override
+  String get trayOpen => 'Abrir o Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Sair do Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'O Fortiva VPN continua em execução. Use o ícone dele para abri-lo, desconectar ou sair.';
 }

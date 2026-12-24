@@ -19,6 +19,7 @@ import 'core/state/app_config_state.dart';
 import 'core/state/chat_connection.dart';
 import 'core/state/connect_flow.dart';
 import 'core/state/dedicated_state.dart';
+import 'core/state/desktop_tray.dart';
 import 'core/state/dial_server.dart';
 import 'core/state/invite_events.dart';
 import 'core/state/invite_prompt.dart';
@@ -287,6 +288,17 @@ class FortivaVpnApp extends StatelessWidget {
             );
           },
           dispose: (_, recovery) => recovery.dispose(),
+        ),
+        // Windows and macOS: the tray icon, the menu bar item on a Mac. The
+        // app runs on there while its window is closed. Nothing on a phone.
+        Provider(
+          lazy: false,
+          create: (ctx) => DesktopTray(
+            vpn: ctx.read<VpnService>(),
+            flow: ctx.read<ConnectFlow>(),
+            locale: localeState,
+          )..start(),
+          dispose: (_, tray) => tray.dispose(),
         ),
         ChangeNotifierProvider(create: (_) => SpeedTestService()),
         ChangeNotifierProvider(create: (_) => SessionTracker()),

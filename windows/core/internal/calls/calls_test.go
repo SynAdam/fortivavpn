@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 
@@ -39,7 +41,8 @@ func TestEachPlatformHasItsOwnCalls(t *testing.T) {
 			t.Errorf("desktop %s: %v, want %s", m, err, control.CodeUnknownMethod)
 		}
 	}
-	for _, m := range []string{"connect", "watch", "disconnect", "place"} {
+	// The iOS binding answers "reach" itself, before its handler.
+	for _, m := range []string{"connect", "watch", "disconnect", "place", "reach"} {
 		if _, err := ios(ctx, m, nil); code(err) != control.CodeUnknownMethod {
 			t.Errorf("iOS %s: %v, want %s", m, err, control.CodeUnknownMethod)
 		}
@@ -337,6 +340,53 @@ func TestTheServiceTakesWhomItsBeatsAreFor(t *testing.T) {
 	for _, h := range []control.Handler{handler(false), handler(true)} {
 		if _, err := h(ctx, "reportAs", params); code(err) != control.CodeUnknownMethod {
 			t.Errorf("reportAs without a keeper: %v, want %s", err, control.CodeUnknownMethod)
+		}
+	}
+}
+
+// The desktop service makes the app's control fetch as the iOS binding
+// does: the same parameters and the same answer, and a request it cannot
+// make refused.
+func TestTheServiceAnswersReach(t *testing.T) {
+	ctx := context.Background()
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer site.Close()
+	desktop := handler(false)
+
+	got, err := desktop(ctx, "reach", json.RawMessage(`{"urls":["`+site.URL+`/generate_204"],"timeoutMs":2000,"answer":"204"}`))
+	if err != nil {
+		t.Fatalf("reach: %v", err)
+	}
+	out := got.(map[string]any)
+	if out["ok"] != true || out["url"] != site.URL+"/generate_204" {
+		t.Fatalf("reach of a site that answers: %v", out)
+	}
+	if _, ok := out["ms"].(int64); !ok {
+		t.Fatalf("no ms: %v", out)
+	}
+	for _, params := range []string{`{"urls":[]}`, `{"urls":["ftp://192.0.2.1/"]}`, `{"urls":["http://192.0.2.1/"],"answer":"200"}`, `{"url":"http://192.0.2.1/"}`} {
+		if _, err := desktop(ctx, "reach", json.RawMessage(params)); code(err) != control.CodeBadRequest {
+			t.Errorf("reach %s: %v, want %s", params, err, control.CodeBadRequest)
+		}
+	}
+}
+
+// "hello" says the checks go around the tunnel only where the service was
+// told so, so an app knows an older service by its silence.
+func TestHelloSaysWhetherTheChecksGoAroundTheTunnel(t *testing.T) {
+	ctx := context.Background()
+	logs := engine.NewLogSink(nil, false)
+	around := Handler(Options{Engine: engine.New(engine.Options{Logs: logs}), Logs: logs, Version: "test", ChecksAroundTunnel: true})
+	got, err := around(ctx, "hello", nil)
+	if err != nil || got.(map[string]any)["checksAroundTunnel"] != true {
+		t.Fatalf("hello where the checks go around: %v %v", got, err)
+	}
+	for _, h := range []control.Handler{handler(false), handler(true)} {
+		got, err := h(ctx, "hello", nil)
+		if _, said := got.(map[string]any)["checksAroundTunnel"]; err != nil || said {
+			t.Errorf("hello where nobody said so: %v %v", got, err)
 		}
 	}
 }

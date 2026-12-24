@@ -585,8 +585,12 @@ class Keeper {
   /// out of the tunnel on Android, as the app is, so these go over the
   /// phone's own network. A captive portal does not count: the control
   /// sites must answer 204 themselves, and the home sites are HTTPS.
-  static Future<String?> phoneReach() async {
-    final diagnostics = ConnectDiagnostics();
+  ///
+  /// The stall watch's quiet check on Windows and macOS asks the same with
+  /// [diagnostics] on the tunnel channel, so the tunnel service makes both
+  /// fetches around its tunnel (StallWatch.online).
+  static Future<String?> phoneReach([ConnectDiagnostics? diagnostics]) async {
+    diagnostics ??= ConnectDiagnostics();
     try {
       final control = await diagnostics.controlCheck(only204: true);
       if (control['control'] == 'ok') return 'control';

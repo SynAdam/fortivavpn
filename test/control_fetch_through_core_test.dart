@@ -7,11 +7,12 @@ import 'package:fortiva_vpn/data/models/checklist_settings.dart';
 import 'package:fortiva_vpn/services/connect_diagnostics.dart';
 import 'package:fortiva_vpn/services/door_sweep.dart';
 
-/// The control fetch on iOS while our tunnel is up and the app's door
-/// checks go around it (DoorSweep.iosChecksAroundTunnel): the tunnel core
-/// makes it through the channel's `reach`, so it reads the phone's own
-/// network, as Android's app reads it outside its tunnel. Otherwise, and
-/// when the core gives no answer, the app makes it itself, as before.
+/// The control fetch on iOS and the desktop while our tunnel is up and the
+/// app's door checks go around it (DoorSweep.checksAroundTunnel): the
+/// tunnel core makes it through the channel's `reach`, so it reads the
+/// device's own network, as Android's app reads it outside its tunnel.
+/// Otherwise, and when the core gives no answer, the app makes it itself,
+/// as before.
 ///
 /// No Flutter binding here: with one, every request answers 400 without
 /// leaving the test. The channel's answers come from a messenger of the
@@ -58,7 +59,7 @@ void main() {
 
   setUp(() async {
     ChecklistSettings.current = null;
-    DoorSweep.iosChecksAroundTunnel = false;
+    DoorSweep.checksAroundTunnel = false;
     hits = 0;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) {
@@ -79,7 +80,7 @@ void main() {
   });
 
   tearDown(() async {
-    DoorSweep.iosChecksAroundTunnel = false;
+    DoorSweep.checksAroundTunnel = false;
     ChecklistSettings.current = null;
     await server.close(force: true);
   });
@@ -89,7 +90,7 @@ void main() {
 
   group('the control fetch', () {
     test('is the app\'s own while the checks do not go around the tunnel, as '
-        'on Android and the desktop', () async {
+        'on Android and a desktop without its service\'s yes', () async {
       messenger.answer = (_) async => {'ok': true, 'ms': 5, 'url': site};
       final out = await diagnostics.controlCheck(urls: [site]);
       expect(out['control'], 'ok');
@@ -100,7 +101,7 @@ void main() {
 
     test('goes to the core while they do, with the addresses, the wait and '
         'what counts', () async {
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       const other = 'http://192.0.2.7/generate_204';
       messenger.answer = (_) async => {'ok': true, 'ms': 12, 'url': other};
 
@@ -122,7 +123,7 @@ void main() {
 
     test('that reached nothing through the core fails, and the app does not '
         'fetch through the tunnel after it', () async {
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       messenger.answer = (_) async => {'ok': false, 'ms': 4000};
       final out = await diagnostics.controlCheck(urls: [site]);
       expect(out, {'control': 'fail'});
@@ -130,7 +131,7 @@ void main() {
     });
 
     test('is the app\'s own when the core gives no answer', () async {
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       for (final answer in <Future<Object?> Function(MethodCall)>[
         // The tunnel went down, or the checks are not bound around it.
         (_) async => null,
@@ -147,14 +148,14 @@ void main() {
     });
 
     test('is the app\'s own without a channel', () async {
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       final out = await ConnectDiagnostics().controlCheck(urls: [site]);
       expect(out['control'], 'ok');
       expect(hits, 1);
     });
 
     test('takes the backend\'s addresses to the core too', () async {
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       ChecklistSettings.current = ChecklistSettings.fromJson({
         'control_urls': [site],
       });
@@ -166,11 +167,11 @@ void main() {
   });
 
   group('the check of a site inside the country', () {
-    // The iOS app makes none (StoreRules.asksSitesInIran), and iOS is the
-    // one platform whose core makes the app's fetches. So this check is
-    // always the app's own fetch, and the core is never asked for it.
-    test('is the app\'s own fetch, never the core\'s', () async {
-      DoorSweep.iosChecksAroundTunnel = true;
+    // The iOS app makes none (StoreRules.asksSitesInIran). The desktop
+    // makes it, and its tunnel service makes the fetch while the checks
+    // go around the tunnel, as it makes the control fetch.
+    test('is the app\'s own fetch while the checks do not go around the '
+        'tunnel', () async {
       messenger.answer = (_) async => {'ok': true, 'ms': 30, 'url': site};
       final out = await diagnostics.homeCheck(urls: [site]);
       expect(out['control_home'], 'ok');
@@ -180,12 +181,39 @@ void main() {
       expect(reaches(), isEmpty);
     });
 
+    test('goes to the core while they do, with any answer counting', () async {
+      DoorSweep.checksAroundTunnel = true;
+      const other = 'https://192.0.2.9/';
+      messenger.answer = (_) async => {'ok': true, 'ms': 30, 'url': other};
+      final out = await diagnostics.homeCheck(urls: [site, other]);
+      expect(out['control_home'], 'ok');
+      expect(out['control_home_url'], other);
+      expect(out['control_home_ms'], isA<int>());
+      expect(hits, 0, reason: 'the app did not fetch through the tunnel');
+      expect(reaches().single.arguments, {
+        'urls': [site, other],
+        'timeoutMs': ConnectDiagnostics.homeTimeout.inMilliseconds * 2,
+        'answer': 'any',
+      });
+
+      messenger.answer = (_) async => {'ok': false, 'ms': 8000};
+      final none = await diagnostics.homeCheck(urls: [site]);
+      expect(none['control_home'], 'fail');
+      expect(none['control_home_ms'], isA<int>());
+      expect(hits, 0);
+
+      // No answer from the core: the app makes the fetch itself.
+      messenger.answer = (_) async => null;
+      expect((await diagnostics.homeCheck(urls: [site]))['control_home'], 'ok');
+      expect(hits, 1);
+    });
+
     test(
       'is not made on iOS: neither the core nor the site is asked',
       () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
-        DoorSweep.iosChecksAroundTunnel = true;
+        DoorSweep.checksAroundTunnel = true;
         messenger.answer = (_) async => {'ok': true, 'ms': 30, 'url': site};
         expect(await diagnostics.homeCheck(urls: [site]), {
           'control_home': 'fail',

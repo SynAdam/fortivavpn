@@ -278,8 +278,9 @@ class ConnectDiagnostics {
   /// the default check counts that as ok. The keeper asks this way
   /// (Keeper.phoneReach), because there a portal must not read as online.
   ///
-  /// On iOS, while our tunnel is up and the app's door checks go around
-  /// it, the tunnel core makes the fetch ([_reachThroughCore]).
+  /// On iOS and the desktop, while our tunnel is up and the app's door
+  /// checks go around it, the tunnel core makes the fetch
+  /// ([_reachThroughCore]).
   Future<Map<String, dynamic>> controlCheck({
     List<String>? urls,
     bool only204 = false,
@@ -355,12 +356,29 @@ class ConnectDiagnostics {
   /// Never made on iOS, whatever [urls] holds: the iOS app asks no site
   /// inside a country (StoreRules.asksSitesInIran), and answers `fail` at
   /// once, as it does for an empty list.
+  ///
+  /// On the desktop, while our tunnel is up and the app's door checks go
+  /// around it, the tunnel core makes it ([_reachThroughCore]), with any
+  /// answer counting and no redirect followed, as here.
   Future<Map<String, dynamic>> homeCheck({List<String>? urls}) async {
     final list = StoreRules.asksSitesInIran
         ? urls ?? currentHomeUrls
         : const <String>[];
     if (list.isEmpty) return {'control_home': 'fail'};
     final sw = Stopwatch()..start();
+    // The connection and the answer each get [homeTimeout] below, so the
+    // core gets both.
+    final core = await _reachThroughCore(list, homeTimeout * 2, _answerAny);
+    if (core != null) {
+      final ms = sw.elapsedMilliseconds;
+      final url = core.url;
+      if (url == null) return {'control_home': 'fail', 'control_home_ms': ms};
+      return {
+        'control_home': 'ok',
+        'control_home_ms': ms,
+        'control_home_url': url,
+      };
+    }
     final clients = <HttpClient>[];
     final first = Completer<String?>();
     var left = list.length;
@@ -397,32 +415,34 @@ class ConnectDiagnostics {
   }
 
   /// What the tunnel core's fetch counts (the channel's `reach`): a 204
-  /// or a 200 with redirects followed, or only a 204 with no redirect
-  /// followed. The core also takes `any`, for any answer. Only the home
-  /// check asked for it, and iOS, the one platform whose core makes the
-  /// app's fetches, makes no home check ([homeCheck]).
+  /// or a 200 with redirects followed, only a 204 with no redirect
+  /// followed, or any answer with no redirect followed. Only the home
+  /// check asks for any answer, and only the desktop asks the core for it:
+  /// iOS makes no home check ([homeCheck]).
   static const _answerOk = 'ok';
   static const _answer204 = '204';
+  static const _answerAny = 'any';
 
   /// [urls] asked by the tunnel core, each with [wait], all at once, with
   /// [answer] saying what counts: the address that answered, or a null
   /// url when none did. Null when the core was not asked or gave no
   /// answer, and the caller makes the fetch itself.
   ///
-  /// The core is asked only on iOS, while our tunnel is up and the app's
-  /// door checks go around it (DoorSweep.iosChecksAroundTunnel). The app's
-  /// own requests would enter that tunnel, which may be the one that
-  /// stopped answering. The core makes the fetch on the phone's own
-  /// interface instead, as Android's app, which its tunnel leaves out,
-  /// makes it at all times. The native side answers null when the tunnel
-  /// went down or the checks are not bound around it.
+  /// The core is asked only on iOS and the desktop, while our tunnel is up
+  /// and the app's door checks go around it (DoorSweep.checksAroundTunnel).
+  /// The app's own requests would enter that tunnel, which may be the one
+  /// that stopped answering. The core makes the fetch on the device's own
+  /// network instead, as Android's app, which its tunnel leaves out, makes
+  /// it at all times. The iOS side answers null when the tunnel went down
+  /// or the checks are not bound around it; the desktop service answers
+  /// with the computer's network whether a tunnel is up or not.
   Future<({String? url})?> _reachThroughCore(
     List<String> urls,
     Duration wait,
     String answer,
   ) async {
     final channel = _channel;
-    if (channel == null || !DoorSweep.iosChecksAroundTunnel) return null;
+    if (channel == null || !DoorSweep.checksAroundTunnel) return null;
     try {
       final out = await channel
           .invokeMethod<Map<Object?, Object?>>('reach', {

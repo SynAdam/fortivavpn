@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"net/netip"
 	"reflect"
 	"testing"
 )
@@ -108,5 +109,69 @@ func TestFreeUtun(t *testing.T) {
 	}
 	if got := freeUtun(map[string]bool{"utun10": true, "utun11": true}); got != "utun12" {
 		t.Fatalf("freeUtun = %s, want utun12", got)
+	}
+}
+
+// What scutil shows of the primary network and of its service's resolvers,
+// in the shape it printed on a Mac on Wi-Fi (2026-12-22), with a made-up
+// service id and documentation addresses: two from DHCP, two from the
+// router's advertisements. A real service id names the Mac it came from.
+const (
+	globalIPv4Out = `<dictionary> {
+  PrimaryInterface : en0
+  PrimaryService : AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE
+  Router : 192.0.2.1
+}
+`
+	serviceDNSOut = `<dictionary> {
+  ServerAddresses : <array> {
+    0 : 192.0.2.53
+    1 : 198.51.100.53
+    2 : 2001:db8::53
+    3 : fe80::1%en0
+  }
+}
+`
+)
+
+func TestMacNetworkResolvers(t *testing.T) {
+	var shown []string
+	show := func(key string) string {
+		shown = append(shown, key)
+		switch key {
+		case "State:/Network/Global/IPv4":
+			return globalIPv4Out
+		case "State:/Network/Service/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/DNS":
+			return serviceDNSOut
+		}
+		return "  No such key\n"
+	}
+	want := []netip.Addr{
+		netip.MustParseAddr("192.0.2.53"), netip.MustParseAddr("198.51.100.53"),
+		netip.MustParseAddr("2001:db8::53"), netip.MustParseAddr("fe80::1%en0"),
+	}
+	if got := macNetworkResolvers(show, "en0"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v (asked %v)", got, want, shown)
+	}
+	// Another device than the primary one, as while another VPN is primary.
+	if got := macNetworkResolvers(show, "en5"); got != nil {
+		t.Errorf("en5: %v", got)
+	}
+	// A service id that is not one is never put into a key.
+	odd := func(key string) string {
+		if key == "State:/Network/Global/IPv4" {
+			return "<dictionary> {\n  PrimaryInterface : en0\n  PrimaryService : 1D84/DNS show Setup:/\n}\n"
+		}
+		t.Errorf("asked for %q", key)
+		return ""
+	}
+	if got := macNetworkResolvers(odd, "en0"); got != nil {
+		t.Errorf("with an odd service id: %v", got)
+	}
+	if got := macNetworkResolvers(func(string) string { return "" }, "en0"); got != nil {
+		t.Errorf("with nothing to read: %v", got)
+	}
+	if got := scutilAddrs(serviceDNSOut, "SearchDomains"); got != nil {
+		t.Errorf("an array that is not there: %v", got)
 	}
 }

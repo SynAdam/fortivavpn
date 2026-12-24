@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,8 +28,10 @@ import (
 // sets up, through a door in this process that sends what it carries to the
 // internet. Then it checks what other programs on the PC get, the way a
 // person would see it: pages in curl and in Chrome, IPv6, and where lookups
-// go. It changes the PC's routes while it runs, so it runs only where it is
-// asked to, as in the Windows e2e workflow of the public copy.
+// go. Last, the door goes away while the tunnel is up, and the service's own
+// checks must still read the network around it. It changes the PC's routes
+// while it runs, so it runs only where it is asked to, as in the Windows
+// e2e workflow of the public copy.
 func TestWindowsEndToEnd(t *testing.T) {
 	if os.Getenv("FORTIVA_WINDOWS_E2E") != "1" {
 		t.Skip("set FORTIVA_WINDOWS_E2E=1 on a Windows PC whose network may be taken over, as an administrator")
@@ -49,7 +52,9 @@ func TestWindowsEndToEnd(t *testing.T) {
 		t.Fatalf("before connecting, a lookup over the physical network: %q", got)
 	}
 	link, closeDoor := internetDoor(t)
-	defer closeDoor()
+	var doorOnce sync.Once
+	stopDoor := func() { doorOnce.Do(closeDoor) }
+	defer stopDoor()
 
 	binder, err := NewBinder(nil)
 	if err != nil {
@@ -176,6 +181,54 @@ try {
 	}
 	connect()
 	t.Run("a second connect refuses IPv6 too", ipv6Refused)
+
+	// The door stops answering, as a server that went away does: the tunnel
+	// is up and carries nothing. The service's door checks and the app's
+	// control fetch it makes (Reach) go around it, their lookups too, while
+	// every other program's lookups still go only into it.
+	stopDoor()
+	t.Run("with the tunnel carrying nothing, the service's checks go around it", func(t *testing.T) {
+		if out, err := curl(t, "-sS", "-o", "NUL", "-w", "%{http_code}", "https://www.google.com/"); err == nil && out != "000" {
+			t.Fatalf("with the door gone, curl still got HTTP %s; the tunnel is not the dead one this needs", out)
+		}
+		t.Logf("the physical network's resolvers the service asks: %d", len(binder.(networkResolvers).Resolvers()))
+		// Windows keeps the names the pages above looked up. Without them,
+		// a lookup that went into the tunnel fails here.
+		powershell(t, `Clear-DnsClientCache`)
+		ctx := context.Background()
+
+		// The app's control fetch, to its sites abroad, by name.
+		out, err := e.Reach(ctx, ReachRequest{URLs: []string{"http://connectivitycheck.gstatic.com/generate_204", "http://cp.cloudflare.com/generate_204"}, Answer: "204"})
+		t.Logf("reach: %v %v", out, err)
+		if err != nil || out["ok"] != true {
+			t.Errorf("the control fetch did not get around the tunnel: %v %v", out, err)
+		}
+
+		// A check of a door named by a host. The host is a web server, not a
+		// door, so the check fails at the door's protocol; the plain
+		// connection beside it shows the name was looked up and connected to
+		// around the tunnel.
+		detail := e.RealPingDetail(ctx, "vless://"+testUUID+"@www.google.com:443?type=tcp&security=tls&sni=www.google.com&encryption=none#web")
+		t.Logf("a check of a host that is no door: tcp %v in %v ms, %v", detail["tcp"], detail["tcpMs"], detail["error"])
+		if detail["tcp"] != "ok" {
+			t.Errorf("the check's lookup or connection went into the tunnel: %v", detail)
+		}
+
+		// Every other program still looks names up only through the tunnel,
+		// which answers nothing now.
+		if got := lookupVia(t, outside); !strings.HasPrefix(got, "failed") {
+			t.Errorf("a lookup over the physical network: %q; it must stay refused while the tunnel is up", got)
+		}
+		got := strings.TrimSpace(powershell(t, `Clear-DnsClientCache
+try {
+  $r = Resolve-DnsName -Name www.wikipedia.org -Type A -DnsOnly -QuickTimeout -ErrorAction Stop
+  'answered ' + ($r | Where-Object IPAddress | Select-Object -First 1).IPAddress
+} catch { 'failed ' + $_.Exception.Message }`))
+		t.Logf("a lookup by another program: %s", got)
+		if !strings.HasPrefix(got, "failed") {
+			t.Errorf("another program's lookup was answered while the tunnel carries nothing: %q; it went around the tunnel", got)
+		}
+	})
 
 	e.Disconnect()
 	t.Run("a disconnect takes everything back", func(t *testing.T) {

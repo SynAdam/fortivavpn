@@ -3013,4 +3013,14 @@ class SFa extends S {
 
   @override
   String get vpnPermissionTryAgain => 'دوباره تلاش کنید';
+
+  @override
+  String get trayOpen => 'باز کردن Fortiva VPN';
+
+  @override
+  String get trayQuit => 'خروج از Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN هنوز در حال اجراست. با آیکون آن می‌توانید برنامه را باز کنید، اتصال را قطع کنید یا از آن خارج شوید.';
 }

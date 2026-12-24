@@ -59,6 +59,12 @@ type Options struct {
 	// (ConnectDiagnostics.platformReport in lib/).
 	CoreCrashLine string
 	CoreCrashFunc string
+	// ChecksAroundTunnel says, in "hello", that the door checks and
+	// "reach" go around the tunnel while it is up, lookups included, so
+	// the app can tell a tunnel that carries nothing from a network that
+	// is down. Set only where that was seen to work. An app talking to a
+	// service without it keeps to what it did before.
+	ChecksAroundTunnel bool
 	// IOS selects the iOS calls: "prepare" and "stop" in place of
 	// "connect", "watch" and "disconnect", "networkChanged",
 	// "selfCheck" and "selfCheckCancel", "checkLink" for the app's
@@ -106,7 +112,11 @@ func Handler(o Options) control.Handler {
 	return func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 		switch method {
 		case "hello":
-			return Hello(o.Version), nil
+			h := Hello(o.Version)
+			if o.ChecksAroundTunnel {
+				h["checksAroundTunnel"] = true
+			}
+			return h, nil
 
 		case "status":
 			return eng.Status(), nil
@@ -233,6 +243,21 @@ func desktopCall(ctx context.Context, o Options, starts *atomic.Int64, method st
 			return eng.UserStop(), nil
 		}
 		return eng.Disconnect(), nil
+
+	case "reach":
+		// The app's control fetch made by the service: {urls, timeoutMs?,
+		// answer?}, answered {ok, ms, url?}, as the iOS binding takes and
+		// answers it. While a tunnel is up it goes out on the physical
+		// network and looks names up there (engine.Engine.Reach).
+		var p engine.ReachRequest
+		if err := Decode(params, &p); err != nil {
+			return nil, err
+		}
+		out, err := eng.Reach(ctx, p)
+		if err != nil {
+			return nil, control.Errorf(control.CodeBadRequest, "reach: %v", err)
+		}
+		return out, nil
 
 	case "place":
 		if o.Place != nil {

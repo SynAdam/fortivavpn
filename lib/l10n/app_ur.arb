@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "اینڈرائیڈ نے VPN اجازت کی درخواست بند کر دی۔ اگر کوئی دوسری VPN ایپ \"ہمیشہ آن VPN\" پر سیٹ ہے تو اسے VPN سیٹنگز میں بند کریں، پھر دوبارہ کوشش کریں۔",
   "vpnPermissionUnavailable": "اس ڈیوائس نے VPN اجازت کی درخواست نہیں دکھائی۔ اگر کوئی دوسری VPN ایپ \"ہمیشہ آن VPN\" پر سیٹ ہے تو اسے بند کریں۔ کچھ TV باکس VPN ایپس کی اجازت ہی نہیں دیتے۔",
   "vpnPermissionGrantedNoLink": "اینڈرائیڈ نے VPN کنکشن کی اجازت دے دی۔ کنیکٹ کرنے کے لیے دوبارہ کوشش کریں۔",
-  "vpnPermissionTryAgain": "دوبارہ کوشش کریں"
+  "vpnPermissionTryAgain": "دوبارہ کوشش کریں",
+  "trayOpen": "Fortiva VPN کھولیں",
+  "trayQuit": "Fortiva VPN بند کریں",
+  "trayStillRunning": "Fortiva VPN اب بھی چل رہا ہے۔ اسے کھولنے، منقطع کرنے یا بند کرنے کے لیے اس کا آئیکن استعمال کریں۔"
 }

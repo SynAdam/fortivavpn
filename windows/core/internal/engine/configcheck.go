@@ -84,8 +84,8 @@ func (e *Engine) CheckConfig(parent context.Context, c ConfigCheck) map[string]a
 		}
 	}
 	resolve := e.lookups()
-	if index, bound := checkBinding(); index > 0 && bound != nil {
-		resolve = bound
+	if checks, ok := e.checkResolver(); ok {
+		resolve = checks
 	}
 	door, err := config.PingConfig(ctx, c.Config, c.Splitter, tl.timedResolver(resolve))
 	var lookup *config.LookupError

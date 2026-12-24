@@ -3292,8 +3292,8 @@ class ConnectFlow extends ChangeNotifier {
 
   /// Whether a door check taken while a tunnel is up or coming up reads
   /// the carrier: on Android, where the app is left out of its own tunnel,
-  /// and on iOS once its checks are seen to go around the tunnel
-  /// (DoorSweep.iosChecksAroundTunnel).
+  /// and on iOS and the desktop once its checks are seen to go around the
+  /// tunnel (DoorSweep.checksAroundTunnel).
   bool get _checksBesideDial => _sweep.measuresRealNetwork(connected: true);
 
   /// [dial]'s result when it comes within [wait], or null once [wait] has

@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android hat die Anfrage zur VPN-Berechtigung geschlossen. Wenn eine andere VPN-App als \"Durchgehend aktives VPN\" eingestellt ist, schalte das in den VPN-Einstellungen aus und versuche es erneut.",
   "vpnPermissionUnavailable": "Dieses Gerät hat die Anfrage zur VPN-Berechtigung nicht angezeigt. Wenn eine andere VPN-App als \"Durchgehend aktives VPN\" eingestellt ist, schalte das aus. Manche TV-Boxen erlauben gar keine VPN-Apps.",
   "vpnPermissionGrantedNoLink": "Android hat die VPN-Verbindung erlaubt. Versuche es erneut, um dich zu verbinden.",
-  "vpnPermissionTryAgain": "Erneut versuchen"
+  "vpnPermissionTryAgain": "Erneut versuchen",
+  "trayOpen": "Fortiva VPN öffnen",
+  "trayQuit": "Fortiva VPN beenden",
+  "trayStillRunning": "Fortiva VPN läuft weiter. Über das Symbol können Sie es öffnen, die Verbindung trennen oder es beenden."
 }

@@ -3124,4 +3124,14 @@ class SEs extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Intentar de nuevo';
+
+  @override
+  String get trayOpen => 'Abrir Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Salir de Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN sigue en marcha. Usa su icono para abrirlo, desconectarte o salir.';
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -192,6 +193,18 @@ class DesktopTunnel {
           // The service can time every door check from the moment it
           // starts (engine.InstallDoorTrace), so there is nothing to ask.
           return null;
+        case 'checksAroundTunnel':
+          // Whether the service's door checks and reach go around its
+          // tunnel while it is up, as its hello says (windows/core README,
+          // "Checks around the tunnel"). A service older than that, and
+          // one that has not been seen to do it, say nothing: false.
+          final hello = await _client.call('hello');
+          return hello is Map && hello['checksAroundTunnel'] == true;
+        case 'reach':
+          // The control fetch, made by the service on the computer's own
+          // network (Engine.Reach in windows/core/internal/engine/reach.go),
+          // in the shape the iOS core takes and answers it.
+          return await _client.call(method, params: reachParams(args));
         case 'tunnelEnds':
           // The ends the service kept of tunnels that ended while the app
           // was closed (windows/core/internal/tunnelend), in the shape
@@ -330,6 +343,15 @@ class DesktopTunnel {
     if (args['splitter'] case final String s when s.isNotEmpty) 'splitter': s,
     if (args['timeoutMs'] case final int ms) 'timeoutMs': ms,
     if (args['timed'] == true) 'timed': true,
+  };
+
+  /// The service's parameters for a control fetch: the addresses, and when
+  /// the app sent them, how long each gets and what answer counts.
+  @visibleForTesting
+  static Map<String, Object?> reachParams(Map<dynamic, dynamic> args) => {
+    'urls': args['urls'],
+    if (args['timeoutMs'] case final int ms) 'timeoutMs': ms,
+    if (args['answer'] case final String a when a.isNotEmpty) 'answer': a,
   };
 
   /// A door check with [params]. A service older than the app refuses the
@@ -548,28 +570,74 @@ class DesktopTunnel {
     }
   }
 
-  /// [bytes] downloaded from Cloudflare's speed test, stopped at [capMs], as
-  /// Android's throughputSample does. Android reaches it through the core's
-  /// SOCKS port because the app is outside its own tunnel; here the app's
-  /// traffic is inside the tunnel, so a plain request measures it.
-  static Future<Object?> _download(int bytes, int capMs) async {
-    final client = HttpClient()
-      ..connectionTimeout = Duration(milliseconds: capMs);
+  /// [bytes] downloaded from Cloudflare's speed test, as Android's
+  /// throughputSample does. Android reaches it through the core's SOCKS
+  /// port because the app is outside its own tunnel; here the app's traffic
+  /// is inside the tunnel, so a plain request measures it.
+  static Future<Object?> _download(int bytes, int capMs) => downloadSample(
+    Uri.https('speed.cloudflare.com', '/__down', {'bytes': '$bytes'}),
+    capMs,
+  );
+
+  /// One download of [page], in the shape Android's sample has
+  /// (ThroughputSample.kt), which StallWatch.downloadPassed and the
+  /// heartbeat's speed read:
+  ///
+  /// - {bytes, ms} for a 200 that brought bytes. The bytes get [capMs] from
+  ///   the moment the headers came, and ms counts from then, so a slow
+  ///   first round trip through the tunnel does not count against them.
+  /// - {bytes: 0, ms, status} for any other status, with ms the wait for
+  ///   the headers. The page refusing says nothing about the tunnel, so the
+  ///   stall watch falls back to its older check.
+  /// - null for no answer, or a 200 that brought nothing.
+  ///
+  /// The connection and the wait for the headers get [capMs] each.
+  @visibleForTesting
+  static Future<Map<String, int>?> downloadSample(Uri page, int capMs) async {
+    final timeout = Duration(milliseconds: capMs);
+    final client = HttpClient()..connectionTimeout = timeout;
     try {
-      final watch = Stopwatch()..start();
-      final request = await client.getUrl(
-        Uri.https('speed.cloudflare.com', '/__down', {'bytes': '$bytes'}),
-      );
-      final response = await request.close().timeout(
-        Duration(milliseconds: capMs),
-      );
-      var read = 0;
-      await for (final chunk in response) {
-        read += chunk.length;
-        if (watch.elapsedMilliseconds >= capMs) break;
+      final asked = Stopwatch()..start();
+      final request = await client.getUrl(page).timeout(timeout);
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode != HttpStatus.ok) {
+        return {
+          'bytes': 0,
+          'ms': asked.elapsedMilliseconds,
+          'status': response.statusCode,
+        };
       }
-      final ms = watch.elapsedMilliseconds;
-      return read > 0 && ms > 0 ? {'bytes': read, 'ms': ms} : null;
+      // The headers are in. From here on, only the bytes.
+      final watch = Stopwatch()..start();
+      var read = 0;
+      final done = Completer<void>();
+      void stop() {
+        if (!done.isCompleted) done.complete();
+      }
+
+      final body = response.listen(
+        (chunk) {
+          read += chunk.length;
+          if (watch.elapsedMilliseconds >= capMs) stop();
+        },
+        onDone: stop,
+        onError: (Object e) {
+          if (!done.isCompleted) done.completeError(e);
+        },
+        cancelOnError: true,
+      );
+      // A body that stops coming ends at capMs too, with what it brought.
+      final timer = Timer(timeout, stop);
+      try {
+        await done.future;
+      } finally {
+        timer.cancel();
+        unawaited(body.cancel());
+      }
+      if (read <= 0) return null;
+      // A body that was already in with the headers takes no time on a
+      // millisecond clock. It still counts as one.
+      return {'bytes': read, 'ms': max(1, watch.elapsedMilliseconds)};
     } catch (e) {
       debugPrint('DesktopTunnel: throughput sample failed ($e)');
       return null;

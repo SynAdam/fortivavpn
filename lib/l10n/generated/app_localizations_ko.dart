@@ -2905,4 +2905,14 @@ class SKo extends S {
 
   @override
   String get vpnPermissionTryAgain => '다시 시도';
+
+  @override
+  String get trayOpen => 'Fortiva VPN 열기';
+
+  @override
+  String get trayQuit => 'Fortiva VPN 종료';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN이 계속 실행 중입니다. 아이콘에서 열기, 연결 해제, 종료를 할 수 있습니다.';
 }

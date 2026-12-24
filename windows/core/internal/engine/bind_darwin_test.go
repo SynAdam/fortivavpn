@@ -4,6 +4,7 @@ package engine
 
 import (
 	"net"
+	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -122,5 +123,51 @@ func TestPinAddsAScopedDefaultOnlyWhenNoneExists(t *testing.T) {
 	b.pin(false, "", nil)
 	if len(ran) != 0 {
 		t.Fatalf("ran %v around a scoped route macOS made", ran)
+	}
+}
+
+// The resolvers the binder names: the network's own for its device, read
+// once for a burst of checks, none while it does not bind, and IPv6 ones
+// only with an IPv6 network.
+func TestDarwinBinderResolvers(t *testing.T) {
+	reads := 0
+	b := &DarwinBinder{device: "en0", show: func(key string) string {
+		reads++
+		if key == "State:/Network/Global/IPv4" {
+			return globalIPv4Out
+		}
+		return serviceDNSOut
+	}}
+	if got := b.Resolvers(); got != nil || reads != 0 {
+		t.Fatalf("not binding: %v, %d reads", got, reads)
+	}
+	b.active = true
+	want := []netip.AddrPort{netip.MustParseAddrPort("192.0.2.53:53"), netip.MustParseAddrPort("198.51.100.53:53")}
+	if got := b.Resolvers(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	b.index6 = 4
+	if got := b.Resolvers(); len(got) != 4 || got[2] != netip.MustParseAddrPort("[2001:db8::53]:53") || got[3] != netip.MustParseAddrPort("[fe80::1%en0]:53") {
+		t.Fatalf("with IPv6: %v", got)
+	}
+	if reads != 2 {
+		t.Errorf("read the store %d times for two lookups in a row, want 2 for one", reads)
+	}
+	b.device = "en5"
+	if got := b.Resolvers(); got != nil || reads != 3 {
+		t.Errorf("another device: %v, %d reads", got, reads)
+	}
+}
+
+// The scutil output the tests read holds a made-up service id. A real one
+// names the Mac it was copied from, and the tests are published. The
+// message never prints the id.
+func TestScutilOutHasNoRealServiceID(t *testing.T) {
+	id := scutilValue(scutilShow("State:/Network/Global/IPv4"), "PrimaryService")
+	if id == "" {
+		t.Skip("this Mac has no primary network service")
+	}
+	if strings.Contains(globalIPv4Out, id) || strings.Contains(serviceDNSOut, id) {
+		t.Fatal("the scutil output in macnet_test.go holds this Mac's own network service id: put a made-up one in its place")
 	}
 }

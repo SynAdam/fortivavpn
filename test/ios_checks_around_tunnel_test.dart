@@ -83,7 +83,7 @@ void main() {
     StallWatch.supportedOverride = null;
     StallWatch.platformForTest = null;
     DoorSweep.platformForTest = null;
-    DoorSweep.iosChecksAroundTunnel = false;
+    DoorSweep.checksAroundTunnel = false;
     VpnService.checksAroundOverride = null;
     StallWatchSettings.current = StallWatchSettings.builtIn;
   });
@@ -91,7 +91,8 @@ void main() {
   int asked(String method) => calls.where((c) => c.method == method).length;
 
   group('the stall watch', () {
-    test('runs on Android and iOS, and not on the desktop', () {
+    test('runs on Android and iOS, and not on the desktop until its service '
+        'says the checks go around the tunnel', () {
       for (final (platform, runs) in [
         (TargetPlatform.android, true),
         (TargetPlatform.iOS, true),
@@ -144,21 +145,21 @@ void main() {
       DoorSweep.platformForTest = TargetPlatform.iOS;
       expect(sweep.measuresRealNetwork(connected: false), isTrue);
       expect(sweep.measuresRealNetwork(connected: true), isFalse);
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       expect(sweep.measuresRealNetwork(connected: true), isTrue);
 
-      // Android leaves its app out of its tunnel; the desktop does not
-      // bind its app's checks, whatever the flag says.
+      // Android leaves its app out of its tunnel; Linux runs no client,
+      // whatever the flag says. The desktop is in door_sweep_test.dart.
       DoorSweep.platformForTest = TargetPlatform.android;
-      DoorSweep.iosChecksAroundTunnel = false;
+      DoorSweep.checksAroundTunnel = false;
       expect(sweep.measuresRealNetwork(connected: true), isTrue);
-      DoorSweep.platformForTest = TargetPlatform.windows;
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.platformForTest = TargetPlatform.linux;
+      DoorSweep.checksAroundTunnel = true;
       expect(sweep.measuresRealNetwork(connected: true), isFalse);
 
       // A sweep a test builds with a fixed answer keeps it.
       DoorSweep.platformForTest = TargetPlatform.iOS;
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       final fixed = DoorSweep(appBypassesTunnel: false, reporter: _Reporter());
       expect(fixed.measuresRealNetwork(connected: true), isFalse);
     });
@@ -178,7 +179,7 @@ void main() {
       service.applyNativeStatus('connected');
       await pumpEventQueue();
       expect(asked('checksAroundTunnel'), 1);
-      expect(DoorSweep.iosChecksAroundTunnel, isTrue);
+      expect(DoorSweep.checksAroundTunnel, isTrue);
 
       // Other changes of the same tunnel do not ask again.
       service.applyNativeStatus('connected');
@@ -189,14 +190,14 @@ void main() {
 
       service.applyNativeStatus('disconnected');
       await pumpEventQueue();
-      expect(DoorSweep.iosChecksAroundTunnel, isFalse);
+      expect(DoorSweep.checksAroundTunnel, isFalse);
 
       // No answer, or a false one, keeps the gate shut.
       answers['checksAroundTunnel'] = (_) => throw PlatformException(code: 'x');
       service.applyNativeStatus('connected');
       await pumpEventQueue();
       expect(asked('checksAroundTunnel'), 2);
-      expect(DoorSweep.iosChecksAroundTunnel, isFalse);
+      expect(DoorSweep.checksAroundTunnel, isFalse);
     });
 
     test('a throttled tunnel on iOS is reported, and left to the step that '
@@ -221,7 +222,7 @@ void main() {
       service.applyNativeStatus('connected');
       await pumpEventQueue();
       expect(asked('checksAroundTunnel'), 1);
-      expect(DoorSweep.iosChecksAroundTunnel, isFalse);
+      expect(DoorSweep.checksAroundTunnel, isFalse);
       reporter.diags.clear();
 
       service.debugThrottle(throttle);
@@ -230,13 +231,13 @@ void main() {
       expect(reporter.diags.single, containsPair('stall_trigger', 'throttle'));
       expect(service.isConnected, isTrue);
 
-      DoorSweep.iosChecksAroundTunnel = true;
+      DoorSweep.checksAroundTunnel = true;
       service.debugThrottle(throttle);
       await pumpEventQueue();
       expect(told, [throttle]);
     });
 
-    test('Android and the desktop never ask', () async {
+    test('Android never asks', () async {
       VpnService.checksAroundOverride = false;
       final service = VpnService(
         events: _Reporter(),

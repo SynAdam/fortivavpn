@@ -1,5 +1,7 @@
 #include "single_instance.h"
 
+#include "tray_icon.h"
+
 namespace {
 
 // Local\ is one Windows session, so each person signed in to the PC (fast
@@ -22,9 +24,25 @@ constexpr DWORD kPauseMs = 100;
 // Brings the first app's window to the front once it shows. This process
 // may do it: Windows lets the program a person has just started take the
 // foreground.
+//
+// A window closed into the tray (flutter_window.cpp) is hidden: that app
+// is asked to show it, and this process lets it come to the front.
 void ShowRunningWindow(const wchar_t* window_title) {
   for (int i = 0; i < kTries; i++) {
     HWND window = ::FindWindowW(kWindowClassName, window_title);
+    if (window && !::IsWindowVisible(window) &&
+        ::GetPropW(window, kInTrayProperty)) {
+      DWORD process = 0;
+      ::GetWindowThreadProcessId(window, &process);
+      if (process) {
+        ::AllowSetForegroundWindow(process);
+      }
+      const UINT show = ::RegisterWindowMessageW(kShowWindowMessage);
+      if (show) {
+        ::PostMessageW(window, show, 0, 0);
+      }
+      return;
+    }
     if (window && ::IsWindowVisible(window)) {
       if (::IsIconic(window)) {
         ::ShowWindow(window, SW_RESTORE);

@@ -3092,4 +3092,14 @@ class SHi extends S {
 
   @override
   String get vpnPermissionTryAgain => 'फिर से कोशिश करें';
+
+  @override
+  String get trayOpen => 'Fortiva VPN खोलें';
+
+  @override
+  String get trayQuit => 'Fortiva VPN बंद करें';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN अभी भी चल रहा है। इसे खोलने, डिस्कनेक्ट करने या बंद करने के लिए इसके आइकन का उपयोग करें।';
 }

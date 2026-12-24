@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/desktop_core.dart';
 import '../data/models/stall_watch_settings.dart';
+import 'door_sweep.dart';
 
 /// What the tunnel carried since its counters were last read.
 typedef TunnelCounts = ({int up, int down});
@@ -17,10 +20,12 @@ class StallFinding {
     required this.quietFor,
     this.up,
     this.down,
+    this.online,
   });
 
   /// What started the checks: [StallWatch.triggerCounters],
-  /// [StallWatch.triggerThrottle] or [StallWatch.triggerResume].
+  /// [StallWatch.triggerThrottle], [StallWatch.triggerResume] or
+  /// [StallWatch.triggerQuiet].
   final String trigger;
 
   /// How many checks through the tunnel failed in a row.
@@ -34,6 +39,11 @@ class StallFinding {
   final int? up;
   final int? down;
 
+  /// How the device showed it is online outside the tunnel before a quiet
+  /// tunnel was called dead ([StallWatch.online]): `control` or `home`.
+  /// Null for the other triggers, which do not ask.
+  final String? online;
+
   /// For the report. Counts and seconds only.
   Map<String, dynamic> get facts => {
     'stall_trigger': trigger,
@@ -41,6 +51,7 @@ class StallFinding {
     'stall_quiet_s': quietFor.inSeconds,
     'stall_up_bytes': ?up,
     'stall_down_bytes': ?down,
+    'stall_online': ?online,
   };
 }
 
@@ -92,9 +103,23 @@ class StallFinding {
 /// is none. The constants below are those built-in numbers, which the
 /// background Keeper still uses.
 ///
-/// Counters come from the Android core and from the iOS extension's core
-/// (tunnelStats). With no reading ([read] returns null), the watch does
-/// nothing.
+/// A reading with nothing sent and nothing back is not checked, with one
+/// exception. On Windows and macOS the app runs on in the tray while its
+/// window is closed (DesktopTray), which is the time Android's keeper
+/// watches the tunnel on a phone (Keeper). A tunnel whose doors take no new
+/// connection counts nothing at all, so it reads like an idle computer
+/// (#506). While [quietWatch] says the window is closed, and the backend's
+/// StallWatchSettings.keeperQuietEvery is above 0, such a quiet tunnel is
+/// checked the way the keeper checks one: once it has been quiet for one
+/// keeper run ([keeperRun]), then every keeperQuietEvery runs while it
+/// stays quiet. A computer whose own network is down reads quiet too, so a
+/// quiet tunnel is called dead only when [online] shows the computer
+/// reaches a site outside the tunnel, and one more check through the
+/// tunnel fails after that ([triggerQuiet]).
+///
+/// Counters come from the Android core, from the iOS extension's core and
+/// from the desktop's tunnel service (tunnelStats). With no reading ([read]
+/// returns null), the watch does nothing.
 class StallWatch {
   StallWatch({
     required this.read,
@@ -102,6 +127,8 @@ class StallWatch {
     required this.onStall,
     this.onChange,
     this.onThrottle,
+    this.quietWatch,
+    this.online,
     Duration? interval,
     Duration? checkGap,
     int? checks,
@@ -131,17 +158,25 @@ class StallWatch {
   /// the search that follows a stall reaches the doors around the dead
   /// tunnel. Android leaves the app out of its own tunnel. On iOS the app's
   /// door checks are bound to the phone's own interface while the tunnel
-  /// is up (ios/Runner/TunnelChannel.swift, bindChecks). The desktop has
-  /// neither yet.
+  /// is up (ios/Runner/TunnelChannel.swift, bindChecks). On Windows and
+  /// macOS the tunnel service gives counters and makes the checks, and the
+  /// watch runs only while the service says the checks go around its
+  /// tunnel (DoorSweep.checksAroundTunnel). An older service says nothing,
+  /// and the watch stays off there.
   static bool get supported {
     final fixed = supportedOverride;
     if (fixed != null) return fixed;
     final platform = platformForTest;
     if (platform != null) {
       return platform == TargetPlatform.android ||
-          platform == TargetPlatform.iOS;
+          platform == TargetPlatform.iOS ||
+          ((platform == TargetPlatform.windows ||
+                  platform == TargetPlatform.macOS) &&
+              DoorSweep.checksAroundTunnel);
     }
-    return Platform.isAndroid || Platform.isIOS;
+    return Platform.isAndroid ||
+        Platform.isIOS ||
+        (DesktopCore.active && DoorSweep.checksAroundTunnel);
   }
 
   static const defaultInterval = Duration(minutes: 1);
@@ -162,6 +197,12 @@ class StallWatch {
   static const triggerCounters = 'counters';
   static const triggerThrottle = 'throttle';
   static const triggerResume = 'resume';
+  static const triggerQuiet = 'quiet';
+
+  /// How often Android's keeper reads the tunnel while the app is away. The
+  /// quiet check counts its quiet readings in runs of this length, so
+  /// keeperQuietEvery means the same on every platform.
+  static const keeperRun = Duration(minutes: 5);
 
   /// The counters since the last read, or null when there is no reading.
   final Future<TunnelCounts?> Function() read;
@@ -182,6 +223,19 @@ class StallWatch {
   /// Told when [doubting] changes, so a screen can say the connection is
   /// being checked.
   final void Function()? onChange;
+
+  /// Whether a quiet reading is checked now: on Windows and macOS, while
+  /// the window is closed and the app runs on in the tray. Null never
+  /// checks one, as on phones, where the keeper does it while the app is
+  /// away.
+  final bool Function()? quietWatch;
+
+  /// Where the device reached a site outside the tunnel: `control` for a
+  /// control site abroad, `home` for a site at home, null for none, and
+  /// `error` when the check could not run (Keeper.phoneReach). Asked only
+  /// after the checks of a quiet tunnel failed. Without it, no quiet
+  /// tunnel is checked.
+  final Future<String?> Function()? online;
 
   final Duration? _interval;
   final Duration? _checkGap;
@@ -224,6 +278,9 @@ class StallWatch {
   /// [_now]. Null before the first.
   DateTime? _lastRead;
 
+  /// Quiet readings in a row while [quietWatch] held, for [_quietDue].
+  int _quietReadings = 0;
+
   /// Whether a tunnel is up and being watched.
   bool get active => _timer != null;
 
@@ -247,6 +304,7 @@ class StallWatch {
     _lastRead = null;
     _downs.clear();
     _throttleRest = null;
+    _quietReadings = 0;
     _timer = Timer.periodic(interval, (_) => unawaited(_tick()));
   }
 
@@ -336,16 +394,42 @@ class StallWatch {
     if (session != _session || counts == null) return;
     final settings = _settings;
     if (counts.down >= settings.minDown) {
+      _quietReadings = 0;
       _lastData = _now();
       final throttled = _throttled(counts, settings);
       _remember(counts, settings);
       if (throttled) await _check(triggerThrottle, counts, session);
       return;
     }
-    // Nothing sent, nothing back: an idle phone, not a dead tunnel.
-    if (counts.up < settings.minUp) return;
+    // Nothing sent, nothing back: an idle phone, not a dead tunnel, unless
+    // the quiet check is on and due.
+    if (counts.up < settings.minUp) {
+      if (_quietDue(settings)) await _check(triggerQuiet, counts, session);
+      return;
+    }
+    _quietReadings = 0;
     _remember(counts, settings);
     await _check(triggerCounters, counts, session);
+  }
+
+  /// Whether this quiet reading is checked: the reading that completes the
+  /// first keeper run ([keeperRun]) of quiet in a row, then one every
+  /// keeperQuietEvery runs while the tunnel stays quiet. With the check
+  /// off, the window open, or no way to ask whether the device is online,
+  /// the count starts again.
+  bool _quietDue(StallWatchSettings settings) {
+    final every = settings.keeperQuietEvery;
+    if (every <= 0 || online == null || quietWatch?.call() != true) {
+      _quietReadings = 0;
+      return false;
+    }
+    _quietReadings++;
+    final perRun = max(
+      1,
+      keeperRun.inMilliseconds ~/ max(1, interval.inMilliseconds),
+    );
+    return _quietReadings >= perRun &&
+        (_quietReadings - perRun) % (every * perRun) == 0;
   }
 
   /// Whether [counts] brought back far less than this session's normal
@@ -402,6 +486,17 @@ class StallWatch {
     }
   }
 
+  Future<String?> _online() async {
+    try {
+      return await online?.call();
+    } catch (e) {
+      debugPrint(
+        'StallWatch: could not tell whether the device is online ($e)',
+      );
+      return 'error';
+    }
+  }
+
   Future<void> _check(String trigger, TunnelCounts? counts, int session) async {
     if (_checking) return;
     _checking = true;
@@ -428,13 +523,37 @@ class StallWatch {
         _failedNow++;
         if (_failedNow == 1) _changed();
       }
+      String? reached;
+      var probes = tries;
+      if (trigger == triggerQuiet) {
+        // A computer whose own network is down reads quiet too: it must
+        // show that it is online before its tunnel is called dead.
+        reached = await _online();
+        if (session != _session) return;
+        if (reached == null || reached == 'error') return;
+        // The line can come back during the checks: the tunnel must fail
+        // once more.
+        var flows = false;
+        try {
+          flows = await probe();
+        } catch (e) {
+          debugPrint('StallWatch: check failed to run ($e)');
+        }
+        if (session != _session) return;
+        if (flows) {
+          _lastData = _now();
+          return;
+        }
+        probes++;
+      }
       final since = _lastData;
       final finding = StallFinding(
         trigger: trigger,
-        probes: tries,
+        probes: probes,
         quietFor: since == null ? Duration.zero : _now().difference(since),
         up: counts?.up,
         down: counts?.down,
+        online: reached,
       );
       final throttled = onThrottle;
       if (trigger == triggerThrottle && throttled != null) {

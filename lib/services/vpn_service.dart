@@ -32,6 +32,7 @@ import 'direct_country.dart';
 import 'connect_diagnostics.dart';
 import 'door_sweep.dart';
 import 'failure_verdict.dart';
+import 'desktop_window.dart';
 import 'keeper.dart';
 import 'permission_failure.dart';
 import 'psiphon_entries.dart';
@@ -1752,6 +1753,8 @@ class VpnService extends ChangeNotifier {
     // The beats' clock: a look the keeper's job asks for ([beatNow]) is
     // spaced from the watch's last reading on it.
     now: _now,
+    quietWatch: DesktopCore.active ? () => DesktopWindow.instance.hidden : null,
+    online: () => Keeper.phoneReach(_diagnostics),
   );
 
   /// What the watch found, from the moment it called this tunnel dead until
@@ -1780,7 +1783,8 @@ class VpnService extends ChangeNotifier {
   /// in time, because a throttled tunnel still answers a 204 page; when the
   /// download's page itself refuses, the older check decides. Wherever the
   /// watch runs: on iOS the download is the app's own request, which the
-  /// tunnel carries (ios/Runner/NetworkFacts.swift, ThroughputSample).
+  /// tunnel carries (ios/Runner/NetworkFacts.swift, ThroughputSample), and
+  /// on the desktop too (DesktopTunnel, throughputSample).
   ///
   /// The download's time starts once the page's headers have arrived
   /// (MainActivity.throughputSample): the connection to the page and its
@@ -1884,22 +1888,25 @@ class VpnService extends ChangeNotifier {
   @visibleForTesting
   static bool? checksAroundOverride;
 
-  bool get _asksChecksAround => checksAroundOverride ?? Platform.isIOS;
+  bool get _asksChecksAround =>
+      checksAroundOverride ?? (Platform.isIOS || DesktopCore.active);
 
   /// The tunnel [_syncChecksAround] last asked about: its attempt, or ''
   /// for one with no attempt known. Null while no tunnel is verified.
   String? _checksAroundFor;
 
-  /// Once per verified tunnel on iOS, asks whether the app's door checks
-  /// go around it (DoorSweep.iosChecksAroundTunnel): the native side binds
-  /// them to the phone's own interface and looks where a bound socket
-  /// leaves. While no tunnel is verified the answer is cleared, because a
-  /// check then reads the phone's network anyway.
+  /// Once per verified tunnel on iOS and the desktop, asks whether the
+  /// app's door checks go around it (DoorSweep.checksAroundTunnel). On iOS
+  /// the native side binds them to the phone's own interface and looks
+  /// where a bound socket leaves; on the desktop the tunnel service says
+  /// it in its hello (DesktopTunnel). While no tunnel is verified the
+  /// answer is cleared, because a check then reads the device's network
+  /// anyway.
   void _syncChecksAround() {
     if (!_asksChecksAround) return;
     if (!isConnected || _isVerifying) {
       _checksAroundFor = null;
-      DoorSweep.iosChecksAroundTunnel = false;
+      DoorSweep.checksAroundTunnel = false;
       return;
     }
     final tunnel = _currentAttemptId ?? '';
@@ -1920,10 +1927,13 @@ class VpnService extends ChangeNotifier {
       debugPrint('VpnService: could not ask where door checks go ($e)');
     }
     if (_checksAroundFor != tunnel) return;
-    DoorSweep.iosChecksAroundTunnel = around;
+    DoorSweep.checksAroundTunnel = around;
     // For the device test of design PR 13 (ios/README.md): whether this
     // tunnel's door checks read the phone's network.
     debugPrint('VpnService: door checks go around the tunnel: $around');
+    // On the desktop the stall watch waits for this answer
+    // (StallWatch.supported).
+    if (!_disposed) _syncStallWatch();
   }
 
   /// The attempt [_checkKeeperFinding] last looked at.
@@ -2295,13 +2305,13 @@ class VpnService extends ChangeNotifier {
   /// ([leaveThrottled]).
   ///
   /// On iOS [onThrottle] is told only once the app's door checks go around
-  /// the tunnel (DoorSweep.iosChecksAroundTunnel). Before that,
+  /// the tunnel (DoorSweep.checksAroundTunnel). Before that,
   /// ConnectFlow.checkThrottled would leave every throttled tunnel, which
   /// iOS builds before the stall watch never did.
   void _throttled(StallFinding finding) {
     if (!isConnected || _isVerifying || _stall != null) return;
     _recordFinding(_reportThrottle(finding));
-    if (_asksChecksAround && !DoorSweep.iosChecksAroundTunnel) return;
+    if (_asksChecksAround && !DoorSweep.checksAroundTunnel) return;
     if (_holdsMove) {
       _heldMove = _HeldMove(finding, dead: false, attempt: _currentAttemptId);
       return;

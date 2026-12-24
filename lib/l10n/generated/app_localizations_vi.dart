@@ -3045,4 +3045,14 @@ class SVi extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Thử lại';
+
+  @override
+  String get trayOpen => 'Mở Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Thoát Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN vẫn đang chạy. Dùng biểu tượng của ứng dụng để mở, ngắt kết nối hoặc thoát.';
 }

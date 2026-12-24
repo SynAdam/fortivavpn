@@ -3141,4 +3141,14 @@ class SFr extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Réessayer';
+
+  @override
+  String get trayOpen => 'Ouvrir Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Quitter Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN fonctionne toujours. Utilisez son icône pour l\'ouvrir, vous déconnecter ou le quitter.';
 }

@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android đã đóng yêu cầu cấp quyền VPN. Nếu một ứng dụng VPN khác đang được đặt là \"VPN luôn bật\", hãy tắt tùy chọn đó trong cài đặt VPN, rồi thử lại.",
   "vpnPermissionUnavailable": "Thiết bị này không hiển thị yêu cầu cấp quyền VPN. Nếu một ứng dụng VPN khác đang được đặt là \"VPN luôn bật\", hãy tắt tùy chọn đó. Một số TV box hoàn toàn không cho phép ứng dụng VPN.",
   "vpnPermissionGrantedNoLink": "Android đã cho phép kết nối VPN. Hãy thử lại để kết nối.",
-  "vpnPermissionTryAgain": "Thử lại"
+  "vpnPermissionTryAgain": "Thử lại",
+  "trayOpen": "Mở Fortiva VPN",
+  "trayQuit": "Thoát Fortiva VPN",
+  "trayStillRunning": "Fortiva VPN vẫn đang chạy. Dùng biểu tượng của ứng dụng để mở, ngắt kết nối hoặc thoát."
 }

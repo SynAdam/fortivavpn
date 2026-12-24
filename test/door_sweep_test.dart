@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/services/door_sweep.dart';
@@ -248,6 +249,51 @@ void main() {
       );
     },
   );
+
+  group('on Windows and macOS', () {
+    tearDown(() {
+      DoorSweep.platformForTest = null;
+      DoorSweep.checksAroundTunnel = false;
+    });
+
+    for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
+      test('on $platform sweeps while connected only while the service says '
+          'its checks go around the tunnel', () async {
+        DoorSweep.platformForTest = platform;
+        final r = _Recorder();
+        final s = DoorSweep(
+          probe: (_) async => 100,
+          internet: () async => true,
+          reporter: r,
+        );
+
+        // The app's own sockets enter the tunnel there, so without the
+        // service's yes a reading while connected may be the tunnel's.
+        expect(s.measuresRealNetwork(connected: true), isFalse);
+        await s.run(
+          [_path('ws-tls')],
+          network: 'wifi',
+          connected: true,
+          force: true,
+        );
+        expect(r.batches, isEmpty);
+
+        DoorSweep.checksAroundTunnel = true;
+        expect(s.measuresRealNetwork(connected: true), isTrue);
+        await s.run(
+          [_path('ws-tls')],
+          network: 'wifi',
+          connected: true,
+          force: true,
+        );
+        expect(r.batches, hasLength(1));
+
+        // With no tunnel up the reading is the computer's network anyway.
+        DoorSweep.checksAroundTunnel = false;
+        expect(s.measuresRealNetwork(connected: false), isTrue);
+      });
+    }
+  });
 
   test('does nothing at all when there are no paths', () async {
     final r = _Recorder();

@@ -210,9 +210,9 @@ func (e *Engine) checkURL(raw string) (string, error) {
 
 // doorCheck is what the check of c dials with the backend's outbound, or
 // nil when c has none or it cannot be used. Its server names are looked up
-// as the link's are: on the checks' interface while they are bound, and
-// otherwise as the tunnel looks its doors up. A timed check times the
-// lookups.
+// as the link's are: on the checks' interface while they are bound, around
+// the desktop's tunnel while it is up (checkResolver), and otherwise as the
+// tunnel looks its doors up. A timed check times the lookups.
 func (e *Engine) doorCheck(ctx context.Context, l *link.Link, c Check, tl *timeline) *config.DoorCheck {
 	if strings.TrimSpace(c.DoorOutbound) == "" {
 		return nil
@@ -221,8 +221,8 @@ func (e *Engine) doorCheck(ctx context.Context, l *link.Link, c Check, tl *timel
 		return nil
 	}
 	resolve := e.lookups()
-	if index, bound := checkBinding(); index > 0 && bound != nil {
-		resolve = bound
+	if checks, ok := e.checkResolver(); ok {
+		resolve = checks
 	}
 	door, err := config.PingDoor(ctx, c.DoorOutbound, c.Splitter, tl.timedResolver(resolve))
 	if err != nil {
@@ -246,19 +246,21 @@ func (e *Engine) lookups() config.Resolver {
 // linkAddr is the address the check of l dials in place of its host, or
 // the zero address when the core dials the link's own address or name.
 // While the checks are bound, a name is looked up on the bound interface's
-// network (checkAddr). Otherwise an untimed check leaves the name to the
-// core, and a timed one looks it up as the tunnel looks its doors up, so
-// the lookup is timed, and dials the address the tunnel would pick.
+// network, and while the desktop's tunnel is up, around it (checkResolver,
+// checkAddr). Otherwise an untimed check leaves the name to the core, and
+// a timed one looks it up as the tunnel looks its doors up, so the lookup
+// is timed, and dials the address the tunnel would pick.
 func (e *Engine) linkAddr(ctx context.Context, l *link.Link, tl *timeline) (netip.Addr, error) {
+	checks, ok := e.checkResolver()
 	if tl == nil {
-		return checkAddr(ctx, l)
+		return checkAddr(ctx, l, checks)
 	}
 	if l.IsIP() {
 		return netip.Addr{}, nil
 	}
 	resolve := e.lookups()
-	if index, bound := checkBinding(); index > 0 && bound != nil {
-		resolve = bound
+	if ok {
+		resolve = checks
 	}
 	began := time.Now()
 	addrs, err := resolve(ctx, l.Address)

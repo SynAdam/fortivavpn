@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android закрив запит дозволу на VPN. Якщо для іншого VPN-застосунку увімкнено «Постійна мережа VPN», вимкніть це в налаштуваннях VPN і спробуйте ще раз.",
   "vpnPermissionUnavailable": "Цей пристрій не показав запит дозволу на VPN. Якщо для іншого VPN-застосунку увімкнено «Постійна мережа VPN», вимкніть це. Деякі ТВ-приставки взагалі не дозволяють VPN-застосунки.",
   "vpnPermissionGrantedNoLink": "Android дозволив VPN-підключення. Спробуйте ще раз, щоб підключитися.",
-  "vpnPermissionTryAgain": "Спробувати ще раз"
+  "vpnPermissionTryAgain": "Спробувати ще раз",
+  "trayOpen": "Відкрити Fortiva VPN",
+  "trayQuit": "Вийти з Fortiva VPN",
+  "trayStillRunning": "Fortiva VPN і далі працює. Через його значок можна відкрити застосунок, відключитися або вийти."
 }

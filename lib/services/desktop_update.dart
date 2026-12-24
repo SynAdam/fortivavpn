@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/desktop_core.dart';
 import '../core/update_check.dart';
 import '../data/models/connection_info.dart';
+import 'desktop_window.dart';
 import 'tunnel_pipe.dart';
 
 /// Automatic updates on Windows and macOS: the app downloads the new
@@ -607,6 +608,9 @@ class DesktopUpdateIo {
 
   /// End the app, so the installer can replace it.
   Future<void> quit() async {
+    // The tray icon goes first: an app that ends this way leaves it in the
+    // notification area until the pointer passes over it.
+    await DesktopWindow.instance.removeTray();
     // A moment for the "updating" line to be seen and for logs to flush.
     await Future<void>.delayed(const Duration(milliseconds: 300));
     exit(0);

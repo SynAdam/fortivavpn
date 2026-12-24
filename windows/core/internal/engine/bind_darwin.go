@@ -3,9 +3,11 @@
 package engine
 
 import (
+	"context"
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
@@ -48,7 +50,24 @@ type DarwinBinder struct {
 	pinMu  sync.Mutex
 	pinned pinnedRoute
 	run    func(name string, args ...string) (string, error)
+
+	// dns is the network's own resolvers as last read (Resolvers), and
+	// show reads one key of the system's dynamic store.
+	dnsMu sync.Mutex
+	dns   macResolvers
+	show  func(key string) string
 }
+
+// macResolvers is the resolvers the network gave device, read at read.
+type macResolvers struct {
+	device string
+	read   time.Time
+	addrs  []netip.Addr
+}
+
+// macResolversFor is how long the resolvers read are used before they are
+// read again. Up to twelve door checks start at once.
+const macResolversFor = 10 * time.Second
 
 // pinnedRoute is a scoped default route: the device it is scoped to and
 // its gateway.
@@ -61,7 +80,7 @@ type pinnedRoute struct {
 // runs. onChange is called, on its own goroutine, when the interface
 // holding the default route changes while binding is active.
 func NewDarwinBinder(onChange func()) (*DarwinBinder, error) {
-	b := &DarwinBinder{onChange: onChange, run: runTool}
+	b := &DarwinBinder{onChange: onChange, run: runTool, show: scutilShow}
 	b.refresh()
 	fd, err := unix.Socket(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC)
 	if err != nil {
@@ -129,6 +148,39 @@ func (b *DarwinBinder) Network() string {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.network
+}
+
+// Resolvers implements networkResolvers: the resolvers the network itself
+// gave the bound device (macNetworkResolvers), which stay as they were
+// while MacHost points the network services at the tunnel's.
+func (b *DarwinBinder) Resolvers() []netip.AddrPort {
+	b.mu.RLock()
+	active, device, index6 := b.active, b.device, b.index6
+	b.mu.RUnlock()
+	if !active || device == "" || b.show == nil {
+		return nil
+	}
+	b.dnsMu.Lock()
+	if b.dns.device != device || time.Since(b.dns.read) > macResolversFor {
+		b.dns = macResolvers{device: device, read: time.Now(), addrs: macNetworkResolvers(b.show, device)}
+	}
+	addrs := b.dns.addrs
+	b.dnsMu.Unlock()
+	return resolverOrder(addrs, index6 != 0, zoneOf(index6))
+}
+
+// scutilShow prints one key of the system's dynamic store, "" when it
+// cannot be read.
+func scutilShow(key string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/scutil")
+	cmd.Stdin = strings.NewReader("show " + key + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
 
 func (b *DarwinBinder) refresh() {

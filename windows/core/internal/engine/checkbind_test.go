@@ -83,16 +83,25 @@ func TestCheckAddrLooksUpOnlyBoundNames(t *testing.T) {
 	byName, _ := link.Parse("vless://" + testUUID + "@" + doorName + ":443?type=tcp&security=none&encryption=none#n")
 	byAddr, _ := link.Parse("vless://" + testUUID + "@203.0.113.9:443?type=tcp&security=none&encryption=none#a")
 
+	e := New(Options{})
 	setCheckBinding(0, resolve)
-	if at, err := checkAddr(context.Background(), byName); err != nil || at.IsValid() || asked.Load() != 0 {
+	t.Cleanup(func() { setCheckBinding(0, nil) })
+	checks, ok := e.checkResolver()
+	if ok {
+		t.Fatal("an index of 0 is no binding, whatever the resolver")
+	}
+	if at, err := checkAddr(context.Background(), byName, checks); err != nil || at.IsValid() || asked.Load() != 0 {
 		t.Fatalf("unbound: %v %v, asked %d", at, err, asked.Load())
 	}
 
 	bindForTest(t, resolve)
-	if at, err := checkAddr(context.Background(), byAddr); err != nil || at.IsValid() || asked.Load() != 0 {
+	if checks, ok = e.checkResolver(); !ok {
+		t.Fatal("bound, the checks have a resolver of their own")
+	}
+	if at, err := checkAddr(context.Background(), byAddr, checks); err != nil || at.IsValid() || asked.Load() != 0 {
 		t.Fatalf("a link with an address: %v %v, asked %d", at, err, asked.Load())
 	}
-	at, err := checkAddr(context.Background(), byName)
+	at, err := checkAddr(context.Background(), byName, checks)
 	if err != nil || at != netip.MustParseAddr("198.51.100.7") || asked.Load() != 1 {
 		t.Fatalf("a bound name should be looked up and dialled at its IPv4 address: %v %v, asked %d", at, err, asked.Load())
 	}

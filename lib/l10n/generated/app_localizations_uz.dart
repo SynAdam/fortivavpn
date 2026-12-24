@@ -3084,4 +3084,14 @@ class SUz extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Qayta urinish';
+
+  @override
+  String get trayOpen => 'Fortiva VPN\'ni ochish';
+
+  @override
+  String get trayQuit => 'Fortiva VPN\'dan chiqish';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN ishlashda davom etmoqda. Uni ochish, uzish yoki undan chiqish uchun belgisidan foydalaning.';
 }

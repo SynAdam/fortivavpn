@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/desktop_core.dart';
 import '../data/models/server.dart';
 import '../utils/tls_fragment.dart';
 import '../utils/vless_link.dart';
@@ -67,23 +68,35 @@ class DoorSweep {
   /// through it, as a test sets it. Null reads the platform ([_bypasses]).
   final bool? _appBypassesTunnel;
 
-  /// Whether the iOS app's door checks go around its tunnel while it is up:
-  /// FortivaCore binds them to the phone's Wi-Fi or cellular interface
-  /// (ios/Runner/TunnelChannel.swift, bindChecks), and the native side has
-  /// just seen a socket bound there leave on it rather than in the tunnel
-  /// (checksAroundTunnel). VpnService sets it once per verified tunnel and
-  /// clears it when the tunnel goes. Until it is true, a check taken while
-  /// connected may go through our own tunnel, so no sweep runs then.
-  static bool iosChecksAroundTunnel = false;
+  /// Whether the app's door checks go around its tunnel while it is up, on
+  /// iOS and on the desktop. On iOS FortivaCore binds them to the phone's
+  /// Wi-Fi or cellular interface (ios/Runner/TunnelChannel.swift,
+  /// bindChecks), and the native side has just seen a socket bound there
+  /// leave on it rather than in the tunnel (checksAroundTunnel). On
+  /// Windows and macOS the tunnel service makes the checks on the
+  /// computer's own network, and says so in its hello
+  /// (DesktopTunnel, checksAroundTunnel). VpnService sets it once per
+  /// verified tunnel and clears it when the tunnel goes. Until it is true,
+  /// a check taken while connected may go through our own tunnel, so no
+  /// sweep runs then.
+  static bool checksAroundTunnel = false;
 
   /// Stands in for the platform in tests, which run on a desktop. Null
   /// reads the real platform.
   @visibleForTesting
   static TargetPlatform? platformForTest;
 
+  /// The platforms whose door checks go around the tunnel only once
+  /// [checksAroundTunnel] says so.
+  static const _checksAroundWhenSaid = {
+    TargetPlatform.iOS,
+    TargetPlatform.windows,
+    TargetPlatform.macOS,
+  };
+
   /// Whether this app's own sockets leave around the tunnel rather than
   /// through it. True on Android, which excludes the app from the TUN, and
-  /// on iOS once [iosChecksAroundTunnel] says so.
+  /// on iOS, Windows and macOS once [checksAroundTunnel] says so.
   bool get _bypasses {
     final fixed = _appBypassesTunnel;
     if (fixed != null) return fixed;
@@ -93,9 +106,13 @@ class DoorSweep {
             ? TargetPlatform.android
             : Platform.isIOS
             ? TargetPlatform.iOS
+            : Platform.isWindows
+            ? TargetPlatform.windows
+            : DesktopCore.isMacOS
+            ? TargetPlatform.macOS
             : null);
     return platform == TargetPlatform.android ||
-        (platform == TargetPlatform.iOS && iosChecksAroundTunnel);
+        (_checksAroundWhenSaid.contains(platform) && checksAroundTunnel);
   }
 
   /// The backend's id of the server the tunnel is on now, or null
@@ -127,10 +144,11 @@ class DoorSweep {
   /// out on the real network even while a user is connected. On iOS the
   /// core binds the app's door checks to the phone's own interface while
   /// the tunnel is up, and this is true only once a bound socket was seen
-  /// to leave there ([iosChecksAroundTunnel]); until then a sweep waits
-  /// until the tunnel is down. A reading taken through our own tunnel says
-  /// nothing about whether a door is open, and would report every door as
-  /// working.
+  /// to leave there ([checksAroundTunnel]). On Windows and macOS it is true
+  /// only while the tunnel service says its checks go around the tunnel.
+  /// Until then a sweep waits until the tunnel is down. A reading taken
+  /// through our own tunnel says nothing about whether a door is open, and
+  /// would report every door as working.
   bool measuresRealNetwork({required bool connected}) =>
       _bypasses || !connected;
 

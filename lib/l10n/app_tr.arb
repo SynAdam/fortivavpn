@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android, VPN izni isteğini kapattı. Başka bir VPN uygulaması \"Her zaman açık VPN\" olarak ayarlıysa VPN ayarlarından bunu kapatın ve yeniden deneyin.",
   "vpnPermissionUnavailable": "Bu cihaz VPN izni isteğini göstermedi. Başka bir VPN uygulaması \"Her zaman açık VPN\" olarak ayarlıysa bunu kapatın. Bazı TV kutuları VPN uygulamalarına hiç izin vermez.",
   "vpnPermissionGrantedNoLink": "Android VPN bağlantısına izin verdi. Bağlanmak için yeniden deneyin.",
-  "vpnPermissionTryAgain": "Yeniden dene"
+  "vpnPermissionTryAgain": "Yeniden dene",
+  "trayOpen": "Fortiva VPN'i aç",
+  "trayQuit": "Fortiva VPN'den çık",
+  "trayStillRunning": "Fortiva VPN çalışmaya devam ediyor. Açmak, bağlantıyı kesmek veya çıkmak için simgesini kullanın."
 }

@@ -108,3 +108,59 @@ func freeUtun(taken map[string]bool) string {
 		}
 	}
 }
+
+// scutilValue reads one "key : value" line of a dictionary scutil shows
+// ("show State:/Network/Global/IPv4"), "" when it has none.
+func scutilValue(out, key string) string {
+	for _, line := range strings.Split(out, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), " : ")
+		if ok && k == key {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// scutilAddrs reads the addresses in the array key of a dictionary scutil
+// shows: a "key : <array> {" line, a "0 : address" line for each, then
+// "}".
+func scutilAddrs(out, key string) []netip.Addr {
+	var addrs []netip.Addr
+	in := false
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case !in:
+			in = line == key+" : <array> {"
+		case line == "}":
+			return addrs
+		default:
+			if _, v, ok := strings.Cut(line, " : "); ok {
+				if a, err := netip.ParseAddr(strings.TrimSpace(v)); err == nil {
+					addrs = append(addrs, a)
+				}
+			}
+		}
+	}
+	return addrs
+}
+
+// serviceID is what a network service's id looks like in the system's
+// dynamic store, a UUID.
+var serviceID = regexp.MustCompile(`^[0-9A-Za-z-]+$`)
+
+// macNetworkResolvers are the resolvers the network itself gave device:
+// those the system keeps for the primary network service
+// (State:/Network/Service/<id>/DNS), which DHCP and the router's
+// advertisements fill. What a person, or MacHost, sets on the service goes
+// in its Setup key and leaves these as they are. show prints one key of
+// the system's dynamic store. None when device is not the primary
+// service's, as while another VPN is the primary network.
+func macNetworkResolvers(show func(key string) string, device string) []netip.Addr {
+	global := show("State:/Network/Global/IPv4")
+	id := scutilValue(global, "PrimaryService")
+	if device == "" || scutilValue(global, "PrimaryInterface") != device || !serviceID.MatchString(id) {
+		return nil
+	}
+	return scutilAddrs(show("State:/Network/Service/"+id+"/DNS"), "ServerAddresses")
+}

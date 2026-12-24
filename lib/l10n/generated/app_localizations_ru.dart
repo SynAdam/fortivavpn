@@ -3216,4 +3216,14 @@ class SRu extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Повторить';
+
+  @override
+  String get trayOpen => 'Открыть Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Выйти из Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN продолжает работать. Через его значок можно открыть приложение, отключиться или выйти.';
 }

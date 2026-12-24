@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android 关闭了 VPN 权限请求。如果其他 VPN 应用被设为「始终开启的 VPN」，请在 VPN 设置中关闭它，然后重试。",
   "vpnPermissionUnavailable": "此设备没有显示 VPN 权限请求。如果其他 VPN 应用被设为「始终开启的 VPN」，请将其关闭。有些电视盒子完全不允许 VPN 应用。",
   "vpnPermissionGrantedNoLink": "Android 已允许 VPN 连接。请重试以连接。",
-  "vpnPermissionTryAgain": "重试"
+  "vpnPermissionTryAgain": "重试",
+  "trayOpen": "打开 Fortiva VPN",
+  "trayQuit": "退出 Fortiva VPN",
+  "trayStillRunning": "Fortiva VPN 仍在运行。可通过它的图标打开、断开连接或退出。"
 }

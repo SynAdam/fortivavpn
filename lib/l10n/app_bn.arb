@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android VPN অনুমতির অনুরোধটি বন্ধ করে দিয়েছে। অন্য কোনো VPN অ্যাপ সর্বদা-চালু হিসেবে সেট করা থাকলে VPN সেটিংস থেকে সেটি বন্ধ করুন, তারপর আবার চেষ্টা করুন।",
   "vpnPermissionUnavailable": "এই ডিভাইস VPN অনুমতির অনুরোধ দেখায়নি। অন্য কোনো VPN অ্যাপ সর্বদা-চালু হিসেবে সেট করা থাকলে সেটি বন্ধ করুন। কিছু টিভি বক্স VPN অ্যাপ একেবারেই চালাতে দেয় না।",
   "vpnPermissionGrantedNoLink": "Android VPN সংযোগের অনুমতি দিয়েছে। সংযোগ করতে আবার চেষ্টা করুন।",
-  "vpnPermissionTryAgain": "আবার চেষ্টা করুন"
+  "vpnPermissionTryAgain": "আবার চেষ্টা করুন",
+  "trayOpen": "Fortiva VPN খুলুন",
+  "trayQuit": "Fortiva VPN বন্ধ করুন",
+  "trayStillRunning": "Fortiva VPN এখনও চলছে। এটি খুলতে, সংযোগ বিচ্ছিন্ন করতে বা বন্ধ করতে এর আইকন ব্যবহার করুন।"
 }

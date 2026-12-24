@@ -379,6 +379,10 @@ class AccountService {
     // so they must still reach the backend after a deletion. The new
     // account gets the Premium they paid for.
     'billing_play_unconfirmed',
+    // Whether the computer showed the note that the app keeps running in
+    // the tray after its window closes. About the app, not the account:
+    // the person has read it once.
+    'tray_hint_shown',
   ];
 
   final DeviceService _deviceService = DeviceService();

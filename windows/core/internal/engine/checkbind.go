@@ -37,7 +37,8 @@ import (
 // Only the iOS binding binds, and only in the app. The packet tunnel
 // extension needs none of this: iOS never sends an extension's own
 // sockets into its own tunnel. The desktop binds every socket of its
-// service with its own Binder instead.
+// service with its own Binder instead, and looks its checks' names up
+// around its tunnel (around.go).
 var checkBind struct {
 	sync.RWMutex
 	index   int
@@ -144,7 +145,9 @@ var errNameNotFound = errors.New("the door's name did not resolve on the phone's
 // of an xhttp door's downloads. Without it the core would look such a
 // name up with the system's resolvers, which go through the tunnel while
 // it is up. Only the iOS app binds its checks, and the only instances in
-// that process are door checks.
+// that process are door checks. The desktop service runs its tunnel in
+// the same process as its checks, so there such names are still looked
+// up as the tunnel looks them up.
 //
 // The name stays the TLS server name: the core sets that before it dials.
 type checkNameDialer struct {
@@ -171,12 +174,11 @@ func (d checkNameDialer) Dial(ctx context.Context, src xnet.Address, dest xnet.D
 func (d checkNameDialer) DestIpAddress() net.IP { return d.next.DestIpAddress() }
 
 // checkAddr is the address a door check dials for l: the zero address when
-// it dials the link's own address or name, and while the checks are
-// bound with a resolver and l names a host, that host's address on the
-// bound interface's network.
-func checkAddr(ctx context.Context, l *link.Link) (netip.Addr, error) {
-	index, resolve := checkBinding()
-	if index == 0 || resolve == nil || l.IsIP() {
+// it dials the link's own address or name, and when the check has a
+// resolver of its own (Engine.checkResolver) and l names a host, the
+// address that resolver gave.
+func checkAddr(ctx context.Context, l *link.Link, resolve config.Resolver) (netip.Addr, error) {
+	if resolve == nil || l.IsIP() {
 		return netip.Addr{}, nil
 	}
 	addrs, err := resolve(ctx, l.Address)

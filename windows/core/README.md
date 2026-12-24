@@ -194,7 +194,7 @@ Where a call has a twin on the app's mobile channel
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | | `{protocol, core, xray, os, arch}` |
+| `hello` | | `{protocol, core, xray, os, arch, checksAroundTunnel?}`; `checksAroundTunnel` is `true` where the door checks and `reach` were seen to go around a tunnel that is up (below, "Checks around the tunnel"): Windows only, and not from a service older than this field |
 | `status` | | `{seq, state, reason?, error?, since, doors?}` |
 | `watch` | `{after, timeoutMs}` | the status once `seq` passes `after`, or the current one at the timeout (25 s at most) |
 | `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?, doorOutbounds?, ownDoors?, moveBackEverySec?, sessionSampleMs?, sessionStallMs?, sessionBusyBytes?}` | the status, `connecting`; the outcome arrives through `watch` |
@@ -202,6 +202,7 @@ Where a call has a twin on the app's mobile channel
 | `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link, and `in_use_down`: the bytes down the door in use carried since the tunnel started, whoever read the counters), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
 | `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?, url?}` | milliseconds, or -1 |
 | `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
+| `reach` | `{urls, timeoutMs?, answer?}` | `{ok, ms, url?}`: the app's control fetch, as the iOS core's `reach` takes and answers it. All `urls` (8 at most, http or https) are asked at once, each for `timeoutMs` (4 s, held between 1 and 20 s); `url` is the first whose answer counts: a 204 or a 200 with `answer` `ok`, the default, only a 204 with `204`, any answer with `any`. A request it cannot make is refused with `BAD_REQUEST` |
 | `place` | | `{time_zone?}`, an IANA name |
 | `diagnostics` | | `{core, xray, state, failure?, failure_error?, core_crash?, core_crash_line?, core_crash_func?, network?, core_log}`; `core_crash` is `true` after a crash of the service, for the first tunnel start after it, and `core_crash_line` and `core_crash_func` are that crash's summary (below, "Crashes of the service") |
 | `logs` | `{lines}` | the last lines of the log |
@@ -216,6 +217,68 @@ reason: `config`, `start`, `verify` or `adapter`; a tunnel that was up when
 the service stopped ends as `disconnected` with reason `killed`, and one
 the service closed because no one was signed in to Windows any more with
 reason `signed_out` (below).
+
+## Checks around the tunnel
+
+The app checks doors (`realPing`, `realPingDetail`) and asks `reach` while
+the tunnel is up, to tell a tunnel that carries nothing from a network that
+is down. Android's app is left out of its own tunnel, so its checks read
+the phone's network at all times. The service does the same around its own
+tunnel ([`internal/engine/around.go`](internal/engine/around.go)):
+
+- **Connections.** The binder pins every socket of the service to the
+  physical network while a tunnel is up (above, and
+  [`internal/engine/checkbind.go`](internal/engine/checkbind.go)), so a
+  check's connection to its door and the fetch's to its sites never enter
+  the tunnel.
+- **Names.** The system's resolver sends every lookup into the tunnel: on
+  Windows the DNS Client service asks for the service, and the filters let
+  port 53 out only through the tunnel; on a Mac every network service is
+  pointed at the tunnel's resolvers. So while the tunnel is up, a check
+  looks a name up with Go's own resolver, on sockets the binder pins to the
+  physical network, asking that network's own resolvers, all at once. On
+  Windows they are the physical adapter's DNS servers, which the tunnel
+  never changes. On a Mac they are the ones DHCP and the router gave the
+  primary network service, which the system keeps apart from the ones the
+  tunnel sets. With no tunnel up, or with no such resolver, names are looked
+  up as before.
+- **Other programs.** Nothing changes for them. On Windows the filters let
+  only the service's own sockets ask a resolver outside the tunnel, and on
+  a Mac every other program asks the tunnel's resolvers as before.
+
+The Windows e2e test sees it: with the tunnel up and its door gone, `reach`
+gets the app's control sites by name, and a check of a door named by a host
+looks the name up and connects around the tunnel, while another program's
+lookup fails. On a Mac it was tried with no tunnel up: the network's
+resolvers answered on bound sockets and `reach` got the control sites. It
+has not been tried there with the tunnel up, so the Mac service does not
+say `checksAroundTunnel` yet ("Not done yet").
+
+A name the core dials by itself during a check, such as the second host of
+an xhttp door's downloads, is still looked up as the tunnel looks it up.
+The tunnel runs in the same process as the checks, and its own lookups are
+left as they are.
+
+The app asks `hello` once per verified tunnel (`DesktopTunnel` answers the
+channel's `checksAroundTunnel` from it), and while the service says
+`checksAroundTunnel` it does what Android and iOS do:
+
+- its stall watch runs (`lib/services/stall_watch.dart`), under the
+  backend's `stall_watch` switch as on every platform. A tunnel that sends
+  and gets nothing back, and fails every check through the tunnel, is filed
+  as dropped, and the app searches for a working door around it
+  (`lib/core/state/stall_recovery.dart`). Its download check is the app's
+  own download, which the tunnel carries (`DesktopTunnel.downloadSample`).
+  It answers as Android's does: the page's status when the page refuses,
+  so the older check decides, and the bytes timed from the headers;
+- a door sweep and the checks beside a dial count as the computer's network
+  while connected (`lib/services/door_sweep.dart`);
+- the control fetch and the check of a site inside the country go to
+  `reach` (`lib/services/connect_diagnostics.dart`), so a dead door no longer
+  reads as a computer without internet.
+
+With a service that does not say it, older than the field or the Mac's
+today, the app keeps all three for when no tunnel is up, as before.
 
 ## When Windows refuses the adapter
 
@@ -272,11 +335,15 @@ with that person.
 
 ## Tunnels that end while the app is closed
 
-Closing the window quits the app and leaves the tunnel up in the service
-(the macOS daemon's tunnel outlives the app the same way). Before 2.9.0 a
-tunnel that ended after that, at a sign-out, a shut down, an update or a
-crash of the service, got no session end row, and its time online after
-the window closed was lost.
+Until the tray icon, closing the window quit the app and left the tunnel
+up in the service (the macOS daemon's tunnel outlives the app the same
+way). Now a close puts the app in the tray, and the app's Quit takes the
+tunnel down first (root README, "Closing the window puts the app in the
+tray"). The app still ends with a tunnel up at a sign-out, a shut down,
+an update, a crash, or when Task Manager ends it. Before 2.9.0 a tunnel
+that ended after that, at a sign-out, a shut down, an update or a crash
+of the service, got no session end row, and its time online after the
+app ended was lost.
 
 So the service keeps each tunnel's run while it is up and its end when it
 stops, in `tunnel-ends.json` next to `fortiva-core.exe` (on macOS in
@@ -371,11 +438,13 @@ start turns into an end with the word `killed` (above).
 
 ## Heartbeats while the app is closed
 
-While the window is closed and the tunnel is up, the service sends the
+While the app is not running and the tunnel is up, the service sends the
 app's heartbeats, as the Keeper does on Android
 ([`internal/keeper`](internal/keeper/keeper.go)). Before this the backend
-lost the session's time online and its bytes from the moment the window
-closed.
+lost the session's time online and its bytes from the moment the app
+ended. Since the tray icon, a closed window leaves the app running, and
+the app sends its own beats; the service's are for an app that ended
+with the tunnel up (above).
 
 - **Whom for.** Once a connect's traffic is verified, the app sends
   `reportAs`: the device id, the API base, the relays it uses now (url and
@@ -777,10 +846,21 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
   out. With one door, the core closes the TCP connections left there
   (`Engine.NetworkChanged`), and their apps connect again on the new
   network.
-- The app's reach checks while the tunnel looks stalled run inside the
-  tunnel on Windows, so a dead door reads as "offline". They need a pipe call
-  that runs them on the physical network, as the iOS core's `reach` does in
-  the iOS app. The service does not answer `reach` yet.
+- The search after a tunnel that carries nothing makes its calls to our API
+  (a new list of doors, the allowance) inside the dead tunnel, as on iOS.
+  Its door checks and control fetch go around it ("Checks around the
+  tunnel"), and the dead tunnel is taken down when the first try opens no
+  door, so the calls after that leave on the computer's network.
+- The stall watch on a computer has been tried only in the Dart tests and
+  the Windows e2e test of the service's part, not on a PC whose door was
+  taken away while the app watched it.
+- Trying the checks around the tunnel on a Mac with the tunnel up and its
+  door gone: `fortiva-core call reach` with the app's control sites, and a
+  `realPingDetail` of a door named by a host. Once both get around, set
+  `checksAroundTunnel` for macOS in `cmd/fortiva-core/main.go`.
+- The names the core dials by itself during a check (the second host of an
+  xhttp door's downloads) are looked up through the tunnel ("Checks around
+  the tunnel").
 - Each lookup is a UDP session of its own, held for the core's idle time
   after its answer. The iOS core ends one soon after its last answer
   (`ios/core/patches/xray-tun-lookup-flows.patch`). Windows still holds
@@ -789,15 +869,24 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 - Trying "Shutdown, sleep and sign-out" (above) on a Windows PC: after Shut
   down with Fast Startup and a start, the app must show the tunnel closed;
   after sleep, still up. A hosted runner cannot shut down or sleep.
-- Closing the window leaves the tunnel up, with no tray icon.
+- Trying the tray icon on a Windows PC: close the window with a tunnel
+  up, see the icon in colour, open the window from the icon and from a
+  second start, Disconnect from the menu, and Quit with a tunnel up (the
+  tunnel must be down after it). Then on Windows 11, whose taskbar hides
+  new icons under its arrow at first. No hosted runner shows a taskbar.
 - The service files no end itself, so an end waits for the app's next
-  launch, as on Android.
-- While the app is closed, the service does not check a tunnel that
-  carries nothing and shows no notice when it does not. On Android the
-  Keeper does both (`lib/services/keeper.dart`, `_check`).
-- Trying the heartbeats while the app is closed on a Windows PC (above):
-  connect, close the window, wait 12 minutes, then look at the device in
-  the dashboard. The Go and Dart tests cover them.
+  launch, as on Android. Since the tray icon this matters only for an app
+  that ended with the tunnel up.
+- While the window is closed, the app checks a tunnel that carries
+  nothing and posts a notice when it is dead (root README, "Closing the
+  window puts the app in the tray"), with the stall watch, which runs only
+  while the service says `checksAroundTunnel`. When the app is not
+  running at all, the service checks no tunnel and shows no notice: the
+  service runs in session 0, where no notice reaches the person. On
+  Android the Keeper does both (`lib/services/keeper.dart`, `_check`).
+- Trying the heartbeats while the app is not running on a Windows PC
+  (above): connect, end the app in Task Manager, wait 12 minutes, then
+  look at the device in the dashboard. The Go and Dart tests cover them.
 - Ending a tap when the adapter cannot be made. Android ends a tap at the
   second dial that cannot make the VPN interface, shows its own message,
   and marks no door failed for it (`interfaceFailuresEndTap` in

@@ -3043,4 +3043,14 @@ class STr extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Yeniden dene';
+
+  @override
+  String get trayOpen => 'Fortiva VPN\'i aç';
+
+  @override
+  String get trayQuit => 'Fortiva VPN\'den çık';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN çalışmaya devam ediyor. Açmak, bağlantıyı kesmek veya çıkmak için simgesini kullanın.';
 }

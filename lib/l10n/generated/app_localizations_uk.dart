@@ -3213,4 +3213,14 @@ class SUk extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Спробувати ще раз';
+
+  @override
+  String get trayOpen => 'Відкрити Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Вийти з Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN і далі працює. Через його значок можна відкрити застосунок, відключитися або вийти.';
 }

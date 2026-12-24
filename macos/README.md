@@ -81,6 +81,12 @@ Xray's `tun` inbound makes the `utun` interface (the first free one from
   first routing rule sends through the tunnel. Otherwise macOS would ask the
   router's or the ISP's, which are on the local network, never reach the
   tunnel's routes, and answer filtered names with the filter's addresses.
+- **Door checks and the app's control fetch** go around the tunnel while it
+  is up. Their sockets are bound as the core's are, and their names are
+  looked up on the resolvers DHCP and the router gave the primary network
+  service, which the resolver change above leaves alone
+  ([windows/core README](../windows/core/README.md), "Checks around the
+  tunnel").
 - **IPv6 is refused** with reject routes for both halves while the tunnel is
   up, as on the router, so a site with IPv6 falls back to IPv4 at once and
   no IPv6 goes around the tunnel. Routing IPv6 into the tunnel instead, as
@@ -216,12 +222,39 @@ where fortivavpn.com/macos serves the newest one, and the backend's
 `macos` block in `/app/config` offers it to the app, which downloads and
 installs it itself.
 
-## Heartbeats while the app is closed
+## The menu bar item
 
-Closing the window quits the app and leaves the tunnel up in the daemon.
-The daemon then sends the app's heartbeats, one every 5 minutes once the
-app has not read the counters for 7, while "Share connection diagnostics"
-is on, as the Windows service does
+Closing the window keeps the app running in the menu bar, as the tray
+icon does on Windows (root README, "Closing the window puts the app in
+the tray"; `macos/Runner/MainFlutterWindow.swift`,
+`lib/core/state/desktop_tray.dart`). The tunnel, the app's heartbeats, its
+stall watch and the session's end go on.
+
+- The item is a shield, filled while a tunnel carries and an outline
+  otherwise, drawn as a template so macOS colours it for the menu bar.
+- Its menu says what the home screen says, then Open, Disconnect (Stop
+  during a search) and Quit.
+- Quit, Cmd-Q and the Dock's Quit take the tunnel down and send the
+  session's end, then the app quits, after 12 seconds at most. A log
+  out, a restart and a shut down quit at once, as before, and the daemon
+  keeps that tunnel.
+- The first close says once, in a notification, that the app runs on.
+  While the window is closed, a tunnel the stall watch finds dead gets a
+  notification, "Connected, but no data is getting through", and the app
+  looks for another door at once. macOS asks the person once whether the
+  app may post notifications (`UNUserNotificationCenter`). The stall
+  watch runs on a Mac only once the daemon says `checksAroundTunnel`
+  ("Not done yet").
+- While a tunnel is up or a search runs, the app holds off App Nap, so
+  its timers keep their pace with no window showing.
+
+## Heartbeats while the app is not running
+
+When the app ends with the tunnel up, at a crash or a Force Quit, the
+tunnel stays up in the daemon. The daemon then sends the app's
+heartbeats, one every 5 minutes once the app has not read the counters
+for 7, while "Share connection diagnostics" is on, as the Windows service
+does
 ([windows/core README](../windows/core/README.md#heartbeats-while-the-app-is-closed)).
 It also keeps each tunnel's end for the app to file at its next launch
 ([windows/core README](../windows/core/README.md#tunnels-that-end-while-the-app-is-closed)).
@@ -245,15 +278,30 @@ It also keeps each tunnel's end for the app to file at its next launch
   daemon. Any program of a signed-in user can reach the socket, as any can
   reach the Windows pipe; the core builds every configuration itself for
   that reason.
-- **A menu bar item**, so the tunnel can be seen and stopped with the
-  window closed. Closing the window quits the app today; the tunnel keeps
-  running in the daemon.
-- **Ending a session and checking a tunnel while the app is closed.** The
-  daemon files no end itself, so an end waits for the app's next launch,
-  as on Android. It does not check a tunnel that carries nothing and shows
-  no notice, as Android's Keeper does.
+- **Trying the menu bar item on a Mac**: close the window with a tunnel
+  up, open it from the item and from the Dock, Disconnect from the menu,
+  Cmd-Q with a tunnel up (the tunnel must be down after it), and allow
+  the notifications when macOS asks.
+- **Ending a session and checking a tunnel while the app is not
+  running.** The daemon files no end itself, so an end waits for the
+  app's next launch, as on Android. With the window closed the app runs
+  on and watches the tunnel itself (above, "The menu bar item"), but once
+  the app has ended, the daemon checks no tunnel and shows no notice: it
+  runs as root outside the person's session, where no notification
+  reaches them.
 - **Trying the heartbeats and the kept ends on a Mac** (above, "Heartbeats
-  while the app is closed"). The Go and Dart tests cover them.
+  while the app is not running"). The Go and Dart tests cover them.
+- **Checks around a tunnel that carries nothing, tried on a Mac.** The core
+  looks names up and connects around its tunnel for the app's door checks
+  and `reach`, as on Windows, but it has only been tried on a Mac with no
+  tunnel up. Until it is tried with the tunnel up and its door gone, the
+  daemon does not tell the app it can
+  ([windows/core README](../windows/core/README.md), "Not done yet"). The
+  app is ready for it: once the daemon says `checksAroundTunnel` in
+  `hello`, its stall watch runs and a dead door no longer reads as
+  "offline", as on Windows ("Checks around the tunnel" there). Until then a
+  tunnel that carries nothing shows Connected on a Mac until the person
+  disconnects.
 - **Ending a tap when the utun interface cannot be made**, as Android ends
   a tap at the second dial that cannot make the VPN interface. The daemon
   reports such a failure as `adapter`, as the Windows service does, and
@@ -273,11 +321,12 @@ It also keeps each tunnel's end for the app to file at its next launch
   notifications, also while the app is closed: a background job checks for
   them (`NoticeJobService`), and Settings shows whether they can arrive
   (`lib/widgets/notices_switch.dart`). The Mac app shows them only inside
-  itself, and only while it runs, which ends when its window closes. It
-  takes a notification from the app through `UNUserNotificationCenter`,
-  which asks the person once, and a check while the app is closed. That
-  check would run in the daemon next to its heartbeats, which today post
-  only to the events call.
+  itself, and only while it runs, which since the menu bar item goes on
+  with the window closed. The app can post a notification now (it does
+  for the menu bar item's notices, through `UNUserNotificationCenter`),
+  so it takes a check for messages while the window is closed, and one
+  while the app is not running, which would run in the daemon next to
+  its heartbeats.
 - **A kill switch.** While the tunnel is down, after a drop and while
   launchd starts a killed core again, the Mac's traffic goes out over its
   own network, because the routes and resolvers go back to the Mac's own.

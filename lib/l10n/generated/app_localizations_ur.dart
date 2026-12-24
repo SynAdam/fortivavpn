@@ -3047,4 +3047,14 @@ class SUr extends S {
 
   @override
   String get vpnPermissionTryAgain => 'دوبارہ کوشش کریں';
+
+  @override
+  String get trayOpen => 'Fortiva VPN کھولیں';
+
+  @override
+  String get trayQuit => 'Fortiva VPN بند کریں';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN اب بھی چل رہا ہے۔ اسے کھولنے، منقطع کرنے یا بند کرنے کے لیے اس کا آئیکن استعمال کریں۔';
 }

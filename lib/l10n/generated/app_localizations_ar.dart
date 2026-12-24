@@ -3183,4 +3183,14 @@ class SAr extends S {
 
   @override
   String get vpnPermissionTryAgain => 'أعد المحاولة';
+
+  @override
+  String get trayOpen => 'فتح Fortiva VPN';
+
+  @override
+  String get trayQuit => 'إنهاء Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'لا يزال Fortiva VPN يعمل. استخدم أيقونته لفتحه أو قطع الاتصال أو إنهائه.';
 }

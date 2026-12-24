@@ -2903,4 +2903,14 @@ class SJa extends S {
 
   @override
   String get vpnPermissionTryAgain => '再試行';
+
+  @override
+  String get trayOpen => 'Fortiva VPN を開く';
+
+  @override
+  String get trayQuit => 'Fortiva VPN を終了';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN は動作中です。アイコンから開く、切断する、終了することができます。';
 }

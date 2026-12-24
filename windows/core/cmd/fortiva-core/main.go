@@ -230,8 +230,13 @@ func serve(ctx context.Context, logs *engine.LogSink, assets string, signedOut <
 		}
 	}()
 
+	// The door checks and "reach" go around the tunnel on both systems.
+	// Only Windows says so to the app: there the end-to-end test sees it
+	// with the tunnel up. Nobody has seen it on a Mac with the tunnel up
+	// yet (README, Not done yet).
+	around := runtime.GOOS == "windows"
 	srv := &control.Server{
-		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends, Keeper: keep, CoreCrash: crashed, CoreCrashLine: crashLine, CoreCrashFunc: crashFunc}),
+		Handler: calls.Handler(calls.Options{Engine: eng, Logs: logs, Binder: binder, Version: version, Place: place, Update: startUpdate, Ends: ends, Keeper: keep, CoreCrash: crashed, CoreCrashLine: crashLine, CoreCrashFunc: crashFunc, ChecksAroundTunnel: around}),
 		Logf:    logs.Printf,
 	}
 	return servePipe(ctx, srv, l, eng, ends, logs.Printf)

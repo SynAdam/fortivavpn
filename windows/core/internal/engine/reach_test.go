@@ -220,16 +220,19 @@ func TestABoundReachLooksNamesUpOnTheChecksInterface(t *testing.T) {
 // address while a prefix is set, and a loopback address as it is.
 func TestReachTargets(t *testing.T) {
 	t.Cleanup(func() { setNAT64Prefix(netip.Prefix{}) })
-	bindForTest(t, func(context.Context, string) ([]netip.Addr, error) {
+	resolve := func(context.Context, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("2001:db8::5"), netip.MustParseAddr("198.51.100.5")}, nil
-	})
-	got, err := reachTargets(context.Background(), "site.invalid")
+	}
+	got, err := reachTargets(context.Background(), "site.invalid", resolve)
 	if err != nil || len(got) != 2 || got[0] != netip.MustParseAddr("198.51.100.5") || got[1] != netip.MustParseAddr("2001:db8::5") {
 		t.Fatalf("IPv4 first: %v %v", got, err)
 	}
+	if _, err := reachTargets(context.Background(), "site.invalid", nil); err == nil {
+		t.Fatal("with no resolver of its own, the system's should have no answer for .invalid")
+	}
 
 	setNAT64Prefix(netip.MustParsePrefix("64:ff9b::/96"))
-	got, _ = reachTargets(context.Background(), "site.invalid")
+	got, _ = reachTargets(context.Background(), "site.invalid", resolve)
 	if got[0] != mappedAddr(198, 51, 100, 5) || got[1] != netip.MustParseAddr("2001:db8::5") {
 		t.Fatalf("with a prefix: %v", got)
 	}
@@ -238,7 +241,7 @@ func TestReachTargets(t *testing.T) {
 		"127.0.0.1":   netip.MustParseAddr("127.0.0.1"),
 		"[::1]":       netip.MustParseAddr("::1"),
 	} {
-		if got, err := reachTargets(context.Background(), host); err != nil || len(got) != 1 || got[0] != want {
+		if got, err := reachTargets(context.Background(), host, resolve); err != nil || len(got) != 1 || got[0] != want {
 			t.Errorf("%s: %v %v, want %s", host, got, err, want)
 		}
 	}

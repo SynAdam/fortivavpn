@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android が VPN の許可リクエストを閉じました。別の VPN アプリが「常時接続 VPN」に設定されている場合は、VPN 設定でオフにしてから、もう一度お試しください。",
   "vpnPermissionUnavailable": "このデバイスでは VPN の許可リクエストが表示されませんでした。別の VPN アプリが「常時接続 VPN」に設定されている場合は、オフにしてください。一部の TV ボックスでは VPN アプリをまったく使えません。",
   "vpnPermissionGrantedNoLink": "Android で VPN 接続が許可されました。もう一度試して接続してください。",
-  "vpnPermissionTryAgain": "再試行"
+  "vpnPermissionTryAgain": "再試行",
+  "trayOpen": "Fortiva VPN を開く",
+  "trayQuit": "Fortiva VPN を終了",
+  "trayStillRunning": "Fortiva VPN は動作中です。アイコンから開く、切断する、終了することができます。"
 }

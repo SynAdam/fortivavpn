@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android menutup permintaan izin VPN. Jika aplikasi VPN lain disetel sebagai \"VPN selalu aktif\", matikan itu di pengaturan VPN, lalu coba lagi.",
   "vpnPermissionUnavailable": "Perangkat ini tidak menampilkan permintaan izin VPN. Jika aplikasi VPN lain disetel sebagai \"VPN selalu aktif\", matikan itu. Beberapa TV box sama sekali tidak mengizinkan aplikasi VPN.",
   "vpnPermissionGrantedNoLink": "Android mengizinkan koneksi VPN. Coba lagi untuk terhubung.",
-  "vpnPermissionTryAgain": "Coba lagi"
+  "vpnPermissionTryAgain": "Coba lagi",
+  "trayOpen": "Buka Fortiva VPN",
+  "trayQuit": "Keluar dari Fortiva VPN",
+  "trayStillRunning": "Fortiva VPN masih berjalan. Gunakan ikonnya untuk membukanya, memutuskan koneksi, atau keluar."
 }

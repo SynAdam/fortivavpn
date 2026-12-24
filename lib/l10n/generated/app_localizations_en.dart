@@ -3092,4 +3092,14 @@ class SEn extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Try again';
+
+  @override
+  String get trayOpen => 'Open Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Quit Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN is still running. Use its icon to open it, disconnect or quit.';
 }

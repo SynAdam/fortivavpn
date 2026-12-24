@@ -88,7 +88,7 @@ void main() {
     ChecklistSettings.current = null;
     StallWatch.platformForTest = TargetPlatform.iOS;
     DoorSweep.platformForTest = TargetPlatform.iOS;
-    DoorSweep.iosChecksAroundTunnel = true;
+    DoorSweep.checksAroundTunnel = true;
     calls = [];
     reachAnswer = {
       'ok': true,
@@ -125,7 +125,7 @@ void main() {
     messenger.setMockStreamHandler(statusChannel, null);
     StallWatch.platformForTest = null;
     DoorSweep.platformForTest = null;
-    DoorSweep.iosChecksAroundTunnel = false;
+    DoorSweep.checksAroundTunnel = false;
     ChecklistSettings.current = null;
   });
 
@@ -183,7 +183,7 @@ void main() {
   test(
     'while the checks do not go around the tunnel the core is not asked',
     () async {
-      DoorSweep.iosChecksAroundTunnel = false;
+      DoorSweep.checksAroundTunnel = false;
       await recovery().recover();
 
       expect(reaches(), isEmpty);

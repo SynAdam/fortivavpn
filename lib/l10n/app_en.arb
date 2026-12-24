@@ -2971,5 +2971,17 @@
   "vpnPermissionTryAgain": "Try again",
   "@vpnPermissionTryAgain": {
     "description": "Button on the error bar of vpnPermissionDenied and vpnPermissionGrantedNoLink. Starts the same connect as the Connect button. Short."
+  },
+  "trayOpen": "Open Fortiva VPN",
+  "@trayOpen": {
+    "description": "Windows and macOS only: a line in the menu of the app's icon in the notification area (Windows) or the menu bar (Mac). Shows the app's window again after it was closed. Fortiva VPN is the app's name: keep it exactly so, in Latin letters. Short, in the form this language uses for menu commands."
+  },
+  "trayQuit": "Quit Fortiva VPN",
+  "@trayQuit": {
+    "description": "Windows and macOS only: the last line in the menu of the app's icon in the notification area (Windows) or the menu bar (Mac). Takes the VPN connection down and ends the app. Fortiva VPN is the app's name: keep it exactly so, in Latin letters. Use the word this language's Windows and macOS use for ending an app (macOS: Quit)."
+  },
+  "trayStillRunning": "Fortiva VPN is still running. Use its icon to open it, disconnect or quit.",
+  "@trayStillRunning": {
+    "description": "Windows and macOS only: the text of a notification shown once, the first time the person closes the app's window. The app keeps running in the notification area (Windows) or the menu bar (Mac), and its icon there opens the window again, takes the VPN connection down, or ends the app. Fortiva VPN is the app's name: keep it exactly so, in Latin letters."
   }
 }

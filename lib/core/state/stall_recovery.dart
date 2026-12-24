@@ -14,10 +14,11 @@ import 'connect_flow.dart';
 /// the one to try first on this network, and runs the search the connect
 /// button runs ([redial], dialServer with `afterStall`). The dead tunnel
 /// stays up while the doors are checked: on Android the app is left out of
-/// its own tunnel, and on iOS the app's door checks are bound to the
-/// phone's own interface while the tunnel is up, so the checks reach the
-/// doors around it, and the core keeps running for the door that replaces
-/// it. A door found open replaces the tunnel. When none is, the dead tunnel is taken down, so the
+/// its own tunnel, on iOS the app's door checks are bound to the phone's
+/// own interface while the tunnel is up, and on the desktop the tunnel
+/// service makes them on the computer's own network, so the checks reach
+/// the doors around it, and the core keeps running for the door that
+/// replaces it. A door found open replaces the tunnel. When none is, the dead tunnel is taken down, so the
 /// phone and the screen say what is true while the search keeps trying
 /// (ConnectFlow's retries).
 ///
@@ -35,11 +36,12 @@ import 'connect_flow.dart';
 /// its wait asks for the way back every RetrySettings.recheck and tries at
 /// once when it is back. Until 2.2.0 the door was forgotten either way,
 /// and those phones were connected again a median of 15 minutes later. On
-/// iOS the app's own requests enter the tunnel, so while its door checks
-/// go around it, the tunnel core asks that question on the phone's own
-/// interface (ConnectDiagnostics.controlCheck), as Android's app, which
-/// its tunnel leaves out, asks it. The search's calls to our API still go
-/// through the dead tunnel on iOS (ios/README.md, "Not done yet").
+/// iOS and the desktop the app's own requests enter the tunnel, so while
+/// its door checks go around it, the tunnel core asks that question on the
+/// device's own network (ConnectDiagnostics.controlCheck), as Android's
+/// app, which its tunnel leaves out, asks it. The search's calls to our API
+/// still go through the dead tunnel there (ios/README.md and
+/// windows/core/README.md, "Not done yet").
 ///
 /// A tunnel the stall watch found throttled rather than dead
 /// (StallWatch.triggerThrottle) is left up, its door is not marked failed,

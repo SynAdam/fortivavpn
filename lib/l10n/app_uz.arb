@@ -754,5 +754,8 @@
   "vpnPermissionBlocked": "Android VPN ruxsati soʻrovini yopdi. Agar boshqa VPN ilovasi \"Doimiy VPN\" qilib sozlangan boʻlsa, uni VPN sozlamalarida oʻchiring va qayta urinib koʻring.",
   "vpnPermissionUnavailable": "Bu qurilma VPN ruxsati soʻrovini koʻrsatmadi. Agar boshqa VPN ilovasi \"Doimiy VPN\" qilib sozlangan boʻlsa, uni oʻchiring. Ayrim TV pristavkalar VPN ilovalariga umuman ruxsat bermaydi.",
   "vpnPermissionGrantedNoLink": "Android VPN ulanishiga ruxsat berdi. Ulanish uchun qayta urinib koʻring.",
-  "vpnPermissionTryAgain": "Qayta urinish"
+  "vpnPermissionTryAgain": "Qayta urinish",
+  "trayOpen": "Fortiva VPN'ni ochish",
+  "trayQuit": "Fortiva VPN'dan chiqish",
+  "trayStillRunning": "Fortiva VPN ishlashda davom etmoqda. Uni ochish, uzish yoki undan chiqish uchun belgisidan foydalaning."
 }

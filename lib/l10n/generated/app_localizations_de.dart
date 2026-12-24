@@ -3124,4 +3124,14 @@ class SDe extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Erneut versuchen';
+
+  @override
+  String get trayOpen => 'Fortiva VPN öffnen';
+
+  @override
+  String get trayQuit => 'Fortiva VPN beenden';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN läuft weiter. Über das Symbol können Sie es öffnen, die Verbindung trennen oder es beenden.';
 }

@@ -3112,4 +3112,14 @@ class SBn extends S {
 
   @override
   String get vpnPermissionTryAgain => 'আবার চেষ্টা করুন';
+
+  @override
+  String get trayOpen => 'Fortiva VPN খুলুন';
+
+  @override
+  String get trayQuit => 'Fortiva VPN বন্ধ করুন';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN এখনও চলছে। এটি খুলতে, সংযোগ বিচ্ছিন্ন করতে বা বন্ধ করতে এর আইকন ব্যবহার করুন।';
 }

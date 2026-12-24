@@ -395,6 +395,104 @@ void main() {
       expect(DesktopTunnel.olderCheckParams({'link': 'l'}), isNull);
     });
 
+    test('the checks go around the tunnel only when the service\'s hello '
+        'says so', () async {
+      Map<String, Object?> hello = {
+        'protocol': 1,
+        'os': 'windows',
+        'checksAroundTunnel': true,
+      };
+      service = await FakeService.start(
+        (method, params) => method == 'hello' ? hello : null,
+      );
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      expect(await channel.invokeMethod<bool>('checksAroundTunnel'), isTrue);
+      expect(service.requests.single['method'], 'hello');
+      expect(service.requests.single.containsKey('params'), isFalse);
+
+      // A service older than the field, and the Mac's, which has not been
+      // seen to do it yet, leave it out.
+      hello = {'protocol': 1, 'os': 'darwin'};
+      expect(await channel.invokeMethod<bool>('checksAroundTunnel'), isFalse);
+      hello = {'protocol': 1, 'os': 'windows', 'checksAroundTunnel': false};
+      expect(await channel.invokeMethod<bool>('checksAroundTunnel'), isFalse);
+      hello = {'protocol': 1, 'os': 'windows', 'checksAroundTunnel': 'yes'};
+      expect(await channel.invokeMethod<bool>('checksAroundTunnel'), isFalse);
+    });
+
+    test('no service to ask is no yes', () async {
+      service = await FakeService.start((m, p) => null);
+      final channel = DesktopTunnel(
+        pipe: UnixSocketPipe('${service.path}-missing'),
+      ).method;
+      await expectLater(
+        channel.invokeMethod<bool>('checksAroundTunnel'),
+        throwsA(
+          isA<PlatformException>().having(
+            (e) => e.code,
+            'code',
+            TunnelCallException.unavailable,
+          ),
+        ),
+      );
+    });
+
+    test('reach goes to the service with the addresses, the wait and what '
+        'counts, and comes back as it answers', () async {
+      var answer = <String, Object?>{
+        'ok': true,
+        'ms': 48,
+        'url': 'http://192.0.2.7/generate_204',
+      };
+      service = await FakeService.start(
+        (method, params) => method == 'reach' ? answer : null,
+      );
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      final urls = [
+        'http://198.51.100.4/generate_204',
+        'http://192.0.2.7/generate_204',
+      ];
+      expect(
+        await channel.invokeMethod<Map<Object?, Object?>>('reach', {
+          'urls': urls,
+          'timeoutMs': 4000,
+          'answer': '204',
+        }),
+        answer,
+      );
+      expect(service.requests.last['method'], 'reach');
+      expect(service.requests.last['params'], {
+        'urls': urls,
+        'timeoutMs': 4000,
+        'answer': '204',
+      });
+
+      // Without a wait or an answer the service takes its own.
+      answer = {'ok': false, 'ms': 4000};
+      expect(
+        await channel.invokeMethod<Map<Object?, Object?>>('reach', {
+          'urls': urls,
+          'answer': '',
+        }),
+        answer,
+      );
+      expect(service.requests.last['params'], {'urls': urls});
+    });
+
+    test('a reach the service refuses is a PlatformException', () async {
+      service = await FakeService.start(
+        (method, params) =>
+            throw const TunnelCallException('BAD_REQUEST', 'reach: no urls'),
+      );
+      final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;
+      await expectLater(
+        channel.invokeMethod('reach', {'urls': <String>[]}),
+        throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'BAD_REQUEST'),
+        ),
+      );
+    });
+
     test('preparing the timed check asks the service nothing', () async {
       service = await FakeService.start((method, params) => null);
       final channel = DesktopTunnel(pipe: UnixSocketPipe(service.path)).method;

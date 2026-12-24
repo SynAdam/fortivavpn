@@ -1,9 +1,15 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/data/models/stall_watch_settings.dart';
+import 'package:fortiva_vpn/services/connect_diagnostics.dart';
+import 'package:fortiva_vpn/services/door_sweep.dart';
 import 'package:fortiva_vpn/services/stall_watch.dart';
+import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
+import 'package:fortiva_vpn/services/vpn_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The watch that tells a tunnel carrying nothing from an idle one (#289).
 void main() {
@@ -547,4 +553,166 @@ void main() {
     expect(StallWatch.median([3, 1, 2]), 2);
     expect(StallWatch.median([4, 1, 3, 2]), 2.5);
   });
+
+  group('on Windows and macOS', () {
+    tearDown(() {
+      StallWatch.platformForTest = null;
+      DoorSweep.checksAroundTunnel = false;
+    });
+
+    test('runs only while the service says the checks go around the '
+        'tunnel', () {
+      for (final (platform, said, runs) in [
+        (TargetPlatform.windows, false, false),
+        (TargetPlatform.windows, true, true),
+        (TargetPlatform.macOS, false, false),
+        (TargetPlatform.macOS, true, true),
+        // Android and iOS do not wait for it; Linux runs no client.
+        (TargetPlatform.android, false, true),
+        (TargetPlatform.iOS, false, true),
+        (TargetPlatform.linux, true, false),
+      ]) {
+        StallWatch.platformForTest = platform;
+        DoorSweep.checksAroundTunnel = said;
+        expect(StallWatch.supported, runs, reason: '$platform, said $said');
+      }
+    });
+
+    group('the service', () {
+      const tunnel = MethodChannel('fortiva/tunnel');
+      const statusChannel = EventChannel('fortiva/tunnel/status');
+      late Object? Function() around;
+      late int asked;
+
+      setUp(() {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        SharedPreferences.setMockInitialValues({});
+        asked = 0;
+        around = () => true;
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(tunnel, (call) async {
+          if (call.method == 'checksAroundTunnel') {
+            asked++;
+            return around();
+          }
+          return call.method == 'getStatus' ? 'disconnected' : null;
+        });
+        messenger.setMockStreamHandler(
+          statusChannel,
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
+        VpnService.checksAroundOverride = true;
+      });
+
+      tearDown(() {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(tunnel, null);
+        messenger.setMockStreamHandler(statusChannel, null);
+        VpnService.checksAroundOverride = null;
+      });
+
+      for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
+        test('on $platform starts the watch once the service said yes, '
+            'and stops it with the tunnel', () async {
+          StallWatch.platformForTest = platform;
+          final service = VpnService(
+            events: _Reporter(),
+            diagnostics: _NoDiagnostics(),
+          );
+          addTearDown(service.dispose);
+
+          service.applyNativeStatus('connected');
+          expect(
+            service.stallWatch.active,
+            isFalse,
+            reason: 'not before the service answered',
+          );
+          await pumpEventQueue();
+          expect(asked, 1);
+          expect(DoorSweep.checksAroundTunnel, isTrue);
+          expect(service.stallWatch.active, isTrue);
+
+          service.applyNativeStatus('disconnected');
+          await pumpEventQueue();
+          expect(DoorSweep.checksAroundTunnel, isFalse);
+          expect(service.stallWatch.active, isFalse);
+        });
+
+        test('on $platform keeps the watch off with a service that does not '
+            'say yes', () async {
+          StallWatch.platformForTest = platform;
+          final service = VpnService(
+            events: _Reporter(),
+            diagnostics: _NoDiagnostics(),
+          );
+          addTearDown(service.dispose);
+
+          // An older service, or the Mac's today: hello has no yes.
+          around = () => false;
+          service.applyNativeStatus('connected');
+          await pumpEventQueue();
+          expect(asked, 1);
+          expect(service.stallWatch.active, isFalse);
+          service.applyNativeStatus('disconnected');
+          await pumpEventQueue();
+
+          // No service to ask.
+          around = () => throw PlatformException(code: 'SERVICE_UNAVAILABLE');
+          service.applyNativeStatus('connected');
+          await pumpEventQueue();
+          expect(asked, 2);
+          expect(DoorSweep.checksAroundTunnel, isFalse);
+          expect(service.stallWatch.active, isFalse);
+        });
+      }
+
+      test('the backend\'s switch turns it off on the desktop too', () async {
+        StallWatch.platformForTest = TargetPlatform.windows;
+        StallWatch.enabled = false;
+        addTearDown(() => StallWatch.enabled = true);
+        final service = VpnService(
+          events: _Reporter(),
+          diagnostics: _NoDiagnostics(),
+        );
+        addTearDown(service.dispose);
+        service.applyNativeStatus('connected');
+        await pumpEventQueue();
+        expect(DoorSweep.checksAroundTunnel, isTrue);
+        expect(service.stallWatch.active, isFalse);
+      });
+    });
+  });
+}
+
+class _Reporter extends VpnEventReporter {
+  @override
+  Future<void> record(
+    VpnEventType type, {
+    String? serverHost,
+    String? door,
+    String? attemptId,
+    Map<String, dynamic>? strategy,
+    Duration? duration,
+    String? error,
+    Map<String, dynamic>? diag,
+    int? bytesUp,
+    int? bytesDown,
+    DateTime? at,
+  }) async {}
+
+  @override
+  Future<void> flush() async {}
+}
+
+class _NoDiagnostics extends ConnectDiagnostics {
+  _NoDiagnostics() : super(channel: null);
+
+  @override
+  Future<Map<String, dynamic>> collect({
+    String? host,
+    int port = 443,
+    String? sni,
+  }) async => {};
 }

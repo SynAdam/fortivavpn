@@ -3050,4 +3050,14 @@ class SId extends S {
 
   @override
   String get vpnPermissionTryAgain => 'Coba lagi';
+
+  @override
+  String get trayOpen => 'Buka Fortiva VPN';
+
+  @override
+  String get trayQuit => 'Keluar dari Fortiva VPN';
+
+  @override
+  String get trayStillRunning =>
+      'Fortiva VPN masih berjalan. Gunakan ikonnya untuk membukanya, memutuskan koneksi, atau keluar.';
 }

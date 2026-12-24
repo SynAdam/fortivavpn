@@ -11,7 +11,10 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+
+	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 )
 
 // The app's control fetch, made by the core: whether one of a few web
@@ -26,6 +29,11 @@ import (
 // up with the checks' resolver, the interface's own DNS servers on iOS.
 // IPv4 addresses go to their NAT64 address while a prefix is set, as the
 // checks' do. Certificates are checked as the system checks them.
+//
+// The desktop service makes it too (Engine.Reach), for an app whose own
+// requests enter the service's tunnel in the same way. Its sockets are
+// bound by the service's Binder, and while the tunnel is up a name is
+// looked up around it (around.go), as the service's door checks do.
 
 const (
 	// reachTimeout is how long each address gets when the app does not
@@ -89,8 +97,37 @@ func (r ReachRequest) check() error {
 // Reach asks every address of r at once and answers {"ok": true, "url":
 // the first that answered as r.Answer counts, "ms"} or {"ok": false,
 // "ms"} once none did. The others are stopped at the first answer. An
-// error is a request the fetch cannot make.
+// error is a request the fetch cannot make. It takes the door checks'
+// binding, as the iOS app sets it.
 func Reach(ctx context.Context, r ReachRequest) (map[string]any, error) {
+	var resolve config.Resolver
+	if index, bound := checkBinding(); index > 0 && bound != nil {
+		resolve = bound
+	}
+	return reach(ctx, r, reachVia{control: checkControl, resolve: resolve})
+}
+
+// Reach is the fetch the desktop service makes for the app: every socket
+// bound by the engine's Binder, which pins it to the physical network
+// while a tunnel is up, and names looked up there too (checkResolver).
+// With no tunnel up it reads the computer's network as any program does.
+func (e *Engine) Reach(ctx context.Context, r ReachRequest) (map[string]any, error) {
+	via := reachVia{control: checkControl}
+	if e.opts.Binder != nil {
+		via.control = e.opts.Binder.Control
+	}
+	via.resolve, _ = e.checkResolver()
+	return reach(ctx, r, via)
+}
+
+// reachVia is how a fetch connects: control binds each socket, and resolve
+// looks a name up, the system's resolver when nil.
+type reachVia struct {
+	control func(network, address string, c syscall.RawConn) error
+	resolve config.Resolver
+}
+
+func reach(ctx context.Context, r ReachRequest, via reachVia) (map[string]any, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
@@ -104,7 +141,7 @@ func Reach(ctx context.Context, r ReachRequest) (map[string]any, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if reachOne(ctx, u, r.Answer) {
+			if reachOne(ctx, u, r.Answer, via) {
 				won <- u
 			}
 		}()
@@ -123,10 +160,10 @@ func Reach(ctx context.Context, r ReachRequest) (map[string]any, error) {
 }
 
 // reachOne asks one address and says whether its answer counts.
-func reachOne(ctx context.Context, raw, answer string) bool {
+func reachOne(ctx context.Context, raw, answer string, via reachVia) bool {
 	transport := &http.Transport{
 		Proxy:             nil,
-		DialContext:       reachDial,
+		DialContext:       via.dial,
 		DisableKeepAlives: true,
 		ForceAttemptHTTP2: true,
 	}
@@ -161,19 +198,19 @@ func reachOne(ctx context.Context, raw, answer string) bool {
 // the host.
 var errSiteNotFound = errors.New("the name did not resolve")
 
-// reachDial connects to address for the fetch: to each address its host
-// stands for in turn (reachTargets), until one connects, with the door
-// checks' binding applied to the socket.
-func reachDial(ctx context.Context, network, address string) (net.Conn, error) {
+// dial connects to address for the fetch: to each address its host stands
+// for in turn (reachTargets), until one connects, with via's binding
+// applied to the socket.
+func (via reachVia) dial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
-	targets, err := reachTargets(ctx, host)
+	targets, err := reachTargets(ctx, host, via.resolve)
 	if err != nil {
 		return nil, err
 	}
-	dialer := net.Dialer{Control: checkControl}
+	dialer := net.Dialer{Control: via.control}
 	var last error
 	for _, a := range targets {
 		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
@@ -189,20 +226,18 @@ func reachDial(ctx context.Context, network, address string) (net.Conn, error) {
 }
 
 // reachTargets is where a connection to host goes, in the order to try:
-// the address itself when host is one; otherwise what the checks'
-// resolver gives while they are bound, or the system's resolver while
-// they are not, IPv4 first, as the checks pick. Each IPv4 address goes to
-// its NAT64 address while a prefix is set.
-func reachTargets(ctx context.Context, host string) ([]netip.Addr, error) {
+// the address itself when host is one; otherwise what resolve gives, or
+// the system's resolver when it is nil, IPv4 first, as the checks pick.
+// Each IPv4 address goes to its NAT64 address while a prefix is set.
+func reachTargets(ctx context.Context, host string, resolve config.Resolver) ([]netip.Addr, error) {
 	var addrs []netip.Addr
 	if a, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
 		addrs = []netip.Addr{a}
 	} else {
-		resolve := func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		}
-		if index, bound := checkBinding(); index > 0 && bound != nil {
-			resolve = bound
+		if resolve == nil {
+			resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
+				return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+			}
 		}
 		found, err := resolve(ctx, host)
 		if err != nil || len(found) == 0 {
