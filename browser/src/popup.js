@@ -8,8 +8,8 @@ import { onThisComputer } from './api.js';
 import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from './i18n.js';
 import { outOfData } from './core.js';
 import {
-  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, headlineKey, labelParts, leftShare,
-  placeName, shownQuota, sitePage, spentWords, termsLine, unlimitedLine,
+  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, headlineKey,
+  isSnapshot, labelParts, leftShare, placeName, shownQuota, sitePage, spentWords, termsLine, unlimitedLine,
 } from './view.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
@@ -19,7 +19,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 let lang = 'en';
 let last = null;
-let polling = null;
+let polling = false;
 // Clicks whose answer has not come yet. The background does one thing at a
 // time, so a connect can wait behind the refresh the popup sent when it
 // opened.
@@ -44,10 +44,11 @@ let shownFace = null;
 // pressed it.
 let termsDue = false;
 
+// The background's answer to a message, or {} when none came, also after
+// sending it again (answerOf in view.js). A code is sent once, because a
+// code that worked the first time would then read as used.
 function send(type, extra = {}) {
-  return Promise.resolve()
-    .then(() => ext.runtime.sendMessage({ type, ...extra }))
-    .then((res) => res || {}, () => ({}));
+  return answerOf((message) => ext.runtime.sendMessage(message), { type, ...extra }, type === 'redeem' ? [] : AGAIN_MS);
 }
 
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -172,7 +173,7 @@ function celebrate(power) {
 }
 
 function render(snap) {
-  if (!snap || snap.error && !snap.status) return;
+  if (!isSnapshot(snap)) return;
   last = snap;
   lang = pickLanguage(snap.language, ext.i18n.getUILanguage());
   document.documentElement.lang = lang;
@@ -235,16 +236,22 @@ function render(snap) {
   $('note').textContent = t(lang, 'extOnlyBrowser');
   renderLanguages(snap.language);
 
-  if ((face === 'connecting' || snap.pickAsking) && !polling) {
-    polling = setInterval(async () => {
-      const next = await send('state');
-      show(next);
-      if (!pending && next.status !== 'connecting' && !next.pickAsking) {
-        clearInterval(polling);
-        polling = null;
-      }
-    }, 1000);
+  if (face === 'connecting' || snap.pickAsking) poll();
+}
+
+// poll asks the background for the state each second while a connect runs
+// or the proxies of a chosen location are asked for, and while no state
+// came at all. An ask that got no answer does not end it.
+async function poll() {
+  if (polling) return;
+  polling = true;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const next = await send('state');
+    show(next);
+    if (!pending && isSnapshot(next) && next.status !== 'connecting' && !next.pickAsking) break;
   }
+  polling = false;
 }
 
 // show renders a snapshot that was not the answer to a click: the poll's,
@@ -252,7 +259,7 @@ function render(snap) {
 // answer, such a snapshot may be older than the click, so the state the
 // click showed stays.
 function show(snap) {
-  if (!snap || snap.error && !snap.status) return;
+  if (!isSnapshot(snap)) return;
   if (pending && last) {
     snap = { ...snap, status: last.status, wanted: last.wanted, error: last.error, location: last.location, chosenLocation: last.chosenLocation, pickAsking: last.pickAsking, pickWaits: last.pickWaits };
   }
@@ -407,11 +414,18 @@ $('power').addEventListener('click', async (ev) => {
     ext.storage.local.set({ shieldPressed: true }).catch(() => {});
   }
   const mine = ++clicks;
+  const before = last;
   render({ ...last, status: connect ? 'connecting' : 'off', wanted: connect, error: '', location: '' });
   pending++;
-  const res = await send(connect ? 'connect' : 'disconnect');
+  let res = await send(connect ? 'connect' : 'disconnect');
+  // No answer came: the popup shows what the background holds now, and
+  // when that cannot be had either, what it showed before the click, so
+  // the next click asks for the same thing again. Until 2026-12-24 it kept
+  // "Not connected" after a stop that never arrived, and the next click
+  // connected.
+  if (!isSnapshot(res)) res = await send('state');
   pending--;
-  if (mine === clicks) render(res);
+  if (mine === clicks) render(isSnapshot(res) ? res : before);
 });
 
 // --- the sheets -----------------------------------------------------------------
@@ -612,6 +626,31 @@ ext.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && ('status' in changes || 'quota' in changes || 'proxies' in changes || 'billing' in changes)) send('state').then(show);
 });
 
+// A browser makes a popup as tall as what it holds, up to 600 pixels, and
+// the rest has to be scrolled to. A long place that goes under its label
+// can need more, with the Terms line or a line under the headline: in
+// German, while another extension held the proxy setting, "Dubai,
+// Vereinigte Arabische Emirate" needed 633 pixels on a Mac. The shield is
+// then drawn smaller by what is over, down to SMALLEST_SIDE, so the note
+// at the bottom still shows. The observer follows every change of the popup's height: a
+// render, another language, a font that came late. It watches everything
+// but the shield, so the shield's own change of size does not call it
+// again.
+const POPUP_HEIGHT = 600;
+// The shield's side in popup.css (--side).
+const SIDE = 120;
+const SMALLEST_SIDE = 72;
+const fit = new ResizeObserver(() => {
+  const power = $('power');
+  const side = power.offsetHeight;
+  const needs = document.body.getBoundingClientRect().height - side + SIDE;
+  const fits = Math.max(SMALLEST_SIDE, Math.min(SIDE, Math.floor(SIDE - (needs - POPUP_HEIGHT))));
+  if (fits === side) return;
+  if (fits === SIDE) power.style.removeProperty('--side');
+  else power.style.setProperty('--side', `${fits}px`);
+});
+for (const part of document.querySelectorAll('main > :not(.hero), .hero > :not(#power)')) fit.observe(part);
+
 try {
   privateWindows = (await ext.extension.isAllowedIncognitoAccess()) === true;
 } catch {
@@ -627,8 +666,10 @@ try {
 show(await send('state'));
 const fresh = await send('refresh');
 loading = false;
-if (fresh.status) show(fresh);
+if (isSnapshot(fresh)) show(fresh);
 else if (last) render(last);
+// Nothing came from the background: it is asked again each second.
+else poll();
 // Premium and the ways to get it, after the refresh, which makes the
 // device id on a new install. The background asks at most once a minute.
 const priced = await send('billing');

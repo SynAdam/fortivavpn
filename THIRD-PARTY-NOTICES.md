@@ -658,7 +658,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## Country and city names (`lib/data/country_names.dart`, `lib/data/place_names.dart`): Unicode-3.0
+## Country, city and month names (`lib/data/country_names.dart`, `lib/data/place_names.dart`, `browser/src/dates.js`): Unicode-3.0
 
 The names of the countries in the app's 19 languages come from the Unicode
 Common Locale Data Repository (CLDR), version 48.2.3, as published in
@@ -670,6 +670,13 @@ Most of the city names in `lib/data/place_names.dart` come from the same
 CLDR release: the exemplar city names of `cldr-dates-full` (the
 `timeZoneNames.json` of each language). Its header says which rows those
 are. The browser extension reads the same table when it is built.
+
+The browser extension also reads the country names when it is built, and
+keeps the short month names and the date pattern of each of the app's
+languages in `browser/src/dates.js`, for a browser that has no date data
+for the popup's language. Those come from the CLDR 48 data in the Dart
+intl package 0.20.3 (`lib/src/data/dates`), with which the app writes its
+dates. `browser/tool/dates.mjs` writes the file.
 
 The data is used under the Unicode License V3:
 

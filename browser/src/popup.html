@@ -47,10 +47,14 @@
       <p id="terms" class="terms" hidden><span id="termsBefore"></span><a id="termsLink" href="https://fortivavpn.com/terms" target="_blank" rel="noopener"></a><span id="termsAfter"></span></p>
     </section>
 
+    <!-- The label and the place share a line when both fit; otherwise the
+         place goes under the label (.pair in popup.css). -->
     <button id="placeRow" class="row" type="button" aria-haspopup="dialog" hidden>
       <span class="icon" id="placeIcon"></span>
-      <span class="label" id="placeLabel"></span>
-      <span class="value" id="placeValue"></span>
+      <span class="pair">
+        <span class="label" id="placeLabel"></span>
+        <span class="value" id="placeValue"></span>
+      </span>
       <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
 

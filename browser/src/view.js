@@ -4,6 +4,7 @@
 
 import { outOfData } from './core.js';
 import { cityName, formatDate, resetText, t } from './i18n.js';
+import { COUNTRIES } from './countries.gen.js';
 import { SITE } from './strings.gen.js';
 
 // The website. Its address is written here and nowhere else in the
@@ -32,6 +33,38 @@ export function shownQuota(quota, fetchedAt, now = Date.now()) {
 // quota is spent.
 export function spentOf(snap, now = Date.now()) {
   return !!snap && (snap.status === 'out_of_data' || outOfData(shownQuota(snap.quota, snap.fetchedAt, now)));
+}
+
+// The waits, in milliseconds, before a message to the background is sent
+// again (answerOf).
+export const AGAIN_MS = [250, 500, 1000];
+
+// answerOf sends message with sendMessage and gives its answer, or {} when
+// none came. Firefox stops an idle background and starts it again for the
+// next message, and a message sent while it stops or starts can fail or
+// come back empty. Such a message is sent again after each of waits.
+// Until 2026-12-24 a message was sent once.
+export async function answerOf(sendMessage, message, waits = AGAIN_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  for (let i = 0; ; i++) {
+    try {
+      const answer = await sendMessage(message);
+      if (answer) return answer;
+    } catch {
+      // Sent again below, or {} after the last wait.
+    }
+    if (i >= waits.length) return {};
+    await sleep(waits[i]);
+  }
+}
+
+// isSnapshot says whether an answer from the background is a state the
+// popup can draw: the snapshot of core.js always has a status. A message
+// that got no answer gives {} (send in popup.js), and an error has no
+// status. Until 2026-12-24 the popup drew {} as off: it said "Not
+// connected" while connected, and the next click connected again in place
+// of turning off.
+export function isSnapshot(answer) {
+  return !!answer && typeof answer === 'object' && typeof answer.status === 'string' && answer.status !== '';
 }
 
 // The button's own face, from the status alone. What a click does follows
@@ -122,16 +155,17 @@ export function labelParts(label) {
   return { region: '', place: rest };
 }
 
-// countryName is the country of a two-letter code in lang, from the
-// browser's own CLDR tables, as the app's are (lib/utils/countries.dart).
-// The code itself when the browser has no name for it.
+// countryName is the country of a two-letter code in lang, from the app's
+// own table (CountryNames in lib/utils/countries.dart, read into
+// countries.gen.js at build time), so the popup names it as the app does
+// in every browser. Until 2026-12-24 it asked the browser
+// (Intl.DisplayNames), and Chrome, which has no Uzbek, gave the English
+// name. English when lang has no table, and the code itself when the
+// table has no name for it.
 export function countryName(region, lang) {
   if (!region) return '';
-  try {
-    return new Intl.DisplayNames([lang, 'en'], { type: 'region', fallback: 'code' }).of(region) || region;
-  } catch {
-    return region;
-  }
+  const code = String(region).toUpperCase();
+  return (COUNTRIES[lang] || COUNTRIES.en)[code] || COUNTRIES.en[code] || String(region);
 }
 
 // placeName is how a location reads in the popup: the city and the country

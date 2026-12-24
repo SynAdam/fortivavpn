@@ -69,7 +69,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .lang:focus-within { outline: 2px solid var(--steel-light); outline-offset: 2px; }
 .lang svg { width: 16px; height: 16px; flex: none; }
 .lang .down { width: 14px; height: 14px; color: var(--text-3); }
-#languageName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The languages' own names are short; none is cut. */
+#languageName { white-space: nowrap; }
 /* Over the whole button, unseen: a click opens the browser's own list. */
 .lang select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
 
@@ -82,6 +83,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    they reach past the square above and below. Sizes follow _Art in
    lib/widgets/power_button.dart: the shield's height is 94% of the side. */
 .power {
+  /* popup.js draws the shield smaller when the popup would be taller than
+     600 pixels (SIDE there). */
   --side: 120px;
   --halo: rgb(205 209 214 / 0);
   --glow: rgb(205 209 214 / 0);
@@ -222,7 +225,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 /* The used-up day, in the red of the allowance card, as the app's status
    line. */
 .status[data-face="spent"] { color: var(--error); }
-.where { margin: 2px 0 0; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
+.where { max-width: 100%; margin: 2px 0 0; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
 .where .flag { font-size: 15px; line-height: 1; }
 .message { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.4; }
 .message[data-tone="warning"] { color: var(--warning); }
@@ -258,8 +261,21 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .icon .code { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-2); }
 .row .label { flex: 1; min-width: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.35; }
 .row .label b { display: block; color: var(--text); font-weight: 600; }
-.row .label small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); font-size: 12px; line-height: 1.35; }
-.row .value { max-width: 58%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+/* No text in a row is cut: a line that does not fit wraps. Until
+   2026-12-24 the line under "Enter a code" ended in "..." in German and
+   Portuguese. */
+.row .label small { display: block; color: var(--text-3); font-size: 12px; line-height: 1.35; }
+/* The location row: the label and the place share the line when both fit,
+   the place at the end. Otherwise the place goes under the label, and a
+   place longer than the line wraps. Until 2026-12-24 the place took up to
+   58% of the row, was cut with "...", and was drawn over a long label
+   such as "Serverstandort". */
+.row .pair {
+  flex: 1; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px;
+}
+.row .pair .label { flex: 0 1 auto; }
+.row .value { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .chev { flex: none; width: 18px; height: 18px; color: var(--text-3); }
 [dir="rtl"] .chev { transform: scaleX(-1); }
 

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { LANGUAGES, t } from '../src/i18n.js';
+import { cityName, LANGUAGES, t } from '../src/i18n.js';
 import {
-  SITE_BASE, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, headlineKey, labelParts, leftShare,
-  placeName, shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine,
+  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, headlineKey,
+  isSnapshot, labelParts, leftShare, placeName, shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine,
 } from '../src/view.js';
 
 const snap = (o) => ({ status: 'off', wanted: false, error: '', ...o });
@@ -30,6 +30,65 @@ test('a click connects while off, and stops everything else, a connect included'
   assert.equal(clickConnects(snap({ status: 'on', wanted: true })), false);
   assert.equal(clickConnects(snap({ status: 'failed', wanted: true })), false);
   assert.equal(clickConnects(snap({ status: 'out_of_data', wanted: true })), false);
+});
+
+test('only a state from the background is drawn, never a message that got no answer', () => {
+  for (const status of ['off', 'connecting', 'on', 'failed', 'out_of_data', 'other_controls']) assert.equal(isSnapshot(snap({ status })), true);
+  // The background's answer to a failed step keeps its status.
+  assert.equal(isSnapshot(snap({ status: 'failed', error: 'network' })), true);
+  // send in popup.js gives {} when no answer came, and the background
+  // answers an error it caught with an error and no status.
+  assert.equal(isSnapshot({}), false);
+  assert.equal(isSnapshot({ error: 'Could not establish connection. Receiving end does not exist.' }), false);
+  assert.equal(isSnapshot(null), false);
+  assert.equal(isSnapshot(undefined), false);
+  assert.equal(isSnapshot({ status: '' }), false);
+  assert.equal(isSnapshot({ ok: true, kind: 'premium' }), false);
+  // Drawn, {} would read as off, and a click would connect: the popup said
+  // "Not connected" while the browser still went through the proxy.
+  assert.equal(clickConnects({}), true);
+});
+
+// A background that answers after failing first times: each failure is
+// thrown, as Firefox rejects a message no background took, or gives
+// nothing, as for a listener that went away.
+function flaky(failures) {
+  const sent = [];
+  const send = async (message) => {
+    sent.push(message);
+    const f = failures.shift();
+    if (f === 'throw') throw new Error('Could not establish connection. Receiving end does not exist.');
+    if (f === 'empty') return undefined;
+    return { status: 'off', type: message.type };
+  };
+  return { sent, send };
+}
+
+test('a message that got no answer is sent again, and gives {} after the last wait', async () => {
+  const slept = [];
+  const sleep = async (ms) => { slept.push(ms); };
+  let b = flaky(['throw', 'empty']);
+  assert.deepEqual(await answerOf(b.send, { type: 'disconnect' }, AGAIN_MS, sleep), { status: 'off', type: 'disconnect' });
+  assert.equal(b.sent.length, 3);
+  assert.deepEqual(slept, [250, 500]);
+
+  slept.length = 0;
+  b = flaky(['throw', 'throw', 'empty', 'throw', 'throw']);
+  assert.deepEqual(await answerOf(b.send, { type: 'state' }, AGAIN_MS, sleep), {});
+  assert.equal(b.sent.length, 4);
+  assert.deepEqual(slept, [250, 500, 1000]);
+
+  // A code is sent once (send in popup.js gives it no waits).
+  slept.length = 0;
+  b = flaky(['throw']);
+  assert.deepEqual(await answerOf(b.send, { type: 'redeem', code: 'X' }, [], sleep), {});
+  assert.equal(b.sent.length, 1);
+  assert.deepEqual(slept, []);
+
+  // An answer that came is not sent again.
+  b = flaky([]);
+  assert.deepEqual(await answerOf(b.send, { type: 'state' }, AGAIN_MS, sleep), { status: 'off', type: 'state' });
+  assert.equal(b.sent.length, 1);
 });
 
 // A day's allowance used up, as the backend sends it: blocked, nothing
@@ -190,9 +249,42 @@ test('a location is its city and its country in the person\'s language', () => {
   assert.equal(placeName('Fortiva SG Singapore', 'de'), countryName('SG', 'de'));
   assert.equal(placeName('Test server', 'en'), 'Test server');
   assert.equal(placeName('Fortiva FI', 'en'), 'Finland');
-  // Node has the browser's CLDR names; a code it does not know stays a code.
-  assert.equal(countryName('FI', 'fa'), new Intl.DisplayNames(['fa'], { type: 'region' }).of('FI'));
+  // The country is the app's name for it, not the browser's.
+  assert.equal(countryName('FI', 'fa'), 'فنلاند');
+  assert.equal(countryName('fi', 'fa'), 'فنلاند');
+  assert.equal(countryName('HK', 'en'), 'Hong Kong');
+  // A code the table does not hold stays a code.
+  assert.equal(countryName('ZZ', 'en'), 'ZZ');
   assert.equal(countryName('', 'en'), '');
+});
+
+test('a country reads in every language as the app names it, whatever the browser knows', () => {
+  // The app's table (lib/data/country_names.dart), read as the app reads
+  // it: one line a country.
+  const dart = readFileSync(new URL('../../lib/data/country_names.dart', import.meta.url), 'utf8');
+  const app = (lang, code) => {
+    const block = dart.match(new RegExp(`^  '${lang}': \\{\n([\\s\\S]*?)^  \\},$`, 'm'))[1];
+    return block.match(new RegExp(`^    '${code}': '(.*)',$`, 'm'))[1].replace(/\\'/g, "'");
+  };
+  // The countries of the layout test's places, and one with an
+  // apostrophe, in every language.
+  for (const lang of LANGUAGES) {
+    for (const code of ['DE', 'FI', 'NL', 'SG', 'US', 'CI']) assert.equal(countryName(code, lang), app(lang, code), `${lang} ${code}`);
+  }
+  // Uzbek: Chrome has no Uzbek, and wrote "Xelsinki, Finland".
+  assert.equal(placeName('Fortiva FI Helsinki', 'uz'), 'Xelsinki, Finlandiya');
+  assert.equal(placeName('Fortiva DE Frankfurt', 'uz'), `${cityName('Frankfurt', 'uz')}, Germaniya`);
+  assert.equal(placeName('Fortiva US Ashburn', 'uz'), `${cityName('Ashburn', 'uz')}, Amerika Qo\u02bbshma Shtatlari`);
+  // An Intl.DisplayNames that knows no language changes nothing.
+  const real = Intl.DisplayNames;
+  try {
+    Intl.DisplayNames = function () {
+      throw new RangeError('no data');
+    };
+    assert.equal(placeName('Fortiva NL Amsterdam', 'uz'), `${cityName('Amsterdam', 'uz')}, Niderlandiya`);
+  } finally {
+    Intl.DisplayNames = real;
+  }
 });
 
 test('a flag is the regional indicator pair of its code', () => {

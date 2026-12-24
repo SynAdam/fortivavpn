@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { browserLanguage, cityName, formatBytes, formatDate, LANGUAGES, NAMES, pickLanguage, resetText, t } from '../src/i18n.js';
+import { COUNTRIES } from '../src/countries.gen.js';
+import { DATES, INTL_VERSION } from '../src/dates.js';
+import {
+  browserDates, hasDateData, browserLanguage, cityName, formatBytes, formatDate, LANGUAGES, NAMES, pickLanguage,
+  resetText, t, toJalali,
+} from '../src/i18n.js';
 import { PLACES, SITE, STRINGS } from '../src/strings.gen.js';
 import { SITE_BASE } from '../src/view.js';
-import { build, FROM_APP, places, site } from '../tool/strings.mjs';
+import { dates, intlVersion, patternProblems, persianMonths } from '../tool/dates.mjs';
+import { build, countries, FROM_APP, places, site } from '../tool/strings.mjs';
 
 test('the extension has the app\'s 19 languages, each with every string', () => {
   assert.equal(LANGUAGES.length, 19);
@@ -19,8 +27,10 @@ test('the extension has the app\'s 19 languages, each with every string', () => 
   for (const lang of LANGUAGES) assert.equal(NAMES[lang], app[lang], lang);
   const keys = Object.keys(STRINGS.en);
   for (const lang of LANGUAGES) assert.deepEqual(Object.keys(STRINGS[lang]), keys, lang);
-  // The generated file is what the tool makes from today's sources.
+  // The generated files are what the tool makes from today's sources.
   assert.deepEqual(build(), STRINGS);
+  assert.deepEqual(countries(), COUNTRIES);
+  for (const lang of LANGUAGES) assert.deepEqual(Object.keys(COUNTRIES[lang]), Object.keys(COUNTRIES.en), lang);
 });
 
 test('the app\'s own words are used where the app has them', () => {
@@ -129,4 +139,90 @@ test('a date reads as the app writes it', () => {
   assert.equal(formatDate('', 'en'), '');
   assert.equal(formatDate(null, 'en'), '');
   assert.equal(formatDate('soon', 'en'), '');
+});
+
+// The date in each language as the app writes it (DateFormat.yMMMd of
+// intl 0.20.3, and the Iranian calendar for Persian), for 21 January 2027.
+const APP_DATES = {
+  en: 'Jan 21, 2027', ar: '٢١ يناير ٢٠٢٧', bn: '২১ জানু, ২০২৭', de: '21. Jan. 2027', es: '21 ene 2027',
+  fa: '۱ بهمن ۱۴۰۵', fr: '21 janv. 2027', hi: '21 जन॰ 2027', id: '21 Jan 2027', ja: '2027年1月21日',
+  ko: '2027년 1월 21일', pt: '21 de jan. de 2027', ru: '21 янв. 2027\u202fг.', tr: '21 Oca 2027',
+  uk: '21 січ. 2027\u202fр.', ur: '۲۱ جنوری، ۲۰۲۷', uz: '21-yan, 2027', vi: '21 thg 1, 2027', zh: '2027年1月21日',
+};
+
+test('a browser without a language\'s dates writes them from the app\'s data, in every language', () => {
+  assert.deepEqual(Object.keys(DATES).sort(), [...LANGUAGES].sort());
+  assert.deepEqual(Object.keys(APP_DATES).sort(), [...LANGUAGES].sort());
+  for (const lang of LANGUAGES) {
+    assert.equal(DATES[lang].months.length, 12, lang);
+    // Noon, so the day is the same on every computer's clock.
+    assert.equal(formatDate('2027-01-21T12:00:00Z', lang, false), APP_DATES[lang], lang);
+    // Node has full locale data, so the browser's own date is the app's,
+    // but for the kind of space before "г." and "р.".
+    assert.equal(browserDates(lang), true, lang);
+    const spaces = (text) => text.replace(/\s/g, ' ');
+    assert.equal(spaces(formatDate('2027-01-21T12:00:00Z', lang)), spaces(APP_DATES[lang]), lang);
+  }
+  // Chrome's Uzbek, as Chrome wrote it before: no month name.
+  assert.equal(formatDate('2027-12-05T12:00:00Z', 'uz', false), '5-dek, 2027');
+  assert.equal(formatDate('2026-11-08T12:00:00Z', 'bn', false), '৮ নভে, ২০২৬');
+  assert.equal(formatDate('soon', 'uz', false), '');
+});
+
+test('a browser that has no date data for a language is found out', () => {
+  const real = Intl.DateTimeFormat;
+  // As Chrome has Uzbek: it says it supports it, and writes the months of
+  // CLDR's root.
+  const root = function (locale, options) {
+    const f = new real('en', options);
+    return {
+      resolvedOptions: () => ({ ...f.resolvedOptions(), locale: String(locale).split('-u-')[0] }),
+      formatToParts: (d) => f.formatToParts(d).map((p) => (p.type === 'month' ? { ...p, value: 'M01' } : p)),
+      format: (d) => f.format(d),
+    };
+  };
+  try {
+    for (const lang of LANGUAGES) {
+      Intl.DateTimeFormat = root;
+      assert.equal(hasDateData(lang), false, lang);
+      // A browser that knows nothing of the language names another one.
+      Intl.DateTimeFormat = function (locale, options) {
+        return new real('en-US', options);
+      };
+      assert.equal(hasDateData(lang), lang === 'en', lang);
+    }
+    // A browser without the Iranian calendar.
+    Intl.DateTimeFormat = function (locale, options) {
+      return new real(`${String(locale).split('-u-')[0]}-u-ca-gregory`, options);
+    };
+    assert.equal(hasDateData('fa'), false);
+    assert.equal(hasDateData('uz'), true);
+  } finally {
+    Intl.DateTimeFormat = real;
+  }
+});
+
+test('the Iranian calendar is the app\'s and the browser\'s', () => {
+  // Every day from 1990 to 2060, against Node's own Persian calendar.
+  const persian = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
+  for (let at = Date.UTC(1990, 0, 1); at < Date.UTC(2060, 0, 1); at += 86400000) {
+    const d = new Date(at);
+    const want = Object.fromEntries(persian.formatToParts(at).filter((p) => p.type !== 'literal').map((p) => [p.type, Number.parseInt(p.value, 10)]));
+    const got = toJalali(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    assert.deepEqual(got, { year: want.year, month: want.month, day: want.day }, d.toISOString());
+  }
+  // As test/app_date_test.dart has it for the app.
+  assert.deepEqual(toJalali(2026, 11, 8), { year: 1405, month: 8, day: 17 });
+});
+
+test('the dates of src/dates.js are the app\'s', () => {
+  // Persian's months are the app's own (lib/utils/app_date.dart).
+  assert.deepEqual(DATES.fa.months, persianMonths());
+  // Each pattern holds only what ownDate writes.
+  for (const lang of LANGUAGES) assert.deepEqual(patternProblems(DATES[lang].pattern), [], lang);
+  // The data is the intl version the app uses. With that intl in the pub
+  // cache, the file is what the tool makes from it.
+  assert.equal(INTL_VERSION, intlVersion());
+  const intl = join(process.env.PUB_CACHE || join(homedir(), '.pub-cache'), 'hosted', 'pub.dev', `intl-${INTL_VERSION}`);
+  if (existsSync(intl)) assert.deepEqual(dates(intl), DATES);
 });

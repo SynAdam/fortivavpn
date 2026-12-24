@@ -1,6 +1,7 @@
 // Writes browser/src/strings.gen.js: every string the extension shows, in
 // the app's 19 languages, the app's city names, and the website's
-// language prefixes.
+// language prefixes. It also writes browser/src/countries.gen.js, the
+// app's country names in the same languages.
 //
 //   node browser/tool/strings.mjs
 //
@@ -11,7 +12,10 @@
 // the English one, so no language falls behind the others.
 //
 // The city names are the app's table, read from lib/data/place_names.dart,
-// so a place reads the same in the popup as on the app's home card.
+// and so are the country names, read from lib/data/country_names.dart
+// into browser/src/countries.gen.js, so a place reads the same in the
+// popup as on the app's home card, whatever the browser knows of the
+// language.
 //
 // The website's prefix for each language, and the pages it has in every
 // language, are the app's table in lib/utils/site_links.dart, so "Buy on
@@ -109,6 +113,42 @@ export function places() {
   return out;
 }
 
+// countries reads the app's country names (countryNameTables in
+// lib/data/country_names.dart, from CLDR): each language, then each
+// two-letter code. The file is in dart format's shape, one language a
+// block and one country a line, and this refuses a file it cannot read
+// whole: a line it did not take, a language that is not one of ours, or a
+// language whose codes differ from English's.
+export function countries() {
+  const dart = readFileSync(join(root, 'lib', 'data', 'country_names.dart'), 'utf8');
+  const out = {};
+  const problems = [];
+  const blocks = [...dart.matchAll(/^  '([a-z]{2})': \{\n([\s\S]*?)^  \},$/gm)];
+  const opened = dart.match(/^  '[^']+': \{$/gm) || [];
+  if (!blocks.length || blocks.length !== opened.length) {
+    problems.push(`read ${blocks.length} of ${opened.length} languages`);
+  }
+  for (const [, lang, body] of blocks) {
+    const row = {};
+    for (const line of body.split('\n').filter((l) => l.trim())) {
+      // A name holds no backslash but the one before an apostrophe.
+      const m = /^    '([A-Z]{2})': '((?:[^'\\]|\\')+)',$/.exec(line);
+      if (!m) problems.push(`${lang}: a line not read: ${line.trim()}`);
+      else row[m[1]] = m[2].replace(/\\'/g, "'");
+    }
+    out[lang] = row;
+  }
+  const langs = Object.keys(out).sort().join(',');
+  if (langs !== [...LANGUAGES].sort().join(',')) problems.push(`languages ${langs}`);
+  const codes = Object.keys(out.en || {}).sort().join(',');
+  if (!codes) problems.push('no English names');
+  for (const [lang, row] of Object.entries(out)) {
+    if (Object.keys(row).sort().join(',') !== codes) problems.push(`${lang}: its codes differ from English's`);
+  }
+  if (problems.length) throw new Error('countries:\n  ' + problems.join('\n  '));
+  return out;
+}
+
 // site reads the app's website table (lib/utils/site_links.dart): the
 // address, the prefix of each language (_sitePrefixes) and the pages the
 // site has in every language (_pagesInEveryLanguage). The file is in dart
@@ -149,8 +189,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     `export const PLACES = ${JSON.stringify(cities, null, 1)};\n` +
     `export const SITE = ${JSON.stringify({ prefixes, pages }, null, 1)};\n`;
   writeFileSync(join(browser, 'src', 'strings.gen.js'), body);
+  // Only the popup names countries, so their tables are a file of their
+  // own, which the background never loads.
+  const names = countries();
+  writeFileSync(
+    join(browser, 'src', 'countries.gen.js'),
+    '// Written by browser/tool/strings.mjs from lib/data/country_names.dart,\n' +
+      '// which holds CLDR data used under the Unicode License V3 (its notice is\n' +
+      '// in THIRD-PARTY-NOTICES.md). Do not edit; run the tool.\n' +
+      // One language a line, which keeps the file small.
+      `export const COUNTRIES = {\n${Object.entries(names).map(([k, v]) => ` ${k}: ${JSON.stringify(v)},`).join('\n')}\n};\n`,
+  );
   console.log(
     `strings: ${Object.keys(strings.en).length} strings in ${LANGUAGES.length} languages, ` +
-      `${Object.keys(cities).length} cities, ${Object.keys(prefixes).length} site languages`,
+      `${Object.keys(cities).length} cities, ${Object.keys(names.en).length} countries, ` +
+      `${Object.keys(prefixes).length} site languages`,
   );
 }

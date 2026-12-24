@@ -255,6 +255,17 @@ once (`stop` in `src/core.js`), so nothing is turned on after it. Until
 several dead proxies could only be waited out. The second click of a
 double click is left out.
 
+The popup draws only a state that came from the background (`isSnapshot`
+in `src/view.js`). Firefox stops an idle background and starts it again
+for the next message, and a message sent while it stops or starts can
+fail. Such a message is sent again after 0.25, 0.5 and 1 second
+(`answerOf`), except a code, which is sent once. When a click still gets
+no answer, the popup asks for the state, and if that gets none either, it
+shows what it showed before the click. Until 2026-12-24 a message was
+sent once, and the popup drew a failed one as off: it said "Not
+connected" while the browser still went through the proxy, and the next
+click connected in place of turning off.
+
 While the allowance is used up and nothing is connecting or on, the popup
 says so before any click, as the app's home does, also when the extension
 is off or was never turned on (`spentOf` in `src/view.js`). Before
@@ -329,17 +340,23 @@ back, and it is not sent anywhere. As in the app, only new installs see
 the line: an update from a version without it counts as pressed
 (`installed` in `src/core.js`).
 
-The popup fits the 600 pixels a browser gives a popup in every language and
-state but one: in Russian, while another extension holds the proxy setting
-and private windows are not allowed, it is 10 pixels taller and scrolls.
-The Terms line shows only before the first press, so only while off, where
-the tallest popup with it, in Russian, is 572 pixels.
-On a used-up day, with the note on private windows, it fits in every
-language. Once the used-up answer has come, which has no proxy and so no
-location row, Russian is the tallest at 522 pixels, and 543 with the Terms
-line. With the location row,
-as in a popup opened while the backend cannot be reached, Russian is 580
-pixels, and 600 with the Terms line too.
+A browser makes a popup as tall as what it holds, up to 600 pixels, and
+the rest has to be scrolled to. When the popup would be taller, it draws
+the shield smaller by what is over, down to 72 pixels from 120, so the
+note at the bottom still shows (the `ResizeObserver` in `src/popup.js`).
+In the layout test on a Mac in Chromium (see "Chrome and Firefox"), this
+happens in 130 of 3629 popups, in German, Russian, Ukrainian and Uzbek.
+All but one are while another extension holds the proxy setting, which
+adds a line under the headline, with the note on private windows. The
+most is in German with "Dubai, Vereinigte Arabische Emirate" as the place
+and in Russian with Johannesburg or Los Angeles: those popups would be
+633 pixels, and the shield is drawn at 87. Off with the Terms line, only
+German with Dubai needs it (612 pixels, the shield at 108). At full size
+the tallest are Uzbek at 596 pixels and Russian at 595, off with the
+Terms line. The layout test fails on a popup taller than 600 pixels.
+Until 2026-12-24 the shield kept its size, and in Russian, while another
+extension held the proxy setting and private windows were not allowed,
+the popup was 10 pixels too tall and scrolled.
 
 ## Chrome and Firefox
 
@@ -459,7 +476,26 @@ number the backend owns; amounts arrive through placeholders.
 A location reads as it does on the app's home card: the city and the
 country in the popup's language ("Helsinki, Finland"). The city names are
 the app's table (`lib/data/place_names.dart`), read by `tool/strings.mjs`
-at build time. A city the table does not hold is shown in English.
+at build time. A city the table does not hold is shown in English. The
+country names are the app's table too (`lib/data/country_names.dart`,
+from CLDR), which `tool/strings.mjs` writes into `src/countries.gen.js`
+for the popup only (`countryName` in `src/view.js`). Until 2026-12-24 the
+popup asked the browser for them (`Intl.DisplayNames`), and Chrome, which
+has no Uzbek, wrote "Xelsinki, Finland".
+
+A date, such as the day Premium ends, is written by the browser
+(`Intl.DateTimeFormat`) when it has the language's date data, and
+otherwise from the extension's own copy of the app's data (`formatDate`
+and `browserDates` in `src/i18n.js`). That copy is `src/dates.js`: the
+short month names and the `yMMMd` pattern of each language from the intl
+package the app writes its dates with (CLDR data, the version in
+`pubspec.lock`), and the app's Iranian months for Persian, on the Iranian
+calendar as in the app. `node browser/tool/dates.mjs` writes it again
+from the pub cache after the intl version changes. Chrome says it
+supports Uzbek but has only CLDR's root data, which writes the month as
+"M01", so the check reads a month and not only the language Chrome
+names. Until 2026-12-24 Chrome wrote "2027 M01 21" in Uzbek; it now writes
+"21-yan, 2027", as the app and Firefox do.
 
 The store listing (the manifest's name and description) is English only.
 
@@ -474,16 +510,18 @@ browser/
   src/api.js             the backend calls
   src/pac.js             which requests go where
   src/direct-domains.js  the Iranian sites that go direct
-  src/i18n.js            languages, digits and amounts
+  src/i18n.js            languages, digits, amounts and dates
+  src/dates.js           the app's month names and date patterns, from
+                         tool/dates.mjs (kept in the repository)
   src/popup.*            the popup
   src/view.js            what the popup shows, apart from any page (tested in Node)
   messages/<lang>.json   the extension's own strings
   icons/                 toolbar icons, drawn by tool/icons.py from the app icon
                          (the popup's shield is ../assets/hero, copied at build)
-  tool/                  strings.mjs, icons.py, direct-domains.mjs
+  tool/                  strings.mjs, dates.mjs, icons.py, direct-domains.mjs
   test/                  unit tests (node --test; firefox.test.mjs runs background.js
-                         with a fake Firefox), test/e2e/chrome.mjs and
-                         test/e2e/firefox.mjs
+                         with a fake Firefox), test/e2e/chrome.mjs,
+                         test/e2e/firefox.mjs and test/e2e/layout.mjs
 ```
 
 ## Building and trying it
@@ -512,6 +550,8 @@ Only `http://127.0.0.1:<port>` and `http://localhost:<port>` are accepted.
 cd browser && npm test          # unit tests, no dependencies
 node browser/build.mjs && node browser/test/e2e/chrome.mjs
 FIREFOX=... GECKODRIVER=... SELENIUM=... node browser/test/e2e/firefox.mjs
+node browser/test/e2e/layout.mjs          # the popup's text, Chrome build
+FIREFOX=... GECKODRIVER=... SELENIUM=... node browser/test/e2e/layout.mjs firefox
 npx addons-linter browser/dist/firefox   # Mozilla's checks for the Firefox build
 ```
 
@@ -554,7 +594,17 @@ its Chromium (`npx playwright install chromium`); `PLAYWRIGHT` and
 
 The third one runs the built Firefox extension in a real Firefox, driven
 by selenium-webdriver and geckodriver, and checks the same path against
-the same proxies and backend. Firefox sends the credentials with each
+the same proxies and backend. The page it loads while a proxy is checked
+is on this computer, under a name Firefox sends here
+(`direct.e2e.test`), so the test sees that the page came direct. The
+check is held until that page arrives, and 6 seconds at most, well inside
+the extension's own 12 seconds for a check (`health` in
+`src/background.js`). Every wait of the test ends as soon as what it waits
+for happens, and gives up after 120 seconds. Until 2026-12-24 the waits
+were 10 to 30 seconds, the background got 10 tries of 2 seconds to stop,
+and the check was held until example.com had loaded direct. On a busy
+computer (load average 30 to 67 on 10 cores) each of those ran out once,
+although the extension did what it should. Firefox sends the credentials with each
 request, so there the test checks that the proxy never had to ask. The
 backend also sends a proxy that cannot be reached, which must fail its
 check: Firefox does not go direct for the check when its proxy is out of
@@ -572,8 +622,42 @@ registered anywhere.
 `FIREFOX`, `GECKODRIVER` and `SELENIUM` name the Firefox program,
 geckodriver and selenium-webdriver's `index.js`. The file's header says
 where to get each, and none of them has to be installed for the whole
-system. It has passed on Firefox 140.0, the least version, on 149.0.2 and
-on 160.0.
+system. On 2026-12-24 it passed on Firefox 140.17.0esr, 160.0 and
+162.0.2. On Firefox 140.0, the least version, 2 of 10 runs stopped at the
+click that turns the extension off, right after the test had stopped the
+background and a page had started it again: the popup still said
+Connected after 120 seconds. In one of them a check through the working
+proxy had started, as a connect starts one. The likely cause was in the popup: a message
+to the background that failed was drawn as "Not connected", so the click
+connected in place of turning off. Since then the popup sends such a
+message again and never draws a failed one (see "The popup").
+
+The layout test (`test/e2e/layout.mjs`) opens the built popup in each of
+the 19 languages and measures its text. It fails when an element cuts
+text with "...", when text runs out of the box it is in, or when two
+texts are drawn over each other: a line that does not fit must wrap. It
+also fails when the popup is taller than 600 pixels, the most a browser
+shows. It shows the popup on in each of 8 places (Nuremberg, Falkenstein,
+Frankfurt, Helsinki, Ashburn, Hillsboro, Singapore and Amsterdam, whose
+country names are among the longest), off with the Terms line, off with
+a place chosen, while another extension holds the proxy setting, on a
+used-up day, and with each sheet open. The popup on, the popup off with
+the Terms line and the popup while another extension holds the proxy
+setting are also measured with each of the 59 cities of the app's place table written in as the place, because some
+are longer, such as "Dubai, Vereinigte Arabische Emirate" in German. That
+is 3629 popups in each browser. It also checks that the location row and the line under the
+shield name the place as the app's tables do, and that the day Premium
+ends names its month in the popup's language, from the extension's own
+data where the browser has none. Without an argument it runs the Chrome
+build in Chromium (`PLAYWRIGHT` and `CHROMIUM` as for `chrome.mjs`); with
+`firefox` it runs the Firefox build in Firefox (`FIREFOX`, `GECKODRIVER`
+and `SELENIUM` as for `firefox.mjs`). Firefox keeps a window at least 500
+pixels wide, so there the popup is measured in a frame of 360 by 600
+pixels, the popup's size. Nothing connects: the test writes
+the state the background keeps while on, and a fake backend answers the
+popup. `SCREENSHOTS=<dir>` keeps a picture of each popup that failed. It
+grew out of the check of 2.9.0, which found the label "Serverstandort"
+drawn over "Frankfurt, Deutschland" in 17 of 152 language and city pairs.
 
 ## What a browser cannot do
 
@@ -657,9 +741,12 @@ Brave and Opera:
 
 It is also published on Firefox Add-ons:
 <https://addons.mozilla.org/firefox/addon/fortiva-vpn/> (add-on ID
-`3126941`). Mozilla's automated review approved version 2.3.0 on
-2026-11-15. A person at Mozilla may still review it later and ask for
-changes.
+`3126941`). Mozilla's automated review approved the first version,
+2.3.0, on 2026-11-15. A person at Mozilla may still review it later and
+ask for changes.
+
+Both stores have version 2.6.0, updated on 2026-12-15, as their public
+pages showed on 2026-12-24.
 
 The extension is not on Microsoft Edge Add-ons.
 

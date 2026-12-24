@@ -44,7 +44,8 @@
 // keeps pictures of the popup. E2E_DEBUG=1 prints each CONNECT the working
 // proxy gets, and Firefox's own log. Everything runs on this computer
 // except the pages it loads (www.gstatic.com and example.com), which the
-// test proxy fetches, or Firefox fetches direct.
+// test proxy fetches, or Firefox fetches direct. The page loaded while a
+// proxy is checked is on this computer too.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -64,6 +65,21 @@ const PASSWORD = '0b5c9c64-5b44-4e0f-9b1b-6f1d0f7d2a11';
 // checked in the order the backend sends them.
 const DEVICE = '00000000-0000-4000-8000-000000000000';
 const GB20 = 20 * 2 ** 30;
+// How long the test waits for anything: a page, a script, a change the
+// popup shows. Each wait ends as soon as what it waits for happens, so a
+// long one costs time only when a step fails. On 2026-12-23, with the
+// computer's load average at 30 to 67 on 10 cores, steps that take a
+// second on a quiet computer took over 30 seconds: the first load of the
+// popup, and the check through the working proxy.
+const LIMIT = 120000;
+// The longest the test holds the check through the working proxy. The
+// extension gives a check 12 seconds (health in background.js), and
+// the check still has to reach www.gstatic.com after it is let through.
+const HOLD = 6000;
+// The page loaded while a proxy is checked: a name Firefox sends to this
+// computer (network.dns.localDomains), which the extension does not treat
+// as local, so it goes direct only because a check runs.
+const PAGE_HOST = 'direct.e2e.test';
 // The extension's id in build.mjs, and the uuid its pages get here, so the
 // popup's address is known before it is installed.
 const ADDON_ID = 'browser@fortivavpn.com';
@@ -99,7 +115,7 @@ writeFileSync(join(work, 'ca.cnf'), [
   '[dn]', 'CN = Fortiva e2e test authority',
   '[ca]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', 'subjectKeyIdentifier = hash',
   '[leaf]', 'basicConstraints = CA:FALSE', 'keyUsage = critical, digitalSignature, keyEncipherment',
-  'extendedKeyUsage = serverAuth', 'subjectAltName = DNS:localhost, IP:127.0.0.1', 'authorityKeyIdentifier = keyid',
+  'extendedKeyUsage = serverAuth', `subjectAltName = DNS:localhost, DNS:${PAGE_HOST}, IP:127.0.0.1`, 'authorityKeyIdentifier = keyid',
   '',
 ].join('\n'));
 ssl('req', '-x509', '-new', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-config', 'ca.cnf', '-extensions', 'ca',
@@ -203,6 +219,19 @@ for (const p of [good, bad]) {
   p.server.on('tlsClientError', (e) => debug(`TLS on the proxy at ${p.port} failed: ${e.message}`));
 }
 const count = (list, url) => list.filter((u) => u === url).length;
+
+// The page loaded while a proxy is checked. It calls arrived with each
+// request it gets, which can only have come direct.
+const page = { arrived: null, hits: [] };
+page.server = https.createServer(tls, (req, res) => {
+  page.hits.push(req.url);
+  if (page.arrived) page.arrived(req.url);
+  res.writeHead(200, { 'Content-Type': 'text/html' });
+  res.end('<!doctype html><title>Direct page</title>');
+});
+await new Promise((r) => page.server.listen(0, '127.0.0.1', r));
+page.port = page.server.address().port;
+const PAGE = `${PAGE_HOST}:${page.port}`;
 // A port where nothing listens, as on a server that is down. Firefox can
 // fall back to a direct connection when every proxy is out of reach, but
 // only for its own requests. If it did that for the check, a dead proxy
@@ -282,8 +311,9 @@ const options = new firefox.Options()
   // The popup asks the backend each time it opens, a new install's first
   // open included, and the test can point the extension at its fake backend
   // only from the popup. Until then the real one must be out of reach: its
-  // name goes to this computer, where nothing answers on 443.
-  .setPreference('network.dns.localDomains', 'api.fortivavpn.com');
+  // name goes to this computer, where nothing answers on 443. So does the
+  // name of the page loaded while a proxy is checked.
+  .setPreference('network.dns.localDomains', `api.fortivavpn.com,${PAGE_HOST}`);
 if (!process.env.HEADED) options.addArguments('-headless');
 // Without system access, WebDriver may not open or drive an extension's
 // pages (moz-extension://), and may not reach Firefox's own code, which
@@ -299,9 +329,9 @@ let driver = null;
 async function run() {
   const caps = await driver.getCapabilities();
   const version = caps.get('browserVersion');
-  // A page that does not load fails its check in 30 seconds, not in the
-  // default 300.
-  await driver.manage().setTimeouts({ pageLoad: 30000, script: 30000 });
+  // A page that does not load fails its check in LIMIT, not in the default
+  // 300 seconds.
+  await driver.manage().setTimeouts({ pageLoad: LIMIT, script: LIMIT });
   // inFirefox runs script in Firefox's own code, which can read its
   // settings and the extension's state.
   async function inFirefox(script, ...args) {
@@ -370,7 +400,7 @@ async function run() {
   // status line with nothing under it, and its spent data card with what is
   // left under the bar and no offer of its own, as the app's card has none.
   async function usedUpShown(when) {
-    await statusIs('Daily data used up', 10000);
+    await statusIs('Daily data used up', LIMIT);
     if ((await attr('#power', 'data-face')) !== 'spent') fail(`${when}, out of data, the shield shows ${await attr('#power', 'data-face')}`);
     if ((await attr('#message', 'hidden')) === null) fail(`${when}, out of data, a line under the headline says ${await text('#message')}`);
     if ((await text('#quotaLine')) !== 'Daily limit reached') fail(`${when}, out of data, the allowance says ${await text('#quotaLine')}`);
@@ -411,7 +441,7 @@ async function run() {
   }
 
   await driver.get(POPUP);
-  if (!(await waitFor(async () => (await text('#status')) !== '', 10000))) fail('the popup never showed a status');
+  if (!(await waitFor(async () => (await text('#status')) !== '', LIMIT))) fail('the popup never showed a status');
   // What Firefox granted at install: the required data collection, and not
   // the optional technical data, which the person did not allow.
   const granted = await inPopup(() => browser.permissions.getAll());
@@ -424,7 +454,7 @@ async function run() {
 
   // The first open could reach no backend, so it registered nowhere. Its
   // refresh has ended once the placeholders are gone.
-  if (!(await waitFor(async () => !(await inPopup(() => !!document.querySelector('.skeleton'))), 30000))) fail('the first open never finished its refresh');
+  if (!(await waitFor(async () => !(await inPopup(() => !!document.querySelector('.skeleton'))), LIMIT))) fail('the first open never finished its refresh');
   const first = await inPopup(() => browser.storage.local.get(null));
   if (first.registeredVersion) fail(`the popup's first open registered with a backend before the test set one: ${JSON.stringify(first)}`);
   await inPopup((values) => browser.storage.local.set(values), { apiBase, deviceId: DEVICE });
@@ -432,22 +462,47 @@ async function run() {
   // click below waits behind it.
   backend.delay = 2500;
   await driver.navigate().refresh();
-  await statusIs('Not connected', 10000);
+  await statusIs('Not connected', LIMIT);
 
   // The add-on is not allowed in private windows, so the popup says they do
   // not go through Fortiva.
   if ((await attr('#private', 'hidden')) !== null) fail('the popup does not say that private windows go direct');
   if (!/^Private windows do not go through Fortiva/.test(await text('#private'))) fail(`private note: ${await text('#private')}`);
 
-  // The good proxy holds the check that goes through it until a page has been
-  // loaded meanwhile.
+  // The good proxy holds the check that goes through it until a page loaded
+  // meanwhile has reached this computer's page server, which proves it went
+  // direct, or for HOLD at most. The page server is on this computer, so the
+  // check is held for well under the extension's own 12 seconds. Until
+  // 2026-12-24 it was held until example.com had loaded direct, which once
+  // took 8 seconds on a busy computer: the check then ran out of time.
   let checkHeld;
   const held = new Promise((r) => (checkHeld = r));
   let letCheckThrough;
   const released = new Promise((r) => (letCheckThrough = r));
+  let holding = false;
+  let arrivedHeld = false;
+  // The tunnels both proxies had when the page arrived. Once the check is
+  // let through, the full rules go on, and what the page asks for after
+  // that, such as its icon, goes through the proxy as it should. On
+  // 2026-12-24, under load, the page took 660 ms to load, requests to its
+  // host went through the proxy 9 ms later, and the test counted them as
+  // the page.
+  let tunnelsWhenArrived = null;
   good.hold = () => {
+    holding = true;
     checkHeld();
-    return released;
+    const cap = setTimeout(() => {
+      debug(`the check was let through after ${HOLD} ms, before the page arrived`);
+      holding = false;
+      letCheckThrough();
+    }, HOLD);
+    return released.then(() => clearTimeout(cap));
+  };
+  page.arrived = () => {
+    arrivedHeld ||= holding;
+    tunnelsWhenArrived ??= [...good.tunnels, ...bad.tunnels];
+    holding = false;
+    letCheckThrough();
   };
 
   await click('#power');
@@ -458,18 +513,21 @@ async function run() {
   if ((await attr('#power', 'aria-label')) !== 'Disconnect') fail('while connecting, the button does not stop the connect');
 
   try {
-    await Promise.race([held, new Promise((_, no) => setTimeout(no, 30000))]);
+    await Promise.race([held, new Promise((_, no) => setTimeout(no, LIMIT))]);
   } catch {
     const s = await stored();
     fail(`the good proxy was never checked: good ${JSON.stringify(good.tunnels)}, bad ${JSON.stringify(bad.tunnels)}, status ${s.status}, error ${s.error}, calls ${calls}`);
   }
   // Only the check goes through the proxy being checked: a page goes direct.
-  const direct = await open('https://example.com/?direct');
-  if (!/Example Domain/.test(direct)) fail(`example.com did not load while a proxy was checked: ${JSON.stringify(direct)}`);
-  if (good.tunnels.includes('example.com:443') || bad.tunnels.includes('example.com:443')) fail('a page went through a proxy while only the check should have');
+  const direct = await open(`https://${PAGE}/?direct`);
+  page.arrived = null;
   letCheckThrough();
+  if (!/Direct page/.test(direct)) fail(`a page did not load while a proxy was checked: ${JSON.stringify(direct)}`);
+  if (!page.hits.includes('/?direct')) fail('a page loaded while a proxy was checked did not come direct');
+  if (!arrivedHeld) fail(`a page loaded while a proxy was checked took over ${HOLD} ms to come; the check was let through first`);
+  if ((tunnelsWhenArrived || [...good.tunnels, ...bad.tunnels]).some((u) => u.startsWith(PAGE_HOST))) fail('a page went through a proxy while only the check should have');
 
-  await statusIs('Connected', 30000);
+  await statusIs('Connected', LIMIT);
   if (bad.tunnels.join() !== 'www.gstatic.com:443') fail(`the 502 proxy saw ${JSON.stringify(bad.tunnels)}`);
   if (!good.tunnels.includes('www.gstatic.com:443')) fail(`the check did not go through the good proxy: ${good.tunnels}`);
   if ((await text('#location')) !== 'Location: Test server') fail(`location: ${await text('#location')}`);
@@ -496,8 +554,10 @@ async function run() {
   // rules: the next page still goes through the proxy. The tunnels are
   // closed first, so the page has to open a new one.
   // A request while the background is stopping, such as one of Firefox's
-  // own, keeps it running. So the test asks again until it has stopped.
-  for (let i = 0; i < 10 && (await backgroundState()) !== 'stopped'; i++) {
+  // own, keeps it running. So the test asks again until it has stopped, for
+  // LIMIT at most: on a busy computer 10 tries of 2 seconds were not enough.
+  const stopBy = Date.now() + LIMIT;
+  while (Date.now() < stopBy && (await backgroundState()) !== 'stopped') {
     await inFirefox('WebExtensionPolicy.getByID(arguments[0]).extension.terminateBackground({ disableResetIdleForTest: true })', ADDON_ID);
     await waitFor(async () => (await backgroundState()) === 'stopped', 2000);
   }
@@ -514,7 +574,7 @@ async function run() {
   if ((await firefoxPref('media.peerconnection.ice.proxy_only_if_behind_proxy')) !== true) fail('Firefox does not keep WebRTC to the proxy while on');
 
   await click('#power');
-  await statusIs('Not connected', 10000);
+  await statusIs('Not connected', LIMIT);
   if ((await stored()).route?.mode !== 'off') fail(`the rules stayed on after turning off: ${JSON.stringify((await stored()).route)}`);
   rtc = await webrtc();
   if (rtc.levelOfControl === 'controlled_by_this_extension') fail(`WebRTC stayed set after turning off: ${JSON.stringify(rtc)}`);
@@ -538,22 +598,22 @@ async function run() {
   // Every proxy fails its check: not connected, and the button stops the tries.
   backend.proxies = () => [{ server_id: 1, host: 'localhost', port: bad.port, label: 'Broken server', username: 'fortiva', password: PASSWORD }];
   await click('#power');
-  if (!(await powerIs('waiting', 30000))) fail(`after every proxy failed the button is ${await attr('#power', 'data-state')}`);
+  if (!(await powerIs('waiting', LIMIT))) fail(`after every proxy failed the button is ${await attr('#power', 'data-state')}`);
   if ((await text('#status')) !== 'Not connected') fail(`after a failure the popup says ${await text('#status')}`);
   if ((await text('#message')) !== 'Could not connect') fail(`after a failure the message is ${await text('#message')}`);
   if ((await attr('#power', 'aria-label')) !== 'Disconnect') fail('after a failure the button does not turn the tries off');
   if ((await stored()).route?.mode !== 'off') fail('a failed connect left proxies set');
   await shot('popup-waiting-en-firefox.png');
   await click('#power');
-  if (!(await powerIs('off', 10000))) fail('the button did not turn the tries off');
+  if (!(await powerIs('off', LIMIT))) fail('the button did not turn the tries off');
   // The popup shows "off" at once; the background turns it off right after.
-  if (!(await waitFor(async () => (await stored()).wanted === false, 10000))) fail('the button did not stop the tries');
+  if (!(await waitFor(async () => (await stored()).wanted === false, LIMIT))) fail('the button did not stop the tries');
 
   // The allowance runs out while connected: the proxy refuses every request,
   // and the extension finds out from the backend at once.
   backend.proxies = () => [{ server_id: 2, host: 'localhost', port: good.port, label: 'Test server', username: 'fortiva', password: PASSWORD }];
   await click('#power');
-  await statusIs('Connected', 30000);
+  await statusIs('Connected', LIMIT);
   // A page in another tab whose request is on its way through the proxy
   // when the allowance runs out. The proxy refuses it only after the
   // extension has turned the proxies off.
@@ -561,7 +621,7 @@ async function run() {
   await driver.switchTo().newWindow('tab');
   const lateTab = await driver.getWindowHandle();
   await driver.executeScript('const url = arguments[0]; setTimeout(() => { location.href = url; }, 0);', 'https://example.org/?late');
-  const lateSocket = await Promise.race([arrived, new Promise((r) => setTimeout(() => r(null), 15000))]);
+  const lateSocket = await Promise.race([arrived, new Promise((r) => setTimeout(() => r(null), LIMIT))]);
   if (!lateSocket) fail('the late page never reached the proxy');
   backend.outOfData = true;
   good.refuseAll();
@@ -572,7 +632,7 @@ async function run() {
   // the command itself fail. A password dialog still fails the next step.
   await driver.switchTo().window(pageTab);
   await driver.executeScript('const url = arguments[0]; setTimeout(() => { location.href = url; }, 0);', 'https://example.com/?refused');
-  if (!(await powerIs('waiting', 30000))) fail(`a used-up allowance was not found: status ${(await stored()).status}, the proxy refused ${good.refused} times`);
+  if (!(await powerIs('waiting', LIMIT))) fail(`a used-up allowance was not found: status ${(await stored()).status}, the proxy refused ${good.refused} times`);
   // Firefox did not ask the person for a user name and password: WebDriver
   // refuses every command while such a dialog is open.
   try {
@@ -600,7 +660,7 @@ async function run() {
   // Turned off with the allowance used up: the popup still says so, and the
   // next click connects, as a click on a shield that is off always did.
   await click('#power');
-  if (!(await powerIs('off', 10000))) fail('the button did not turn the waiting off');
+  if (!(await powerIs('off', LIMIT))) fail('the button did not turn the waiting off');
   await usedUpShown('turned off');
   if ((await attr('#power', 'aria-label')) !== 'Connect') fail('turned off with the allowance used up, the button does not connect');
   await shot('popup-used-up-off-firefox.png');
@@ -608,7 +668,7 @@ async function run() {
   // The popup in Persian: right to left, the app's words.
   await inPopup(() => browser.storage.local.set({ language: 'fa' }));
   await driver.navigate().refresh();
-  if (!(await waitFor(async () => (await attr('html', 'dir')) === 'rtl', 10000))) fail('the Persian popup is not right to left');
+  if (!(await waitFor(async () => (await attr('html', 'dir')) === 'rtl', LIMIT))) fail('the Persian popup is not right to left');
   const fa = await text('#status');
   await shot('popup-off-fa-firefox.png');
   if (fa !== 'وصل نیست' && !/[؀-ۿ]/.test(fa)) fail(`the Persian popup says ${fa}`);
@@ -629,6 +689,7 @@ try {
   if (driver) await driver.quit().catch(() => {});
   good.server.close();
   bad.server.close();
+  page.server.close();
   api.close();
   rmSync(work, { recursive: true, force: true });
 }
