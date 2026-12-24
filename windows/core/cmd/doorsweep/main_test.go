@@ -377,24 +377,30 @@ func testDoor(t *testing.T, target string) (string, int) {
 	return fmt.Sprintf("vless://%s@127.0.0.1:%d?type=tcp&security=none&encryption=none#door", testUUID, port), port
 }
 
-// silentDoor accepts connections and never answers.
-func silentDoor(t *testing.T) string {
+// silentDoor accepts connections and never answers. first gets the time it
+// took its first connection.
+func silentDoor(t *testing.T) (link string, first <-chan time.Time) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
+	came := make(chan time.Time, 1)
 	go func() {
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
+			select {
+			case came <- time.Now():
+			default:
+			}
 			t.Cleanup(func() { c.Close() })
 		}
 	}()
-	return fmt.Sprintf("vless://%s@%s?type=tcp&security=none&encryption=none", testUUID, l.Addr())
+	return fmt.Sprintf("vless://%s@%s?type=tcp&security=none&encryption=none", testUUID, l.Addr()), came
 }
 
 // outboundTo is the backend's outbound for a VLESS door on this machine's
@@ -422,6 +428,24 @@ func line(t *testing.T, fields map[string]any) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// The limits of a run whose doors answer. Its doors are Xray instances in
+// this process, and under -race on a busy computer a fetch through one has
+// taken more than a second, and a door check more than the app's 3
+// seconds. These leave room for that, and a door that stops answering
+// still fails the test once they run out: on the start path at liveTimeout
+// for each fetch, and in the door check at liveCheckWait, the most a check
+// may wait.
+const (
+	liveTimeout   = 20 * time.Second
+	liveCheckWait = 20 * time.Second
+)
+
+// liveOptions are the options of a run whose doors answer, or fail at once.
+func liveOptions(t *testing.T) options {
+	t.Helper()
+	return options{assets: testAssets(t), timeout: liveTimeout, checkWait: liveCheckWait, parallel: 1}
 }
 
 // testAssets is the routing data stage.sh puts in windows/core/.assets.
@@ -469,7 +493,7 @@ func neverNamed(t *testing.T, out string) {
 }
 
 func TestSweep(t *testing.T) {
-	o := options{assets: testAssets(t), timeout: 500 * time.Millisecond, parallel: 1}
+	o := liveOptions(t)
 	base, addr := web(t)
 	o.url = base + "/test-204"
 	live, livePort := testDoor(t, addr)
@@ -482,7 +506,6 @@ func TestSweep(t *testing.T) {
 		line(t, map[string]any{"label": "live door at door.example.net", "link": live}),
 		dead,
 		"{not a door: secret-words",
-		silentDoor(t),
 		// The link leads nowhere; only the backend's outbound reaches the
 		// door, on the start path and in the door check alike.
 		line(t, map[string]any{"link": deadTCP, "doorOutbound": outboundTo(t, livePort, "tcp")}),
@@ -501,10 +524,9 @@ func TestSweep(t *testing.T) {
 		2: {ok: true, transport: "tcp"},
 		3: {err: classRefused, start: classRefused, check: classRefused, transport: "ws"},
 		4: {err: classLink, start: classLink, check: classLink},
-		5: {err: classTimeout, start: classTimeout, check: classTimeout, transport: "tcp"},
-		6: {ok: true, transport: "tcp", outbound: outboundUsed},
-		7: {ok: true, transport: "tcp", outbound: outboundRefused},
-		8: {err: classLink, start: classLink, check: classLink},
+		5: {ok: true, transport: "tcp", outbound: outboundUsed},
+		6: {ok: true, transport: "tcp", outbound: outboundRefused},
+		7: {err: classLink, start: classLink, check: classLink},
 	}
 	check := func(results []result) {
 		t.Helper()
@@ -534,15 +556,15 @@ func TestSweep(t *testing.T) {
 	if first.Label != "live door at <name>" || first.Scheme != "vless" || first.Security != "none" || first.Ms != first.Start.Ms {
 		t.Errorf("the live door: %+v", first)
 	}
-	if silent := results[3]; silent.Start.Ms > 2500 || silent.Start.Reason != engine.ReasonVerify {
-		t.Errorf("-timeout 500ms: the silent door's start took %d ms (%s)", silent.Start.Ms, silent.Start.Reason)
-	}
 	if dead := results[1]; dead.Check.TCP != "refused" {
 		t.Errorf("the dead door's plain TCP connection: %q, want refused", dead.Check.TCP)
 	}
+	if t.Failed() {
+		return
+	}
 
 	// Run at once, the doors come out the same and in the same order,
-	// although the silent door finishes last.
+	// although they finish in another.
 	o.parallel = 4
 	out, results = sweepFile(t, file, o)
 	neverNamed(t, out)
@@ -595,8 +617,54 @@ func TestSweepKCPKeepsTheCoresClass(t *testing.T) {
 	}
 }
 
+// A door that takes the connection and never answers fails both paths as a
+// timeout, at this run's limits: -timeout for the start's fetch, and the
+// app's 3 seconds for the door check.
+func TestSweepASilentDoor(t *testing.T) {
+	o := options{assets: testAssets(t), timeout: 500 * time.Millisecond, parallel: 1}
+	base, _ := web(t)
+	o.url = base + "/test-204"
+	silent, first := silentDoor(t)
+	swept := time.Now()
+	out, results := sweepFile(t, writeDoors(t, silent), o)
+	neverNamed(t, out)
+	r := results[0]
+	if r.OK || r.Error != classTimeout || r.Start.Error != classTimeout || r.Check.Error != classTimeout || r.Transport != "tcp" {
+		t.Fatalf("got %+v, start %+v, check %+v; want a timeout on both paths", r, r.Start, r.Check)
+	}
+	if r.Start.Reason != engine.ReasonVerify || r.Start.Ms < o.timeout.Milliseconds() {
+		t.Fatalf("the start failed at %s after %d ms; want the fetch through the door, after at least %v", r.Start.Reason, r.Start.Ms, o.timeout)
+	}
+	// The start's time also counts the start of the door's core, which
+	// takes seconds on a busy computer. The door takes its first
+	// connection when the start's fetch dials it, after the core has
+	// started, so the part of the start after that connection is the
+	// fetch. The run began at swept, a little before the start did, so
+	// fetch is never more than that part.
+	var dialled time.Time
+	select {
+	case dialled = <-first:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the door never took a connection")
+	}
+	fetch := swept.Add(time.Duration(r.Start.Ms) * time.Millisecond).Sub(dialled)
+	t.Logf("the start took %d ms, %v of it after the door took the connection", r.Start.Ms, fetch.Round(time.Millisecond))
+	if fetch > o.timeout+silentFetchSlack {
+		t.Errorf("-timeout %v: the start went on %v after the door took the connection; want at most %v", o.timeout, fetch.Round(time.Millisecond), o.timeout+silentFetchSlack)
+	}
+	if !strings.Contains(r.Check.Detail, "no answer in 3000 ms") || r.Check.Ms < 3000 {
+		t.Errorf("the check failed after %d ms: %q; want the app's 3 seconds", r.Check.Ms, r.Check.Detail)
+	}
+}
+
+// silentFetchSlack is how much longer than -timeout TestSweepASilentDoor
+// lets the start go on after the door took the connection: room for the
+// engine to stop the door's core and report the failure.
+const silentFetchSlack = 2 * time.Second
+
 func TestSweepTable(t *testing.T) {
-	o := options{assets: testAssets(t), timeout: time.Second, parallel: 1, table: true}
+	o := liveOptions(t)
+	o.table = true
 	base, addr := web(t)
 	o.url = base + "/test-204"
 	live, _ := testDoor(t, addr)
@@ -616,7 +684,7 @@ func TestSweepTable(t *testing.T) {
 // A test URL that answers with something other than 204 or 200 fails both
 // paths with class http.
 func TestSweepAWrongAnswer(t *testing.T) {
-	o := options{assets: testAssets(t), timeout: time.Second, parallel: 1}
+	o := liveOptions(t)
 	base, addr := web(t)
 	o.url = base + "/missing"
 	live, _ := testDoor(t, addr)
@@ -629,7 +697,8 @@ func TestSweepAWrongAnswer(t *testing.T) {
 // With a NAT64 prefix a door on this machine is still reached: only public
 // IPv4 addresses go to the prefix. The prefix is gone after the run.
 func TestSweepWithNAT64(t *testing.T) {
-	o := options{assets: testAssets(t), timeout: time.Second, parallel: 1, nat64: "64:ff9b::/96"}
+	o := liveOptions(t)
+	o.nat64 = "64:ff9b::/96"
 	base, addr := web(t)
 	o.url = base + "/test-204"
 	live, _ := testDoor(t, addr)

@@ -416,10 +416,15 @@ closed.
 ```bash
 ./stage.sh          # the patched core, the routing data, Wintun; tests need it too
 go test ./...       # runs on any platform; the engine tests run real doors in-process
+go test -race -timeout 30m ./...   # the same with the race detector, as router/README.md runs it
 ./build.sh          # dist/windows-amd64/, with checksums.txt
 ./build.sh arm64    # Windows on ARM
 ./check_ios_build.sh  # builds the tunnel's packages for iOS and lists each module's licence
 ```
+
+go test stops a package's tests after 10 minutes unless `-timeout` says
+otherwise. Under `-race` on a busy computer a package has taken longer, so
+the race run gives each package 30 minutes (router/README.md, "Tests").
 
 `internal/config/parity_test.go` compares the configuration built here with
 Android's for the same inputs, and lists every difference with its reason

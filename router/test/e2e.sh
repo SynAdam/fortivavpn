@@ -27,7 +27,12 @@
 #
 # XRAY is a linux Xray-core binary for the Docker host's architecture (the
 # door), TARBALL the router build for it (router/build.sh arm64 on an Arm
-# Mac, amd64 on a PC). Needs Docker and an internet connection.
+# Mac, amd64 on a PC). Needs Docker, Python 3 and an internet connection.
+#
+# Its two networks take the first pair of subnets in 10.231.0.0/16 that no
+# Docker network on this computer overlaps, as Docker refuses a network
+# that does. It removes only its own containers and networks, the ones
+# named fwt-*.
 set -euo pipefail
 
 xray=${1:?usage: e2e.sh XRAY TARBALL}
@@ -47,24 +52,68 @@ dump() {
   echo "--- router status"; docker exec $p-router fortiva status 2>/dev/null || true
   echo "--- events"; docker exec $p-api cat /tmp/events.jsonl 2>/dev/null | tail -10 || true
 }
+work=""
 cleanup() {
   docker rm -f $p-router $p-api $p-door $p-client $p-gh >/dev/null 2>&1 || true
   docker network rm $p-wan $p-lan >/dev/null 2>&1 || true
+  [[ -z "$work" ]] || rm -rf "$work"
 }
 trap cleanup EXIT
 cleanup
+work=$(mktemp -d)
+
+# state_now is the router's state from fortiva status, or "" when the
+# service does not answer, as while it restarts. fortiva status fails then,
+# and under set -e and pipefail a failed read would end the test with no
+# message. The loops wait for the state they need, and say what they saw.
+state_now() { docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p' || true; }
+
+# free_subnets prints, one set to a line, a wan /24, a lan /24 and a lan
+# IPv6 /64 that no Docker network on this computer overlaps. Another
+# project's network can hold any range, such as all of 172.31.0.0/16.
+free_subnets() {
+  docker network inspect $(docker network ls -q) --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null |
+    python3 -c '
+import ipaddress, sys
+taken = [ipaddress.ip_network(s, strict=False) for s in sys.stdin.read().split()]
+def free(net):
+    return not any(net.overlaps(t) for t in taken if t.version == net.version)
+for i in range(10, 250, 2):
+    nets = [ipaddress.ip_network(n) for n in (f"10.231.{i}.0/24", f"10.231.{i + 1}.0/24", f"fd00:231:{i}::/64")]
+    if all(map(free, nets)):
+        print(*nets)
+'
+}
 
 log "networks"
-docker network create --subnet 172.31.10.0/24 $p-wan >/dev/null
 # Not --internal: Docker drops bridged packets for addresses outside an
 # internal network's subnet, which is everything the client sends. The
 # client's default route goes to the router instead.
-# With IPv6 too, as a LAN gets from an ISP that has it: a device there
-# must be refused on IPv6 at once and fall back to IPv4.
-docker network create --subnet 172.31.20.0/24 --ipv6 --subnet fd00:31:20::/64 $p-lan >/dev/null
+# The lan with IPv6 too, as a LAN gets from an ISP that has it: a device
+# there must be refused on IPv6 at once and fall back to IPv4.
+# A network made after free_subnets looked can still take a pair first, so
+# up to 5 pairs are tried.
+made=""
+tried=0
+while read -r wan_net lan_net lan6_net; do
+  tried=$((tried + 1))
+  [[ $tried -le 5 ]] || break
+  if docker network create --subnet "$wan_net" $p-wan >/dev/null 2>"$work/network.err"; then
+    if docker network create --subnet "$lan_net" --ipv6 --subnet "$lan6_net" $p-lan >/dev/null 2>"$work/network.err"; then
+      made=yes
+      break
+    fi
+    docker network rm $p-wan >/dev/null
+  fi
+done < <(free_subnets)
+[[ -n "$made" ]] || die "Docker made no networks for the test: $(cat "$work/network.err" 2>/dev/null || echo "no free subnets in 10.231.0.0/16")"
+# The first three parts of each IPv4 subnet, and the IPv6 one up to ::.
+wan=${wan_net%.0/24}
+lan=${lan_net%.0/24}
+lan6=${lan6_net%/64}
+log "wan $wan_net, lan $lan_net and $lan6_net"
 
 log "a door on the wan"
-work=$(mktemp -d)
 cat > "$work/door.json" <<EOF
 {
   "log": {"loglevel": "warning", "access": "/tmp/access.log"},
@@ -73,35 +122,56 @@ cat > "$work/door.json" <<EOF
   "outbounds": [{"protocol": "freedom"}]
 }
 EOF
-docker run -d --name $p-door --network $p-wan --ip 172.31.10.20 \
+docker run -d --name $p-door --network $p-wan --ip $wan.20 \
   -v "$xray:/usr/local/bin/xray:ro" -v "$work/door.json:/etc/door.json:ro" \
   alpine:3.20 /usr/local/bin/xray run -c /etc/door.json >/dev/null
-link="vless://$uuid@172.31.10.20:443?type=tcp&security=none&encryption=none#door"
+link="vless://$uuid@$wan.20:443?type=tcp&security=none&encryption=none#door"
 
 log "a fake backend on the wan"
-docker run -d --name $p-api --network $p-wan --ip 172.31.10.10 \
+docker run -d --name $p-api --network $p-wan --ip $wan.10 \
   -v "$here/fake_api.py:/fake_api.py:ro" python:3.12-alpine \
   python3 -u /fake_api.py 8080 "$link" >/dev/null
 
 log "the router"
 # netifd would take Docker's interfaces over, so the network service stays
 # off; the firewall still runs.
-docker run -d --name $p-router --network $p-wan --ip 172.31.10.30 \
+docker run -d --name $p-router --network $p-wan --ip $wan.30 \
   --cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun \
   --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
   "$image" sh -c 'rm -f /etc/rc.d/S*network* /etc/rc.d/S*odhcpd* /etc/rc.d/S*dropbear*; exec /sbin/init' >/dev/null
-sleep 6
-# OpenWrt's boot takes down the interface Docker made before it started;
-# put the wan address back, then add the lan side.
-docker exec $p-router sh -c 'ip link set eth0 up; ip addr add 172.31.10.30/24 dev eth0 2>/dev/null; ip route replace default via 172.31.10.1 dev eth0'
-docker network connect --ip 172.31.20.2 --ip6 fd00:31:20::2 $p-lan $p-router
+# OpenWrt's boot takes down the interface Docker made before it started:
+# its preinit ends with eth0 down and without its address. On a busy
+# computer that comes later than usual. So the test waits until procd says
+# the boot is done, then puts the wan address back, and goes on once the
+# router has reached the fake backend 3 times in a row, a second apart,
+# without the address put back in between. Both waits together get 180 s.
+boot_by=$((SECONDS + 180))
+until docker exec $p-router sh -c 'logread 2>/dev/null | grep -q -- "- init complete -"'; do
+  (( SECONDS < boot_by )) || die "OpenWrt did not finish its boot within 180 s"
+  sleep 1
+done
+# A call the fake backend answers and keeps no record of.
+reaches_api() { docker exec $p-router uclient-fetch -q -T 2 -O /dev/null "http://$wan.10:8080/api/v1/devices/e2e/billing" >/dev/null 2>&1; }
+up=0
+while (( up < 3 )); do
+  (( SECONDS < boot_by )) || die "the router's wan did not stay up: it reached the fake backend at $wan.10 only $up times in a row within 180 s"
+  if reaches_api; then
+    up=$((up + 1))
+  else
+    up=0
+    docker exec $p-router sh -c "ip link set eth0 up; ip addr add $wan.30/24 dev eth0 2>/dev/null; ip route replace default via $wan.1 dev eth0" || true
+  fi
+  sleep 1
+done
+# Then the lan side.
+docker network connect --ip $lan.2 --ip6 ${lan6}2 $p-lan $p-router
 sleep 1
 # Docker may hand the default route to the lan network it just added; on a
 # router it belongs to the wan.
-docker exec $p-router ip route replace default via 172.31.10.1 dev eth0
+docker exec $p-router ip route replace default via $wan.1 dev eth0
 docker cp "$tarball" $p-router:/tmp/
 docker cp "$here/../install.sh" $p-router:/tmp/install.sh
-lan_dev=$(docker exec $p-router sh -c "ip -o -4 addr show | awk '/172.31.20.2/ {print \$2}'")
+lan_dev=$(docker exec $p-router sh -c "ip -o -4 addr show | awk -v a='$lan.2/' 'index(\$4, a) == 1 {print \$2}'")
 [[ -n "$lan_dev" ]] || die "the router has no lan address"
 # Without netifd the lan zone has no devices; give it the lan side.
 docker exec $p-router sh -c "uci add_list firewall.@zone[0].device='$lan_dev' && uci commit firewall"
@@ -126,7 +196,7 @@ log "installing"
 docker exec $p-router mkdir -p /tmp/dnsmasq.e2e.d
 # The fake backend, before the first start, in the file only root can
 # write (not a uci option, which the LuCI page could set).
-docker exec $p-router sh -c "mkdir -p /etc/fortiva && chmod 700 /etc/fortiva && echo http://172.31.10.10:8080 > /etc/fortiva/api"
+docker exec $p-router sh -c "mkdir -p /etc/fortiva && chmod 700 /etc/fortiva && echo http://$wan.10:8080 > /etc/fortiva/api"
 
 log "a fake GitHub on the wan, whose newest release has no router files"
 name=$(basename "$tarball")
@@ -134,14 +204,14 @@ gh="$work/github"
 mkdir -p "$gh/v9.9.9" "$gh/v9.9.8"
 cp "$tarball" "$gh/v9.9.8/$name"
 cat > "$gh/releases.json" <<EOF
-[{"tag_name": "v9.9.9", "assets": [{"browser_download_url": "http://172.31.10.40:8000/v9.9.9/FortivaVPN-9.9.9.apk"}]},
- {"tag_name": "v9.9.8", "assets": [{"browser_download_url": "http://172.31.10.40:8000/v9.9.8/$name"},
-   {"browser_download_url": "http://172.31.10.40:8000/v9.9.8/fortiva-router-SHA256SUMS"}]}]
+[{"tag_name": "v9.9.9", "assets": [{"browser_download_url": "http://$wan.40:8000/v9.9.9/FortivaVPN-9.9.9.apk"}]},
+ {"tag_name": "v9.9.8", "assets": [{"browser_download_url": "http://$wan.40:8000/v9.9.8/$name"},
+   {"browser_download_url": "http://$wan.40:8000/v9.9.8/fortiva-router-SHA256SUMS"}]}]
 EOF
 sums() { python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest() + "  " + sys.argv[2])' "$1" "$2"; }
-docker run -d --name $p-gh --network $p-wan --ip 172.31.10.40 -v "$gh:/srv:ro" \
+docker run -d --name $p-gh --network $p-wan --ip $wan.40 -v "$gh:/srv:ro" \
   python:3.12-alpine python3 -m http.server 8000 -d /srv >/dev/null
-releases=http://172.31.10.40:8000/releases.json
+releases=http://$wan.40:8000/releases.json
 for _ in $(seq 1 30); do
   docker exec $p-router uclient-fetch -q -O /dev/null "$releases" 2>/dev/null && break
   sleep 1
@@ -165,7 +235,7 @@ terms=$(grep -n -x "fortiva: By continuing you agree to the Terms: https://forti
 
 log "waiting for the router to connect"
 for _ in $(seq 1 60); do
-  state=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p')
+  state=$(state_now)
   [[ "$state" == connected ]] && break
   sleep 1
 done
@@ -192,10 +262,10 @@ conf=$(docker exec $p-router cat /tmp/dnsmasq.e2e.d/fortiva.conf 2>/dev/null || 
 grep -q "^server=1.1.1.1$" <<< "$conf" && grep -q "^no-resolv$" <<< "$conf" || die "the lookups were not sent through the tunnel: $conf"
 
 log "a client behind the router"
-docker run -d --name $p-client --network $p-lan --ip 172.31.20.50 --ip6 fd00:31:20::50 --cap-add NET_ADMIN \
+docker run -d --name $p-client --network $p-lan --ip $lan.50 --ip6 ${lan6}50 --cap-add NET_ADMIN \
   --dns 1.1.1.1 alpine:3.20 sleep 600 >/dev/null
-docker exec $p-client ip route replace default via 172.31.20.2
-docker exec $p-client ip -6 route replace default via fd00:31:20::2
+docker exec $p-client ip route replace default via $lan.2
+docker exec $p-client ip -6 route replace default via ${lan6}2
 before=$(docker exec $p-door sh -c 'wc -l < /tmp/access.log' 2>/dev/null || echo 0)
 docker exec $p-client wget -q -T 20 -O /dev/null https://www.gstatic.com/generate_204 || die "the client's fetch failed"
 after=$(docker exec $p-door sh -c 'wc -l < /tmp/access.log')
@@ -262,14 +332,14 @@ routes=$(docker exec $p-router ip route)
 grep -q "dev fortiva0" <<< "$routes" && die "the routes stayed after turning off"
 docker exec $p-router ip -6 route | grep -q prohibit && die "IPv6 is still refused after turning off"
 docker exec $p-router test -f /tmp/dnsmasq.e2e.d/fortiva.conf && die "the lookups still go to the tunnel after turning off"
-state=$(docker exec $p-router fortiva status | sed -n 's/^  "state": "\(.*\)",/\1/p')
+state=$(state_now)
 [[ "$state" == paused ]] || die "the router is $state after turning off"
 
 log "turning it back on survives a restart of the service"
 docker exec $p-router fortiva connect >/dev/null
 docker exec $p-router /etc/init.d/fortiva restart
 for _ in $(seq 1 60); do
-  state=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p')
+  state=$(state_now)
   [[ "$state" == connected ]] && break
   sleep 1
 done
@@ -280,12 +350,12 @@ log "a WAN that loses its default route"
 # The binder hears of it from the kernel (netlink) and must see it within a
 # second each way. Its fallback, reading the table every 5 s, would rarely
 # be that quick twice.
-seen=$(docker exec $p-router sh -c '
+seen=$(docker exec -e gw="$wan.1" $p-router sh -c '
   network() { fortiva status 2>/dev/null | sed -n "s/^  \"network\": \"\(.*\)\",/\1/p"; }
   within() { i=0; while [ $i -lt 10 ]; do [ "$(network)" = "$1" ] && return 0; sleep 0.1; i=$((i+1)); done; return 1; }
   ip route del default
   within "" && gone=yes || gone=no
-  ip route replace default via 172.31.10.1 dev eth0
+  ip route replace default via $gw dev eth0
   within ethernet && back=yes || back=no
   echo "$gone $back"')
 [[ "$seen" == "yes yes" ]] || die "the router did not follow the WAN's default route within a second (gone, back: $seen)"
@@ -300,7 +370,7 @@ docker run --rm --privileged --pid=host alpine:3.20 nsenter -t "$pid" -n \
   sh -c 'echo 1 > /proc/sys/net/ipv6/conf/default/disable_ipv6' || die "could not turn IPv6 off"
 docker exec $p-router /etc/init.d/fortiva restart
 for _ in $(seq 1 60); do
-  state=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p')
+  state=$(state_now)
   [[ "$state" == connected ]] && break
   sleep 1
 done
@@ -329,7 +399,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 docker exec $p-router test -f /tmp/dnsmasq.e2e.d/fortiva.conf && die "the lookups still go to a tunnel that is gone"
-state=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p')
+state=$(state_now)
 [[ -n "$state" && "$state" != connected ]] || die "after the kill the router is ${state:-not running}"
 
 log "fortiva uninstall takes everything off but the router's id"
@@ -355,7 +425,7 @@ docker exec $p-router ip -6 route | grep -q prohibit && die "IPv6 is still refus
 log "installing again from the file keeps the router's id"
 docker exec $p-router sh /tmp/install.sh "/tmp/$name" >/dev/null
 for _ in $(seq 1 60); do
-  state=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p')
+  state=$(state_now)
   [[ "$state" == connected ]] && break
   sleep 1
 done
@@ -375,7 +445,7 @@ case "$name" in
 esac
 if [[ -n "$ipk" ]]; then
   log "the .ipk installs, and opkg remove leaves no firewall zone"
-  docker exec $p-router sh -c "mkdir -p /etc/fortiva && chmod 700 /etc/fortiva && echo http://172.31.10.10:8080 > /etc/fortiva/api"
+  docker exec $p-router sh -c "mkdir -p /etc/fortiva && chmod 700 /etc/fortiva && echo http://$wan.10:8080 > /etc/fortiva/api"
   docker cp "$ipk" $p-router:/tmp/fortiva.ipk
   # It depends on kmod-tun, which this container has no package lists for:
   # Docker gives it the TUN driver. An empty package of that name stands in,
@@ -403,7 +473,7 @@ PY
   docker exec $p-router opkg install /tmp/kmod-tun.ipk >/dev/null || die "the stand-in kmod-tun did not install"
   docker exec $p-router opkg install /tmp/fortiva.ipk >/dev/null || die "opkg install failed"
   for _ in $(seq 1 60); do
-    state=$(docker exec $p-router fortiva status 2>/dev/null | sed -n 's/^  "state": "\(.*\)",/\1/p')
+    state=$(state_now)
     [[ "$state" == connected ]] && break
     sleep 1
   done

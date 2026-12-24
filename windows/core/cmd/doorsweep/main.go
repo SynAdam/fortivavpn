@@ -96,6 +96,10 @@ type options struct {
 	table    bool
 	assets   string
 	splitter string
+	// checkWait is how long each door check waits, or 0 for the app's 3
+	// seconds. No flag sets it; the tests give a door on this machine
+	// longer, as a busy computer can take more than 3 seconds.
+	checkWait time.Duration
 }
 
 // door is one line of the file.
@@ -379,12 +383,17 @@ func (s sweeper) sweep(d door) result {
 
 	// 2. The app's door check, with the door's outbound and the split the
 	// app sends, as the app runs it (engine.Check).
-	detail := eng.CheckDoorDetail(context.Background(), engine.Check{
+	c := engine.Check{
 		Link:         d.Link,
 		DoorOutbound: outboundText(d.DoorOutbound),
 		Splitter:     s.o.splitter,
 		Timed:        true,
-	})
+	}
+	if s.o.checkWait > 0 {
+		ms := s.o.checkWait.Milliseconds()
+		c.TimeoutMs = &ms
+	}
+	detail := eng.CheckDoorDetail(context.Background(), c)
 	check := &pathResult{}
 	if cold, ok := detail["coldMs"].(int64); ok {
 		check.ColdMs = &cold

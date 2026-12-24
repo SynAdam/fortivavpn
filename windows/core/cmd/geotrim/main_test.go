@@ -6,8 +6,10 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/xtls/xray-core/core"
@@ -53,9 +55,10 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 	// With no country, with each country the apps offer, and with the
 	// setting to block adult content off, and on with no country, with
 	// one geoip.dat holds and with one unpacked.
-	unpacked := filepath.Join(t.TempDir(), "geo")
-	for _, country := range append([]string{""}, config.DirectCountries()...) {
-		dir, err := geopack.Unpack(out, country, unpacked)
+	countries := append([]string{""}, config.DirectCountries()...)
+	unpacked := unpackEach(t, out, countries)
+	for i, country := range countries {
+		dir, err := unpacked[i].dir, unpacked[i].err
 		if err != nil {
 			t.Fatalf("%s: %v", country, err)
 		}
@@ -86,7 +89,44 @@ func TestTheTunnelsRulesLoadFromTheTrimmedData(t *testing.T) {
 			}
 			_ = inst.Close()
 		}
+		if dir != out {
+			_ = os.RemoveAll(dir)
+		}
 	}
+}
+
+// unpackResult is what geopack.Unpack returned for one country.
+type unpackResult struct {
+	dir string
+	err error
+}
+
+// unpackEach runs geopack.Unpack on the data in dir for each country, into
+// a folder of the country's own, several at once. Each call reads the
+// packed file from its start up to the country, so one after another the
+// calls for every country take most of the test's time, and more than ten
+// minutes under -race on a busy computer. The cores still start one at a
+// time, as XRAY_LOCATION_ASSET is one for the whole process.
+func unpackEach(t *testing.T, dir string, countries []string) []unpackResult {
+	t.Helper()
+	root := t.TempDir()
+	out := make([]unpackResult, len(countries))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for i := range next {
+				d, err := geopack.Unpack(dir, countries[i], filepath.Join(root, "geo-"+countries[i]))
+				out[i] = unpackResult{d, err}
+			}
+		})
+	}
+	for i := range countries {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	return out
 }
 
 // The list the setting to block adult content names is in the routing data

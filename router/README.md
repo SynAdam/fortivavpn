@@ -304,11 +304,16 @@ directly and through the relays the backend sends.
 ## Tests
 
 ```bash
-(cd windows/core && ./stage.sh && go test -race ./...)
+(cd windows/core && ./stage.sh && go test -race -timeout 30m ./...)
 node --test router/test/status_page.test.mjs
 router/build.sh arm64 && router/test/e2e.sh <xray> router/dist/fortiva-router-arm64.tar.gz
 router/test/upgrade.sh
 ```
+
+`-timeout 30m` gives each package 30 minutes instead of go test's default
+10. Under `-race` on a busy computer `cmd/geobuild` has taken more than 7
+minutes, and `cmd/geotrim` more than 10 before its test unpacked the
+countries in parallel.
 
 The Go tests run the agent against real doors in the process and a fake
 backend: the door order, the search, the standby doors, the relays' pins,
