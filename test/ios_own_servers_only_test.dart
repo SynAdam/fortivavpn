@@ -77,8 +77,10 @@ const _official = Server(
   flagEmoji: '',
 );
 
-const _linkA = 'vless://u@a.example:443?type=tcp#\u{1F1E9}\u{1F1EA} Alpha';
-const _linkB = 'vless://u@b.example:443?type=tcp#\u{1F1EB}\u{1F1F7} Bravo';
+const _linkA =
+    'vless://u@a.example:443?type=tcp&security=reality#\u{1F1E9}\u{1F1EA} Alpha';
+const _linkB =
+    'vless://u@b.example:443?type=tcp&security=reality#\u{1F1EB}\u{1F1F7} Bravo';
 
 /// Three community links, in the order the backend sent them.
 final _community = [

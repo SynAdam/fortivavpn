@@ -164,7 +164,8 @@ class StandbyDoors {
 
   /// The shared links to hold next to [dialled], a shared link the connect
   /// flow fell back on: the first [count] of [spares] that are not
-  /// [dialled] and that the core can dial, at most [max] - 1.
+  /// [dialled], that the core can dial and that are encrypted
+  /// ([SharedLink.usableShared]), at most [max] - 1.
   ///
   /// [pick] holds none next to a shared link, and a community link that
   /// died in the middle of a session ended the tunnel: community links
@@ -188,7 +189,7 @@ class StandbyDoors {
     return [
       for (final s in spares)
         if (!s.isDedicated &&
-            SharedLink.usable(s.connectionUri) &&
+            SharedLink.usableShared(s.connectionUri) &&
             seen.add(s.pathKey))
           s,
     ].take(count < max ? count : max - 1).toList();

@@ -13,6 +13,10 @@ import 'package:flutter/foundation.dart';
 /// config, so the tunnel never starts and the user is told to try another
 /// location. On iOS a Shadowsocks 2022 link is refused too ([ss2022]).
 /// None of these is listed, tested or dialled.
+///
+/// A shared link must also be encrypted: a vless or trojan link with
+/// neither TLS nor REALITY is not listed or dialled either ([plain],
+/// [usableShared]).
 class SharedLink {
   const SharedLink._();
 
@@ -49,6 +53,96 @@ class SharedLink {
       usableSchemes.contains(scheme(uri)) &&
       !insecure(uri) &&
       !(_noSs2022 && ss2022(uri));
+
+  /// Whether [uri] can be listed and dialled as a shared link: a link of
+  /// the public list, of the list saved on the phone, of the fallback file
+  /// or of the official list. [usable], and not [plain].
+  ///
+  /// Only shared links are read this way. A link the backend sends for
+  /// this device alone, such as one of its own doors, is read with
+  /// [usable].
+  static bool usableShared(String uri) => usable(uri) && !plain(uri);
+
+  /// The security layers that encrypt a vless or trojan link.
+  static const _encrypting = {'tls', 'reality'};
+
+  /// The white space the backend strips from a trojan link's security
+  /// (Python's str.strip), and what Dart's trim strips as well.
+  static final _space = RegExp(r'^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$');
+
+  /// Whether [uri] is a vless or trojan link whose security is neither tls
+  /// nor reality. Such a link carries the user's traffic unencrypted
+  /// between the phone and its server, because vless and trojan do not
+  /// encrypt by themselves. vmess and ss links do, and are never plain.
+  ///
+  /// The backend leaves these links out of the public list, and this reads
+  /// a link as it does, so a link it lists is not refused here:
+  ///
+  /// - A trojan link that does not name security is TLS. One that names it
+  ///   empty (`security=`) is not, because Android dials it as written.
+  /// - security named more than once, spelled another way (another case,
+  ///   or with percent escapes) or with no "=" is plain. Android keeps the
+  ///   last value of the name as written, and reads a name with no "=" as
+  ///   empty. The desktop core keeps the first value of the decoded name.
+  ///   So one of them dials `?security=tls&security` and
+  ///   `?security=none&%73ecurity=tls` without encryption.
+  /// - A vless link's security counts only as written, as Android compares
+  ///   it. A trojan link's counts in any case and without white space
+  ///   around it.
+  ///
+  /// The one difference: the query is read after every HTML-encoded
+  /// `&amp;` is made `&`, again and again until none is left. The app
+  /// does it once before it hands the link to the core, and the desktop
+  /// core does it once more. So `?security=tls&amp;security=none` and
+  /// `?type=tcp&amp;amp;security=none&security=reality` are plain.
+  static bool plain(String uri) {
+    final kind = scheme(uri);
+    if (kind != 'vless' && kind != 'trojan') return false;
+    var rest = uri.substring(uri.indexOf('://') + 3);
+    final hash = rest.indexOf('#');
+    if (hash != -1) rest = rest.substring(0, hash);
+    final at = rest.indexOf('@');
+    final server = at == -1 ? rest : rest.substring(at + 1);
+    final q = server.indexOf('?');
+    var query = q == -1 ? '' : server.substring(q + 1);
+    // Each pass is 4 characters shorter, so this ends.
+    for (var before = ''; before != query;) {
+      before = query;
+      query = query.replaceAll('&amp;', '&');
+    }
+    final named = [
+      for (final pair in query.split('&'))
+        if (_folded(pair.split('=').first) == 'security') pair,
+    ];
+    if (named.isEmpty) return kind == 'vless';
+    const written = 'security=';
+    if (named.length > 1 || !named.single.startsWith(written)) return true;
+    final String value;
+    try {
+      value = Uri.decodeComponent(named.single.substring(written.length));
+    } catch (_) {
+      return true;
+    }
+    return !_encrypting.contains(
+      kind == 'vless' ? value : value.replaceAll(_space, '').toLowerCase(),
+    );
+  }
+
+  /// [name], a query name, as any reader could take it: its percent
+  /// escapes decoded until none is left, lower-cased.
+  static String _folded(String name) {
+    for (var i = 0; i < 8; i++) {
+      final String decoded;
+      try {
+        decoded = Uri.decodeComponent(name);
+      } catch (_) {
+        break;
+      }
+      if (decoded == name) break;
+      name = decoded;
+    }
+    return name.toLowerCase();
+  }
 
   /// Whether [uri] is an ss link whose method is a Shadowsocks 2022 one
   /// (`2022-blake3-...`). Read as the core reads an ss link, in either form:
@@ -109,14 +203,21 @@ class SharedLink {
   /// Whether the query of [uri] sets allowInsecure to 1 or true. The name
   /// and the value are read in any case, and an HTML-encoded `&amp;`
   /// separates parameters as `&` does, because the core is given the link
-  /// with those cleaned up.
+  /// with those cleaned up. As in [plain], `&amp;` is made `&` again and
+  /// again until none is left, so both checks read a query the same way
+  /// and agree with the backend, which refuses such links. Neither core
+  /// passes a link's allowInsecure on: both dial it with the certificate
+  /// checked.
   static bool insecure(String uri) {
     final q = uri.indexOf('?');
     if (q == -1) return false;
     final hash = uri.indexOf('#', q);
-    final query = uri
-        .substring(q + 1, hash == -1 ? uri.length : hash)
-        .replaceAll('&amp;', '&');
+    var query = uri.substring(q + 1, hash == -1 ? uri.length : hash);
+    // Each pass is 4 characters shorter, so this ends.
+    for (var before = ''; before != query;) {
+      before = query;
+      query = query.replaceAll('&amp;', '&');
+    }
     for (final pair in query.split('&')) {
       final eq = pair.indexOf('=');
       if (eq == -1) continue;

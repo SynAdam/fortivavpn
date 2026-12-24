@@ -340,7 +340,8 @@ void main() {
       name: 'DE',
       country: '',
       city: '',
-      connectionUri: 'vless://s@official.example:443?type=tcp#de',
+      connectionUri:
+          'vless://s@official.example:443?type=tcp&security=reality#de',
       flagEmoji: '',
     );
 

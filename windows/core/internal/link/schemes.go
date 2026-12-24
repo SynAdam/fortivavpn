@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"strings"
+	"unicode"
 )
 
 // fromURI reads the URI form that vless and vmess links share in the
@@ -164,6 +165,11 @@ func fromVMessJSON(text []byte) (*Link, error) {
 // parseTrojan reads trojan://password@host:port?query#name. A trojan
 // server speaks TLS, so a link that names no security gets TLS; one that
 // names another value gets that. The query is optional.
+//
+// The security is read in any case and without white space around it, so
+// "TLS" and " tls" are TLS. Android's Xray reads "TLS" as TLS, and the app
+// and the backend check a shared trojan link's security this way before
+// they list it. Read as written, such a link was dialled without TLS.
 func parseTrojan(raw string) (*Link, error) {
 	s, err := readURL(raw)
 	if err != nil {
@@ -173,7 +179,7 @@ func parseTrojan(raw string) (*Link, error) {
 	if password == "" {
 		return nil, invalid("no password")
 	}
-	security := s.query["security"]
+	security := strings.ToLower(strings.TrimFunc(s.query["security"], blank))
 	if security == "" {
 		security = "tls"
 	}
@@ -181,6 +187,13 @@ func parseTrojan(raw string) (*Link, error) {
 		Protocol: Trojan, Remarks: s.remarks, Address: s.address, Port: s.port,
 		Password: password, security: security, params: s.query,
 	}, nil
+}
+
+// blank is the white space the app's check strips from a trojan link's
+// security (SharedLink.plain): Unicode white space, the separators
+// U+001C to U+001F, which Python's strip takes too, and U+FEFF.
+func blank(r rune) bool {
+	return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f || r == 0xfeff
 }
 
 // parseShadowsocks reads an ss link in either form:

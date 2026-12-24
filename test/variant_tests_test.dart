@@ -16,6 +16,7 @@ import 'package:fortiva_vpn/services/candidate_prober.dart';
 import 'package:fortiva_vpn/services/path_finder.dart';
 import 'package:fortiva_vpn/services/variant_tests.dart';
 import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
+import 'package:fortiva_vpn/utils/shared_link.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Variant tests: variants of this phone's own doors that the backend's
@@ -1394,6 +1395,21 @@ void main() {
         ),
         isNotNull,
       );
+    });
+
+    test('a vless or trojan link with no TLS, which no shared list may '
+        'hold', () {
+      for (final uri in [
+        'vless://$_uuid@203.0.113.7:8080?type=xhttp&security=none'
+            '&mode=packet-up#variant',
+        'vless://$_uuid@203.0.113.7:8081?type=tcp#variant',
+        'trojan://$_uuid@203.0.113.7:8082?type=ws&security=none'
+            '&path=%2Fws#variant',
+      ]) {
+        expect(SharedLink.plain(uri), isTrue, reason: uri);
+        expect(VariantTester.linkOf(of(uri), android: true), isNotNull);
+        expect(VariantTester.linkOf(of(uri), android: false), isNotNull);
+      }
     });
 
     test('not a TLS link the app would add its own split to', () {

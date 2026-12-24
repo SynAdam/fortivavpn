@@ -182,6 +182,42 @@ func TestTrojan(t *testing.T) {
 	}
 }
 
+// A trojan link's security is read in any case and without white space
+// around it, as Android's Xray reads "TLS" and as the app and the backend
+// check a shared link before they list it. Read as written, these links
+// were dialled without TLS on Windows, macOS and iOS.
+func TestTrojanSecurityInAnyCase(t *testing.T) {
+	for query, want := range map[string]string{
+		"security=TLS":                        "tls",
+		"security=Tls&type=ws&path=%2Ftr":     "tls",
+		"security=%20tls":                     "tls",
+		"security=+TLS+":                      "tls",
+		"security=%1Ctls%09":                  "tls",
+		"security=%EF%BB%BFtls":               "tls",
+		"security=REALITY&pbk=cHVibGljLWtleQ": "reality",
+		// Blank is as if the link named none: TLS.
+		"security=%20":  "tls",
+		"security=NONE": "",
+		"security=none": "",
+	} {
+		raw := "trojan://made-up-password@192.0.2.31:443?" + query
+		if got := mustParse(t, raw).Security(); got != want {
+			t.Errorf("%s: security %q, want %q", query, got, want)
+		}
+		s := mustOutbound(t, raw).StreamSettings
+		if s.Security != want {
+			t.Errorf("%s: stream security %q, want %q", query, s.Security, want)
+		}
+		if (s.TLSSettings != nil) != (want == "tls") || (s.RealitySettings != nil) != (want == "reality") {
+			t.Errorf("%s: tls %+v reality %+v", query, s.TLSSettings, s.RealitySettings)
+		}
+	}
+	// A vless link's security is read as written, as Android reads it.
+	if got := mustParse(t, "vless://"+testID+"@192.0.2.1:443?security=TLS").Security(); got != "" {
+		t.Errorf("vless security=TLS: %q, want none", got)
+	}
+}
+
 func TestShadowsocks(t *testing.T) {
 	b64 := base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:pass-1"))
 	cases := []struct {

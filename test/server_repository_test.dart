@@ -43,7 +43,7 @@ Server server(String id, {bool premium = false}) => Server(
   name: id,
   country: 'Unknown',
   city: '',
-  connectionUri: 'vless://uuid@$id:443',
+  connectionUri: 'vless://uuid@$id:443?security=reality',
   flagEmoji: '\u{1F30D}',
   isPremium: premium,
 );
@@ -163,8 +163,8 @@ void main() {
     test('parses each URI into a Server', () async {
       final source = FakeConfigSource(
         community: [
-          'vless://uuid@one.example:443#One',
-          'vless://uuid@two.example:443#Two',
+          'vless://uuid@one.example:443?security=tls#One',
+          'vless://uuid@two.example:443?security=tls#Two',
         ],
       );
       final repo = ServerRepository.withConfigSource(source);
@@ -176,7 +176,11 @@ void main() {
 
     test('a malformed URI is skipped, the rest survive', () async {
       final source = FakeConfigSource(
-        community: ['vless://uuid@one.example:443#One', '', 'garbage'],
+        community: [
+          'vless://uuid@one.example:443?security=tls#One',
+          '',
+          'garbage',
+        ],
       );
       final repo = ServerRepository.withConfigSource(source);
 
@@ -190,7 +194,9 @@ void main() {
     });
 
     test('caches within the window and refreshes on demand', () async {
-      final source = FakeConfigSource(community: ['vless://uuid@a:443#A']);
+      final source = FakeConfigSource(
+        community: ['vless://uuid@a:443?security=tls#A'],
+      );
       final repo = ServerRepository.withConfigSource(source);
 
       await repo.getCommunityServers();
@@ -216,7 +222,7 @@ void main() {
     test('official and community caches are independent', () async {
       final source = FakeConfigSource(
         official: [server('a')],
-        community: ['vless://uuid@b:443#B'],
+        community: ['vless://uuid@b:443?security=tls#B'],
       );
       final repo = ServerRepository.withConfigSource(source);
 
@@ -234,9 +240,9 @@ void main() {
   // in memory, so the screen said "no servers yet" and the connect
   // checklist had no shared link to try.
   group('the saved public list', () {
-    const linkA = 'vless://uuid@a.example:443#A';
-    const linkB = 'vless://uuid@b.example:443#B';
-    const linkC = 'vless://uuid@c.example:443#C';
+    const linkA = 'vless://uuid@a.example:443?security=tls#A';
+    const linkB = 'vless://uuid@b.example:443?security=tls#B';
+    const linkC = 'vless://uuid@c.example:443?security=tls#C';
     final cut = ApiException(statusCode: 0, message: 'timeout');
 
     test('a failed fetch keeps the list from earlier in this run', () async {
@@ -376,7 +382,7 @@ void main() {
       () async {
         final source = FakeConfigSource(
           official: [server('free-1'), server('prem-1', premium: true)],
-          community: ['vless://uuid@c:443#C'],
+          community: ['vless://uuid@c:443?security=tls#C'],
         );
         final repo = ServerRepository.withConfigSource(source);
 
@@ -417,7 +423,7 @@ void main() {
       final community = ServerRepository.withConfigSource(
         FakeConfigSource(
           official: [server('p', premium: true)],
-          community: ['vless://uuid@c:443#C'],
+          community: ['vless://uuid@c:443?security=tls#C'],
         ),
       );
       expect((await community.getOptimalServer()).id, 'telegram-0');

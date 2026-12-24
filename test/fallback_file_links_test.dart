@@ -17,9 +17,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// A new install on a network that cuts our calls had no public list and
 /// nothing saved, so the Connect button had nothing behind it. The links in
 /// the file are ones phones in Iran got through lately.
-const _fileA = 'vless://u@198.51.100.1:443?type=tcp#\u{1F1E9}\u{1F1EA} FileA';
-const _fileB = 'vless://u@198.51.100.2:443?type=tcp#\u{1F1EB}\u{1F1F7} FileB';
-const _backend = 'vless://u@203.0.113.3:443?type=tcp#\u{1F1EF}\u{1F1F5} Ours';
+const _fileA =
+    'vless://u@198.51.100.1:443?type=tcp&security=reality#\u{1F1E9}\u{1F1EA} FileA';
+const _fileB =
+    'vless://u@198.51.100.2:443?type=tcp&security=reality#\u{1F1EB}\u{1F1F7} FileB';
+const _backend =
+    'vless://u@203.0.113.3:443?type=tcp&security=reality#\u{1F1EF}\u{1F1F5} Ours';
 
 class _Source implements ServerConfigSource {
   _Source({this.links, this.cut = false, this.official = const []});

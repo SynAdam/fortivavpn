@@ -4182,8 +4182,9 @@ class ConnectFlow extends ChangeNotifier {
   /// closed or failed on [network] today, or in the [closedFor] before now
   /// when the backend sets it ([FallbackSettings.closedFor]). Never
   /// [picked], which already failed on this tap, never one skipped for the
-  /// day, never one the core cannot dial ([SharedLink]), and each link
-  /// once. At most [limit] of them.
+  /// day, never one the core cannot dial or that is not encrypted
+  /// ([SharedLink.usableShared]), and each link once. At most [limit] of
+  /// them.
   ///
   /// A phone on home wifi had 156 public links saved and every tap checked
   /// the same few at the top. Our own two shared links went first, and they
@@ -4202,7 +4203,7 @@ class ConnectFlow extends ChangeNotifier {
     final usable = [
       for (final s in shared)
         if (!s.isDedicated &&
-            SharedLink.usable(s.connectionUri) &&
+            SharedLink.usableShared(s.connectionUri) &&
             seen.add(s.pathKey))
           s,
     ];

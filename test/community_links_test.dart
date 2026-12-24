@@ -189,6 +189,20 @@ void main() {
       }
     });
 
+    test('not with allowInsecure behind &amp; made & more than once', () {
+      // The app makes &amp; into & once and the desktop core once more, so
+      // a name a second pass makes allowInsecure is counted, as
+      // SharedLink.plain counts security.
+      for (final link in [
+        'vless://u@h:443?security=tls&amp;amp;allowInsecure=1#a',
+        'trojan://pw@h:443?sni=h.example&amp;amp;amp;allowinsecure=true#a',
+      ]) {
+        expect(SharedLink.insecure(link), isTrue, reason: link);
+        expect(SharedLink.usable(link), isFalse, reason: link);
+        expect(SharedLink.usableShared(link), isFalse, reason: link);
+      }
+    });
+
     test('allowInsecure 0, or in the label only, is fine', () {
       for (final link in [
         'vless://u@h:443?security=tls&allowInsecure=0#a',
@@ -326,7 +340,7 @@ void main() {
     test('leaves out what the app cannot use, and keeps the rest', () async {
       final repo = ServerRepository.withConfigSource(
         _Source([
-          'vless://u@a.example:443?type=tcp#A',
+          'vless://u@a.example:443?type=tcp&security=reality#A',
           'hy2://pw@b.example:443#B',
           'vless://u@c.example:443?security=tls&allowInsecure=1#C',
           _vmessWs,
@@ -360,7 +374,8 @@ void main() {
           'at': DateTime.now().toUtc().toIso8601String(),
           'links': [
             'vless://u@c.example:443?security=tls&allowInsecure=true#C',
-            'vless://u@a.example:443?type=tcp#A',
+            'vless://u@b.example:443?type=tcp#B',
+            'vless://u@a.example:443?type=tcp&security=tls#A',
           ],
         }),
       });
@@ -369,6 +384,147 @@ void main() {
       final saved = await repo.savedCommunityServers();
 
       expect(saved!.servers.single.remark, 'A');
+    });
+
+    test('leaves out a vless or trojan link that is not encrypted', () async {
+      final links = [
+        'vless://u@a.example:443?type=tcp#A',
+        'vless://u@b.example:443?security=tls&type=ws#B',
+        'trojan://pw@c.example:443?security=#C',
+        'trojan://pw@d.example:443#D',
+        'vless://u@e.example:443?security=none&%73ecurity=tls#E',
+        'ss://YWVzLTEyOC1nY206cHc@f.example:8388#F',
+      ];
+      final repo = ServerRepository.withConfigSource(_Source(links));
+
+      final servers = (await repo.getCommunityServers()).servers;
+
+      expect(servers.map((s) => VlessLink.hostname(s.connectionUri)), [
+        'b.example',
+        'd.example',
+        'f.example',
+      ]);
+      expect(servers.map((s) => s.id), [
+        'telegram-1',
+        'telegram-3',
+        'telegram-5',
+      ]);
+      // The fallback file's links are read by the same function.
+      expect(ServerRepository.parseLinks(links).map((s) => s.connectionUri), [
+        links[1],
+        links[3],
+        links[5],
+      ]);
+    });
+  });
+
+  group('a shared link that is not encrypted', () {
+    // vless and trojan do not encrypt by themselves: without TLS or
+    // REALITY such a link carries the user's traffic in the clear. The
+    // backend leaves these out of the public list. The app reads a link as
+    // the backend does, after it makes every &amp; into &. The app does it
+    // once before it hands the link to the core, and the desktop core once
+    // more.
+    const id = 'b831381d-6324-4d53-ad4f-8cda48b30811';
+
+    void isPlain(List<String> links) {
+      for (final link in links) {
+        expect(SharedLink.plain(link), isTrue, reason: link);
+        expect(SharedLink.usableShared(link), isFalse, reason: link);
+        // Any other link the app checks or dials is read as before.
+        expect(SharedLink.usable(link), isTrue, reason: link);
+      }
+    }
+
+    test('a vless or trojan link with neither TLS nor REALITY', () {
+      isPlain([
+        'vless://$id@h.example:443?type=tcp#a',
+        'vless://$id@h.example:443#a',
+        'vless://$id@h.example:443?security=none&type=ws#a',
+        'vless://$id@h.example:443?type=ws&security=#a',
+        'trojan://pw@h.example:443?security=none&type=ws#a',
+        'TROJAN://pw@h.example:443?security=none#a',
+      ]);
+    });
+
+    test('a trojan link that names its security empty', () {
+      // Android dials it as written, in the clear. A trojan link that does
+      // not name its security at all is TLS.
+      isPlain(['trojan://pw@h.example:443?security=#a']);
+    });
+
+    test('security named twice, or in a way the cores read apart', () {
+      isPlain([
+        // Android keeps the last one, and reads a name with no "=" as
+        // empty.
+        'vless://$id@h.example:443?security=tls&security#a',
+        // The desktop core decodes the name and keeps the first one.
+        'vless://$id@h.example:443?security=none&%73ecurity=tls#a',
+        'trojan://pw@h.example:443?security=tls&security=none#a',
+        // A check that read the last value, or compared the names as
+        // written, would keep these.
+        'vless://$id@h.example:443?security=none&security=tls#a',
+        'vless://$id@h.example:443?%73ecurity=none&security=tls#a',
+        'trojan://pw@h.example:443?security=none&security=tls#a',
+        'trojan://pw@h.example:443?%73ecurity=none&security=tls#a',
+        'vless://$id@h.example:443?Security=tls#a',
+        'vless://$id@h.example:443?%73ecurity=tls#a',
+        'vless://$id@h.example:443?security#a',
+        // The core is given the link with &amp; made &.
+        'vless://$id@h.example:443?security=tls&amp;security=none#a',
+        'trojan://pw@h.example:443?type=ws&amp;security=none#a',
+        // The desktop core makes &amp; into & once more, and keeps the
+        // first value.
+        'vless://$id@h.example:443?type=tcp&amp;amp;security=none'
+            '&security=reality&pbk=k#a',
+        'trojan://pw@h.example:443?type=tcp&amp;amp;security=none'
+            '&security=tls#a',
+      ]);
+    });
+
+    test('a vless link counts its security only as written', () {
+      isPlain([
+        'vless://$id@h.example:443?security=TLS#a',
+        'vless://$id@h.example:443?security=%20tls#a',
+        'vless://$id@h.example:443?security=tls%zz#a',
+      ]);
+    });
+
+    test('an encrypted link of each kind is kept', () {
+      for (final link in [
+        'vless://$id@h.example:443?type=ws&security=tls&sni=h.example'
+            '&path=%2Fws#a',
+        'vless://$id@h.example:443?type=tcp&security=reality&pbk=key'
+            '&sid=ab&flow=xtls-rprx-vision#a',
+        'vless://$id@h.example:443/?security=reality&type=grpc#a',
+        // Every reader decodes the value.
+        'vless://$id@h.example:443?security=%74ls#a',
+        'vless://$id@h.example:443?security=tls&amp;type=ws#a',
+        // The label is not part of the query.
+        'vless://$id@h.example:443?security=tls#security=none',
+        'trojan://pw@h.example:443#a',
+        'trojan://pw@h.example:443?type=ws&path=%2Fws#a',
+        'trojan://pw@h.example:443?security=tls&sni=h.example#a',
+        'trojan://pw@h.example:443?security=reality&pbk=key#a',
+        // A trojan link's security in any case, as the backend reads it.
+        'trojan://pw@h.example:443?security=TLS#a',
+        // vmess and ss encrypt by themselves, with or without TLS.
+        _vmessWs,
+        vmess({
+          'v': '2',
+          'add': '192.0.2.10',
+          'port': '80',
+          'id': id,
+          'net': 'ws',
+          'path': '/ws',
+          'tls': '',
+        }),
+        'vmess://$id@192.0.2.10:80?type=xhttp&security=none&path=%2Fx#a',
+        'ss://YWVzLTEyOC1nY206cHc@192.0.2.10:8388#a',
+      ]) {
+        expect(SharedLink.plain(link), isFalse, reason: link);
+        expect(SharedLink.usableShared(link), isTrue, reason: link);
+      }
     });
   });
 
@@ -415,6 +571,20 @@ void main() {
         );
       }
       expect(calls, isEmpty);
+    });
+
+    test('checks a vless or trojan link with no TLS, which the backend may '
+        'send this device alone', () async {
+      for (final uri in [
+        'vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.7:8080'
+            '?type=xhttp&security=none&mode=packet-up#v',
+        'trojan://pw@203.0.113.7:8082?type=tcp&security=none#t',
+      ]) {
+        expect(PingService.canTest(uri), isTrue, reason: uri);
+        expect(await PingService().pingServer(link(uri)), 180, reason: uri);
+        expect(await PingService().checkDoor(link(uri)), 180, reason: uri);
+      }
+      expect(calls, hasLength(4));
     });
 
     test('the core waits as long as the caller says', () async {

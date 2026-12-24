@@ -109,6 +109,11 @@ class ServerRepository {
 
   /// Get official servers, split into free and premium
   /// Returns a record of (freeServers, premiumServers)
+  ///
+  /// Every user gets these links, so they are read as the public list is:
+  /// a link the core cannot dial, or one that would carry the user's
+  /// traffic unencrypted, is left out ([SharedLink.usableShared]). The
+  /// device's own doors never come through here.
   Future<({List<Server> free, List<Server> premium})> getOfficialServers({
     bool forceRefresh = false,
   }) async {
@@ -120,7 +125,10 @@ class ServerRepository {
     }
 
     try {
-      final allServers = await _configService.getOfficialConfigs();
+      final allServers = [
+        for (final s in await _configService.getOfficialConfigs())
+          if (SharedLink.usableShared(s.connectionUri)) s,
+      ];
 
       final List<Server> freeList = allServers
           .where((s) => !s.isPremium)
@@ -227,12 +235,16 @@ class ServerRepository {
   /// A link the core cannot dial, or one whose allowInsecure makes the core
   /// refuse the whole config, is left out (see [SharedLink]). Shown, it
   /// would be tested as a timeout, and dialled, it would end in "The tunnel
-  /// did not start" with nothing the user could do about it. The index
-  /// stays the one the backend gave.
+  /// did not start" with nothing the user could do about it. So is a link
+  /// that would carry the user's traffic unencrypted ([SharedLink.plain]).
+  /// The index stays the one the backend gave.
+  ///
+  /// The public list, the list saved on the phone and the fallback file
+  /// all come through here.
   static List<Server> parseLinks(List<String> connectionUris) {
     final servers = <Server>[];
     for (var i = 0; i < connectionUris.length; i++) {
-      if (!SharedLink.usable(connectionUris[i])) continue;
+      if (!SharedLink.usableShared(connectionUris[i])) continue;
       try {
         servers.add(Server.fromConnectionUri(connectionUris[i], index: i));
       } catch (_) {

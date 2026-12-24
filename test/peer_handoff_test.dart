@@ -208,7 +208,9 @@ void main() {
         final newer = await seal(
           payload(
             issuedAt: at(clock),
-            links: ['vless://u@198.51.100.9:443?type=tcp#friend'],
+            links: [
+              'vless://u@198.51.100.9:443?type=tcp&security=reality#friend',
+            ],
             relays: [
               {'url': 'https://203.0.113.9:443', 'pin': pin},
             ],
@@ -225,7 +227,7 @@ void main() {
           const ApiRelay(url: 'https://203.0.113.9:443', pin: pin),
         );
         expect(servers.communityServers.map((s) => s.connectionUri), [
-          'vless://u@198.51.100.9:443?type=tcp#friend',
+          'vless://u@198.51.100.9:443?type=tcp&security=reality#friend',
         ]);
         servers.dispose();
       },

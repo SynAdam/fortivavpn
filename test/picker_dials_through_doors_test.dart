@@ -691,7 +691,8 @@ void main() {
       name: 'Estonia',
       country: 'Estonia',
       city: '',
-      connectionUri: 'vless://s@ee.example:443?type=tcp#Estonia',
+      connectionUri:
+          'vless://s@ee.example:443?type=tcp&security=reality#Estonia',
       flagEmoji: '',
     );
     final vpn = _FakeVpn({estonia.id});

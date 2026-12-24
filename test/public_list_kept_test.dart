@@ -34,9 +34,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 // Each link carries a flag, because a row is titled by its country; a
 // link without one is titled by its number instead, never by its label.
-const _linkA = 'vless://uuid@a.example:443?type=tcp#\u{1F1E9}\u{1F1EA} Alpha';
-const _linkB = 'vless://uuid@b.example:443?type=tcp#\u{1F1EB}\u{1F1F7} Bravo';
-const _linkC = 'vless://uuid@c.example:443?type=tcp#\u{1F1EF}\u{1F1F5} Charlie';
+const _linkA =
+    'vless://uuid@a.example:443?type=tcp&security=reality#\u{1F1E9}\u{1F1EA} Alpha';
+const _linkB =
+    'vless://uuid@b.example:443?type=tcp&security=reality#\u{1F1EB}\u{1F1F7} Bravo';
+const _linkC =
+    'vless://uuid@c.example:443?type=tcp&security=reality#\u{1F1EF}\u{1F1F5} Charlie';
 
 final _cut = ApiException(statusCode: 0, message: 'timeout');
 
@@ -767,7 +770,8 @@ void main() {
         name: 'Ours',
         country: '',
         city: '',
-        connectionUri: 'vless://o@ours.example:443?type=tcp#Ours',
+        connectionUri:
+            'vless://o@ours.example:443?type=tcp&security=reality#Ours',
         flagEmoji: '',
       );
       const wait = Duration(seconds: 1);
@@ -831,7 +835,8 @@ void main() {
     // the list.
     test('taps in a row work down the saved list until one connects', () async {
       final links = [
-        for (var i = 0; i < 20; i++) 'vless://u@p$i.example:443?type=tcp#P$i',
+        for (var i = 0; i < 20; i++)
+          'vless://u@p$i.example:443?type=tcp&security=reality#P$i',
       ];
       await _earlierRun(links);
 
