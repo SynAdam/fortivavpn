@@ -873,9 +873,10 @@ class LogTests(unittest.TestCase):
         # and as -1: the extension's must match LIFE_LINES, but for its
         # memory lines, and the app's must match APP_LINES. A line reworded
         # in Swift and not here would drop out of `collect` with no test
-        # failing.
+        # failing. The trims are memory lines: the record counts them, and
+        # `collect` prints them from the record.
         ios = Path(__file__).resolve().parent.parent
-        memory = ("go heap ", "footprint every ")
+        memory = ("go heap ", "footprint every ", "trim at ")
 
         def formats(*paths: Path) -> list[str]:
             found = []
@@ -1103,6 +1104,15 @@ class RecordTests(unittest.TestCase):
                                              "go_heap_mib": 9.5, "go_heap_peak_mib": 12.25, "goroutines": 48}))
         said = "\n".join(kit.record_lines(record))
         self.assertIn("Go heap in the extension: now 9.5 MiB, peak since this start 12.25 MiB, goroutines 48", said)
+
+    def test_the_trims_and_the_connection_counts(self):
+        record = kit.read_record(json.dumps({"state": "running", "trims": 3, "trim_closed": 56, "tcp_open": 190,
+                                             "syn_refused": 31, "limit_closed": 48}))
+        said = "\n".join(kit.record_lines(record))
+        self.assertIn("Memory trims: 3, which closed 56 connections", said)
+        self.assertIn("TCP connections through the tunnel: 190 open at the last reading, 31 SYNs dropped at "
+                      "the limit (retries included), 48 idle ones closed near it", said)
+        self.assertEqual(kit.findings(said), {})
 
     def test_the_tunnels_own_checks(self):
         record = kit.read_record(json.dumps({

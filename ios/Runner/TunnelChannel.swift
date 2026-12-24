@@ -199,7 +199,8 @@ final class TunnelChannel {
         case "tunnelEnd":
             // What the extension's record says about the tunnel whose drop
             // the status stream sent last, for that drop's report. Numbers
-            // and the state word only (TunnelRecord.endFacts).
+            // and the state word only (TunnelRecord.endFacts). Without a
+            // record, a word for why (NoRecord).
             tunnel.takeEnd { reply($0) }
 
         case "tunnelEndAtLaunch":

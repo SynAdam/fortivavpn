@@ -546,7 +546,16 @@ settings and the status. The app checks doors with the same framework.
 - **Memory.** The call `memory` answers the Go heap in use, the stacks,
   everything the runtime has mapped, and the goroutines, read from
   `runtime/metrics` without stopping the program. The extension reads it
-  every 10 seconds beside its footprint.
+  every 10 seconds beside its footprint. Above 42 MiB the extension calls
+  `trimMemory`, which ends the TCP connections idle longest
+  (`engine.Engine.CloseIdle`, on the TUN inbound of the iOS core's
+  `xray-tun-trim-idle.patch`) and gives back the memory the Go runtime
+  does not use. Only the binding has that call; the desktop service has
+  none, so it changes nothing on Windows and macOS. While a tunnel is up
+  on the iOS core, `memory` also answers the TUN inbound's counts
+  (`engine.Engine.TCPCounts`): `tcp_open`, `syn_refused`, the SYNs
+  dropped at its limit of 224 at once, retries included, and `limit_closed`,
+  the idle ones it ended by itself near that limit.
 - **No macOS code.** `GOOS=ios` matches the `darwin` build tag, so the
   macOS host files are `darwin && !ios`. A file meant for both names `ios`
   in its constraint (`ios || darwin`), and `check_ios_build.sh` fails on

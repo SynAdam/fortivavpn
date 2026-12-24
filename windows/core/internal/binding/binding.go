@@ -199,7 +199,7 @@ func initWith(p InitParams) (map[string]any, error) {
 
 // Call answers one request in the desktop pipe's framing. Besides the
 // calls of internal/calls (with its IOS set) it has setNat64, bindChecks,
-// reach and memory.
+// reach, memory and trimMemory.
 func Call(raw []byte) (out []byte) {
 	var req control.Request
 	defer recoverInto(&out, "call")
@@ -227,6 +227,8 @@ func Call(raw []byte) (out []byte) {
 		return answer(reach(req.Params))
 	case "memory":
 		return answer(Memory(), nil)
+	case "trimMemory":
+		return answer(trimMemory(req.Params))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()

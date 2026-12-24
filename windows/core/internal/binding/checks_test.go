@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/engine"
 )
@@ -80,6 +81,83 @@ func TestMemory(t *testing.T) {
 	}
 	if m["heap_mib"]*10 != float64(int(m["heap_mib"]*10)) {
 		t.Errorf("MiB should have one decimal: %v", m["heap_mib"])
+	}
+}
+
+// A memory reading on the iOS core carries the TUN inbound's counts under
+// the keys the extension reads (TunnelRecord.noteGoMemory). With no tunnel
+// up, as in TestMemory, it carries none.
+func TestMemoryCarriesTheTunnelsCounts(t *testing.T) {
+	out := map[string]any{}
+	tcpCounts(out, engine.TCPCounts{Open: 224, Refused: 31, LimitClosed: 48})
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"limit_closed":48,"syn_refused":31,"tcp_open":224}` {
+		t.Errorf("the counts read %s", raw)
+	}
+}
+
+// trimMemory answers what it closed, takes its two optional numbers, and
+// refuses anything else. With no tunnel up it closes nothing. The closing
+// itself is engine.Engine.CloseIdle's, tested in the engine on the iOS
+// core's TUN inbound (trim_darwin_test.go).
+func TestTrimMemory(t *testing.T) {
+	if r := initBinding(t, nil); !r.OK {
+		t.Fatalf("init: %+v", r.Error)
+	}
+	for _, params := range []any{nil, map[string]any{"idleSeconds": 0, "most": 5}, map[string]any{"most": 0}} {
+		r := call(t, "trimMemory", params)
+		if !r.OK {
+			t.Fatalf("trimMemory %v: %+v", params, r.Error)
+		}
+		var m map[string]int
+		if err := json.Unmarshal(r.Result, &m); err != nil {
+			t.Fatalf("not numbers: %s", r.Result)
+		}
+		if len(m) != 2 || m["closed"] != 0 || m["open"] != 0 {
+			t.Errorf("trimMemory %v with no tunnel: %s, want closed and open 0", params, r.Result)
+		}
+	}
+	for _, params := range []any{
+		map[string]any{"idleSeconds": -1},
+		map[string]any{"most": -1},
+		map[string]any{"idle": 10},
+		map[string]any{"most": "all"},
+	} {
+		if r := call(t, "trimMemory", params); r.OK || r.Error.Code != "BAD_REQUEST" {
+			t.Errorf("trimMemory took %v: %s", params, r.Result)
+		}
+	}
+}
+
+// trimMemory's parameters as the engine gets them: the extension sends
+// none, so the defaults decide which connections a trim ends. Seconds
+// become seconds: a connection that carried a byte a moment ago must
+// never count as idle.
+func TestTrimMemoryParams(t *testing.T) {
+	for _, c := range []struct {
+		params string
+		idle   time.Duration
+		most   int
+	}{
+		{"", 10 * time.Second, 56},
+		{"null", 10 * time.Second, 56},
+		{"{}", 10 * time.Second, 56},
+		{`{"idleSeconds": 3}`, 3 * time.Second, 56},
+		{`{"most": 7}`, 10 * time.Second, 7},
+		{`{"idleSeconds": 0, "most": 0}`, 0, 0},
+	} {
+		idle, most, err := trimParams(json.RawMessage(c.params))
+		if err != nil || idle != c.idle || most != c.most {
+			t.Errorf("trimParams(%s) = %v, %d, %v; want %v and %d", c.params, idle, most, err, c.idle, c.most)
+		}
+	}
+	for _, params := range []string{`{"idleSeconds": -1}`, `{"most": -1}`, `{"idle": 10}`, `{"most": "all"}`} {
+		if _, _, err := trimParams(json.RawMessage(params)); err == nil {
+			t.Errorf("trimParams took %s", params)
+		}
 	}
 }
 

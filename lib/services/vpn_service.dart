@@ -114,6 +114,14 @@ const dropReasonKilled = 'killed';
 /// (withDisconnectCode in ios/Runner/TunnelManager.swift): `on_demand`,
 /// `on_demand_wish`, `on_demand_save_error`, and `restarted` when the app
 /// starts the tunnel again after a stop iOS made for an internal error.
+/// `trims` and `trim_closed` count the times the extension asked the core
+/// to free memory near iOS's limit and the connections that ended
+/// (MemoryTrim in ios/Shared/TunnelRecord.swift). `tcp_open`,
+/// `syn_refused` and `limit_closed` are the core's TCP connections open
+/// through the tunnel at the last reading, the SYNs it dropped at its
+/// limit of connections at once (an app sends a SYN again about once a
+/// second, so retries count too), and the idle ones it closed near that
+/// limit.
 const tunnelEndNumbers = {
   'ended_ms',
   'stop_code',
@@ -132,13 +140,26 @@ const tunnelEndNumbers = {
   'on_demand_wish',
   'on_demand_save_error',
   'restarted',
+  'trims',
+  'trim_closed',
+  'tcp_open',
+  'syn_refused',
+  'limit_closed',
 };
+
+/// Why iOS's native side has no record of the extension for a drop
+/// ("tunnelEnd" answers `no_record` with one of these instead of the
+/// record's facts; NoRecord in ios/Runner/TunnelManager.swift): its tracker
+/// did not have the tunnel up, a stop or restart was under way, or the
+/// extension's state.json could not be read.
+const tunnelEndNoRecordWords = {'not_up', 'stopping', 'unreadable'};
 
 /// What iOS's native side said about a tunnel that ended (the channel's
 /// "tunnelEnd" and "tunnelEndAtLaunch"), as a drop's diag carries it: the
-/// numbers of [tunnelEndNumbers] and the record's state as a short
-/// lower-case word. Nothing else passes, so no id, address, host or link
-/// can reach the report. Empty for anything that is not such an answer.
+/// numbers of [tunnelEndNumbers], the record's state as a short lower-case
+/// word, and without a record, why, as one of [tunnelEndNoRecordWords]
+/// (`no_record`). Nothing else passes, so no id, address, host or link can
+/// reach the report. Empty for anything that is not such an answer.
 Map<String, Object> tunnelEndFacts(Object? answer) {
   if (answer is! Map) return const {};
   final out = <String, Object>{};
@@ -149,6 +170,10 @@ Map<String, Object> tunnelEndFacts(Object? answer) {
   final state = answer['record_state'];
   if (state is String && RegExp(r'^[a-z][a-z0-9_]{0,31}$').hasMatch(state)) {
     out['record_state'] = state;
+  }
+  final missing = answer['no_record'];
+  if (missing is String && tunnelEndNoRecordWords.contains(missing)) {
+    out['no_record'] = missing;
   }
   return out;
 }

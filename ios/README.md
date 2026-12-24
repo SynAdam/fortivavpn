@@ -312,8 +312,14 @@ status stays `disconnected`, and the app shows its error bar.
   neither is one that was up when the phone was switched off or restarted:
   its record's last write came before the phone's current boot, which the
   app reads on the phone only. Only numbers and the record's state word
-  are sent. When Connect On Demand starts the tunnel again, the new start
-  keeps the record it replaces in `ended-<start id>.json` (the newest ten),
+  are sent. The numbers include the trims and the core's TCP counts (see
+  Memory). A drop the app saw without a record of the tunnel says why
+  instead, as one word under `no_record`: `not_up` (the app's tracker did
+  not have the tunnel up), `stopping` (a stop by the person or a restart
+  was under way) or `unreadable` (`state.json` could not be read). Dart
+  passes only those three words. When Connect On Demand starts the tunnel
+  again, the new start keeps the record it replaces in
+  `ended-<start id>.json` (the newest ten),
   and the app reports that end first: `disconnected:killed` before the new
   tunnel's lines, or at the next launch, where `tunnelEndAtLaunch` gives
   each kept end in turn, oldest first.
@@ -325,6 +331,18 @@ status stays `disconnected`, and the app shows its error bar.
   30 MiB for a minute. `state.json` keeps the last reading with its time
   and the peaks: every reading at the fast pace, and otherwise a new peak
   or one reading every 30 seconds. Diagnostics carry the readings.
+  Above 42 MiB the extension asks the core to free memory (`trimMemory`,
+  `MemoryTrim` in `Shared/TunnelRecord.swift`), at most every 5 seconds,
+  or every 10 after a trim that closed nothing: the core closes up to 56
+  TCP connections that carried nothing for 10 seconds, the longest idle
+  first, and gives back the memory the Go runtime does not use. The
+  record counts the trims and the connections they closed (`trims`,
+  `trim_closed`). Each memory reading also carries the core's TCP counts:
+  the connections open (`tcp_open`), the SYNs dropped at the limit of
+  224, retries included (`syn_refused`), and the idle ones the core closed near that
+  limit (`limit_closed`). A trim writes a line to diagnostics only when
+  it closed a connection, at most one a minute and 10 a start
+  (`TrimLines`).
 
 ## The first release is free only
 
@@ -513,6 +531,16 @@ checks them by their sums.
 - **Shadowsocks 2022 links.** Xray-core builds them on sing, which is
   GPL-3.0, so the iOS core is built without them and refuses such a link.
   The app does not list, test or dial one on iOS (`SharedLink.ss2022`).
+- **More than 224 TCP connections at once.** iOS ends the tunnel's
+  extension when it uses more than 50 MiB, with no stop, and every open
+  connection holds memory in the core: on a Mac, about 94 KiB on an
+  xhttp-reality door. So the iOS core takes at most 224 TCP connections
+  through the tunnel at once, and a new one waits until one ends
+  (`ios/core/patches/xray-tun-tcp-memory.patch`). While 200 or more are
+  open, the core closes those that carried nothing for 10 seconds, until
+  176 are open, and above 42 MiB the extension asks it to close idle ones
+  too (see Memory). An app sees such a connection closed and opens a new
+  one. Android's core has no such limit.
 - **A network key as fine as Android's.** Without the location permission
   iOS gives an app only the network's gateways, so the iOS key is made from
   those alone, and two networks behind the same router address share it.

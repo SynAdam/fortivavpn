@@ -40,6 +40,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var footprintTimer: DispatchSourceTimer?
     /// How often the memory is read, on `work` only.
     private var pace = FootprintPace()
+    /// When the core is asked to free memory, and which of those asks get
+    /// a line, on `work` only.
+    private var trim = MemoryTrim()
+    private var trimLines = TrimLines()
     /// The peaks last written to the lines, so a footprint that climbs at
     /// the fast pace does not fill them. On `work` only.
     private var notedPeaks = (footprint: 0.0, goHeap: 0.0)
@@ -617,6 +621,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func startFootprint() {
         pace = FootprintPace()
+        trim = MemoryTrim()
+        trimLines = TrimLines()
         notedPeaks = (0, 0)
         let timer = DispatchSource.makeTimerSource(queue: work)
         timer.setEventHandler { [weak self] in self?.readMemory() }
@@ -642,13 +648,27 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// 30 s (FootprintPace), so after iOS ends the extension the file holds
     /// a reading taken shortly before. The current reading also goes out
     /// with diagnostics and tunnelStats.
+    ///
+    /// Above 42 MiB it asks the core to end the connections idle longest
+    /// and give back the memory it does not use (MemoryTrim, the core's
+    /// call "trimMemory", issue #524), so a burst of new connections does
+    /// not take the extension to iOS's limit. The call waits at most about
+    /// a second for those connections to end. Each trim goes to the
+    /// unified log, and only some to the lines (TrimLines).
     private func readMemory() {
         let footprint = Footprint.mib()
+        var trimAnswer: CoreAnswer?
+        if let mib = footprint, trim.due(mib, open: currentRecord().tcpOpen, now: TunnelRecord.nowMs()) {
+            trimAnswer = core.call("trimMemory", nil)
+        }
         let goAnswer = core.call("memory", nil)
         let paceChanged = footprint.map { pace.note($0) } ?? false
         recordLock.lock()
         let now = TunnelRecord.nowMs()
         var newPeak = false
+        if let answer = trimAnswer {
+            record.noteTrim(answer.ok ? answer.map : nil)
+        }
         if let mib = footprint {
             record.footprintMiB = mib
             record.footprintMs = now
@@ -667,6 +687,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         recordLock.unlock()
 
+        if let answer = trimAnswer, let mib = footprint {
+            let closed = (answer.map?["closed"] as? NSNumber)?.intValue ?? 0
+            let open = (answer.map?["open"] as? NSNumber)?.intValue ?? 0
+            if answer.ok { trim.took(closed: closed, open: open) }
+            if trimLines.writes(closed: closed, now: now) {
+                note("trim at \(mib) MiB: closed \(closed) of \(open) connections; "
+                     + "\(copy.trims ?? 0) trims closed \(copy.trimClosed ?? 0) since the start")
+            }
+            os_log("trim at %{public}.1f MiB: closed %{public}ld of %{public}ld connections, ok %{public}ld",
+                   log: log, type: .default, mib, closed, open, answer.ok ? 1 : 0)
+        }
         if let heap = copy.goHeapMiB, goAnswer.ok {
             os_log("go heap %{public}.1f MiB, peak %{public}.1f MiB, goroutines %{public}ld", log: log, type: .default,
                    heap, copy.goHeapPeakMiB ?? heap, copy.goroutines ?? 0)

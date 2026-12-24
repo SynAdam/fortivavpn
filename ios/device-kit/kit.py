@@ -1282,10 +1282,12 @@ def cmd_footprint(args, tools: Tools) -> int:
 # ---------------------------------------------------------------------------
 
 RECORD_WORDS = ("state", "step", "reason", "stop_reason", "self_check")
-# The Go heap fields come with design PR 14 (checks and memory), and the
-# tunnel's own check with design PR 19 (Shared/SelfCheck.swift).
+# The Go heap fields come with design PR 14 (checks and memory), the
+# tunnel's own check with design PR 19 (Shared/SelfCheck.swift), and the
+# trims and the core's TCP counts with issue #524.
 RECORD_NUMBERS = ("v", "start_id", "stop_code", "footprint_mib", "footprint_peak_mib", "go_heap_mib",
-                  "go_heap_peak_mib", "goroutines", "self_checks", "self_stalls", "self_check_ms", "updated_ms")
+                  "go_heap_peak_mib", "goroutines", "self_checks", "self_stalls", "self_check_ms",
+                  "trims", "trim_closed", "tcp_open", "syn_refused", "limit_closed", "updated_ms")
 WORD = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 STOP_CODES = {
     0: "none", 1: "the person stopped it", 2: "the provider failed", 3: "no network",
@@ -1340,6 +1342,12 @@ def record_lines(record: dict, now: dt.datetime | None = None) -> list[str]:
         lines.append(f"Go heap in the extension: now {record.get('go_heap_mib', '?')} MiB, "
                      f"peak since this start {record['go_heap_peak_mib']} MiB, "
                      f"goroutines {record.get('goroutines', '?')}")
+    if "trims" in record:
+        lines.append(f"Memory trims: {record['trims']}, which closed {record.get('trim_closed', 0)} connections")
+    if "tcp_open" in record:
+        lines.append(f"TCP connections through the tunnel: {record['tcp_open']} open at the last reading, "
+                     f"{record.get('syn_refused', 0)} SYNs dropped at the limit (retries included), "
+                     f"{record.get('limit_closed', 0)} idle ones closed near it")
     if record.get("last_crash"):
         lines.append("The core ended the extension's previous run with a crash")
     if "self_checks" in record:

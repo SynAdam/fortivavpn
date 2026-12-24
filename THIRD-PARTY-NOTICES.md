@@ -298,8 +298,12 @@ were written for Fortiva:
 - `xray-tun-fd-close.patch` makes the TUN inbound close the copy of the
   tunnel's descriptor it is given. It changes `proxy/tun/tun_darwin.go`.
 - `xray-tun-tcp-memory.patch` gives the TUN inbound's TCP connections
-  smaller buffers and takes at most 512 of them at once. It changes
+  smaller buffers and takes at most 224 of them at once. It changes
   `proxy/tun/stack_gvisor.go` and adds `proxy/tun/stack_gvisor_memory_test.go`.
+- `xray-tun-trim-idle.patch` makes the TUN inbound list its open TCP
+  connections and end the ones idle longest when asked. It changes
+  `proxy/tun/handler.go` and adds `proxy/tun/handler_idle.go` and
+  `proxy/tun/handler_idle_test.go`.
 - `xray-tun-lookup-flows.patch` makes a UDP flow to port 53 through the
   TUN inbound end soon after its last answer. It changes
   `proxy/tun/handler.go` and adds `proxy/tun/handler_lookup.go` and

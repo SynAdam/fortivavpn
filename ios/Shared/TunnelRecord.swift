@@ -60,6 +60,18 @@ struct TunnelRecord: Codable, Equatable {
     var selfCheckMs: Int64?
     var selfChecks: Int?
     var selfStalls: Int?
+    /// How many times this tunnel asked the core to free memory near iOS's
+    /// limit (MemoryTrim), and how many connections those calls ended.
+    var trims: Int?
+    var trimClosed: Int?
+    /// The core's TUN inbound at the last memory reading (the core's call
+    /// "memory", issue #524): the TCP connections open through it, the SYNs
+    /// it dropped at its limit of 224 at once (retries included), and the idle ones it
+    /// ended by itself near that limit. The last two count from the
+    /// tunnel's start.
+    var tcpOpen: Int?
+    var synRefused: Int?
+    var limitClosed: Int?
     /// The time of the last write, in Unix milliseconds.
     var updatedMs: Int64
 
@@ -87,6 +99,11 @@ struct TunnelRecord: Codable, Equatable {
         case selfCheckMs = "self_check_ms"
         case selfChecks = "self_checks"
         case selfStalls = "self_stalls"
+        case trims
+        case trimClosed = "trim_closed"
+        case tcpOpen = "tcp_open"
+        case synRefused = "syn_refused"
+        case limitClosed = "limit_closed"
         case updatedMs = "updated_ms"
     }
 
@@ -135,7 +152,8 @@ struct TunnelRecord: Codable, Equatable {
     static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     /// The memory readings as the extension's tunnelStats carries them, for
-    /// the app's log line. Numbers only; nil when there is no reading yet.
+    /// the app's log line, the trims (MemoryTrim) and the TUN inbound's
+    /// counts. Numbers only; nil when there is no reading yet.
     var memory: [String: Any]? {
         var out: [String: Any] = [:]
         if let value = footprintMiB { out["footprint_mib"] = value }
@@ -144,13 +162,31 @@ struct TunnelRecord: Codable, Equatable {
         if let value = goHeapPeakMiB { out["go_heap_peak_mib"] = value }
         if let value = goMiB { out["go_mib"] = value }
         if let value = goroutines { out["goroutines"] = value }
+        if let value = trims { out["trims"] = value }
+        if let value = trimClosed { out["trim_closed"] = value }
+        if let value = tcpOpen { out["tcp_open"] = value }
+        if let value = synRefused { out["syn_refused"] = value }
+        if let value = limitClosed { out["limit_closed"] = value }
         return out.isEmpty ? nil : out
     }
 
+    /// Takes the core's answer to "trimMemory" ({closed, open}): one more
+    /// trim, and the connections it ended.
+    mutating func noteTrim(_ answer: [String: Any]?) {
+        trims = (trims ?? 0) + 1
+        let closed = (answer?["closed"] as? NSNumber)?.intValue ?? 0
+        trimClosed = (trimClosed ?? 0) + max(0, closed)
+    }
+
     /// Takes the core's answer to "memory" ({heap_mib, go_mib, goroutines,
-    /// ...}). Answers whether the heap reached a new peak.
+    /// ...}). Answers whether the heap reached a new peak. The TUN
+    /// inbound's counts come only while a tunnel is up, so a reading
+    /// without them keeps the last.
     @discardableResult
     mutating func noteGoMemory(_ answer: [String: Any]) -> Bool {
+        if let value = (answer["tcp_open"] as? NSNumber)?.intValue { tcpOpen = value }
+        if let value = (answer["syn_refused"] as? NSNumber)?.intValue { synRefused = value }
+        if let value = (answer["limit_closed"] as? NSNumber)?.intValue { limitClosed = value }
         guard let heap = (answer["heap_mib"] as? NSNumber)?.doubleValue else { return false }
         goHeapMiB = heap
         goMiB = (answer["go_mib"] as? NSNumber)?.doubleValue
@@ -192,7 +228,9 @@ extension TunnelRecord {
     /// - alive_age_s: from that last sign of life to `now`.
     /// - footprint_age_s, footprint_every_s: the age of the last memory
     ///   reading, and how many seconds after it the next one was due.
-    /// - the memory readings (`memory`).
+    /// - the memory readings (`memory`), with `trims` and `trim_closed`
+    ///   once the tunnel asked the core to free memory (MemoryTrim), and
+    ///   the TUN inbound's `tcp_open`, `syn_refused` and `limit_closed`.
     func endFacts(now: Int64) -> [String: Any] {
         var out: [String: Any] = memory ?? [:]
         out["record_state"] = state
@@ -260,6 +298,78 @@ struct FootprintPace: Equatable {
     /// the last write.
     func writes(newPeak: Bool, sinceWriteMs: Int64) -> Bool {
         every == Self.fast || newPeak || sinceWriteMs >= Self.writeEveryMs
+    }
+}
+
+/// When the extension asks the core to free memory (the core's call
+/// "trimMemory", issue #524): at a reading above 42 MiB, and then at most
+/// every 5 seconds while the readings stay above it. iOS ends the extension
+/// above 50 MiB with no stop. The core then ends the TCP connections idle
+/// longest and gives the memory the Go runtime does not use back to the
+/// system, with a full collection. Above 30 MiB the footprint is read
+/// every second (FootprintPace), so the first reading above the mark asks
+/// at once.
+///
+/// A trim that closed nothing found no connection idle for 10 seconds.
+/// After one, the next waits 10 seconds instead of 5, unless more
+/// connections are open than at that trim, so busy connections above the
+/// mark do not cost a full collection every 5 seconds.
+struct MemoryTrim: Equatable {
+    static let aboveMiB = 42.0
+    static let everyMs: Int64 = 5_000
+    static let quietEveryMs: Int64 = 10_000
+
+    /// When it last asked, in Unix milliseconds.
+    private(set) var lastMs: Int64?
+    /// The connections open at the last trim, when it closed none.
+    private(set) var quietOpen: Int?
+
+    /// Whether a reading of `mib` at `now` asks the core to free memory,
+    /// with `open` the TCP connections open at the last reading
+    /// (TunnelRecord.tcpOpen), nil when unknown. When it does, the time is
+    /// kept. A clock that moved back does not hold the next one up.
+    mutating func due(_ mib: Double, open: Int? = nil, now: Int64) -> Bool {
+        guard mib > Self.aboveMiB else { return false }
+        if let last = lastMs, now >= last {
+            var wait = Self.everyMs
+            if let quiet = quietOpen, let open = open, open <= quiet { wait = Self.quietEveryMs }
+            if now - last < wait { return false }
+        }
+        lastMs = now
+        return true
+    }
+
+    /// Takes the core's answer to the trim `due` asked for: how many
+    /// connections it closed, of how many open.
+    mutating func took(closed: Int, open: Int) {
+        quietOpen = closed > 0 ? nil : open
+    }
+}
+
+/// Which trims (MemoryTrim) get a line among the extension's last 60
+/// (LineRing), which diagnostics sends, so a footprint that stays above the
+/// mark does not push out the stop, network, self check and peak lines
+/// that explain a drop. A trim gets a line only when it closed a
+/// connection, at most one a minute and 10 a start. The unified log gets
+/// every trim, and the record counts them all (trims, trim_closed).
+struct TrimLines: Equatable {
+    static let everyMs: Int64 = 60_000
+    static let most = 10
+
+    /// The lines written since the start.
+    private(set) var written = 0
+    /// When the last was written, in Unix milliseconds.
+    private(set) var lastMs: Int64?
+
+    /// Whether a trim at `now` that closed `closed` connections gets a
+    /// line. When it does, the line is counted. A clock that moved back
+    /// does not hold the next one up.
+    mutating func writes(closed: Int, now: Int64) -> Bool {
+        guard closed > 0, written < Self.most else { return false }
+        if let last = lastMs, now >= last, now - last < Self.everyMs { return false }
+        written += 1
+        lastMs = now
+        return true
     }
 }
 

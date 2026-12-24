@@ -53,7 +53,8 @@ published with the rest of this folder.
 | `xray-nogpl-ss2022.patch` | Shadowsocks 2022 is built only without the `fortiva_nogpl` tag. Its code uses sing and sing-shadowsocks, which are GPL-3.0, and the iOS app may hold no GPL code ([`LICENSING.md`](../../LICENSING.md)). The iOS app therefore cannot dial Shadowsocks 2022 links; the link reader refuses them up front. |
 | `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. |
 | `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
-| `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 512 connections at once (upstream: 65,535). iOS ends an extension over 50 MiB. The numbers are a starting point for the memory test on a phone. |
+| `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 224 connections at once (upstream: 65,535; here 512 until 2026-12-23). iOS ends an extension over 50 MiB. On a Mac, an open connection through an xhttp-reality door cost the core about 94 KiB, and with 400 asked for at once the core held 35 to 36 MiB with 224 open, against 52 to 55 MiB with 512 (issue #524). The numbers are a starting point for the memory test on a phone. |
+| `xray-tun-trim-idle.patch` | The TUN inbound lists its open TCP connections, with when each last carried a byte, and its `CloseIdle` ends at most a given number of those idle for a given time, the idlest first, then waits up to a second for their handling to return. The extension asks for it with the call `trimMemory` when its footprint passes 42 MiB. Near the limit of 224 connections at once, the inbound also does it by itself: while 200 or more are open, every second, it ends those idle 10 s or more until 176 are open. Without that, idle connections could hold every place for Xray's idle time of 300 s, because 224 of them leave the core under 42 MiB. Its `TCPCounts` answers the connections open, the SYNs refused at the limit and the connections it ended near it, for the call `memory`. UDP flows are not listed. |
 | `xray-tun-lookup-flows.patch` | A UDP flow to port 53 through the TUN inbound counts its queries and answers. Once every query has an answer, it ends after 1 s with no packet either way; while one still waits, after 20 s. Upstream keeps it for the idle time, 300 s by default. Each lookup comes from a port of its own, and in a test on a Mac the lookups held this way took the core past the 50 MiB at which iOS ends the extension. TCP, and UDP to other ports, keep the idle time. |
 | `xray-metrics-no-pprof.patch` | The metrics app serves no `/debug/pprof/` routes and no longer imports `net/http/pprof`. That package links Go's profile writer, which calls `mach_vm_region` and `proc_regionfilename`. The iOS SDK declares neither, and Apple's upload check for non-public APIs (ITMS-90338) may refuse a binary that imports them. `infra/conf` imports the metrics app for its configuration type, so the framework links it although the app never turns it on. |
 | `xray-grpc-receive-window.patch` | The gRPC transport's client fixes a link's own `initial_windows_size` at 1 MiB at most, with a connection window of 16 MiB (upstream: the link's window however large, and 64 KiB for the connection). A link without one keeps gRPC's dynamic windows, which `grpc-receive-window.patch` starts at 512 KiB and grows. |
@@ -151,6 +152,12 @@ cannot run the check), `setNat64` (`{prefixes, ipv4}`, from the system's
 path), `networkChanged`, `selfCheck` (`{online?}`; answers words and
 numbers only), `selfCheckCancel` (no parameters; ends a `selfCheck` under
 way, which then answers `stopped`, and answers `{cancelled}`),
+`memory` (the Go runtime's readings, and while a tunnel is up the TUN
+inbound's `tcp_open`, `syn_refused` and `limit_closed`), the extension's
+`trimMemory` (`{idleSeconds?, most?}`: ends at
+most `most` TCP connections, 56 by default, that carried nothing for
+`idleSeconds`, 10 by default, the idlest first, gives the memory the Go
+runtime does not use back to the system, and answers `{closed, open}`),
 `diagnostics`, `logs`, and the app's `reach`
 (`{urls, timeoutMs?, answer?}`: asks the addresses at once and answers
 `{ok, ms, url?}`).
@@ -207,6 +214,14 @@ bottom of Settings (`lib/services/tunnel_notices.dart`).
   peak of 31.9 MiB during eight 16 MiB downloads at once, against 38.6 MiB
   for the same load on the desktop core. The extension's Swift and the
   system libraries come on top. A phone decides.
+  On 2026-12-23, `TestFootprintPerConnection` (same flags, and
+  `FORTIVA_FOOTPRINT_COUNTS=200,300,400` on the limit of 512) measured an
+  open connection at about 94 KiB and 4 goroutines through an
+  xhttp-reality door and 58 KiB through a plain VLESS door.
+  `TestFootprintUnderTheConnectionLimit` needs no flag: it runs on every
+  test of the iOS core, so `build.sh` runs it. It asks for 400
+  connections at once and fails when the core passes 40 MiB, as it did
+  with the limit of 512.
 - The framework links the Xray-core features of `features.go` and no
   distro, but `infra/conf`, which reads the configurations, imports the
   configuration types of most other features, and with them their code.

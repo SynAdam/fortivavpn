@@ -163,6 +163,58 @@ void main() {
       expect(tunnelEndFacts('running'), {});
     });
 
+    test('without a record, only a word for why passes (#524)', () {
+      for (final word in ['not_up', 'stopping', 'unreadable']) {
+        expect(
+          tunnelEndFacts({'no_record': word, 'on_demand': 1, 'other': 'x'}),
+          {'no_record': word, 'on_demand': 1},
+        );
+      }
+      for (final word in [
+        'killed',
+        'Not_up',
+        'not_up ',
+        'unreadable at 192.0.2.10',
+        'state.json',
+        '',
+        1,
+        null,
+        ['not_up'],
+      ]) {
+        expect(tunnelEndFacts({'no_record': word}), isEmpty, reason: '$word');
+      }
+    });
+
+    test('the trims of the extension pass as numbers', () {
+      expect(
+        tunnelEndFacts({
+          'record_state': 'running',
+          'trims': 3,
+          'trim_closed': 56,
+          'trim_last': 'now',
+        }),
+        {'record_state': 'running', 'trims': 3, 'trim_closed': 56},
+      );
+    });
+
+    test('the counts of the tunnel\'s connections pass as numbers', () {
+      expect(
+        tunnelEndFacts({
+          'record_state': 'running',
+          'tcp_open': 224,
+          'syn_refused': 31,
+          'limit_closed': 48,
+          'syn_refused_at': '192.0.2.10',
+        }),
+        {
+          'record_state': 'running',
+          'tcp_open': 224,
+          'syn_refused': 31,
+          'limit_closed': 48,
+        },
+      );
+    });
+
     test('what the app knows of Connect On Demand passes as numbers', () {
       expect(
         tunnelEndFacts({
@@ -227,6 +279,39 @@ void main() {
       final diag = sent.single['diag'] as Map<String, dynamic>;
       expect(diag['drop_reason'], dropReasonUnknown);
       expect(diag['stop_code'], 1);
+    });
+
+    test('without a record, the word for why reaches the drop', () async {
+      for (final word in ['not_up', 'stopping', 'unreadable']) {
+        sent.clear();
+        final vpn = service(ios: true);
+        answers['tunnelEnd'] = {
+          'no_record': word,
+          'ne_error_code': 0,
+          'on_demand': 1,
+          'on_demand_wish': 1,
+        };
+        await vpn.reportDrop('192.0.2.10', null, null, dropReasonUnknown);
+        await settle();
+        final diag = sent.single['diag'] as Map<String, dynamic>;
+        expect(diag, {
+          'control': 'ok',
+          'no_record': word,
+          'ne_error_code': 0,
+          'on_demand': 1,
+          'on_demand_wish': 1,
+          'drop_reason': dropReasonUnknown,
+        });
+      }
+    });
+
+    test('a word that is not one of the three does not reach it', () async {
+      final vpn = service(ios: true);
+      answers['tunnelEnd'] = {'no_record': 'tracker down at 192.0.2.10'};
+      await vpn.reportDrop('192.0.2.10', null, null, dropReasonUnknown);
+      await settle();
+      final diag = sent.single['diag'] as Map<String, dynamic>;
+      expect(diag, {'control': 'ok', 'drop_reason': dropReasonUnknown});
     });
 
     test('without an answer the drop is filed as before', () async {

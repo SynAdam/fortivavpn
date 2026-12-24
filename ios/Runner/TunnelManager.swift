@@ -42,6 +42,16 @@ struct StatusTracker {
         (status == .disconnected || status == .invalid) && connected && !userStop && !restarting
     }
 
+    /// For a down that is no drop (isDrop), why the app keeps no record
+    /// of it for Dart (NoRecord): a stop by the person or a restart was
+    /// under way, or the tracker did not have the tunnel up. Nil for any
+    /// other status and for a drop. Asked before `line(for:)`, as isDrop.
+    func noRecordWord(_ status: NEVPNStatus) -> String? {
+        guard status == .disconnected || status == .invalid, !isDrop(status) else { return nil }
+        if userStop || restarting { return NoRecord.stopping }
+        return NoRecord.notUp
+    }
+
     /// The line for a new status, or nil when there is nothing to send.
     /// `record` is the extension's state.json, read when the tunnel went
     /// down.
@@ -286,6 +296,25 @@ struct StartWatch {
     }
 }
 
+/// Why "tunnelEnd" has no record of the extension to give for a drop Dart
+/// files, as one fixed word under `no_record` (TunnelEnds.takeSeen). Dart
+/// files a drop when its own status went from up to down without the
+/// person's stop (reportDrop in lib/services/vpn_service.dart), and the app
+/// keeps a record only for a down StatusTracker counts as a drop, with
+/// state.json read. When the two disagree, the word says which part was
+/// missing (issue #524). Words only, as `record_state`.
+enum NoRecord {
+    /// The key of the word in what "tunnelEnd" answers.
+    static let key = "no_record"
+    /// The tracker did not have the tunnel up when it went down.
+    static let notUp = "not_up"
+    /// A stop by the person or a restart by the app was under way.
+    static let stopping = "stopping"
+    /// The tunnel was up and went down with no stop, and state.json could
+    /// not be read.
+    static let unreadable = "unreadable"
+}
+
 /// The ends of tunnels the app reports as drops, with what the extension's
 /// record says about each (TunnelRecord.endFacts). Dart takes each once:
 /// "tunnelEnd" for a drop it saw while it ran, "tunnelEndAtLaunch" for a
@@ -310,14 +339,35 @@ struct TunnelEnds {
     /// filed it.
     private(set) var keptGiven: Int64?
 
-    /// A tunnel that was up went down (StatusTracker.isDrop).
+    /// Why the first down since the tunnel last came up kept no record,
+    /// as a NoRecord word, until Dart takes it, a start begins or the
+    /// tunnel comes up again.
+    private(set) var missing: String?
+
+    /// A tunnel that was up went down (StatusTracker.isDrop). With no
+    /// record, state.json could not be read.
     mutating func dropped(record: TunnelRecord?, at: Int64) {
         seen = record.map { ($0, at) }
+        missing = record == nil ? NoRecord.unreadable : nil
+    }
+
+    /// A down that is no drop, and why (StatusTracker.noRecordWord). An
+    /// earlier down since the tunnel came up keeps what it said: iOS can
+    /// tell a down again, and the first one is the end.
+    mutating func downWithoutDrop(_ why: String) {
+        if seen == nil && missing == nil { missing = why }
+    }
+
+    /// The tunnel came up: a word about an earlier down is not this
+    /// tunnel's. A record seen stays until Dart takes it.
+    mutating func cameUp() {
+        missing = nil
     }
 
     /// A new start: an end seen before it is not this start's.
     mutating func startBegan() {
         seen = nil
+        missing = nil
     }
 
     /// What the launch found (StatusTracker.endedUnreported), and the kept
@@ -339,9 +389,12 @@ struct TunnelEnds {
     }
 
     /// The facts of the drop seen last, once. An end whose start id is in
-    /// `restarted` says so (`restarted` 1).
+    /// `restarted` says so (`restarted` 1). With no record kept, why, once:
+    /// `no_record` and its NoRecord word. Nil when no down came since the
+    /// last take, start or connect.
     mutating func takeSeen(restarted: Set<Int64> = []) -> [String: Any]? {
-        guard let end = seen else { return nil }
+        defer { missing = nil }
+        guard let end = seen else { return missing.map { [NoRecord.key: $0] } }
         seen = nil
         return Self.marked(end.record.endFacts(now: end.at), end.record, restarted)
     }
@@ -532,7 +585,13 @@ struct StatusFlow {
                 lines.append(line)
             }
         }
-        if tracker.isDrop(status) { ends.dropped(record: record, at: now) }
+        if tracker.isDrop(status) {
+            ends.dropped(record: record, at: now)
+        } else if let why = tracker.noRecordWord(status) {
+            ends.downWithoutDrop(why)
+        } else if status == .connected {
+            ends.cameUp()
+        }
         if let line = tracker.line(for: status, record: down ? record : nil, now: now) {
             if down, let record = record, record.startId != ends.pending { keep(record.startId) }
             lines.append(line)
@@ -1151,7 +1210,8 @@ protocol TunnelControlling: AnyObject {
     /// did not answer in time.
     func send(_ method: String, _ params: [String: Any]?, timeout: TimeInterval, completion: @escaping (CoreAnswer?) -> Void)
     /// What the record says about the tunnel whose drop the status stream
-    /// sent last, once, or nil (TunnelEnds.takeSeen).
+    /// sent last, or a word for why there is no record, once, or nil
+    /// (TunnelEnds.takeSeen).
     func takeEnd(completion: @escaping ([String: Any]?) -> Void)
     /// What the record says about a tunnel that ended with no stop while
     /// the app was away, once per launch, or nil (TunnelEnds.takeAtLaunch).

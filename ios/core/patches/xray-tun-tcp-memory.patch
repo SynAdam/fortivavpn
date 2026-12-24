@@ -10,10 +10,21 @@ the stack holds; it only makes the collector run more often.
 
 The TUN inbound now gives each connection 64 KiB each way by default and
 256 KiB at most, does not grow the receive buffer by itself, and takes at
-most 512 connections at once (a request ends when its connection ends,
+most 224 connections at once (a request ends when its connection ends,
 so the forwarder's in-flight limit counts open connections). The
 connections run between the phone's apps and this stack, inside the
 phone, so a small window costs them almost no speed.
+
+The limit was 512 until 2026-12-23. Between 2026-12-06 and 2026-12-21, 4
+tunnels on iPhones ended at iOS's limit with 1,229 to 2,459 goroutines in
+the core (issue #524). On a Mac, an open connection through an
+xhttp-reality door cost the core about 94 KiB and 4 goroutines, and the
+core reached 42.3 MiB with 300 open and 51.5 MiB with 400
+(TestFootprintPerConnection in
+windows/core/internal/engine/footprint_darwin_test.go). With 400 asked
+for at once, a limit of 512 let all 400 open, at 52 to 55 MiB; 256 held
+the core at 37 to 40 MiB, and 224 at 35 to 36 MiB
+(TestFootprintUnderTheConnectionLimit there, which wants under 40 MiB).
 
 These numbers are a starting point. The memory test on a phone measures
 them and the settings around them (tunnel-parity-design.md, section
@@ -25,7 +36,7 @@ Mozilla Public License 2.0, as the file it changes.
 
 --- a/proxy/tun/stack_gvisor.go
 +++ b/proxy/tun/stack_gvisor.go
-@@ -23,13 +23,26 @@
+@@ -23,13 +23,29 @@
  const (
  	defaultNIC tcpip.NICID = 1
  
@@ -51,12 +62,15 @@ Mozilla Public License 2.0, as the file it changes.
 +	// (Complete) when its connection ends, so this is the number of TCP
 +	// connections open through the tunnel at once, each with a goroutine
 +	// and its buffers. A SYN over it is dropped, and the app sends it
-+	// again a second later. Upstream allows 65,535.
-+	tcpMaxInFlight = 512
++	// again a second later. Upstream allows 65,535. On a Mac, an open
++	// connection through an xhttp-reality door cost the core about 94 KiB,
++	// and 224 of them held it at 35 to 36 MiB, where 512 took it past
++	// 50 MiB.
++	tcpMaxInFlight = 224
  )
  
  // stackGVisor is ip stack implemented by gVisor package
-@@ -66,7 +79,7 @@
+@@ -66,7 +82,7 @@
  		return err
  	}
  
@@ -65,7 +79,7 @@ Mozilla Public License 2.0, as the file it changes.
  		// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): every
  		// configuration the iOS app runs refuses IPv6, because its servers
  		// have no IPv6 to send it out from. Answer the SYN with a reset
-@@ -247,7 +260,9 @@
+@@ -247,7 +263,9 @@
  	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &cOpt)
  	sOpt := tcpip.TCPSACKEnabled(true)
  	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &sOpt)
@@ -120,7 +134,7 @@ Mozilla Public License 2.0, as the file it changes.
 +	if moderate {
 +		t.Error("the receive buffer grows by itself")
 +	}
-+	if tcpMaxInFlight != 512 {
-+		t.Errorf("the forwarder takes %d connections, want 512", tcpMaxInFlight)
++	if tcpMaxInFlight != 224 {
++		t.Errorf("the forwarder takes %d connections, want 224", tcpMaxInFlight)
 +	}
 +}

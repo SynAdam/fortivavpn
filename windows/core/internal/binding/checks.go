@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"runtime/debug"
 	"runtime/metrics"
 	"time"
 
@@ -117,7 +118,9 @@ var memoryMetrics = []string{
 // in use (runtime.MemStats.HeapInuse), "stacks_mib", the goroutines'
 // stacks (StackInuse), "go_mib", everything the runtime has mapped and not
 // given back to the system, and "goroutines". MiB to one decimal. These
-// are the numbers engine/footprint_darwin_test.go reads on a Mac.
+// are the numbers engine/footprint_darwin_test.go reads on a Mac. While a
+// tunnel is up on the iOS core it adds the TUN inbound's counts
+// (tcpCounts).
 func Memory() map[string]any {
 	samples := make([]metrics.Sample, len(memoryMetrics))
 	for i, name := range memoryMetrics {
@@ -136,12 +139,94 @@ func Memory() map[string]any {
 	if total > released {
 		mapped = total - released
 	}
-	return map[string]any{
+	out := map[string]any{
 		"heap_mib":   mib(objects + unused),
 		"stacks_mib": mib(stacks),
 		"go_mib":     mib(mapped),
 		"goroutines": value(5),
 	}
+	state.Lock()
+	eng := state.eng
+	state.Unlock()
+	if eng != nil {
+		if c, ok := eng.TCPCounts(); ok {
+			tcpCounts(out, c)
+		}
+	}
+	return out
+}
+
+// tcpCounts adds the TUN inbound's counts of the iOS core to a memory
+// reading (engine.Engine.TCPCounts, issue #524): "tcp_open", the TCP
+// connections open through the tunnel now, "syn_refused", the SYNs it
+// dropped at its limit of 224 at once (retries included), and "limit_closed", the idle ones
+// it ended by itself near that limit, both since the tunnel started.
+func tcpCounts(out map[string]any, c engine.TCPCounts) {
+	out["tcp_open"] = c.Open
+	out["syn_refused"] = c.Refused
+	out["limit_closed"] = c.LimitClosed
+}
+
+// The defaults of trimMemory: the connections that carried nothing for 10
+// seconds, and at most 56 a call, a quarter of the 224 the iOS core's TUN
+// inbound takes at once (ios/core/patches/xray-tun-tcp-memory.patch).
+const (
+	trimIdleSeconds = 10
+	trimMost        = 56
+)
+
+// trimMemory is what the extension asks for when its footprint nears
+// iOS's limit of 50 MiB (MemoryTrim in ios/Shared/TunnelRecord.swift,
+// issue #524): {"idleSeconds"?: n, "most"?: n}. It ends at most `most` of
+// the TCP connections open through the tunnel that have carried nothing
+// for idleSeconds or longer, the idlest first (engine.Engine.CloseIdle),
+// then gives the memory the Go runtime holds and does not use back to the
+// system (debug.FreeOSMemory). The answer is {"closed": n, "open": n}, the
+// connections it ended and those open before.
+//
+// Only the iOS extension calls it. Windows and macOS run the desktop
+// service, which does not link this package and has no such call
+// (internal/calls), so nothing changes there; and nothing here runs until
+// the extension calls it.
+func trimMemory(params json.RawMessage) (any, error) {
+	idle, most, err := trimParams(params)
+	if err != nil {
+		return nil, err
+	}
+	state.Lock()
+	eng := state.eng
+	state.Unlock()
+	if eng == nil {
+		return nil, control.Errorf(control.CodeBadRequest, "call FortivaInit first")
+	}
+	closed, open := eng.CloseIdle(idle, most)
+	debug.FreeOSMemory()
+	return map[string]any{"closed": closed, "open": open}, nil
+}
+
+// trimParams reads trimMemory's parameters: how long a connection must
+// have carried nothing to be ended, from idleSeconds, and how many to end
+// at most. A parameter not given takes its default (trimIdleSeconds,
+// trimMost).
+func trimParams(params json.RawMessage) (idle time.Duration, most int, err error) {
+	var p struct {
+		IdleSeconds *int `json:"idleSeconds"`
+		Most        *int `json:"most"`
+	}
+	if err := calls.Decode(params, &p); err != nil {
+		return 0, 0, err
+	}
+	seconds, most := trimIdleSeconds, trimMost
+	if p.IdleSeconds != nil {
+		seconds = *p.IdleSeconds
+	}
+	if p.Most != nil {
+		most = *p.Most
+	}
+	if seconds < 0 || most < 0 {
+		return 0, 0, control.Errorf(control.CodeBadRequest, "trimMemory: idleSeconds and most cannot be negative")
+	}
+	return time.Duration(seconds) * time.Second, most, nil
 }
 
 // mib is bytes in MiB, to one decimal.

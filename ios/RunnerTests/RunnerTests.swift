@@ -687,7 +687,80 @@ final class StatusTests: XCTestCase {
         ends.startBegan()
         XCTAssertNil(ends.takeSeen(), "a new start's drop is its own")
         ends.dropped(record: nil, at: now)
-        XCTAssertNil(ends.takeSeen(), "no record, no facts")
+        XCTAssertEqual(try XCTUnwrap(ends.takeSeen()) as? [String: String], ["no_record": "unreadable"],
+                       "no record, no facts, and the word for why")
+        XCTAssertNil(ends.takeSeen(), "once")
+    }
+
+    /// A drop Dart files with no record of the extension says why, in one
+    /// fixed word for each reason the app kept none (issue #524): the
+    /// tracker did not have the tunnel up, a stop or restart was under
+    /// way, or state.json could not be read.
+    func testADropWithNoRecordSaysWhy() throws {
+        let running = record("running")
+        func word(_ flow: inout StatusFlow) throws -> String? {
+            let facts = try XCTUnwrap(flow.takeSeen())
+            XCTAssertEqual(facts.count, 1, "the word alone: \(facts)")
+            XCTAssertNil(flow.takeSeen(), "once")
+            return facts["no_record"] as? String
+        }
+
+        // The tracker never had the tunnel up.
+        var notUp = StatusFlow(reported: MemoryReportedStart())
+        _ = notUp.changed(to: .disconnected, record: running, now: now)
+        XCTAssertEqual(try word(&notUp), "not_up")
+
+        // The person's stop, and the app's restart.
+        for restart in [false, true] {
+            var flow = StatusFlow(reported: MemoryReportedStart())
+            _ = flow.changed(to: .connected, record: running, now: now)
+            if restart { flow.tracker.restarting = true } else { flow.tracker.userStop = true }
+            _ = flow.changed(to: .disconnected, record: record("stopped"), now: now + 1_000)
+            XCTAssertEqual(try word(&flow), "stopping", "restart \(restart)")
+        }
+
+        // Up, then down with no stop, and state.json not read.
+        var unreadable = StatusFlow(reported: MemoryReportedStart())
+        _ = unreadable.changed(to: .connected, record: running, now: now)
+        XCTAssertEqual(unreadable.changed(to: .disconnected, record: nil, now: now + 1_000), ["disconnected"])
+        XCTAssertEqual(try word(&unreadable), "unreadable")
+
+        // A drop with a record gives its facts and no word.
+        var kept = StatusFlow(reported: MemoryReportedStart())
+        _ = kept.changed(to: .connected, record: running, now: now)
+        _ = kept.changed(to: .disconnected, record: running, now: now + 1_000)
+        let facts = try XCTUnwrap(kept.takeSeen())
+        XCTAssertEqual(facts["record_state"] as? String, "running")
+        XCTAssertNil(facts["no_record"])
+    }
+
+    /// The word is the first down's since the tunnel came up: iOS can tell
+    /// a down again, and a later one does not change why the end has no
+    /// record. A connect or a start of the app clears it.
+    func testTheWordIsTheFirstDownsSinceTheTunnelCameUp() throws {
+        var flow = StatusFlow(reported: MemoryReportedStart())
+        _ = flow.changed(to: .connected, record: record("running"), now: now)
+        _ = flow.changed(to: .disconnected, record: nil, now: now + 1_000)
+        _ = flow.changed(to: .disconnected, record: nil, now: now + 1_200)
+        XCTAssertEqual(try XCTUnwrap(flow.takeSeen())["no_record"] as? String, "unreadable")
+
+        // A drop's record is not replaced by a later down's word.
+        _ = flow.changed(to: .connected, record: record("running"), now: now + 2_000)
+        _ = flow.changed(to: .disconnected, record: record("running"), now: now + 3_000)
+        _ = flow.changed(to: .disconnected, record: nil, now: now + 3_100)
+        XCTAssertEqual(try XCTUnwrap(flow.takeSeen())["record_state"] as? String, "running")
+        XCTAssertNil(flow.takeSeen())
+
+        // A down's word is not this tunnel's once it comes up again.
+        _ = flow.changed(to: .disconnected, record: nil, now: now + 4_000)
+        _ = flow.changed(to: .connecting, record: nil, now: now + 4_100)
+        _ = flow.changed(to: .connected, record: record("running"), now: now + 4_500)
+        XCTAssertNil(flow.takeSeen(), "came up since")
+
+        // Nor once the app begins a start.
+        _ = flow.changed(to: .disconnected, record: nil, now: now + 5_000)
+        flow.beginStart(now: now + 5_100)
+        XCTAssertNil(flow.takeSeen(), "a start of the app since")
     }
 
     /// What TunnelManager does with a status while the app runs
@@ -719,7 +792,8 @@ final class StatusTests: XCTestCase {
         _ = stopped.changed(to: .connected, record: nil, now: now)
         stopped.tracker.userStop = true
         _ = stopped.changed(to: .disconnected, record: record("stopped"), now: now + 1_000)
-        XCTAssertNil(stopped.takeSeen())
+        XCTAssertEqual(try XCTUnwrap(stopped.takeSeen()) as? [String: String], ["no_record": "stopping"],
+                       "no facts, only why")
     }
 
     /// The tunnel the launch found waits for Dart to file it, even when a
@@ -3698,7 +3772,8 @@ final class TunnelManagerEchoTests: XCTestCase {
             var end: [String: Any]?
             run.tunnel.takeEnd { end = $0 }
             run.system.settle()
-            XCTAssertNil(end, "no drop: \(name)")
+            XCTAssertEqual(end?["no_record"] as? String, "stopping", "no drop: \(name)")
+            XCTAssertNil(end?["record_state"], "no drop: \(name)")
             XCTAssertFalse(run.system.onDemand, name)
             XCTAssertEqual(run.kept.wish, false, name)
         }
@@ -3990,6 +4065,140 @@ final class RecordTests: XCTestCase {
 
         // A clock moved back reads as no time, never as less.
         XCTAssertEqual(killed.endFacts(now: start)["alive_age_s"] as? Double, 0)
+    }
+
+    /// The extension asks the core to free memory above 42 MiB, then at
+    /// most every 5 seconds while the readings stay above it (issue #524).
+    func testTheCoreIsAskedToFreeMemoryNearTheLimit() {
+        let now: Int64 = 1_700_000_000_000
+        var trim = MemoryTrim()
+        XCTAssertFalse(trim.due(41.9, now: now))
+        XCTAssertFalse(trim.due(42.0, now: now), "passes 42, not at it")
+        XCTAssertTrue(trim.due(42.1, now: now))
+        XCTAssertFalse(trim.due(47.0, now: now + 1_000), "1 s later")
+        XCTAssertFalse(trim.due(47.0, now: now + 4_999))
+        XCTAssertFalse(trim.due(30.0, now: now + 5_000), "below the mark")
+        XCTAssertTrue(trim.due(43.0, now: now + 5_000), "5 s later")
+        XCTAssertTrue(trim.due(43.0, now: now + 2_000), "a clock that moved back does not hold it up")
+        XCTAssertEqual(trim.lastMs, now + 2_000)
+    }
+
+    /// After a trim that closed nothing, the next waits 10 seconds instead
+    /// of 5, unless more connections are open than at that trim.
+    func testATrimThatClosedNothingWaitsLonger() {
+        let now: Int64 = 1_700_000_000_000
+        var trim = MemoryTrim()
+        XCTAssertTrue(trim.due(43.0, open: 150, now: now))
+        trim.took(closed: 0, open: 150)
+        XCTAssertFalse(trim.due(43.0, open: 150, now: now + 5_000), "nothing closed, no more open")
+        XCTAssertFalse(trim.due(43.0, open: 140, now: now + 9_999))
+        XCTAssertTrue(trim.due(43.0, open: 150, now: now + 10_000))
+        trim.took(closed: 0, open: 150)
+        XCTAssertTrue(trim.due(43.0, open: 151, now: now + 15_000), "more open: 5 s again")
+        trim.took(closed: 3, open: 151)
+        XCTAssertTrue(trim.due(43.0, open: 120, now: now + 20_000), "it closed some: 5 s")
+        trim.took(closed: 0, open: 120)
+        XCTAssertTrue(trim.due(43.0, now: now + 25_000), "the count unknown: 5 s")
+        XCTAssertTrue(trim.due(43.0, open: 120, now: now + 24_000), "a clock that moved back does not hold it up")
+    }
+
+    /// Trims that close nothing write no line, and the others at most one a
+    /// minute and 10 a start, so 5 minutes above the mark leave the
+    /// extension's other lines in its last 60 (issue #524).
+    func testTrimsLeaveTheOtherLines() {
+        let start: Int64 = 1_700_000_000_000
+        var trim = MemoryTrim()
+        var lines = TrimLines()
+        var trims = 0, written = 0
+        // 5 minutes of readings every second at 43 to 44.6 MiB, with busy
+        // connections: no trim closes one.
+        for second in 0..<300 {
+            let now = start + Int64(second) * 1_000
+            guard trim.due(43.0 + Double(second % 17) / 10, open: 180, now: now) else { continue }
+            trims += 1
+            trim.took(closed: 0, open: 180)
+            if lines.writes(closed: 0, now: now) { written += 1 }
+        }
+        XCTAssertEqual(trims, 30, "every 10 s, not every 5")
+        XCTAssertEqual(written, 0)
+
+        // An hour of trims that each close some: one line a minute, 10 at most.
+        for second in stride(from: 300, to: 3_900, by: 5) {
+            if lines.writes(closed: 4, now: start + Int64(second) * 1_000) { written += 1 }
+        }
+        XCTAssertEqual(written, TrimLines.most)
+        XCTAssertEqual(lines.written, 10)
+
+        var fresh = TrimLines()
+        XCTAssertTrue(fresh.writes(closed: 1, now: start))
+        XCTAssertFalse(fresh.writes(closed: 9, now: start + 59_999))
+        XCTAssertTrue(fresh.writes(closed: 1, now: start + 60_000))
+        XCTAssertTrue(fresh.writes(closed: 1, now: start + 1_000), "a clock that moved back does not hold it up")
+    }
+
+    /// The record counts the trims and the connections they ended, and a
+    /// drop carries both.
+    func testTheRecordCountsTheTrims() throws {
+        let start: Int64 = 1_700_000_000_000
+        var record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        XCTAssertNil(record.memory)
+        record.noteTrim(["closed": 40, "open": 200])
+        record.noteTrim(nil)
+        record.noteTrim(["closed": 16, "open": 160])
+        XCTAssertEqual(record.trims, 3, "a failed call counts as a trim that ended nothing")
+        XCTAssertEqual(record.trimClosed, 56)
+        record.updatedMs = start + 60_000
+        let facts = record.endFacts(now: start + 61_000)
+        XCTAssertEqual(facts["trims"] as? Int, 3)
+        XCTAssertEqual(facts["trim_closed"] as? Int, 56)
+        XCTAssertEqual(record.memory?["trims"] as? Int, 3, "tunnelStats carries them too")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("state.json")
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("\"trims\""))
+        XCTAssertTrue(text.contains("\"trim_closed\""))
+        let back = try XCTUnwrap(TunnelRecordStore.read(from: url))
+        XCTAssertEqual(back.trims, 3)
+        XCTAssertEqual(back.trimClosed, 56)
+    }
+
+    /// The core's memory answer carries the TUN inbound's counts while a
+    /// tunnel is up: the record keeps the last, a reading without them
+    /// keeps them, and a drop carries them (issue #524).
+    func testTheRecordKeepsTheTunnelsConnectionCounts() throws {
+        let start: Int64 = 1_700_000_000_000
+        var record = TunnelRecord(startId: start, state: TunnelRecord.State.running)
+        record.noteGoMemory(["heap_mib": 20.0, "goroutines": 900, "tcp_open": 224, "syn_refused": 31, "limit_closed": 0])
+        record.noteGoMemory(["heap_mib": 18.0, "goroutines": 700, "tcp_open": 180, "syn_refused": 33, "limit_closed": 44])
+        record.noteGoMemory(["heap_mib": 6.0, "goroutines": 40])
+        XCTAssertEqual(record.tcpOpen, 180)
+        XCTAssertEqual(record.synRefused, 33)
+        XCTAssertEqual(record.limitClosed, 44)
+        XCTAssertEqual(record.goroutines, 40)
+        XCTAssertEqual(record.memory?["syn_refused"] as? Int, 33, "tunnelStats carries them")
+        record.updatedMs = start + 60_000
+        let facts = record.endFacts(now: start + 61_000)
+        XCTAssertEqual(facts["tcp_open"] as? Int, 180)
+        XCTAssertEqual(facts["syn_refused"] as? Int, 33)
+        XCTAssertEqual(facts["limit_closed"] as? Int, 44)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("state.json")
+        XCTAssertTrue(TunnelRecordStore.write(record, to: url))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        for key in ["tcp_open", "syn_refused", "limit_closed"] {
+            XCTAssertTrue(text.contains("\"\(key)\""), key)
+        }
+        let back = try XCTUnwrap(TunnelRecordStore.read(from: url))
+        XCTAssertEqual(back.synRefused, 33)
+        XCTAssertEqual(back.limitClosed, 44)
+        XCTAssertEqual(back.tcpOpen, 180)
     }
 
     /// Every 10 s, every second once the footprint passes 30 MiB, and back
@@ -4852,6 +5061,12 @@ final class ChannelTests: XCTestCase {
         XCTAssertNil(seen?["ended_ms"], "only a drop found at launch carries its time")
         XCTAssertNil(call(channel, "tunnelEnd", nil))
 
+        // A drop with no record says why.
+        _ = tunnel.flow.changed(to: .connected, record: nil, now: 1_700_000_062_000)
+        _ = tunnel.flow.changed(to: .disconnected, record: nil, now: 1_700_000_063_000)
+        XCTAssertEqual(call(channel, "tunnelEnd", nil) as? [String: String], ["no_record": "unreadable"])
+        XCTAssertNil(call(channel, "tunnelEnd", nil))
+
         let away = TunnelRecord(startId: 1_700_001_000_000, state: TunnelRecord.State.running)
         tunnel.flow.noteLaunch(status: .disconnected, record: away, bootMs: nil)
         tunnel.launchNow = 1_700_001_600_000
@@ -5010,6 +5225,23 @@ final class CoreSliceTests: XCTestCase {
         XCTAssertEqual(map["ms"] as? Int, -1)
         XCTAssertNotNil(map["error"] as? String)
         XCTAssertNotNil(map["elapsedMs"] as? Int)
+    }
+
+    /// The extension's call to free memory near iOS's limit (MemoryTrim):
+    /// with no tunnel up the core ends nothing and answers in numbers.
+    func testTheExtensionsTrimInTheCore() {
+        let (trim, wrong) = onBackground { () -> (CoreAnswer, CoreAnswer) in
+            _ = self.initCore(assets: false)
+            return (self.core.call("trimMemory", nil), self.core.call("trimMemory", ["most": -1]))
+        }
+        XCTAssertTrue(trim.ok, trim.message ?? "")
+        XCTAssertEqual(trim.map?["closed"] as? Int, 0)
+        XCTAssertEqual(trim.map?["open"] as? Int, 0)
+        var record = TunnelRecord(startId: 1_700_000_000_000, state: TunnelRecord.State.running)
+        record.noteTrim(trim.map)
+        XCTAssertEqual(record.trims, 1)
+        XCTAssertEqual(record.trimClosed, 0)
+        XCTAssertEqual(wrong.code, "BAD_REQUEST")
     }
 
     /// The real core answers the extension's timer call with words and

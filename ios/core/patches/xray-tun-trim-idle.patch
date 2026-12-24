@@ -1,0 +1,688 @@
+Xray-core: the TUN inbound ends its idlest TCP connections when asked
+
+iOS ends a packet tunnel extension that uses more than 50 MiB, with no
+stop. Each TCP connection open through the TUN inbound holds goroutines
+and buffers in the inbound and in the outbound it goes out through, and
+the Go runtime's memory limit cannot free them while the connection is
+open. Between 2026-12-06 and 2026-12-21, 4 tunnels on iPhones ended at
+48.6 to 49.8 MiB with 1,229 to 2,459 goroutines in the core (issue
+#524). On a Mac, an open connection through an xhttp-reality door cost
+the core about 94 KiB (footprint_darwin_test.go, TestFootprintPerConnection).
+
+The TUN inbound now lists each TCP connection while it is open, with
+when it last carried a byte either way, on the monotonic clock. Its
+CloseIdle ends at most a given number of them that have carried nothing
+for a given time, the ones idle longest first: it cancels each one's
+handling and closes it, then waits up to a second for that handling to
+return, so the memory can be given back. The app on the phone sees its
+connection closed, and opens a new one when it needs one. UDP flows are
+not listed. Nothing calls CloseIdle unless the extension asks, when its
+footprint passes a mark below the limit (the call "trimMemory" of
+windows/core/internal/binding).
+
+The inbound also takes at most 224 connections at once
+(xray-tun-tcp-memory.patch) and drops the SYN of one more. 224 open
+connections leave the core under the extension's mark: about 28 to 36 MiB
+on a Mac. So open connections that carry nothing could hold every place
+until Xray's idle time, 300 s by default, ends them, and every new
+connection would wait. While 200 or more are open, the inbound checks
+every second and ends those idle 10 s or more, the idlest first, until
+176 are open (the watch in handler_idle.go). The engine's
+TestANewConnectionOpensWhenIdleOnesFillTheLimit holds 224 idle
+connections and wants a new one to open after 12 s; without the watch it
+waits past 300 s.
+
+TCPCounts answers the TCP connections open now, the SYNs the stack
+dropped at the limit (gVisor's ForwardMaxInFlightDrop) and the
+connections the watch ended. The extension's memory reading carries them
+into its record and a drop's report (tcp_open, syn_refused,
+limit_closed), so a report shows whether the limit was reached.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh). It changes
+proxy/tun/handler.go and adds proxy/tun/handler_idle.go and its test,
+proxy/tun/handler_idle_test.go. Written for Fortiva. Mozilla Public
+License 2.0, as the file it changes.
+
+--- a/proxy/tun/handler.go
++++ b/proxy/tun/handler.go
+@@ -35,6 +35,9 @@
+ 	sniffingRequest session.SniffingRequest
+ 	uplinkCounter   stats.Counter
+ 	downlinkCounter stats.Counter
++	// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): the TCP
++	// connections open through this inbound, for CloseIdle.
++	idle idleConns
+ }
+ 
+ // ConnectionHandler interface with the only method that stack is going to push new connections to
+@@ -148,6 +151,11 @@
+ 
+ 	t.stack = tunStack
+ 	t.tun = tunInterface
++	// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): the SYNs
++	// the stack drops at its limit of connections at once, for TCPCounts.
++	if g, ok := tunStack.(*stackGVisor); ok && g.stack != nil {
++		t.idle.refused.Store(g.stack.Stats().TCP.ForwardMaxInFlightDrop)
++	}
+ 
+ 	errors.LogInfo(t.ctx, tunName, " up")
+ 	return nil
+@@ -179,6 +187,14 @@
+ 		}
+ 	}
+ 
++	// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): a TCP
++	// connection is listed while it is open, so CloseIdle can end it.
++	if destination.Network == net.Network_TCP {
++		var untrack func()
++		conn, untrack = t.idle.track(conn, cancel)
++		defer untrack()
++	}
++
+ 	inbound := session.Inbound{
+ 		Name:          "tun",
+ 		Tag:           t.tag,
+--- /dev/null
++++ b/proxy/tun/handler_idle.go
+@@ -0,0 +1,231 @@
++package tun
++
++// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): the TUN inbound
++// lists its open TCP connections, and ends the ones idle longest when it
++// is asked to, and by itself near its limit of connections at once.
++//
++// iOS ends a packet tunnel extension that uses more than 50 MiB, with no
++// stop. Each TCP connection open through this inbound holds goroutines and
++// buffers here and in the outbound it goes out through, and the Go
++// runtime's memory limit cannot free them while the connection is open.
++// When the extension's footprint nears the limit, it asks the core to end
++// the connections that have carried nothing for the longest (CloseIdle).
++// The app on the phone sees its connection closed, and opens a new one
++// when it needs one.
++//
++// The inbound also takes at most tcpMaxInFlight connections at once
++// (xray-tun-tcp-memory.patch), and drops the SYN of one more. Open
++// connections that carry nothing would hold every place until Xray's idle
++// time ends them, 300 seconds by default, and 224 of them leave the core
++// under the footprint at which the extension asks for CloseIdle. So near
++// the limit the inbound ends idle connections by itself (watch).
++
++import (
++	"cmp"
++	"context"
++	"slices"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/net"
++	"gvisor.dev/gvisor/pkg/tcpip"
++)
++
++// idleConns is the TCP connections open through one TUN inbound.
++type idleConns struct {
++	mu    sync.Mutex
++	conns map[*idleConn]struct{}
++	// watching is whether watch runs.
++	watching bool
++	// marks is what watch goes by; nil is idleMarks.
++	marks *watchMarks
++	// watchClosed counts the connections watch ended.
++	watchClosed atomic.Uint64
++	// refused is the TCP stack's count of SYNs it dropped at its limit of
++	// connections at once (ForwardMaxInFlightDrop), once the inbound has
++	// started.
++	refused atomic.Pointer[tcpip.StatCounter]
++}
++
++// idleConn is one of them. last is when it last carried a byte either
++// way, on idleClock. ended closes once its handling has returned. closing
++// is set once a CloseIdle took it, so another does not take it again.
++type idleConn struct {
++	net.Conn
++	cancel  context.CancelFunc
++	last    atomic.Int64
++	ended   chan struct{}
++	closing atomic.Bool
++}
++
++// watchMarks is when the inbound ends idle connections by itself: while
++// at or more are open, every `every` it ends those that carried nothing
++// for idle or longer, the idlest first, until low are open. It stops once
++// fewer than at are open.
++type watchMarks struct {
++	at, low     int
++	every, idle time.Duration
++}
++
++// idleMarks starts the watch with 24 places left under the limit and ends
++// idle connections until 48 are free. Idle means 10 seconds, as for the
++// extension's trim (the call "trimMemory" of
++// windows/core/internal/binding), so a connection in use is never ended.
++var idleMarks = watchMarks{
++	at:    tcpMaxInFlight - 24,
++	low:   tcpMaxInFlight - 48,
++	every: time.Second,
++	idle:  10 * time.Second,
++}
++
++// idleStart is the base of idleClock, which reads the monotonic clock, so
++// a change of the phone's time makes no connection look idle.
++var idleStart = time.Now()
++
++func idleClock() int64 { return int64(time.Since(idleStart)) }
++
++func (c *idleConn) Read(b []byte) (int, error) {
++	n, err := c.Conn.Read(b)
++	if n > 0 {
++		c.last.Store(idleClock())
++	}
++	return n, err
++}
++
++func (c *idleConn) Write(b []byte) (int, error) {
++	n, err := c.Conn.Write(b)
++	if n > 0 {
++		c.last.Store(idleClock())
++	}
++	return n, err
++}
++
++// track lists conn, whose handling cancel ends, until the function it
++// returns is called once that handling has returned. A byte read or
++// written through the connection it returns counts as activity.
++func (l *idleConns) track(conn net.Conn, cancel context.CancelFunc) (net.Conn, func()) {
++	c := &idleConn{Conn: conn, cancel: cancel, ended: make(chan struct{})}
++	c.last.Store(idleClock())
++	l.mu.Lock()
++	if l.conns == nil {
++		l.conns = make(map[*idleConn]struct{})
++	}
++	l.conns[c] = struct{}{}
++	if !l.watching && len(l.conns) >= l.watchMarks().at {
++		l.watching = true
++		go l.watch()
++	}
++	l.mu.Unlock()
++	return c, func() {
++		l.mu.Lock()
++		delete(l.conns, c)
++		l.mu.Unlock()
++		close(c.ended)
++	}
++}
++
++// closeIdleWait bounds how long CloseIdle waits for the handling of the
++// connections it closed to return.
++const closeIdleWait = time.Second
++
++// CloseIdle ends at most most of the TCP connections open through this
++// inbound that have carried nothing for idle or longer, the ones idle
++// longest first. It cancels each one's handling and closes it, then waits
++// up to a second for that handling to return, so the memory it held can
++// be given back. It answers how many it ended and how many were open
++// before. Nothing calls it unless the extension asks (the call
++// "trimMemory" of windows/core/internal/binding).
++func (t *Handler) CloseIdle(idle time.Duration, most int) (closed, open int) {
++	return t.idle.closeIdle(idle, most)
++}
++
++// TCPCounts answers how many TCP connections are open through this
++// inbound, how many SYNs its stack dropped at its limit of connections at
++// once, and how many idle connections the inbound ended by itself near
++// that limit (watch), both since it started. The extension's memory
++// reading carries them (the call "memory" of
++// windows/core/internal/binding), so a drop's report shows whether the
++// limit was reached.
++func (t *Handler) TCPCounts() (open int, refused, watchClosed uint64) {
++	t.idle.mu.Lock()
++	open = len(t.idle.conns)
++	t.idle.mu.Unlock()
++	if c := t.idle.refused.Load(); c != nil {
++		refused = c.Value()
++	}
++	return open, refused, t.idle.watchClosed.Load()
++}
++
++func (l *idleConns) watchMarks() watchMarks {
++	if l.marks != nil {
++		return *l.marks
++	}
++	return idleMarks
++}
++
++// watch ends idle connections while the inbound is near its limit
++// (watchMarks), until fewer than the mark are open.
++func (l *idleConns) watch() {
++	marks := l.watchMarks()
++	tick := time.NewTicker(marks.every)
++	defer tick.Stop()
++	for {
++		l.mu.Lock()
++		open := len(l.conns)
++		if open < marks.at {
++			l.watching = false
++			l.mu.Unlock()
++			return
++		}
++		l.mu.Unlock()
++		if closed, _ := l.closeIdle(marks.idle, open-marks.low); closed > 0 {
++			l.watchClosed.Add(uint64(closed))
++			errors.LogInfo(context.Background(), "closed ", closed, " idle connections of ", open, " open, near the limit of ", tcpMaxInFlight)
++		}
++		<-tick.C
++	}
++}
++
++func (l *idleConns) closeIdle(idle time.Duration, most int) (closed, open int) {
++	type quiet struct {
++		c    *idleConn
++		last int64
++	}
++	now := idleClock()
++	l.mu.Lock()
++	open = len(l.conns)
++	var list []quiet
++	for c := range l.conns {
++		if c.closing.Load() {
++			continue
++		}
++		if last := c.last.Load(); now-last >= int64(idle) {
++			list = append(list, quiet{c, last})
++		}
++	}
++	l.mu.Unlock()
++	slices.SortFunc(list, func(a, b quiet) int { return cmp.Compare(a.last, b.last) })
++	list = list[:min(len(list), max(most, 0))]
++	taken := list[:0]
++	for _, q := range list {
++		if q.c.closing.CompareAndSwap(false, true) {
++			taken = append(taken, q)
++		}
++	}
++	for _, q := range taken {
++		q.c.cancel()
++		_ = q.c.Conn.Close()
++	}
++	wait := time.NewTimer(closeIdleWait)
++	defer wait.Stop()
++	for _, q := range taken {
++		select {
++		case <-q.c.ended:
++		case <-wait.C:
++			return len(taken), open
++		}
++	}
++	return len(taken), open
++}
+--- /dev/null
++++ b/proxy/tun/handler_idle_test.go
+@@ -0,0 +1,367 @@
++package tun
++
++// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): CloseIdle ends
++// the TCP connections idle longest, and only TCP ones.
++
++import (
++	"context"
++	"errors"
++	"io"
++	"net"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/buf"
++	xnet "github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/features/routing"
++	"github.com/xtls/xray-core/transport"
++)
++
++// echoDispatcher stands in for routing and the outbound: it sends back
++// what each connection sends until the connection ends or its context
++// does, as an outbound holds a connection.
++type echoDispatcher struct {
++	running sync.WaitGroup
++}
++
++func (d *echoDispatcher) Type() interface{} { return routing.DispatcherType() }
++func (d *echoDispatcher) Start() error      { return nil }
++func (d *echoDispatcher) Close() error      { return nil }
++func (d *echoDispatcher) Dispatch(context.Context, xnet.Destination) (*transport.Link, error) {
++	return nil, nil
++}
++
++func (d *echoDispatcher) DispatchLink(ctx context.Context, _ xnet.Destination, link *transport.Link) error {
++	done := make(chan error, 1)
++	go func() {
++		for {
++			mb, err := link.Reader.ReadMultiBuffer()
++			if err != nil {
++				done <- err
++				return
++			}
++			if err := link.Writer.WriteMultiBuffer(mb); err != nil {
++				done <- err
++				return
++			}
++		}
++	}()
++	select {
++	case err := <-done:
++		return err
++	case <-ctx.Done():
++		return ctx.Err()
++	}
++}
++
++// idleTestConn is the inbound's side of a connection, with a documentation
++// address as the phone's.
++type idleTestConn struct{ net.Conn }
++
++func (idleTestConn) RemoteAddr() net.Addr {
++	return &net.TCPAddr{IP: net.IPv4(192, 0, 2, 10), Port: 50000}
++}
++
++// openIdleTest hands the handler a connection to dest and returns the
++// phone's side of it. running counts the handling until it returns.
++func openIdleTest(t *testing.T, h *Handler, running *sync.WaitGroup, dest xnet.Destination) net.Conn {
++	t.Helper()
++	phone, inbound := net.Pipe()
++	running.Add(1)
++	go func() {
++		defer running.Done()
++		h.HandleConnection(idleTestConn{inbound}, dest)
++	}()
++	t.Cleanup(func() { phone.Close() })
++	return phone
++}
++
++// echoes reports whether c still carries a byte both ways.
++func echoes(c net.Conn) bool {
++	_ = c.SetDeadline(time.Now().Add(time.Second))
++	defer c.SetDeadline(time.Time{})
++	if _, err := c.Write([]byte{7}); err != nil {
++		return false
++	}
++	b := make([]byte, 1)
++	_, err := io.ReadFull(c, b)
++	return err == nil && b[0] == 7
++}
++
++// ended reports whether the handler closed c: a read ends at once.
++func ended(c net.Conn) bool {
++	_ = c.SetReadDeadline(time.Now().Add(time.Second))
++	defer c.SetReadDeadline(time.Time{})
++	_, err := c.Read(make([]byte, 1))
++	var timeout net.Error
++	return err != nil && !(errors.As(err, &timeout) && timeout.Timeout())
++}
++
++func TestCloseIdleEndsTheConnectionsIdleLongest(t *testing.T) {
++	d := &echoDispatcher{}
++	h := &Handler{ctx: context.Background(), config: &Config{}, dispatcher: d}
++	web := xnet.TCPDestination(xnet.ParseAddress("198.51.100.80"), 443)
++
++	first := openIdleTest(t, h, &d.running, web)
++	time.Sleep(20 * time.Millisecond)
++	second := openIdleTest(t, h, &d.running, web)
++	time.Sleep(20 * time.Millisecond)
++	third := openIdleTest(t, h, &d.running, web)
++	// A UDP flow is never listed.
++	openIdleTest(t, h, &d.running, xnet.UDPDestination(xnet.ParseAddress("198.51.100.53"), 443))
++	time.Sleep(100 * time.Millisecond)
++	// The first carries a byte, so the second is now idle longest.
++	if !echoes(first) {
++		t.Fatal("the first connection does not carry")
++	}
++
++	if closed, listed := h.CloseIdle(50*time.Millisecond, 1); closed != 1 || listed != 3 {
++		t.Fatalf("CloseIdle closed %d of %d, want 1 of 3", closed, listed)
++	}
++	if !ended(second) {
++		t.Error("the connection idle longest is still open")
++	}
++	if !echoes(first) || !echoes(third) {
++		t.Fatal("a connection that was not the one idle longest was closed")
++	}
++
++	// Only the ones idle long enough, however many are asked for.
++	time.Sleep(100 * time.Millisecond)
++	if !echoes(third) {
++		t.Fatal("the third connection does not carry")
++	}
++	if closed, listed := h.CloseIdle(50*time.Millisecond, 10); closed != 1 || listed != 2 {
++		t.Fatalf("CloseIdle closed %d of %d, want 1 of 2", closed, listed)
++	}
++	if !ended(first) || !echoes(third) {
++		t.Error("closed a connection that carried a byte just now, or left the idle one")
++	}
++	if closed, listed := h.CloseIdle(0, 0); closed != 0 || listed != 1 {
++		t.Errorf("CloseIdle with none asked for closed %d of %d, want 0 of 1", closed, listed)
++	}
++	third.Close()
++}
++
++// A connection the handler ended is no longer listed.
++func TestAnEndedConnectionIsNotListed(t *testing.T) {
++	d := &echoDispatcher{}
++	h := &Handler{ctx: context.Background(), config: &Config{}, dispatcher: d}
++	c := openIdleTest(t, h, &d.running, xnet.TCPDestination(xnet.ParseAddress("198.51.100.80"), 443))
++	if !echoes(c) {
++		t.Fatal("the connection does not carry")
++	}
++	c.Close()
++	d.running.Wait()
++	if closed, listed := h.CloseIdle(0, 10); closed != 0 || listed != 0 {
++		t.Errorf("CloseIdle closed %d of %d after the connection ended, want 0 of 0", closed, listed)
++	}
++}
++
++// Near its limit of connections at once, the inbound ends idle ones by
++// itself until the low mark is open, and leaves a busy one, however old.
++// Below the mark it ends none, and it starts again at the mark.
++func TestTheInboundEndsIdleConnectionsNearItsLimit(t *testing.T) {
++	if idleMarks.at != 200 || idleMarks.low != 176 || idleMarks.every != time.Second || idleMarks.idle != 10*time.Second {
++		t.Errorf("the watch goes by %+v, want from 200 open down to 176, every second, idle 10 s", idleMarks)
++	}
++	d := &echoDispatcher{}
++	h := &Handler{ctx: context.Background(), config: &Config{}, dispatcher: d}
++	h.idle.marks = &watchMarks{at: 4, low: 2, every: 20 * time.Millisecond, idle: 150 * time.Millisecond}
++	web := xnet.TCPDestination(xnet.ParseAddress("198.51.100.80"), 443)
++
++	// The oldest stays in use.
++	busy := openIdleTest(t, h, &d.running, web)
++	stop := make(chan struct{})
++	busyFailed := make(chan struct{})
++	go func() {
++		for {
++			select {
++			case <-stop:
++				return
++			case <-time.After(30 * time.Millisecond):
++			}
++			if !echoes(busy) {
++				close(busyFailed)
++				return
++			}
++		}
++	}()
++	defer close(stop)
++	a := openIdleTest(t, h, &d.running, web)
++	b := openIdleTest(t, h, &d.running, web)
++	// Three open, under the mark: none ends, however long idle.
++	time.Sleep(300 * time.Millisecond)
++	if _, open := h.CloseIdle(time.Hour, 0); open != 3 {
++		t.Fatalf("%d open under the mark, want 3", open)
++	}
++
++	// The fourth reaches the mark: the two idle ones end, the busy one
++	// and the new one stay.
++	c := openIdleTest(t, h, &d.running, web)
++	if !ended(a) || !ended(b) {
++		t.Fatal("the idle connections are still open at the mark")
++	}
++	if !echoes(c) {
++		t.Fatal("the new connection was ended")
++	}
++	waitOpen(t, h, 2)
++	select {
++	case <-busyFailed:
++		t.Fatal("the connection in use was ended")
++	default:
++	}
++	// The counts say so. This handler has no TCP stack to refuse SYNs.
++	if open, refused, watchClosed := h.TCPCounts(); open != 2 || refused != 0 || watchClosed != 2 {
++		t.Errorf("TCPCounts: %d open, %d refused, %d ended near the limit; want 2, 0 and 2", open, refused, watchClosed)
++	}
++
++	// Under the mark again, the watch stopped. A third connection is not
++	// at the mark, so nothing ends; a fourth starts the watch again.
++	e := openIdleTest(t, h, &d.running, web)
++	time.Sleep(300 * time.Millisecond)
++	if !echoes(c) || !echoes(e) {
++		t.Fatal("a connection ended under the mark")
++	}
++	h.idle.mu.Lock()
++	watching := h.idle.watching
++	h.idle.mu.Unlock()
++	if watching {
++		t.Error("the watch runs under the mark")
++	}
++	time.Sleep(300 * time.Millisecond)
++	f := openIdleTest(t, h, &d.running, web)
++	if !ended(c) || !ended(e) {
++		t.Error("at the mark again, the idle connections are still open")
++	}
++	if !echoes(f) {
++		t.Error("the new connection was ended")
++	}
++	select {
++	case <-busyFailed:
++		t.Fatal("the connection in use was ended")
++	default:
++	}
++}
++
++// waitOpen waits up to a second for n TCP connections to be listed.
++func waitOpen(t *testing.T, h *Handler, n int) {
++	t.Helper()
++	for deadline := time.Now().Add(time.Second); ; time.Sleep(10 * time.Millisecond) {
++		_, open := h.CloseIdle(time.Hour, 0)
++		if open == n {
++			return
++		}
++		if time.Now().After(deadline) {
++			t.Fatalf("%d connections listed, want %d", open, n)
++		}
++	}
++}
++
++// talkPort is the port oneWayDispatcher sends bytes to the phone on.
++const talkPort xnet.Port = 8443
++
++// oneWayDispatcher stands in for an outbound whose bytes go one way only.
++// To talkPort it sends the phone a byte every 20 ms and reads nothing, as
++// a download does after its request. To any other port it reads what the
++// phone sends and answers nothing. Either way it holds the connection
++// until the connection ends.
++type oneWayDispatcher struct{ echoDispatcher }
++
++func (d *oneWayDispatcher) DispatchLink(ctx context.Context, dest xnet.Destination, link *transport.Link) error {
++	if dest.Port != talkPort {
++		for {
++			mb, err := link.Reader.ReadMultiBuffer()
++			if err != nil {
++				return err
++			}
++			buf.ReleaseMulti(mb)
++		}
++	}
++	tick := time.NewTicker(20 * time.Millisecond)
++	defer tick.Stop()
++	for {
++		select {
++		case <-ctx.Done():
++			return ctx.Err()
++		case <-tick.C:
++			b := buf.New()
++			b.WriteByte(7)
++			if err := link.Writer.WriteMultiBuffer(buf.MultiBuffer{b}); err != nil {
++				return err
++			}
++		}
++	}
++}
++
++// A byte either way counts as activity: CloseIdle leaves a download that
++// only receives and an upload that only sends, and ends a connection that
++// carries nothing (issue #524).
++func TestBytesEitherWayCountAsActivity(t *testing.T) {
++	d := &oneWayDispatcher{}
++	h := &Handler{ctx: context.Background(), config: &Config{}, dispatcher: d}
++	at := func(port xnet.Port) xnet.Destination {
++		return xnet.TCPDestination(xnet.ParseAddress("198.51.100.80"), port)
++	}
++
++	// The phone reads the download and never writes.
++	down := openIdleTest(t, h, &d.running, at(talkPort))
++	var got atomic.Int64
++	downEnded := make(chan struct{})
++	go func() {
++		defer close(downEnded)
++		_, _ = io.Copy(io.Discard, readCounter{down, &got})
++	}()
++	// The phone writes the upload and reads nothing.
++	up := openIdleTest(t, h, &d.running, at(443))
++	upEnded := make(chan struct{})
++	go func() {
++		defer close(upEnded)
++		for {
++			if _, err := up.Write([]byte{1}); err != nil {
++				return
++			}
++			time.Sleep(20 * time.Millisecond)
++		}
++	}()
++	silent := openIdleTest(t, h, &d.running, at(80))
++
++	time.Sleep(400 * time.Millisecond)
++	if got.Load() == 0 {
++		t.Fatal("the download carried nothing")
++	}
++	if closed, listed := h.CloseIdle(200*time.Millisecond, 10); closed != 1 || listed != 3 {
++		t.Fatalf("CloseIdle closed %d of %d, want 1 of 3", closed, listed)
++	}
++	if !ended(silent) {
++		t.Error("the connection that carried nothing is still open")
++	}
++	before := got.Load()
++	time.Sleep(200 * time.Millisecond)
++	select {
++	case <-downEnded:
++		t.Error("CloseIdle ended the download, which only receives")
++	default:
++	}
++	select {
++	case <-upEnded:
++		t.Error("CloseIdle ended the upload, which only sends")
++	default:
++	}
++	if got.Load() == before {
++		t.Error("the download stopped")
++	}
++}
++
++// readCounter counts the bytes read through it into n.
++type readCounter struct {
++	r io.Reader
++	n *atomic.Int64
++}
++
++func (c readCounter) Read(b []byte) (int, error) {
++	k, err := c.r.Read(b)
++	c.n.Add(int64(k))
++	return k, err
++}
