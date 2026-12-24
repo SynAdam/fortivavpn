@@ -13,22 +13,24 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Keeps the heartbeat and the dead tunnel check going while the app's own
- * engine is gone and the tunnel runs on.
+ * engine is gone or silent and the tunnel runs on.
  *
  * Both live in the app's Flutter engine, in the main process, and Android
  * can end that process while the tunnel keeps running in its own: low
- * memory, a swipe out of recents, a phone maker's battery saver. Then
- * nothing sent heartbeats and nothing noticed a tunnel that carried
- * nothing, sometimes for hours.
+ * memory, a swipe out of recents, a phone maker's battery saver. It can
+ * also freeze the process while the app is in the background, which holds
+ * its timers. Then nothing sent heartbeats and nothing noticed a tunnel
+ * that carried nothing, sometimes for hours.
  *
  * The app's engine asks the tunnel for its counters at least every five
  * minutes while it runs (the heartbeat; the dead tunnel check asks every
  * minute). So the tunnel's process, which this runs in, notes when the app
  * last asked. When the app has been silent for [APP_SILENT_MS], it starts
- * the keeper (KeeperJobService) in the main process: a Flutter engine with
- * no screen that sends one heartbeat and runs one dead tunnel check with
- * the app's own Dart code, then stops. It asks again every [TICK_MS] while
- * the app stays silent.
+ * the keeper (KeeperJobService) in the main process, which sends one
+ * heartbeat and runs one dead tunnel check with the app's own Dart code:
+ * in the app's engine while an activity shows it and Android has held its
+ * timers, else in a Flutter engine with no screen. It asks again every
+ * [TICK_MS] while the app stays silent.
  */
 object Keeper {
     private const val TAG = "FortivaKeeper"

@@ -93,7 +93,9 @@ abstract final class KeeperChannel {
     }
   }
 
-  /// Whether the app's own engine runs again.
+  /// Whether the app reads the tunnel's counters itself: an activity shows
+  /// its engine, and that engine did not just fail the job's ask for a beat
+  /// (KeeperJobService.appReadsItsOwn).
   static Future<bool> appRunning() async {
     try {
       return await _channel.invokeMethod<bool>('appRunning') ?? false;
@@ -300,7 +302,7 @@ class Keeper {
       await _clear();
       await prefs.remove(offlineSkipsKey);
       // Found dead earlier, carrying again: a session again.
-      if (stalledBefore) await _unmark(prefs);
+      if (stalledBefore) await unmarkStalled(prefs);
     }
     final dead = stalledBefore && down < StallWatch.minDown;
     final skips = _skips(prefs, attemptId, tunnel);
@@ -364,11 +366,16 @@ class Keeper {
     final markedTunnel = prefs.getString(stalledTunnelKey);
     if (markedTunnel == null || tunnel == null) return attemptId != null;
     if (markedTunnel == tunnel) return true;
-    await _unmark(prefs);
+    await unmarkStalled(prefs);
     return false;
   }
 
-  static Future<void> _mark(
+  /// Marks [attemptId] on [tunnel] as reported dead ([stalledKey],
+  /// [stalledTunnelKey]): later runs send no beat for it, check it no more
+  /// and post no notice, until it carries again. The app's engine writes it
+  /// too, once it told the user of a tunnel it found dead while the app was
+  /// away (VpnService._markForKeeper).
+  static Future<void> markStalled(
     SharedPreferences prefs,
     String? attemptId,
     String? tunnel,
@@ -381,7 +388,8 @@ class Keeper {
     }
   }
 
-  static Future<void> _unmark(SharedPreferences prefs) async {
+  /// Removes the mark [markStalled] writes.
+  static Future<void> unmarkStalled(SharedPreferences prefs) async {
     await prefs.remove(stalledKey);
     await prefs.remove(stalledTunnelKey);
   }
@@ -500,7 +508,7 @@ class Keeper {
     // Stopped while it was checked, by the user or by Android.
     if (!await _tunnelUp()) return;
     await prefs.remove(offlineSkipsKey);
-    await _mark(prefs, attemptId, tunnel);
+    await markStalled(prefs, attemptId, tunnel);
     await _reporter.record(
       VpnEventType.dropped,
       door: attempt['door'] as String?,
@@ -522,7 +530,7 @@ class Keeper {
         'keeper': true,
       },
     );
-    await _notify(prefs.getString(LocaleState.prefKey) ?? 'en');
+    await _notify(chosenLanguage(prefs));
   }
 
   Map<String, dynamic> _beatFacts(
@@ -611,18 +619,37 @@ class Keeper {
 
   /// The notification, in the language the user chose in the app.
   static Future<void> _showStalled(String language) async {
+    final words = stalledWords(language);
+    await KeeperChannel.showStalled(
+      title: words['title']!,
+      body: words['body']!,
+      channelName: words['channelName']!,
+      channelDescription: words['channelDescription']!,
+    );
+  }
+
+  /// The words of the dead tunnel notification in [language], or in
+  /// English when the app has none for it: the arguments of showStalled
+  /// here (KeeperChannel.showStalled) and in the app's own engine
+  /// (AppKeeperBeat).
+  static Map<String, String> stalledWords(String language) {
     S? s;
     try {
       s = lookupS(Locale(language));
     } catch (_) {
       s = null;
     }
-    await KeeperChannel.showStalled(
-      title: s?.appTitle ?? 'Fortiva VPN',
-      body: s?.homeStalled ?? 'Connected, but no data is getting through',
-      channelName: s?.noticeChannelName ?? 'Messages from Fortiva',
-      channelDescription:
+    return {
+      'title': s?.appTitle ?? 'Fortiva VPN',
+      'body': s?.homeStalled ?? 'Connected, but no data is getting through',
+      'channelName': s?.noticeChannelName ?? 'Messages from Fortiva',
+      'channelDescription':
           s?.noticeChannelDescription ?? 'News and messages from the team',
-    );
+    };
   }
+
+  /// The language the user chose in the app, else English: the
+  /// notification's ([stalledWords]).
+  static String chosenLanguage(SharedPreferences prefs) =>
+      prefs.getString(LocaleState.prefKey) ?? 'en';
 }

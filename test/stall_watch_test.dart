@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/data/models/stall_watch_settings.dart';
@@ -400,6 +402,144 @@ void main() {
         }, 65536),
         isNull,
       );
+    });
+  });
+
+  group('a look now (VpnService.beatNow)', () {
+    test('waits for the check the timer started, and reads nothing more', () {
+      fakeAsync((async) {
+        final w = watch(async)..start();
+        readings = [(up: 4000, down: 0), (up: 4000, down: 0)];
+        // The timer's tick, held while the process was frozen, reads and
+        // checks.
+        async.elapse(const Duration(minutes: 1));
+        expect(probes, 1);
+
+        var looked = false;
+        unawaited(w.look().then((_) => looked = true));
+        async.flushMicrotasks();
+        expect(looked, isFalse);
+
+        async.elapse(StallWatch.defaultCheckGap);
+        expect(looked, isFalse);
+        async.elapse(StallWatch.defaultCheckGap);
+        expect(found, hasLength(1));
+        expect(looked, isTrue);
+        // The look read nothing of its own: the tunnel was checked.
+        expect(readings, hasLength(1));
+        expect(probes, 3);
+        w.stop();
+      });
+    });
+
+    test('waits for a reading the timer asked for, and the check it calls '
+        'for', () {
+      fakeAsync((async) {
+        final read = Completer<TunnelCounts?>();
+        var reads = 0;
+        final w = StallWatch(
+          read: () {
+            reads++;
+            return read.future;
+          },
+          probe: () async {
+            probes++;
+            return true;
+          },
+          onStall: found.add,
+          now: () => now.add(async.elapsed),
+        )..start();
+        async.elapse(const Duration(minutes: 1));
+        expect(reads, 1);
+
+        var looked = false;
+        unawaited(w.look().then((_) => looked = true));
+        async.flushMicrotasks();
+        expect(looked, isFalse);
+
+        read.complete((up: 4000, down: 0));
+        async.flushMicrotasks();
+        expect(probes, 1);
+        expect(looked, isTrue);
+        expect(reads, 1);
+        w.stop();
+      });
+    });
+
+    test('reads nothing when the watch read less than half its interval '
+        'ago', () {
+      fakeAsync((async) {
+        final w = watch(async)..start();
+        readings = [(up: 300, down: 0), (up: 300, down: 0)];
+        // The timer's held tick reads as the process thaws.
+        async.elapse(const Duration(minutes: 1));
+        expect(readings, hasLength(1));
+
+        async.elapse(const Duration(seconds: 29));
+        unawaited(w.look());
+        async.flushMicrotasks();
+        expect(readings, hasLength(1));
+
+        async.elapse(const Duration(seconds: 1));
+        unawaited(w.look());
+        async.flushMicrotasks();
+        expect(readings, isEmpty);
+        w.stop();
+      });
+    });
+
+    test('a look\'s own reading counts as the last one', () {
+      fakeAsync((async) {
+        final w = watch(async)..start();
+        readings = [(up: 300, down: 0), (up: 300, down: 0)];
+        unawaited(w.look());
+        async.flushMicrotasks();
+        expect(readings, hasLength(1));
+        async.elapse(const Duration(seconds: 10));
+        unawaited(w.look());
+        async.flushMicrotasks();
+        expect(readings, hasLength(1));
+        w.stop();
+      });
+    });
+
+    test('no reading, or a clock set back, does not hold the next look', () {
+      fakeAsync((async) {
+        var clock = now;
+        final w = StallWatch(
+          read: () async => readings.isEmpty ? null : readings.removeAt(0),
+          probe: () async => true,
+          onStall: found.add,
+          now: () => clock.add(async.elapsed),
+        )..start();
+        // No reading: nothing counts as read.
+        async.elapse(const Duration(minutes: 1));
+        readings = [(up: 300, down: 0), (up: 300, down: 0)];
+        unawaited(w.look());
+        async.flushMicrotasks();
+        expect(readings, hasLength(1));
+
+        clock = clock.subtract(const Duration(hours: 1));
+        unawaited(w.look());
+        async.flushMicrotasks();
+        expect(readings, isEmpty);
+        w.stop();
+      });
+    });
+
+    test('with nothing running reads at once', () {
+      fakeAsync((async) {
+        final w = watch(async)..start();
+        readings = [(up: 4000, down: 0)];
+        answers = [true];
+        var looked = false;
+        unawaited(w.look().then((_) => looked = true));
+        async.flushMicrotasks();
+        expect(readings, isEmpty);
+        expect(probes, 1);
+        expect(looked, isTrue);
+        w.stop();
+      });
     });
   });
 

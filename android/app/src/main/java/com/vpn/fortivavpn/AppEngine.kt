@@ -59,10 +59,17 @@ object AppEngine {
      */
     private const val CHECK_CHANNEL = "fortiva/notices/check"
 
+    /**
+     * The keeper's ask for one heartbeat in this engine ([beatNow]).
+     * Shared with lib/services/app_keeper_beat.dart.
+     */
+    private const val KEEPER_CHANNEL = "fortiva/keeper/app"
+
     private var engine: FlutterEngine? = null
     private var app: Context? = null
 
     private var checks: MethodChannel? = null
+    private var keeper: MethodChannel? = null
 
     // What runs when the Dart app takes up the check asked last (runCheck).
     private var checkTaken: (() -> Unit)? = null
@@ -223,14 +230,40 @@ object AppEngine {
                 }
             }
         }
+        // Asked on (beatNow), and Dart asks on it only for the keeper's dead
+        // tunnel notification: to post it when a look during a keeper job
+        // found the tunnel dead, and to take it away when that tunnel
+        // carries again while the app is away (VpnService,
+        // lib/services/app_keeper_beat.dart).
+        keeper = MethodChannel(started.dartExecutor.binaryMessenger, KEEPER_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "showStalled" -> result.success(
+                        NoticeNotifier.showStalled(
+                            appContext,
+                            call.argument<String>("title").orEmpty(),
+                            call.argument<String>("body").orEmpty(),
+                            call.argument<String>("channelName").orEmpty(),
+                            call.argument<String>("channelDescription").orEmpty(),
+                        ),
+                    )
+                    "clearStalled" -> {
+                        NoticeNotifier.clearStalled(appContext)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         engine = started
         return started
     }
 
     /**
      * The engine if there is one, else null. Never makes one: the check for
-     * messages (NoticeJobService) runs in it while it lives, rather than
-     * building a second engine beside it.
+     * messages (NoticeJobService) runs in it while it lives, and the keeper
+     * (KeeperJobService) asks it for a heartbeat while an activity shows
+     * it, rather than building a second engine beside it.
      */
     fun existing(): FlutterEngine? = engine
 
@@ -249,6 +282,28 @@ object AppEngine {
         val channel = checks ?: return false
         checkTaken = taken
         channel.invokeMethod("runCheck", mapOf("startBy" to startBy), answer)
+        return true
+    }
+
+    /**
+     * Ask the Dart app for one heartbeat and one look of its dead tunnel
+     * check now (KeeperJobService), on [KEEPER_CHANNEL]. Dart answers
+     * [answer] once, when both are done and the beat has gone out or
+     * failed to: "sent", "recent" when the app's own beat went out less
+     * than 4 minutes ago, "stalled" when this look or an earlier one found
+     * the tunnel dead (Dart tells the user in the keeper's notification as
+     * part of that finding, whatever the job hears, and once the app is in
+     * front moves to another door unless the tunnel carries again), or a
+     * word for why there was nothing to send. False when there is no
+     * engine to ask.
+     *
+     * The beat reads the tunnel's counters as the app's heartbeat does,
+     * through [tunnelStats], so it needs an activity that shows the engine
+     * ([shown]), and the tunnel's process counts it as the app being there.
+     */
+    fun beatNow(answer: MethodChannel.Result): Boolean {
+        val channel = keeper ?: return false
+        channel.invokeMethod("beatNow", null, answer)
         return true
     }
 
@@ -308,8 +363,15 @@ object AppEngine {
         // they are read off it, before the counters are read and reset, and
         // the rest runs back on it (OffMain). Nothing then waits between the
         // reset and the answer. The reads thread keeps the questions in order.
+        // The tunnel is named as the keeper's own reads name it
+        // (KeeperJobService.askStats), so a mark the app writes for the
+        // keeper names it too (VpnService._markForKeeper, Keeper.stalledTunnelKey).
         OffMain.reads.run({
-            if (vpnActive(context)) TunnelProbe.networkFacts(context) else null
+            if (vpnActive(context)) {
+                TunnelProbe.networkFacts(context) + ("tunnel" to TunnelProbe.vpnId(context))
+            } else {
+                null
+            }
         }) { read ->
             val facts = read.getOrNull()
             if (!shown || facts == null) {
@@ -373,6 +435,7 @@ object AppEngine {
         unregister()
         engine = null
         checks = null
+        keeper = null
         checkTaken = null
         noticeScreen = null
         shown = false

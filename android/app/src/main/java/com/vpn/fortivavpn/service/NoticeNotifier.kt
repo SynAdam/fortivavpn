@@ -129,9 +129,10 @@ object NoticeNotifier {
 
     /**
      * Tell the user the tunnel is up but carries nothing, found by the keeper
-     * while the app was not running (KeeperJobService). A tap opens the app,
-     * which checks again and moves to another path. One notification at a
-     * time: a second replaces the first.
+     * while the app was not running (KeeperJobService), or by the app's own
+     * engine during a keeper job while the app was away (AppEngine). A tap
+     * opens the app, which checks again and moves to another path. One
+     * notification at a time: a second replaces the first.
      */
     fun showStalled(
         context: Context,

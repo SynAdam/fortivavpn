@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/models/connection_info.dart';
 export '../../data/models/connection_info.dart' show VpnStatus;
@@ -25,6 +26,7 @@ export '../utils/link_source.dart' show LinkSource;
 import '../utils/standby_doors.dart';
 import '../utils/tls_fragment.dart';
 import '../utils/vless_link.dart';
+import 'app_keeper_beat.dart';
 import 'block_adult.dart';
 import 'direct_country.dart';
 import 'connect_diagnostics.dart';
@@ -229,6 +231,25 @@ class VpnService extends ChangeNotifier {
   /// Whether the phone's VPN slot is Android's ([otherVpnUp],
   /// [takeSlotForTap], [otherVpnCount]).
   final bool _android;
+
+  /// The clock the periodic beats are spaced on ([beatGap]).
+  final DateTime Function() _now;
+
+  /// Whether the app is in front ([_holdsMove]).
+  final bool Function() _appInFront;
+
+  /// Posts the keeper's dead tunnel notification, and says whether it was
+  /// posted ([_tellHeld]).
+  final Future<bool> Function() _tellStalled;
+
+  /// Takes that notification away, once the tunnel carries again
+  /// ([_revive]).
+  final Future<void> Function() _clearStalled;
+
+  /// Which site outside the tunnel the phone reaches, as the keeper asks
+  /// it (Keeper.phoneReach), before the user is told of a dead tunnel
+  /// ([_tellHeld]).
+  final Future<String?> Function() _phoneReach;
 
   /// Whether it is iOS's: the configuration chosen in Settings, which runs
   /// alone. iOS answers [otherVpnUp] and [takeSlotForTap] too, and not
@@ -474,7 +495,17 @@ class VpnService extends ChangeNotifier {
     @visibleForTesting bool? reportsToService,
     @visibleForTesting Future<bool> Function()? trafficCheck,
     @visibleForTesting TunnelEndStore? tunnelEnds,
+    @visibleForTesting DateTime Function()? now,
+    @visibleForTesting bool Function()? appInFront,
+    @visibleForTesting Future<bool> Function()? tellStalled,
+    @visibleForTesting Future<void> Function()? clearStalled,
+    @visibleForTesting Future<String?> Function()? phoneReach,
   }) : _android = android ?? Platform.isAndroid,
+       _now = now ?? DateTime.now,
+       _appInFront = appInFront ?? _resumed,
+       _tellStalled = tellStalled ?? AppKeeperBeat.instance.tellStalled,
+       _clearStalled = clearStalled ?? AppKeeperBeat.instance.clearStalled,
+       _phoneReach = phoneReach ?? Keeper.phoneReach,
        _ios = ios ?? Platform.isIOS,
        _serviceEndsStarts = serviceEndsStarts ?? DesktopCore.active,
        _reportsToService = reportsToService ?? DesktopCore.active,
@@ -1586,6 +1617,7 @@ class VpnService extends ChangeNotifier {
       // Must await before notifying so UI has complete state
       // A tunnel this run did not start is not the one found dead.
       _stall = null;
+      _heldMove = null;
       _restoreConnectionInfo().then((_) {
         if (!_disposed) notifyListeners();
       });
@@ -1647,6 +1679,7 @@ class VpnService extends ChangeNotifier {
         }
       }
       _stall = null;
+      _heldMove = null;
       _userDisconnecting = false;
       _currentConnection = null;
       _isVerifying = false;
@@ -1666,6 +1699,19 @@ class VpnService extends ChangeNotifier {
   /// running and never wakes a sleeping phone to send one.
   static const heartbeatInterval = Duration(minutes: 5);
 
+  /// The least time between two of the app's periodic beats: the timer's,
+  /// and the one the keeper's job asks for ([beatNow]). Shorter than
+  /// [heartbeatInterval], so the timer's own beats always go.
+  static const beatGap = Duration(minutes: 4);
+
+  /// When the app's last periodic beat went out, on [_now]. Null before
+  /// the first.
+  DateTime? _lastBeatAt;
+
+  /// The periodic beat that reads or sends now, if one does: whether it
+  /// was recorded.
+  Future<bool>? _beatOnItsWay;
+
   /// How long to wait for the platform's byte counters.
   static const _statsTimeout = Duration(seconds: 5);
 
@@ -1678,11 +1724,22 @@ class VpnService extends ChangeNotifier {
     onStall: _stalled,
     onThrottle: _throttled,
     onChange: notifyListeners,
+    // The beats' clock: a look the keeper's job asks for ([beatNow]) is
+    // spaced from the watch's last reading on it.
+    now: _now,
   );
 
   /// What the watch found, from the moment it called this tunnel dead until
   /// the tunnel goes down or another one replaces it. Null otherwise.
   StallFinding? _stall;
+
+  /// A finding whose move to another door waits for the app to come to the
+  /// front ([_holdsMove], [checkStall]). Null otherwise.
+  _HeldMove? _heldMove;
+
+  /// The findings being recorded now ([_reportStall], [_reportThrottle]).
+  /// [beatNow] waits for them before it sends what the reporter holds.
+  final _findingsOnTheirWay = <Future<void>>{};
 
   /// Whether the tunnel is up and was found carrying nothing.
   bool get stalled => _stall != null && isConnected;
@@ -1707,7 +1764,9 @@ class VpnService extends ChangeNotifier {
   /// against the bytes' time, so a tunnel with a slow first round trip
   /// failed checks it would have passed. Hence three limits here, and two
   /// seconds for the platform.
-  Future<bool> _stallProbe() async {
+  ///
+  /// What the check brings back is the app's own ([_ownTraffic]).
+  Future<bool> _stallProbe() => _ownTraffic(() async {
     final settings = StallWatchSettings.current;
     if (StallWatch.supported && settings.probeBytes > 0) {
       Map<Object?, Object?>? sample;
@@ -1725,7 +1784,49 @@ class VpnService extends ChangeNotifier {
       if (passed != null) return passed;
     }
     return _trafficFlows();
+  });
+
+  // ── the app's own traffic through the tunnel ────────────────────────
+
+  /// The app's own requests through the tunnel that run now
+  /// ([_ownTraffic]).
+  int _ownRunning = 0;
+
+  /// How many of them have started, ever.
+  int _ownStarted = 0;
+
+  /// How many of them a read of the counters has taken all the bytes of
+  /// ([_countersRead]).
+  int _ownCounted = 0;
+
+  /// Runs [traffic], a request of the app's own through the tunnel: a
+  /// check of the stall watch ([_stallProbe]), the throughput sample, or a
+  /// send of the keeper's job, which goes through the tunnel when the
+  /// phone's own network refuses it (ApiClient.tunnelSocks). The counters
+  /// count it with the user's traffic, so the next read that ends after it
+  /// knows it may hold its bytes ([_countersRead]).
+  ///
+  /// A tunnel found dead while the app was away is taken as live again
+  /// when the counters show data came back ([_carries]), at a keeper job
+  /// only once a check passes too ([_askWhileStalled]). A download check
+  /// that fails still brings back its handshake and the first few KB, so
+  /// until 2026-12-23 the checks of one job made the next job take the
+  /// tunnel as live, clear the notice, and find it dead again a job later,
+  /// with a second drop and a second notice. The app's other calls through
+  /// the tunnel are not marked ([_carries]).
+  Future<T> _ownTraffic<T>(Future<T> Function() traffic) async {
+    _ownRunning++;
+    _ownStarted++;
+    try {
+      return await traffic();
+    } finally {
+      _ownRunning--;
+    }
   }
+
+  /// Whether the app's own traffic went through the tunnel since the
+  /// counters were last read, or goes now.
+  bool get _ownBytesUnread => _ownRunning > 0 || _ownStarted != _ownCounted;
 
   /// Told once when a tunnel is found dead, after the drop is filed. Set by
   /// the app once, for StallRecovery, which looks for another door.
@@ -1841,7 +1942,16 @@ class VpnService extends ChangeNotifier {
   /// Its mark is read again here and removed, as a new engine used to do,
   /// or later keeper runs would take the attempt as reported and stay
   /// silent.
+  ///
+  /// A move a finding called for while the app was away during a keeper
+  /// job ([_holdsMove]) is handed on first. A dead tunnel is looked at
+  /// once more ([_carriesAgain]), as the watch looks at a live one when the
+  /// app comes to the front ([StallWatch.resumed]): one that carries again
+  /// is a session again ([_revive]), and otherwise [onStall] runs the
+  /// search. Nothing more is looked at then, because the watch stopped for
+  /// it.
   Future<void> checkStall() async {
+    if (await _handOnHeldMove()) return;
     _keeperFindingSeen = null;
     if (await _checkKeeperFinding()) return;
     await _stallWatch.resumed();
@@ -1850,17 +1960,7 @@ class VpnService extends ChangeNotifier {
   /// The counters since the last read, for the watch. Carried into the next
   /// heartbeat, the way the throughput sample keeps them, so no byte goes
   /// unreported.
-  Future<TunnelCounts?> _stallCounts() async {
-    final stats = await _tunnelStats();
-    if (stats == null) return null;
-    _carry(stats);
-    _followDoor(stats);
-    _stallStats = stats;
-    final up = (stats['bytes_up'] as num?)?.toInt();
-    final down = (stats['bytes_down'] as num?)?.toInt();
-    if (up == null || down == null) return null;
-    return (up: up, down: down);
-  }
+  Future<TunnelCounts?> _stallCounts() async => (await _readStalled())?.counts;
 
   /// The last reading the watch took, for the carrier it names.
   Map<String, dynamic>? _stallStats;
@@ -1868,18 +1968,292 @@ class VpnService extends ChangeNotifier {
   void _stalled(StallFinding finding) {
     if (!isConnected || _isVerifying || _stall != null) return;
     _stall = finding;
+    _doorForgotten = null;
     _tellOutcome(VpnEventType.dropped);
-    unawaited(_reportStall(finding));
+    _recordFinding(_reportStall(finding));
     // The session ended on the backend's books, and the app sends no more
     // beats for it ([_syncHeartbeat]): nor does the desktop service, should
     // the window close before the tunnel is replaced or taken down.
     if (_reportsToService) unawaited(_tellService(null));
     notifyListeners();
+    if (_holdsMove) {
+      final held = _HeldMove(finding, dead: true, attempt: _currentAttemptId);
+      _heldMove = held;
+      _recordFinding(_judgeDoor(finding));
+      _recordFinding(
+        _tellHeld(
+          held,
+          since: _askedAt ?? DateTime.now(),
+          // The reading that started the checks.
+          network: _stallStats?['network']?.toString(),
+        ),
+      );
+      return;
+    }
+    _callOnStall();
+  }
+
+  /// Told when a tunnel is found dead while its move waits for the app
+  /// ([_holdsMove]), to judge the dead door at the moment of the finding,
+  /// on the network the phone is on then. The search [onStall] starts
+  /// judges it first when it runs at once. Answers the network it forgot
+  /// the door on, or null when it kept the door. Set by the app once, for
+  /// StallRecovery (StallRecovery.judgeDoor).
+  Future<String?> Function()? judgeStalledDoor;
+
+  /// The finding whose door [judgeStalledDoor] forgot, and the network it
+  /// forgot it on.
+  ({StallFinding finding, String network})? _doorForgotten;
+
+  /// The network the door of the tunnel found dead was forgotten on at the
+  /// moment of the finding ([judgeStalledDoor]), or null. The search that
+  /// runs once the app is in front (StallRecovery.recover) judges the door
+  /// again on the network the phone is on then, because the check at open
+  /// failed there ([checkStall]), and counts no second failure on this
+  /// one.
+  String? get stalledDoorForgottenOn {
+    final forgotten = _doorForgotten;
+    if (forgotten == null || !identical(forgotten.finding, _stall)) {
+      return null;
+    }
+    return stalled ? forgotten.network : null;
+  }
+
+  Future<void> _judgeDoor(StallFinding finding) async {
+    final judge = judgeStalledDoor;
+    if (judge == null) return;
+    try {
+      final network = await judge();
+      if (network != null && identical(_stall, finding)) {
+        _doorForgotten = (finding: finding, network: network);
+      }
+    } catch (e) {
+      debugPrint('VpnService: the dead door was not judged ($e)');
+    }
+  }
+
+  /// When the keeper's job that runs now asked for its beat ([beatNow]),
+  /// on the phone's clock, as our API's answers are kept
+  /// (ApiClient.answeredSince).
+  DateTime? _askedAt;
+
+  /// Tell the user of a tunnel found dead while its move waits for the app
+  /// ([_holdsMove]), in the keeper's notification ([_tellStalled]), as the
+  /// keeper's own engine tells them (Keeper). The tunnel stays up, and a
+  /// tap on the notification opens the app, which looks at the tunnel once
+  /// more and moves when it still carries nothing ([checkStall]).
+  ///
+  /// As the keeper judges it, at the moment it asks: only once the phone
+  /// shows it is online, because a tunnel also carries nothing while the
+  /// phone's own network is down, and then it is not at fault. With no
+  /// network at all ([network] `none`, from the counters), nothing is
+  /// asked, posted or counted, and the next job looks again, as the keeper
+  /// checks nothing then (Keeper.run). Otherwise the phone shows it is
+  /// online when our API answered it on its own network since [since], for
+  /// example to what the job sends meanwhile ([_askWhileStalled]), or a
+  /// site outside the tunnel answers (Keeper.phoneReach). When neither
+  /// does, nothing is posted, and the next keeper job asks again
+  /// ([beatNow]), up to StallWatchSettings.keeperOfflineSkips jobs in a
+  /// row. The job after them posts anyway, because some phones fail those
+  /// checks while they are online. Before it posts, one more check through
+  /// the tunnel must fail, because the line can come back meanwhile. It is
+  /// the watch's own check ([_checkHeld]), the one that found the tunnel
+  /// dead, because a throttled tunnel still answers a small page. A tunnel
+  /// that passes it carries again by the watch's own rule, and is a
+  /// session again ([_revive]). So a finding gets this check once, when
+  /// the phone shows it is online or the offline skips run out, and again
+  /// at each job while the notification could not be posted. A job whose
+  /// first read shows data back runs the same check before this one
+  /// ([_askWhileStalled]), so such a job can run it twice.
+  ///
+  /// Posted once. It runs as part of the finding's record, so it does not
+  /// depend on the job that found the tunnel dead: a job that ran out of
+  /// time before it was posted leaves it to run when Android next thaws
+  /// the app, and the next job waits for it ([beatNow]). One that could
+  /// not be posted is tried again at the next job. Nothing once the app is
+  /// in front, which moves at once ([checkStall]), or once the tunnel went
+  /// down or was replaced.
+  Future<void> _tellHeld(
+    _HeldMove held, {
+    required DateTime since,
+    String? network,
+  }) async {
+    if (!_stillHeld(held) || network == _noNetwork) return;
+    final reached = ApiClient.answeredSince(since)
+        ? 'api'
+        : await _reach() ?? (ApiClient.answeredSince(since) ? 'api' : null);
+    if (!_stillHeld(held)) return;
+    final skipLimit = StallWatchSettings.current.keeperOfflineSkips;
+    if (reached == null && held.offlineSkips < skipLimit) {
+      held.offlineSkips++;
+      return;
+    }
+    if (await _checkHeld()) {
+      if (_stillHeld(held)) _revive(held);
+      return;
+    }
+    if (!_stillHeld(held)) return;
+    held.told = true;
+    var posted = false;
+    try {
+      posted = await _tellStalled();
+    } catch (e) {
+      debugPrint('VpnService: the dead tunnel notification failed ($e)');
+    }
+    if (!posted) {
+      held.told = false;
+      return;
+    }
+    await _markForKeeper(held);
+  }
+
+  /// The writes of the keeper's mark ([_markForKeeper], [_unmarkForKeeper]),
+  /// one after the other, so a removal never comes before the write it
+  /// undoes.
+  Future<void> _keeperMarks = Future<void>.value();
+
+  /// Writes the keeper's mark (Keeper.markStalled) for [held], a tunnel
+  /// found dead while the app was away, once the user was told of it
+  /// ([_tellHeld]). The keeper's own engine runs instead of the app's when
+  /// Android ends the app's process, or the activity goes, before the user
+  /// opens the app (KeeperJobService.way). Until 2026-12-23 nothing told it
+  /// of the finding: it sent a beat for an attempt whose drop was on
+  /// record, checked the tunnel again, filed a second drop and posted the
+  /// notice again. With the mark it does none of these until the tunnel
+  /// carries again, as for a tunnel it found dead itself. The mark names
+  /// the tunnel, as the keeper's own does, so one started again from the
+  /// quick settings tile is checked on its own. Not written before the
+  /// user is told, so the keeper still tells a user the app did not.
+  Future<void> _markForKeeper(_HeldMove held) => _keepMark(() async {
+    if (!_heldAway(held) || !held.told) return;
+    final prefs = await SharedPreferences.getInstance();
+    await Keeper.markStalled(
+      prefs,
+      held.attempt,
+      _stallStats?['tunnel']?.toString(),
+    );
+  });
+
+  /// Removes the keeper's mark of a tunnel the app told of
+  /// ([_markForKeeper]), once it is a session again ([_revive]) or the app
+  /// is in front and takes it from there ([_handOnHeldMove]).
+  Future<void> _unmarkForKeeper() => _keepMark(() async {
+    final prefs = await SharedPreferences.getInstance();
+    await Keeper.unmarkStalled(prefs);
+  });
+
+  Future<void> _keepMark(Future<void> Function() write) {
+    final next = _keeperMarks.then((_) => write()).catchError((Object e) {
+      debugPrint('VpnService: the keeper\'s mark was not written ($e)');
+    });
+    _keeperMarks = next;
+    return next;
+  }
+
+  /// The counters' `network` when the phone has no network at all.
+  static const _noNetwork = 'none';
+
+  /// [_phoneReach]'s answer. One that throws counts as not known, which
+  /// the keeper reports as online ('error').
+  Future<String?> _reach() async {
+    try {
+      return await _phoneReach();
+    } catch (e) {
+      debugPrint('VpnService: could not tell whether the phone is online ($e)');
+      return 'error';
+    }
+  }
+
+  /// Whether [held] is the dead tunnel's move that still waits for the app,
+  /// and the user has not been told of it.
+  bool _stillHeld(_HeldMove held) => _heldAway(held) && !held.told;
+
+  /// Whether [held] is the dead tunnel's move that still waits for the app,
+  /// told of or not.
+  bool _heldAway(_HeldMove held) =>
+      identical(_heldMove, held) && _stillDead(held) && !_appInFront();
+
+  /// Whether the tunnel [held] found dead is up and still taken as dead.
+  bool _stillDead(_HeldMove held) =>
+      held.dead &&
+      identical(_stall, held.finding) &&
+      held.attempt == _currentAttemptId &&
+      stalled;
+
+  void _callOnStall() {
     try {
       onStall?.call();
     } catch (e) {
       debugPrint('VpnService: stall listener failed: $e');
     }
+  }
+
+  void _callOnThrottle(StallFinding finding) {
+    try {
+      onThrottle?.call(finding);
+    } catch (e) {
+      debugPrint('VpnService: throttle listener failed: $e');
+    }
+  }
+
+  void _recordFinding(Future<void> report) {
+    _findingsOnTheirWay.add(report);
+    unawaited(report.whenComplete(() => _findingsOnTheirWay.remove(report)));
+  }
+
+  /// Whether the move to another door that a finding calls for waits for
+  /// the app to come to the front ([_heldMove], [checkStall]): while a
+  /// keeper job waits on [beatNow] and the app is away.
+  ///
+  /// The job ends when [beatNow] answers, and Android freezes the app's
+  /// process again, so a search started now would stop halfway. A redial
+  /// frozen in its check could call a tunnel that works failed once the
+  /// process thaws, and the dead tunnel could be taken down while the
+  /// search's retries are frozen, which leaves the phone with no tunnel and
+  /// no one trying. The keeper's own engine never moves either: it leaves
+  /// the tunnel up and tells the user in a notification (Keeper), and so
+  /// does the app's ([_tellHeld]). The finding is recorded and sent before
+  /// the job is answered.
+  bool get _holdsMove => _keeperJobs > 0 && !_appInFront();
+
+  /// Whether the app is in front, as Flutter last heard from the platform.
+  static bool _resumed() =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  /// Hand the move a finding called for while the app was away
+  /// ([_holdsMove]) to StallRecovery, now that the app is in front. True
+  /// when it was a dead tunnel's. Nothing for a tunnel that went down or
+  /// was replaced since.
+  ///
+  /// A dead tunnel's search runs only when the tunnel still carries
+  /// nothing ([_carriesAgain]). Until 2026-12-23 it ran at once: a tunnel
+  /// that carried again by the time the user opened the app was dialled
+  /// again, and taken down when the search's first try opened nothing.
+  /// The keeper found 96 of 170 dead tunnels carrying again on the same
+  /// connection, a median of 14 minutes later (Keeper).
+  Future<bool> _handOnHeldMove() async {
+    final held = _heldMove;
+    _heldMove = null;
+    if (held == null || held.attempt != _currentAttemptId) return false;
+    if (held.dead) {
+      if (!stalled) return false;
+      // The app takes it from here, whatever the look finds.
+      if (held.told) await _unmarkForKeeper();
+      final carries = await _carriesAgain();
+      if (!_stillDead(held)) return true;
+      if (carries) {
+        // As checkStall reads the keeper's mark for a live tunnel.
+        _keeperFindingSeen = null;
+        _revive(held);
+      } else {
+        _callOnStall();
+      }
+      return true;
+    }
+    if (isConnected && !_isVerifying && _stall == null) {
+      _callOnThrottle(held.finding);
+    }
+    return false;
   }
 
   /// The stall watch found the tunnel carrying far less than its own normal,
@@ -1901,13 +2275,13 @@ class VpnService extends ChangeNotifier {
   /// iOS builds before the stall watch never did.
   void _throttled(StallFinding finding) {
     if (!isConnected || _isVerifying || _stall != null) return;
-    unawaited(_reportThrottle(finding));
+    _recordFinding(_reportThrottle(finding));
     if (_asksChecksAround && !DoorSweep.iosChecksAroundTunnel) return;
-    try {
-      onThrottle?.call(finding);
-    } catch (e) {
-      debugPrint('VpnService: throttle listener failed: $e');
+    if (_holdsMove) {
+      _heldMove = _HeldMove(finding, dead: false, attempt: _currentAttemptId);
+      return;
     }
+    _callOnThrottle(finding);
   }
 
   Future<void> _reportThrottle(StallFinding finding) async {
@@ -2041,7 +2415,7 @@ class VpnService extends ChangeNotifier {
     if (isConnected && _stall == null) {
       _heartbeat ??= Timer.periodic(
         heartbeatInterval,
-        (_) => unawaited(_sendHeartbeat()),
+        (_) => unawaited(_periodicBeat()),
       );
     } else {
       _heartbeat?.cancel();
@@ -2156,14 +2530,17 @@ class VpnService extends ChangeNotifier {
   /// bare carrier and call it the tunnel's speed.
   Future<({int? kbps, bool tells})> _measureThroughput(int bytes) async {
     try {
-      final raw = await _methodChannel
-          .invokeMethod<Map<Object?, Object?>>('throughputSample', {
-            'bytes': bytes,
-            'capMs': throughputCap.inMilliseconds,
-          })
-          // The connection and the answer before the bytes have their
-          // own limits (MainActivity.throughputSample).
-          .timeout(throughputCap * 2 + const Duration(seconds: 5));
+      // The app's own download through the tunnel ([_ownTraffic]).
+      final raw = await _ownTraffic(
+        () => _methodChannel
+            .invokeMethod<Map<Object?, Object?>>('throughputSample', {
+              'bytes': bytes,
+              'capMs': throughputCap.inMilliseconds,
+            })
+            // The connection and the answer before the bytes have their
+            // own limits (MainActivity.throughputSample).
+            .timeout(throughputCap * 2 + const Duration(seconds: 5)),
+      );
       if (raw == null) return (kbps: null, tells: true);
       final status = (raw['status'] as num?)?.toInt();
       final tells = status == null || status == 200;
@@ -2217,19 +2594,21 @@ class VpnService extends ChangeNotifier {
   @visibleForTesting
   Future<void> sendHeartbeat() => _sendHeartbeat();
 
-  Future<void> _sendHeartbeat() async {
-    if (!isConnected) return;
+  /// Whether a beat was recorded.
+  Future<bool> _sendHeartbeat({bool wokenByJob = false}) async {
+    if (!isConnected) return false;
     // As the heartbeat, so the session readings close their interval on
     // this read and hand over its block.
     final stats = await _tunnelStats(beat: true);
-    if (stats == null) return;
+    if (stats == null) return false;
     _logMemory(stats);
     final read = (stats['bytes_up'] as num?)?.toInt();
     final readDown = (stats['bytes_down'] as num?)?.toInt();
-    if (read == null || readDown == null) return;
+    if (read == null || readDown == null) return false;
     _carry(stats);
     final (up, down) = _takeCarried();
     _followDoor(stats);
+    _lastBeatAt = _now();
     await _events.record(
       VpnEventType.heartbeat,
       door: _currentDoor,
@@ -2242,8 +2621,292 @@ class VpnService extends ChangeNotifier {
       // The carrier travels with every beat, because the backend cannot read
       // it from the address a batch arrives on while the tunnel is up, and a
       // stall that names no carrier says nothing about who is throttling.
-      diag: _beatFacts(stats),
+      diag: {..._beatFacts(stats), if (wokenByJob) 'woken_by_job': true},
     );
+    return true;
+  }
+
+  /// What [beatNow] answers: a beat went out.
+  static const beatSent = 'sent';
+
+  /// What [beatNow] answers: the app's own beat went out less than
+  /// [beatGap] ago, or is on its way, so this one sent nothing.
+  static const beatRecent = 'recent';
+
+  /// What [beatNow] answers: no tunnel is up, or the one up was found dead
+  /// and gets no more beats.
+  static const beatNoTunnel = 'no_tunnel';
+
+  /// What [beatNow] answers: the tunnel gave no reading, so no beat went.
+  static const beatNoReading = 'no_reading';
+
+  /// What [beatNow] answers: the stall watch found the tunnel dead while
+  /// the app was away, during this job or an earlier one. The drop is
+  /// recorded and sent, the tunnel stays up, and the move to another door
+  /// waits for the app ([_holdsMove]). The user is told in the keeper's
+  /// notification ([_tellHeld]), as the keeper's own engine tells them.
+  static const beatStalled = AppKeeperBeat.stalled;
+
+  /// How many of the keeper's asks for a beat ([beatNow]) run now.
+  int _keeperJobs = 0;
+
+  /// The app's periodic beat: the timer's, or the one the keeper's job asks
+  /// for ([beatNow]). [beatRecent] and nothing sent when the last one went
+  /// out less than [beatGap] ago, or one is on its way. So a timer that
+  /// Android held while it froze the app, and the job that thawed it, never
+  /// both send a beat for one period. Each read of the counters takes their
+  /// bytes, and a read that sends no beat carries them to the next one
+  /// ([_carry]), so no byte is counted twice and none is lost.
+  ///
+  /// A clock set back makes the last beat look later than now. That counts
+  /// as long ago, so the beats go on.
+  Future<String> _periodicBeat({bool wokenByJob = false}) async {
+    final last = _lastBeatAt;
+    final since = last == null ? null : _now().difference(last);
+    if (_beatOnItsWay != null ||
+        (since != null && !since.isNegative && since < beatGap)) {
+      return beatRecent;
+    }
+    final beat = _sendHeartbeat(wokenByJob: wokenByJob);
+    _beatOnItsWay = beat;
+    try {
+      return await beat ? beatSent : beatNoReading;
+    } finally {
+      _beatOnItsWay = null;
+    }
+  }
+
+  /// One periodic beat and one look of the stall watch now, as their timers
+  /// would run them. On Android the keeper's job asks for it
+  /// (AppKeeperBeat), when the app's engine has an activity and still has
+  /// not read the tunnel's counters for 7 minutes: Android held the app's
+  /// timers, most likely by freezing its process, and the job thawed it.
+  ///
+  /// The beat is the app's normal one, with `woken_by_job` in diag. Nothing
+  /// is sent when the app's own beat went out less than [beatGap] ago
+  /// ([_periodicBeat]). That is the usual case: the held timer fires as
+  /// soon as the job thaws the process, before this ask arrives. The stall
+  /// watch reads first, so what it reads goes on this beat. Then the
+  /// reporter sends what it holds, the timer's beat included, while the
+  /// job keeps the process awake.
+  ///
+  /// The look ends with the check it calls for, or with the one the
+  /// timer's held tick started (StallWatch.look). What a check finds is
+  /// recorded before the send: the drop of a dead tunnel, after its
+  /// diagnosis, or the throttle finding's beat. Its move to another door
+  /// waits for the app to come to the front ([_holdsMove]), because the
+  /// process freezes again once the job ends.
+  ///
+  /// A tunnel found dead gets no beat, as the timer sends none
+  /// ([_syncHeartbeat]). Then the job waits for what an earlier job that
+  /// ran out of time left on its way, the drop and the notification
+  /// ([_tellHeld]), sends what the reporter holds, and asks again whether
+  /// to tell the user, when they were not told: the phone had no network
+  /// or looked offline, or the notification could not be posted
+  /// ([_askWhileStalled]).
+  ///
+  /// Answers [beatSent], [beatRecent], [beatNoTunnel], [beatNoReading] or
+  /// [beatStalled].
+  Future<String> beatNow() async {
+    if (!isConnected) return beatNoTunnel;
+    final askedAt = DateTime.now();
+    _askedAt = askedAt;
+    _keeperJobs++;
+    try {
+      if (_stall != null) return await _askWhileStalled(askedAt);
+      final look = _stallWatch.look();
+      final answer = await _periodicBeat(wokenByJob: true);
+      // The timer's beat, when it was on its way: queued before the send.
+      final onItsWay = _beatOnItsWay;
+      if (onItsWay != null) await onItsWay;
+      await look;
+      await _findingsRecorded();
+      await _ownTraffic(_events.flush);
+      final held = _heldMove;
+      if (held != null && held.dead && stalled) {
+        await _readPastOwnTraffic();
+        return beatStalled;
+      }
+      return answer;
+    } finally {
+      _keeperJobs--;
+    }
+  }
+
+  /// At the end of a job that leaves a tunnel found dead held for the app:
+  /// one read of the counters when the app's own checks or sends went
+  /// through the tunnel since the last one ([_ownTraffic]). Its bytes go
+  /// on the next beat. The process freezes once the job ends, so the next
+  /// job, or the app at open, then reads only what the user's apps got
+  /// back meanwhile.
+  Future<void> _readPastOwnTraffic() async {
+    if (_ownBytesUnread) await _stallCounts();
+  }
+
+  /// [beatNow] for a tunnel found dead: no beat and no look.
+  ///
+  /// What the reporter holds, such as a drop whose send failed while the
+  /// phone was offline, is sent while [_tellHeld] asks whether the phone is
+  /// online, as the keeper's own engine sends its beat before it asks
+  /// (Keeper.run). Our API's answer to it then shows the phone is online.
+  /// A tunnel found dead gets no beat, so without it nothing of the job
+  /// reached our API before the ask. Not awaited before the ask, because on
+  /// a phone that is cut off the relays alone can take 40 s.
+  ///
+  /// The counters are read first ([_readStalled]), before the send starts,
+  /// because the send goes through the tunnel when the phone's own network
+  /// refuses it. When data came back since the last reading, none of it
+  /// from the app's checks or sends ([_carries]), one check of the watch
+  /// must pass too ([_checkHeld]), the check that found the tunnel dead.
+  /// Then the tunnel carries again and is a session again ([_revive]), and
+  /// the job sends its beat. The keeper's own engine takes the counters
+  /// alone (Keeper.run). The app's engine needs the check, because not all
+  /// of its calls through the tunnel are marked as its own: a call to our
+  /// API that the phone's own network refuses goes through the core's
+  /// SOCKS port (ApiClient.tunnelSocks), for example DoorRefresh's, whose
+  /// timer Android held while the app was frozen and which fires as a job
+  /// thaws it. Until 2026-12-23 the bytes such a call got back made a job
+  /// take a dead tunnel as live and take the notice away, and the next job
+  /// found it dead again, with a second drop and a second notice.
+  ///
+  /// Otherwise the reading gives the network the phone is on: with none at
+  /// all, [_tellHeld] asks nothing and counts no skip, as the keeper does.
+  /// The tunnel's process counts this read as the app being there
+  /// (Keeper.noteAppAsked), so the next job comes about 10 minutes later
+  /// rather than 5, as for a live tunnel. A job that leaves the tunnel held
+  /// reads once more at its end ([_readPastOwnTraffic]), so each such job
+  /// reads the counters twice.
+  Future<String> _askWhileStalled(DateTime askedAt) async {
+    await _findingsRecorded();
+    final held = _heldMove;
+    final reading = held != null && _heldAway(held)
+        ? await _readStalled()
+        : null;
+    final sending = _ownTraffic(_events.flush).catchError((Object e) {
+      debugPrint('VpnService: the send during the job failed ($e)');
+    });
+    if (held != null && _heldAway(held)) {
+      if (_carries(reading) && await _checkHeld()) {
+        if (_heldAway(held)) _revive(held);
+      } else if (_stillHeld(held)) {
+        final tell = _tellHeld(held, since: askedAt, network: reading?.network);
+        _recordFinding(tell);
+        await tell;
+      }
+    }
+    await sending;
+    if (held != null && identical(_heldMove, held) && _stillDead(held)) {
+      await _readPastOwnTraffic();
+      return beatStalled;
+    }
+    if (!isConnected || _stall != null) return beatNoTunnel;
+    // A session again ([_revive]), found by this job or by the last check
+    // of one that ran out of time: the beat this job asked for, with what
+    // the reads took.
+    final answer = await _periodicBeat(wokenByJob: true);
+    await _events.flush();
+    return answer;
+  }
+
+  /// One reading of the counters, for the watch ([_stallCounts]) and for a
+  /// tunnel found dead ([_askWhileStalled], [_carriesAgain]): what the
+  /// tunnel carried since the last reading, the network the phone is on
+  /// (`network` in the counters, `none` with no network at all), and
+  /// whether the app's own traffic may be in it ([_ownTraffic]). Its bytes
+  /// go on the next beat. Null when there is no reading.
+  Future<_Reading?> _readStalled() async {
+    final read = await _countersRead();
+    if (read == null) return null;
+    final stats = read.stats;
+    _carry(stats);
+    _followDoor(stats);
+    _stallStats = stats;
+    final up = (stats['bytes_up'] as num?)?.toInt();
+    final down = (stats['bytes_down'] as num?)?.toInt();
+    if (up == null || down == null) return null;
+    return (
+      counts: (up: up, down: down),
+      network: stats['network']?.toString(),
+      own: read.own,
+    );
+  }
+
+  /// Whether [reading] says data came back, by the watch's own rule
+  /// (StallWatchSettings.minDown). Not when the app's checks or sends went
+  /// through the tunnel since the last reading ([_ownTraffic]): their bytes
+  /// cannot be told from the user's, and a check that fails brings some
+  /// back. A check then decides, or a later reading.
+  ///
+  /// The data can still be the app's: its other calls to our API through
+  /// the core's SOCKS port (ApiClient.tunnelSocks), and the fallback file's
+  /// reads through it (Bootstrap), are not marked as its own. So a keeper
+  /// job takes a tunnel found dead as live only when a check passes too
+  /// ([_askWhileStalled]).
+  static bool _carries(_Reading? reading) =>
+      reading != null &&
+      !reading.own &&
+      reading.counts.down >= StallWatchSettings.current.minDown;
+
+  /// Whether a tunnel found dead while the app was away carries again, now
+  /// that the app is in front ([checkStall]): data came back since the
+  /// last reading, none of it from the app's checks or sends ([_carries]),
+  /// or one check of the watch passes ([_checkHeld]), the check that found
+  /// it dead. The app is in front, so a download check is worth its bytes.
+  ///
+  /// Here data alone is enough, unlike at a keeper job, although some of
+  /// it can come from the app's other calls ([_carries]). The search that
+  /// runs for a dead tunnel dials again, and that must not happen to a
+  /// tunnel that still carries, even slowly. A dead tunnel taken as live
+  /// here is found dead again by the watch within a few minutes, and the
+  /// search runs then.
+  Future<bool> _carriesAgain() async {
+    if (_carries(await _readStalled())) return true;
+    return _checkHeld();
+  }
+
+  /// One check of the watch through the tunnel ([_stallProbe]). One that
+  /// throws failed.
+  Future<bool> _checkHeld() async {
+    try {
+      return await _stallProbe();
+    } catch (e) {
+      debugPrint('VpnService: the check through the tunnel failed ($e)');
+      return false;
+    }
+  }
+
+  /// A tunnel found dead while the app was away carries again: a session
+  /// again, as the keeper takes it (Keeper.run). Its held move is dropped,
+  /// the watch and the beats start again ([_syncStallWatch],
+  /// [_syncHeartbeat]), and the notification the user got for it is taken
+  /// away, as the keeper takes its own away, with the keeper's mark
+  /// ([_markForKeeper]). The drop stays on record, as the keeper's does.
+  void _revive(_HeldMove held) {
+    if (identical(_heldMove, held)) _heldMove = null;
+    _stall = null;
+    _doorForgotten = null;
+    if (held.told) {
+      unawaited(_untell());
+      _recordFinding(_unmarkForKeeper());
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _untell() async {
+    try {
+      await _clearStalled();
+    } catch (e) {
+      debugPrint('VpnService: the dead tunnel notification stays ($e)');
+    }
+  }
+
+  /// Waits for the findings being recorded now ([_findingsOnTheirWay]).
+  Future<void> _findingsRecorded() async {
+    try {
+      await Future.wait([..._findingsOnTheirWay]);
+    } catch (e) {
+      debugPrint('VpnService: a finding was not recorded ($e)');
+    }
   }
 
   /// The link as the platform wants it: the API sends ampersands
@@ -2674,8 +3337,25 @@ class VpnService extends ChangeNotifier {
   /// nobody waiting. Each read resets the core's counters, so those bytes
   /// were lost from the heartbeats. The stall watch reads every minute, which
   /// made two at once likely enough to matter.
-  Future<Map<String, dynamic>?> _tunnelStats({bool beat = false}) {
-    final read = _statsQueue.then((_) => _readTunnelStats(beat: beat));
+  Future<Map<String, dynamic>?> _tunnelStats({bool beat = false}) =>
+      _countersRead(beat: beat).then((read) => read?.stats);
+
+  /// [_tunnelStats], and whether the read may hold bytes of the app's own
+  /// traffic through the tunnel ([_ownTraffic]): some ran, or began, since
+  /// a read last took all of it, or some ran while this one was asked. A
+  /// read takes all of what ended before it was asked.
+  Future<({Map<String, dynamic> stats, bool own})?> _countersRead({
+    bool beat = false,
+  }) {
+    final read = _statsQueue.then((_) async {
+      final started = _ownStarted;
+      final settled = _ownRunning == 0;
+      final stats = await _readTunnelStats(beat: beat);
+      if (stats == null) return null;
+      final own = !settled || _ownStarted != _ownCounted;
+      if (settled) _ownCounted = started;
+      return (stats: stats, own: own);
+    });
     _statsQueue = read.then((_) {});
     return read;
   }
@@ -3436,6 +4116,7 @@ class VpnService extends ChangeNotifier {
     // replaced, and does not take down the new one while it comes up.
     final replacingStalled = _stall != null;
     _stall = null;
+    _heldMove = null;
     // Before the teardown below, not after it: the user's wait starts at
     // the tap, and taking down a live tunnel first is part of it.
     _attemptClock = Stopwatch()..start();
@@ -4191,4 +4872,32 @@ class _DoorMove {
   final String? reason;
 
   final DateTime at;
+}
+
+/// One reading of the counters (VpnService._readStalled): what the tunnel
+/// carried since the last one, the network the phone is on, and whether the
+/// app's own traffic may be in it (VpnService._ownTraffic).
+typedef _Reading = ({TunnelCounts counts, String? network, bool own});
+
+/// A finding whose move to another door waits for the app to come to the
+/// front (VpnService._holdsMove, VpnService.checkStall).
+class _HeldMove {
+  _HeldMove(this.finding, {required this.dead, required this.attempt});
+
+  final StallFinding finding;
+
+  /// True for a finding that called the tunnel dead (VpnService.onStall),
+  /// false for a throttle finding (VpnService.onThrottle).
+  final bool dead;
+
+  /// The attempt the finding was made on.
+  final String? attempt;
+
+  /// For a dead tunnel: whether the user was told in the keeper's
+  /// notification (VpnService._tellHeld), or is being told now.
+  bool told = false;
+
+  /// For a dead tunnel: the asks in a row that told nothing because the
+  /// phone showed no sign it was online (Keeper.offlineSkipsKey).
+  int offlineSkips = 0;
 }

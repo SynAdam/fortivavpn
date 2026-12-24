@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/services/app_keeper_beat.dart';
 import 'package:fortiva_vpn/services/app_notice_check.dart';
 import 'package:fortiva_vpn/services/network_types.dart';
 import 'package:fortiva_vpn/services/tunnel_channels.dart';
@@ -33,6 +34,7 @@ void main() {
     expect(namesIn('$android/AppEngine.kt'), {
       TunnelChannels.statusName,
       AppNoticeCheck.channelName,
+      AppKeeperBeat.channelName,
     });
   });
 
@@ -74,6 +76,32 @@ void main() {
     );
   });
 
+  test('Android asks the app\'s engine for the keeper\'s beat', () {
+    // The keeper's job asks on it (AppEngine.beatNow), and the app's Dart
+    // answers. The keeper's own engine keeps its own channel.
+    final beat = namesIn('lib/services/app_keeper_beat.dart');
+    expect(beat, {AppKeeperBeat.channelName});
+    expect(namesIn('$android/AppEngine.kt'), containsAll(beat));
+    expect(namesIn('lib/services/keeper.dart'), isNot(containsAll(beat)));
+    // The app's Dart asks on it for the keeper's dead tunnel notification,
+    // and the app's engine posts it, and takes it away.
+    final engine = File('$android/AppEngine.kt').readAsStringSync();
+    expect(engine, contains('"showStalled" ->'));
+    expect(engine, contains('"clearStalled" ->'));
+  });
+
+  test('Android names the tunnel in the app\'s counters as in the '
+      'keeper\'s', () {
+    // The keeper's mark names the tunnel (Keeper.stalledTunnelKey), and the
+    // app writes it from its own reads (VpnService._markForKeeper).
+    const named = '"tunnel" to TunnelProbe.vpnId(';
+    expect(File('$android/AppEngine.kt').readAsStringSync(), contains(named));
+    expect(
+      File('$android/service/KeeperJobService.kt').readAsStringSync(),
+      contains(named),
+    );
+  });
+
   test('macOS registers the daemon channel', () {
     final daemon = namesIn('lib/services/mac_daemon.dart');
     expect(daemon, hasLength(1));
@@ -91,6 +119,7 @@ void main() {
       ...namesIn('lib/services/keeper.dart'),
       ...namesIn('lib/services/notice_channel.dart'),
       ...namesIn('lib/services/app_notice_check.dart'),
+      ...namesIn('lib/services/app_keeper_beat.dart'),
       ...namesIn('lib/services/mac_daemon.dart'),
     };
     final mocked = RegExp(

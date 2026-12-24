@@ -216,6 +216,14 @@ class StallWatch {
   /// Failed checks in the check that runs now.
   int _failedNow = 0;
 
+  /// The reading, and the check it calls for, that runs now, from the
+  /// timer, [resumed] or [look], if one does. [look] waits for it.
+  Future<void>? _busy;
+
+  /// When the watch last got a reading of this tunnel's counters, on
+  /// [_now]. Null before the first.
+  DateTime? _lastRead;
+
   /// Whether a tunnel is up and being watched.
   bool get active => _timer != null;
 
@@ -236,6 +244,7 @@ class StallWatch {
     _failedNow = 0;
     _lastData = _now();
     _lastResumeLook = null;
+    _lastRead = null;
     _downs.clear();
     _throttleRest = null;
     _timer = Timer.periodic(interval, (_) => unawaited(_tick()));
@@ -247,6 +256,7 @@ class StallWatch {
     _timer = null;
     _session++;
     _checking = false;
+    _busy = null;
   }
 
   void dispose() => stop();
@@ -258,21 +268,68 @@ class StallWatch {
     final now = _now();
     if (last != null && now.difference(last) < resumeGap) return;
     _lastResumeLook = now;
-    final session = _session;
-    final counts = await _read();
-    if (session != _session) return;
-    // Data came back since the last reading: the tunnel lives.
-    if (counts != null && counts.down >= _settings.minDown) {
-      _lastData = _now();
-      return;
-    }
-    await _check(triggerResume, counts, session);
+    await _asBusy(() async {
+      final session = _session;
+      final counts = await _read();
+      if (session != _session) return;
+      // Data came back since the last reading: the tunnel lives.
+      if (counts != null && counts.down >= _settings.minDown) {
+        _lastData = _now();
+        return;
+      }
+      await _check(triggerResume, counts, session);
+    });
   }
 
   @visibleForTesting
   Future<void> tick() => _tick();
 
-  Future<void> _tick() async {
+  /// One reading, and the checks it calls for, now: what the timer's next
+  /// tick would run. For an app whose timers Android held while it froze
+  /// the app's process (VpnService.beatNow). Nothing while no tunnel is
+  /// watched. The reading is asked for before this returns its future.
+  ///
+  /// When a reading or a check runs already, this waits for it to end and
+  /// reads nothing more. The process Android thaws runs the timer's held
+  /// tick first, and its check, three tries ten seconds apart, is the one
+  /// whose finding the caller waits for.
+  ///
+  /// Nothing either when the watch got a reading less than half its
+  /// [interval] ago, as when the timer's held tick has just read: a
+  /// reading now would cover only the time since, too short to tell a
+  /// dead tunnel from an idle one, and it would count in the throttle
+  /// trigger's normal as one of the timer's. A clock set back makes the
+  /// last reading look later than now, which counts as long ago.
+  Future<void> look() async {
+    if (!active) return;
+    final busy = _busy;
+    if (busy != null) return busy;
+    final last = _lastRead;
+    if (last != null) {
+      final since = _now().difference(last);
+      if (!since.isNegative && since < interval ~/ 2) return;
+    }
+    await _tick();
+  }
+
+  Future<void> _tick() => _asBusy(_tickNow);
+
+  /// Runs [work] as what the watch is busy with ([_busy]). Work started
+  /// while it is busy runs as part of what runs already.
+  Future<void> _asBusy(Future<void> Function() work) async {
+    if (_busy != null) return work();
+    final done = Completer<void>();
+    final busy = done.future;
+    _busy = busy;
+    try {
+      await work();
+    } finally {
+      if (identical(_busy, busy)) _busy = null;
+      done.complete();
+    }
+  }
+
+  Future<void> _tickNow() async {
     if (_checking || _fired) return;
     final session = _session;
     final counts = await _read();
@@ -336,7 +393,9 @@ class StallWatch {
 
   Future<TunnelCounts?> _read() async {
     try {
-      return await read();
+      final counts = await read();
+      if (counts != null) _lastRead = _now();
+      return counts;
     } catch (e) {
       debugPrint('StallWatch: could not read the counters ($e)');
       return null;

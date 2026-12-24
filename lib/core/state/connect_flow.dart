@@ -4798,13 +4798,24 @@ class ConnectFlow extends ChangeNotifier {
   /// [forgetStalledDoor] for the door with [pathKey] (Server.pathKey): all
   /// an app reopened over a running tunnel knows of the door it is on
   /// (VpnService.activeDoorKey).
-  Future<void> forgetStalledDoorKey(String pathKey) async {
-    if (pathKey == Server.psiphon.pathKey) return;
+  ///
+  /// Nothing on [unlessOn], the network the same dead tunnel's door was
+  /// forgotten on already (VpnService.stalledDoorForgottenOn), so one dead
+  /// tunnel counts one failure there. Answers the network the door was
+  /// forgotten on, or null when it was not.
+  Future<String?> forgetStalledDoorKey(
+    String pathKey, {
+    String? unlessOn,
+  }) async {
+    if (pathKey == Server.psiphon.pathKey) return null;
     try {
       final network = await _networkKey();
+      if (network == unlessOn) return null;
       await _memory.markFailed(network, pathKey);
+      return network;
     } catch (e) {
       debugPrint('ConnectFlow: could not forget the dead door: $e');
+      return null;
     }
   }
 

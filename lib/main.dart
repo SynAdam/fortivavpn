@@ -35,6 +35,7 @@ import 'api/api_client.dart';
 import 'api/api_routes.dart';
 import 'api/bootstrap.dart';
 import 'api/size_cut.dart';
+import 'services/app_keeper_beat.dart';
 import 'services/app_notice_check.dart';
 import 'services/community_checks.dart';
 import 'services/delivery_log.dart';
@@ -65,6 +66,11 @@ void main() async {
   // phone's log.
   LogPrivacy.maskAppLines();
   WidgetsFlutterBinding.ensureInitialized();
+  // On Android, the keeper's job asks this engine for a heartbeat while an
+  // activity shows it (AppKeeperBeat). Before the first await, so the job
+  // never finds no one listening and builds a second engine: until the
+  // app's tunnel service exists, it is told the app is starting.
+  AppKeeperBeat.instance.listen();
 
   await FormFactor.read();
   if (FormFactor.isTv) {
@@ -614,6 +620,8 @@ class _AppBootstrapState extends State<_AppBootstrap> {
       // Bridge VPN status → SessionTracker
       _vpnService = context.read<VpnService>();
       _vpnService!.addListener(_onVpnStatusChange);
+      // The heartbeat the keeper's job asks for (AppKeeperBeat).
+      AppKeeperBeat.instance.beat = _vpnService!.beatNow;
       // The tunnel's own throughput reading steps aside for a speed test
       // the user started: two downloads at once measure each other, and
       // theirs is the one on screen.
@@ -797,6 +805,7 @@ class _AppBootstrapState extends State<_AppBootstrap> {
   @override
   void dispose() {
     AppNoticeCheck.instance.afterCheck = null;
+    AppKeeperBeat.instance.beat = null;
     _lifecycle.dispose();
     _reportSchedule?.dispose();
     _doorRefresh?.dispose();

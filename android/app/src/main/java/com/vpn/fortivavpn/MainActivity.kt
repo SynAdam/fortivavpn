@@ -152,8 +152,9 @@ class MainActivity : FlutterActivity() {
 
         /**
          * Whether an activity shows the app's Flutter engine (AppEngine). The
-         * keeper (KeeperJobService) runs in this process and stays out of
-         * the way while one does: the app sends its own heartbeats then.
+         * app sends its own heartbeats then. When Android holds its timers
+         * anyway, the keeper (KeeperJobService) asks the app's engine for a
+         * beat rather than starting one of its own (KeeperJobService.way).
          * The engine outlives the activity, but without one it leaves the
          * heartbeat and the dead tunnel check to the keeper (AppEngine.shown).
          */

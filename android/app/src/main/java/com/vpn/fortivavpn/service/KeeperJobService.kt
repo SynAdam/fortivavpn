@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.vpn.fortivavpn.AppConfig
+import com.vpn.fortivavpn.AppEngine
 import com.vpn.fortivavpn.MainActivity
 import com.vpn.fortivavpn.handler.LocalSocks
 import com.vpn.fortivavpn.handler.NetworkTypes
@@ -23,20 +24,31 @@ import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 /**
- * One heartbeat and one dead tunnel check while the app's own engine is
- * gone and the tunnel runs on (see Keeper, which starts this from the
- * tunnel's process).
+ * One heartbeat and one dead tunnel check while the app is silent and the
+ * tunnel runs on (see Keeper, which starts this from the tunnel's process
+ * when the app has not read the tunnel's counters for
+ * Keeper.APP_SILENT_MS).
  *
- * The work itself is Dart (keeperMain in lib/services/keeper.dart), so the
- * heartbeat goes out the way the app's do: the same queue, routes, relays
- * and device id. This starts a Flutter engine with no screen, answers its
- * few questions about the tunnel, and stops it when it says it is done or
- * after [BUDGET_MS].
+ * The work itself is Dart, so the heartbeat goes out the way the app's do:
+ * the same queue, routes, relays and device id. Where it runs is [way]:
+ *
+ * - While an activity shows the app's engine (AppEngine.shown), the app's
+ *   own 5 minute heartbeat should have read the counters. It did not, so
+ *   Android has held the app's timers, most likely by freezing its
+ *   process. The job thaws the process, and asks the app's Dart for one
+ *   beat and one look of its dead tunnel check now (AppEngine.beatNow,
+ *   lib/services/app_keeper_beat.dart). The job ends when Dart answers,
+ *   or after [BUDGET_MS]. Until 2026-12-23 the job did nothing in this
+ *   case, and the app sent no beat until the user came back to it
+ *   (issue #582).
+ * - With no engine of the app's, or when the app's engine does not take
+ *   the ask (an error, or not implemented), this starts a Flutter engine
+ *   with no screen, runs keeperMain (lib/services/keeper.dart) in it,
+ *   answers its few questions about the tunnel, and stops it when it says
+ *   it is done or after [BUDGET_MS].
  *
  * Runs in the app's main process, never in the tunnel's, so the engine
- * never takes memory from the tunnel. Does nothing while the app's engine
- * runs: the app sends its own heartbeats then, and a job that thawed a
- * frozen app lets its timers catch up.
+ * never takes memory from the tunnel.
  */
 class KeeperJobService : JobService() {
     private val main = Handler(Looper.getMainLooper())
@@ -46,15 +58,55 @@ class KeeperJobService : JobService() {
     /** The number of the traffic question in flight (TrafficQuestions), 0 when none. */
     private var pendingStats = 0L
 
+    /**
+     * The ask to the app's engine for a beat, and its answer. The app's
+     * engine failing it runs the keeper in an engine of this job's own,
+     * in the same job ([startOwnEngine]).
+     */
+    private val appEngine = AppEngineAsk(
+        askEngine = AppEngine::beatNow,
+        answered = { result ->
+            Log.i(TAG, "the app's engine answered ($result)")
+            finish()
+        },
+        startOwnEngine = { why ->
+            Log.w(TAG, "the app's engine sent no beat ($why)")
+            startOwnEngine()
+        },
+    )
+
     private val overBudget = Runnable {
         Log.w(TAG, "the keeper ran out of time")
         finish()
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (MainActivity.engineAlive || engine != null || this.params != null) return false
+        val way = way(
+            running = engine != null || this.params != null,
+            shown = MainActivity.engineAlive,
+            appEngine = appEngineRunning(),
+            appEngineFailed = false,
+        )
+        if (way == Way.SKIP) return false
         this.params = params
+        appEngine.start()
         main.postDelayed(overBudget, BUDGET_MS)
+        if (way == Way.APP_ENGINE) appEngine.ask() else startOwnEngine()
+        return true
+    }
+
+    /** Whether the app's engine is there and runs the Dart app. Never makes one. */
+    private fun appEngineRunning(): Boolean =
+        AppEngine.existing()?.dartExecutor?.isExecutingDart == true
+
+    /**
+     * Run the keeper in an engine of this job's own. After the app's
+     * engine failed the ask, its Dart hears that the app does not read its
+     * own ([appReadsItsOwn]), because the app just failed to.
+     */
+    private fun startOwnEngine() {
+        if (params == null) return
+        Log.i(TAG, "the keeper runs in an engine of its own")
         try {
             val loader = FlutterInjector.instance().flutterLoader()
             loader.startInitialization(applicationContext)
@@ -67,13 +119,15 @@ class KeeperJobService : JobService() {
             Log.e(TAG, "could not load Flutter", e)
             finish()
         }
-        return true
     }
+
+    /** Whether the app reads the tunnel's counters itself ([appReadsItsOwn]). */
+    private fun appReadsItsOwn(): Boolean = appEngine.appReadsItsOwn(MainActivity.engineAlive)
 
     private fun start(bundlePath: String) {
         if (params == null || engine != null) return
         // The app came back while Flutter was loading: it does the work.
-        if (MainActivity.engineAlive) {
+        if (appReadsItsOwn()) {
             finish()
             return
         }
@@ -97,7 +151,7 @@ class KeeperJobService : JobService() {
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "appRunning" -> result.success(MainActivity.engineAlive)
+            "appRunning" -> result.success(appReadsItsOwn())
             "tunnelStats" -> askStats(result)
             "testConnection" -> Thread {
                 val works = TunnelProbe.tunnelCarries()
@@ -183,6 +237,7 @@ class KeeperJobService : JobService() {
     }
 
     private fun finish() {
+        appEngine.stop()
         stopEngine()
         val done = params ?: return
         params = null
@@ -192,15 +247,30 @@ class KeeperJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
+        // A beat the app's engine took up runs on there to its end.
+        appEngine.stop()
         stopEngine()
         this.params = null
         return false
     }
 
     override fun onDestroy() {
+        appEngine.stop()
         stopEngine()
         params = null
         super.onDestroy()
+    }
+
+    /** Where a job sends its heartbeat. */
+    enum class Way {
+        /** Nowhere: a job runs already, or the app is starting and reads its own. */
+        SKIP,
+
+        /** In the app's engine, which an activity shows (AppEngine.beatNow). */
+        APP_ENGINE,
+
+        /** In an engine of the job's own (keeperMain). */
+        OWN_ENGINE,
     }
 
     companion object {
@@ -220,5 +290,33 @@ class KeeperJobService : JobService() {
         private val BUDGET_MS = TimeUnit.SECONDS.toMillis(100)
 
         private const val KNOCK_MS = 300
+
+        /**
+         * Where a job sends its heartbeat. Nowhere while another job
+         * [running]. In the app's engine while an activity shows it
+         * ([shown]) and it runs the Dart app ([appEngine]), unless it
+         * failed to take this job's ask ([appEngineFailed]). Nowhere while
+         * an activity shows an engine that does not run the Dart app yet:
+         * the app is starting, and reads its own. Otherwise in an engine of
+         * the job's own: when the app has no engine, when its engine lives
+         * without an activity (it cannot read the counters then, see
+         * AppEngine.shown), or when it failed.
+         */
+        fun way(running: Boolean, shown: Boolean, appEngine: Boolean, appEngineFailed: Boolean): Way = when {
+            running -> Way.SKIP
+            shown && appEngineFailed -> Way.OWN_ENGINE
+            shown && appEngine -> Way.APP_ENGINE
+            shown -> Way.SKIP
+            else -> Way.OWN_ENGINE
+        }
+
+        /**
+         * What the keeper's Dart hears when it asks whether the app runs
+         * (appRunning in lib/services/keeper.dart): whether the app reads
+         * the tunnel's counters itself. It does while an activity shows its
+         * engine ([shown]), unless it just failed to take this job's ask for
+         * a beat ([appEngineFailed]).
+         */
+        fun appReadsItsOwn(shown: Boolean, appEngineFailed: Boolean): Boolean = shown && !appEngineFailed
     }
 }

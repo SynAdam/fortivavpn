@@ -62,6 +62,7 @@ class StallRecovery with WidgetsBindingObserver {
        _watchApp = watchApp {
     vpn.onStall = _onStall;
     vpn.onThrottle = _onThrottle;
+    vpn.judgeStalledDoor = judgeDoor;
     if (watchApp) WidgetsBinding.instance.addObserver(this);
   }
 
@@ -135,7 +136,36 @@ class StallRecovery with WidgetsBindingObserver {
     unawaited(_vpn.checkStall());
   }
 
+  /// For a tunnel found dead during a keeper job while the app is away,
+  /// whose search waits for the app (VpnService.judgeStalledDoor): judge
+  /// the dead door now, at the moment of the finding, as [recover] judges
+  /// it before its search. The phone's way abroad is asked now. When it
+  /// reaches abroad, the door is forgotten as the one to try first on the
+  /// network the phone is on now. When it does not, the door is kept.
+  ///
+  /// The network the door was forgotten on, or null when it was kept, the
+  /// tunnel is no longer the dead one, or the search runs already and
+  /// judges it itself.
+  Future<String?> judgeDoor() async {
+    if (_running || !_vpn.stalled) return null;
+    final dead = _vpn.activeDoorKey;
+    final online = await _flow.reachesAbroad();
+    if (_running || !_vpn.stalled) return null;
+    if (!online || dead == null) return null;
+    return _flow.forgetStalledDoorKey(dead);
+  }
+
   /// Look for another door for the dead tunnel.
+  ///
+  /// The dead door is judged on the network the phone is on now, before
+  /// the search, whenever this runs. It runs right after a check through
+  /// the tunnel failed: the watch's, or, for a tunnel found dead while the
+  /// app was away, the one the app makes when it comes to the front
+  /// (VpnService.checkStall). A door forgotten on this network when such a
+  /// tunnel was found dead ([judgeDoor]) is not counted failed a second
+  /// time (VpnService.stalledDoorForgottenOn). Until 2026-12-23 every door
+  /// judged then was left as it was: one kept because the phone was
+  /// offline then was never judged, and the search dialled it first again.
   Future<void> recover() async {
     if (_running || !_vpn.stalled) return;
     // A tap, a pick or a retry is under way, and it looks already.
@@ -151,7 +181,10 @@ class StallRecovery with WidgetsBindingObserver {
       if (!online) {
         _flow.noteOffline();
       } else if (dead != null) {
-        await _flow.forgetStalledDoorKey(dead);
+        await _flow.forgetStalledDoorKey(
+          dead,
+          unlessOn: _vpn.stalledDoorForgottenOn,
+        );
       }
       if (!_vpn.stalled) return;
       await redial();
@@ -168,5 +201,6 @@ class StallRecovery with WidgetsBindingObserver {
     if (_watchApp) WidgetsBinding.instance.removeObserver(this);
     if (_vpn.onStall == _onStall) _vpn.onStall = null;
     if (_vpn.onThrottle == _onThrottle) _vpn.onThrottle = null;
+    if (_vpn.judgeStalledDoor == judgeDoor) _vpn.judgeStalledDoor = null;
   }
 }
