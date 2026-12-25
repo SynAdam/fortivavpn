@@ -774,7 +774,7 @@ void main() {
             'vless://o@ours.example:443?type=tcp&security=reality#Ours',
         flagEmoji: '',
       );
-      const wait = Duration(seconds: 1);
+      const wait = Duration(milliseconds: 1500);
       final source = _Source(official: [ours])..hold = Completer();
       final state = ServerState(
         repository: ServerRepository.withConfigSource(source),
@@ -792,7 +792,7 @@ void main() {
       final vpn = _FakeVpn({ours.connectionUri});
       final flow = _flowFor(
         vpn,
-        probeTime: const Duration(milliseconds: 600),
+        probeTime: const Duration(milliseconds: 900),
         onProbe: (p) {
           if (p.isDedicated) {
             firstDoorAt ??= watch.elapsed;
@@ -817,15 +817,16 @@ void main() {
 
       expect(flow.stage, ConnectStage.done);
       expect(vpn.connects.last.connectionUri, ours.connectionUri);
-      // The two own doors take 1.2 s, so the wait is over before the last
+      // The two own doors take 1.8 s, so the wait is over before the last
       // one fails.
       expect(lastDoorDoneAt, greaterThan(wait));
-      // Had the wait come first, the first door would be checked 1 s after
-      // the tap. Had it come after the doors, our link would be checked 1 s
-      // after the last door failed. Only these two steps are timed, so a
-      // slow door check cannot fail the test.
-      expect(firstDoorAt, lessThan(wait ~/ 2));
-      expect(oursAt! - lastDoorDoneAt!, lessThan(wait ~/ 2));
+      // Had the wait come first, the first door would be checked 1.5 s
+      // after the tap. Had it come after the doors, our link would be
+      // checked 1.5 s after the last door failed. Only these two steps are
+      // timed, so a slow door check cannot fail the test.
+      const limit = Duration(milliseconds: 1400);
+      expect(firstDoorAt, lessThan(limit));
+      expect(oursAt! - lastDoorDoneAt!, lessThan(limit));
       await vpn.disconnect();
     });
 

@@ -316,7 +316,10 @@ void main() {
         publicKey: publicKey,
         sealKey: sealKey,
         now: () => clock,
-        grace: const Duration(milliseconds: 20),
+        // Every host here answers, so a read ends with the last answer and
+        // never waits this long. A short one could end the read while the
+        // newer file is still being opened.
+        grace: const Duration(seconds: 10),
       );
     }
 

@@ -354,14 +354,19 @@ void main() {
         'the finding says cut', () async {
       final doors = [for (var i = 0; i < 6; i++) door('h$i', 'tcp')];
       Future<PathFinding> search({required bool home}) {
+        // Every check takes 15 ms on the finder's clock, so the six use
+        // 90 ms of its 2 second budget however slow the machine is.
+        var clock = DateTime(2026, 12, 23);
         final f = PathFinder(
           probe: (_) async {
             await Future<void>.delayed(const Duration(milliseconds: 15));
+            clock = clock.add(const Duration(milliseconds: 15));
             return -1;
           },
           internet: () async => false,
           home: () async => home,
           budget: const Duration(seconds: 2),
+          now: () => clock,
         );
         return f.find(doors, offlineBudget: const Duration(milliseconds: 20));
       }
@@ -635,14 +640,17 @@ void main() {
 
     test('checks the rows the search left, in place', () async {
       final probed = <String>[];
+      // The check of fsn1 takes 30 ms on this clock.
+      var clock = DateTime(2026, 12, 23);
       final finder = PathFinder(
         probe: (p) async {
           probed.add(p.pathKey);
-          if (p == fsn1) await Future.delayed(const Duration(milliseconds: 30));
+          if (p == fsn1) clock = clock.add(const Duration(milliseconds: 30));
           return p == nbg1 ? 140 : -1;
         },
         internet: () async => true,
         budget: const Duration(milliseconds: 10),
+        now: () => clock,
       );
       // hel1 skipped for the day; the budget ends after fsn1.
       final first = await finder.find(
@@ -1142,14 +1150,19 @@ void main() {
     final waw = door('waw', 'tcp-reality');
     final vie = door('vie', 'tcp-reality');
 
-    PathFinder slow(List<String> probed) => PathFinder(
-      probe: (p) async {
-        probed.add(p.pathKey);
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-        return -1;
-      },
-      internet: () async => true,
-    );
+    /// Every check takes 30 ms on the finder's clock.
+    PathFinder slow(List<String> probed) {
+      var clock = DateTime(2026, 12, 23);
+      return PathFinder(
+        probe: (p) async {
+          probed.add(p.pathKey);
+          clock = clock.add(const Duration(milliseconds: 30));
+          return -1;
+        },
+        internet: () async => true,
+        now: () => clock,
+      );
+    }
 
     test('a search can be given its own, shorter budget', () async {
       final probed = <String>[];
@@ -1213,17 +1226,22 @@ void main() {
       final probed = <String>[];
       var inFlight = 0;
       var most = 0;
+      // The finder's clock moves 20 ms as each check ends, so the eight
+      // use 160 ms of its 1 second budget however slow the machine is.
+      var clock = DateTime(2026, 12, 23);
       final finder = PathFinder(
         probe: (p) async {
           probed.add(p.pathKey);
           inFlight++;
           if (inFlight > most) most = inFlight;
           await Future<void>.delayed(const Duration(milliseconds: 20));
+          clock = clock.add(const Duration(milliseconds: 20));
           inFlight--;
           return -1;
         },
         internet: () async => true,
         budget: const Duration(seconds: 1),
+        now: () => clock,
       );
 
       final finding = await finder.find(more, parallel: 4);
@@ -1457,16 +1475,19 @@ void main() {
     test('no check starts past the budget, and the ones in flight run to '
         'their end', () async {
       // The first two checks end at once. The two that start after them are
-      // still running when the budget runs out, and end 100 ms apart.
+      // still running when the budget runs out, and end 100 ms apart. The
+      // finder's clock moves only when one of these two ends.
+      var clock = DateTime(2026, 12, 23);
       final finder = PathFinder(
         probe: (p) async {
           if (p == more[0] || p == more[1]) return -1;
-          await Future<void>.delayed(
-            Duration(milliseconds: p == more[2] ? 400 : 500),
-          );
+          final takes = Duration(milliseconds: p == more[2] ? 400 : 500);
+          await Future<void>.delayed(takes);
+          clock = clock.add(takes);
           return -1;
         },
         internet: () async => true,
+        now: () => clock,
       );
 
       final finding = await finder.find(
@@ -1487,13 +1508,20 @@ void main() {
       'findInOrder carries on below the rows a shorter search left',
       () async {
         final probed = <String>[];
+        // The finder's clock moves only when a check ends. The door taken
+        // answers late, so the check beside it has started by then.
+        var clock = DateTime(2026, 12, 23);
         final finder = PathFinder(
           probe: (p) async {
             probed.add(p.pathKey);
-            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await Future<void>.delayed(
+              Duration(milliseconds: p == more[4] ? 500 : 20),
+            );
+            clock = clock.add(const Duration(milliseconds: 20));
             return p == more[4] || p == more[5] ? 70 : -1;
           },
           internet: () async => true,
+          now: () => clock,
         );
         final doors = more.take(6).toList();
         final first = await finder.find(
@@ -1532,16 +1560,21 @@ void main() {
       var probes = 0;
       // The first two checks take a moment, so the control fetch has failed
       // before the next two start. Those two run past the offline budget.
-      // The budget is long, so a stalled machine cannot use it up before
-      // they start.
+      // The finder's clock moves only when a check ends: to 40 ms for the
+      // first two, and to 1,340 ms for the next two. The next two take
+      // longer on the real clock too, so both start before either ends.
+      final start = DateTime(2026, 12, 23);
+      var clock = start;
       final finder = PathFinder(
         probe: (p) async {
           probes++;
           final first = p == more[0] || p == more[1];
-          await Future<void>.delayed(Duration(milliseconds: first ? 40 : 1300));
+          await Future<void>.delayed(Duration(milliseconds: first ? 40 : 80));
+          clock = start.add(Duration(milliseconds: first ? 40 : 1340));
           return -1;
         },
         internet: () async => false,
+        now: () => clock,
       );
 
       final finding = await finder.find(

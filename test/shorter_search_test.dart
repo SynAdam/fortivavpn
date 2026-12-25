@@ -290,9 +290,17 @@ void main() {
     test('does not start before its time', () async {
       await PathMemory().remember(network, hel1.pathKey);
       openHere = {hel2.pathKey};
+      // The dial takes a quarter of the time before the search beside it,
+      // so a stalled machine has 1.5 seconds of room.
       final vpn = _Vpn(works: {hel1.pathKey})
-        ..takes = const Duration(milliseconds: 20);
-      final f = flow(vpn);
+        ..takes = const Duration(milliseconds: 500);
+      final f = flow(
+        vpn,
+        fastPath: const FastPathSettings(
+          besideAfter: Duration(seconds: 2),
+          forgetAfter: soon,
+        ),
+      );
 
       await f.connect(paths);
 
@@ -746,7 +754,7 @@ void main() {
       await PathMemory().remember(network, hel1.pathKey);
       final hold = Completer<bool>();
       // Slow checks, so the search beside the dial is still running.
-      probeTakes = const Duration(milliseconds: 400);
+      probeTakes = const Duration(seconds: 3);
       final vpn = _Vpn()..held[hel1.pathKey] = hold;
       final f = flow(vpn);
 
@@ -781,7 +789,7 @@ void main() {
       await PathMemory().remember(network, hel1.pathKey);
       final memory = _SlowForget();
       final hold = Completer<bool>();
-      probeTakes = const Duration(milliseconds: 400);
+      probeTakes = const Duration(seconds: 3);
       final vpn = _Vpn(works: {hel1.pathKey})..held[hel1.pathKey] = hold;
       final f = flow(vpn, memory: memory);
 
@@ -814,7 +822,7 @@ void main() {
       // seconds.
       await PathMemory().remember(network, hel1.pathKey);
       final hold = Completer<bool>();
-      probeTakes = const Duration(milliseconds: 400);
+      probeTakes = const Duration(seconds: 3);
       final vpn = _Vpn()..held[hel1.pathKey] = hold;
       final f = flow(vpn);
       final answer = Completer<bool>();
@@ -861,7 +869,7 @@ void main() {
         'another server replaces the run before the search ends', () async {
       await PathMemory().remember(network, hel1.pathKey);
       final hold = Completer<bool>();
-      probeTakes = const Duration(milliseconds: 400);
+      probeTakes = const Duration(seconds: 3);
       final vpn = _Vpn()..held[hel1.pathKey] = hold;
       final f = flow(vpn);
 

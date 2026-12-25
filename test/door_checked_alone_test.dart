@@ -204,7 +204,8 @@ void main() {
   ConnectFlow flow(
     _FakeVpn vpn,
     ChecklistSettings? checklist, {
-    Duration budget = const Duration(seconds: 1),
+    Duration budget = const Duration(seconds: 20),
+    DateTime Function()? finderNow,
     ConnectTraces? traces,
     bool online = true,
     PathMemory? memory,
@@ -216,6 +217,7 @@ void main() {
       internet: () async => online,
       budget: budget,
       probeTimeout: const Duration(seconds: 1),
+      now: finderNow,
     ),
     reporter: VpnEventReporter(
       send: (_, _, _) async {},
@@ -299,11 +301,17 @@ void main() {
   });
 
   test('past the budget only the first such row is checked again', () async {
-    // The four checks at once take longer than the whole budget.
+    // The first check alone takes longer than the whole budget. The finder's
+    // clock stands still, so the four checks at once all start within it.
     fixed = {hel1.pathKey: noAnswer};
     slowOpen = {hel2.pathKey};
     final vpn = _FakeVpn({hel2.pathKey});
-    final f = flow(vpn, fourAtOnce, budget: const Duration(milliseconds: 5));
+    final f = flow(
+      vpn,
+      fourAtOnce,
+      budget: const Duration(milliseconds: 5),
+      finderNow: () => DateTime(2026, 10, 12),
+    );
 
     await f.connect(four, preferred: hel1);
     await pumpEventQueue();
@@ -392,14 +400,14 @@ void main() {
       fallback: FallbackSettings(
         links: 1,
         parallel: 1,
-        after: Duration(milliseconds: 50),
+        after: Duration(milliseconds: 450),
       ),
       doors: DoorCheckSettings(parallel: 4, stagger: Duration.zero),
     );
 
-    // Two rounds of four fit in the 50 ms, so four doors are left for
+    // Two rounds of four fit in the 450 ms, so four doors are left for
     // after the shared links.
-    setUp(() => checkTime = const Duration(milliseconds: 30));
+    setUp(() => checkTime = const Duration(milliseconds: 270));
 
     test('the top door is checked alone before them, and dialled', () async {
       slowOpen = {twelve.first.pathKey};
@@ -549,10 +557,10 @@ void main() {
     test(
       'with no shared links, a slow open door at d6 of 12 is dialled',
       () async {
-        // Each check takes 50 ms and the search 400 ms. One at a time
-        // reaches d0 to d8. Four at once check all twelve in 150 ms, and the
+        // Each check takes 250 ms and the search 2 s. One at a time
+        // reaches d0 to d8. Four at once check all twelve in 750 ms, and the
         // checks alone used to stop before d6.
-        checkTime = const Duration(milliseconds: 50);
+        checkTime = const Duration(milliseconds: 250);
         final twelve = rowsOf(12);
         final slow = twelve[6];
         for (final (name, doors) in searches) {
@@ -567,7 +575,7 @@ void main() {
           final f = flow(
             vpn,
             ChecklistSettings(doors: doors),
-            budget: const Duration(milliseconds: 400),
+            budget: const Duration(seconds: 2),
           );
 
           await f.connect(twelve);
@@ -581,11 +589,11 @@ void main() {
 
     test('with the shared links after FallbackSettings.after, a slow open '
         'door at d4 of 20 is dialled after them', () async {
-      // Each check takes 30 ms, the own doors have 80 ms before the shared
-      // link and the search 200 ms. Four at once check d0 to d11 before the
+      // Each check takes 180 ms, the own doors have 480 ms before the shared
+      // link and the search 1.2 s. Four at once check d0 to d11 before the
       // link and d12 to d19 after it. The checks alone after those used to
       // stop before d4.
-      checkTime = const Duration(milliseconds: 30);
+      checkTime = const Duration(milliseconds: 180);
       final twenty = rowsOf(20);
       final slow = twenty[4];
       for (final (name, doors) in searches) {
@@ -604,11 +612,11 @@ void main() {
             fallback: const FallbackSettings(
               links: 1,
               parallel: 1,
-              after: Duration(milliseconds: 80),
+              after: Duration(milliseconds: 480),
             ),
             doors: doors,
           ),
-          budget: const Duration(milliseconds: 200),
+          budget: const Duration(milliseconds: 1200),
         );
 
         await f.connect(twenty, shared: () async => [community]);
@@ -626,10 +634,10 @@ void main() {
 
     test('with every own door checked before the shared links, a slow open '
         'door below a dead top door is checked alone after them', () async {
-      // Eight doors, all checked in the 80 ms before the shared link. d0 is
+      // Eight doors, all checked in the 720 ms before the shared link. d0 is
       // dead and reads "no answer" alone too. Its check alone took the
       // first round's time, and d1 was never checked alone.
-      checkTime = const Duration(milliseconds: 30);
+      checkTime = const Duration(milliseconds: 270);
       final eight = rowsOf(8);
       final slow = eight[1];
       final traces = _KeptTraces();
@@ -646,11 +654,11 @@ void main() {
           fallback: FallbackSettings(
             links: 1,
             parallel: 1,
-            after: Duration(milliseconds: 80),
+            after: Duration(milliseconds: 720),
           ),
           doors: atOnce,
         ),
-        budget: const Duration(milliseconds: 200),
+        budget: const Duration(milliseconds: 1800),
         traces: traces,
       );
       // The stages on screen (clients #342): our servers again after the
@@ -743,8 +751,9 @@ void main() {
 
     test('a door below the first is checked alone once the shared links '
         'found nothing open, within the time a failed fetch leaves', () async {
-      // The own doors have 70 ms. Four at once check all twelve in 60 ms,
+      // The own doors have 630 ms. Four at once check all twelve in 540 ms,
       // so the first round checks only d0, which is dead.
+      checkTime = const Duration(milliseconds: 180);
       final twelve = rowsOf(12);
       final slow = twelve[1];
       fixed = {
@@ -760,7 +769,7 @@ void main() {
           fallback: FallbackSettings(
             links: 1,
             parallel: 1,
-            after: Duration(milliseconds: 70),
+            after: Duration(milliseconds: 630),
           ),
           doors: atOnce,
         ),
@@ -848,7 +857,7 @@ void main() {
       // Found 2026-10-12 in review: it went after every other own door, past
       // the search's budget, with door_parallel 4 and with door_parallel 1.
       // 1.7.0 checked it alone at its place and connected.
-      checkTime = const Duration(milliseconds: 30);
+      checkTime = const Duration(milliseconds: 75);
       final twelve = rowsOf(12);
       final remembered = twelve[1];
       for (final (name, doors) in searches) {
@@ -865,7 +874,7 @@ void main() {
         final f = flow(
           vpn,
           ChecklistSettings(fallback: ownFirstOne, doors: doors),
-          budget: const Duration(milliseconds: 200),
+          budget: const Duration(milliseconds: 500),
         );
 
         await f.connect(twelve, picked: community, ownFirst: true);

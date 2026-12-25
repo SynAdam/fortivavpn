@@ -141,10 +141,10 @@ void main() {
 
   tearDown(() => changes.close());
 
-  /// The backend's waits: 10 ms, three times, then twice the one before up
-  /// to [longestMs]. Null [longestMs] stops after the three, as the backend
-  /// says with retry_longest_seconds 0.
-  ConnectFlow flow({int? longestMs = 400}) {
+  /// The backend's waits: 10 ms, three times, then [fourth] when it is
+  /// given, then twice the one before up to [longestMs]. Null [longestMs]
+  /// stops after the list, as the backend says with retry_longest_seconds 0.
+  ConnectFlow flow({int? longestMs = 400, Duration? fourth}) {
     final f = ConnectFlow(
       vpn: vpn,
       memory: PathMemory(),
@@ -153,7 +153,7 @@ void main() {
             online && vpn.works.contains(p.pathKey) ? open : closed,
         internet: () async => online,
         home: () async => online,
-        budget: const Duration(milliseconds: 200),
+        budget: const Duration(seconds: 20),
       ),
       reporter: VpnEventReporter(
         send: (_, _, _) async {},
@@ -169,10 +169,11 @@ void main() {
       carrier: () async => null,
       checklist: () => ChecklistSettings(
         retry: RetrySettings(
-          after: const [
-            Duration(milliseconds: 10),
-            Duration(milliseconds: 10),
-            Duration(milliseconds: 10),
+          after: [
+            const Duration(milliseconds: 10),
+            const Duration(milliseconds: 10),
+            const Duration(milliseconds: 10),
+            ?fourth,
           ],
           longest: longestMs == null ? null : Duration(milliseconds: longestMs),
         ),
@@ -190,8 +191,10 @@ void main() {
   test('with no network, the tap on the button tries, and the timed tries '
       'wait for the longest wait to pass since it', () async {
     // Long enough that it does not pass before the checks below, even when
-    // the test stalls for a few hundred ms.
-    final f = flow(longestMs: 800);
+    // the test stalls for a second. The last skipped try before it comes at
+    // 1,290 ms, so late timers have half a second before they move that try
+    // past the longest wait, where it would no longer be skipped.
+    final f = flow(longestMs: 1800);
 
     await f.connect(paths);
     expect(tries.at, hasLength(1));
@@ -207,10 +210,10 @@ void main() {
 
     await until(() => tries.at.length == 2);
     final gap = tries.at[1].difference(tries.at[0]);
-    expect(gap, greaterThanOrEqualTo(const Duration(milliseconds: 790)));
+    expect(gap, greaterThanOrEqualTo(const Duration(milliseconds: 1790)));
     // A skipped try waits no longer than the rest of the longest wait. One
-    // that waited its whole next wait would try at 1,290 ms or later.
-    expect(gap, lessThan(const Duration(milliseconds: 1200)));
+    // that waited its whole next wait would try at 2,570 ms or later.
+    expect(gap, lessThan(const Duration(milliseconds: 2500)));
   });
 
   test('then one try for each longest wait, for as long as there is no '
@@ -232,10 +235,22 @@ void main() {
   test(
     'a network that comes back tries at once, and the waits start over',
     () async {
-      final f = flow(longestMs: 5000);
+      // The fourth wait is a minute, and the network comes back only once
+      // the countdown says that minute. So only the change of network can
+      // bring the second try soon after it.
+      const soon = Duration(seconds: 10);
+      final f = flow(longestMs: 600000, fourth: const Duration(minutes: 1));
 
       await f.connect(paths);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      // The tries after the three 10 ms waits are skipped, as there is no
+      // network. On a busy machine their timers can come late, so the test
+      // waits for the countdown and not for a fixed time.
+      await until(
+        () =>
+            f.retryAt != null &&
+            f.retryAt!.isAfter(DateTime.now().add(const Duration(seconds: 30))),
+        within: soon,
+      );
       expect(tries.at, hasLength(1));
 
       // Mobile data comes back, and with it the internet and a door.
@@ -244,12 +259,16 @@ void main() {
       online = true;
       vpn.works.add(hel1.pathKey);
       changes.add('mobile');
-      await until(() => f.stage == ConnectStage.done);
+      await until(() => f.stage == ConnectStage.done, within: soon);
 
       expect(tries.at, hasLength(2));
+      // The try comes networkSettle after the change, 10 ms here. A try
+      // that waited the app's own default of 2 seconds, or anything else
+      // that long, fails this, and a stalled machine still has well over a
+      // second of room.
       expect(
         tries.at[1].difference(back),
-        lessThan(const Duration(milliseconds: 500)),
+        lessThan(const Duration(milliseconds: 1500)),
       );
     },
   );
@@ -257,14 +276,18 @@ void main() {
   test('with a network, the timed tries run as before, even with no '
       'internet', () async {
     network = 'mobile';
-    final f = flow();
+    // A try that waited for the longest wait would come after a minute.
+    final f = flow(longestMs: 60000);
 
     await f.connect(paths);
     // The tap and its three tries after 10 ms each, at least.
-    await until(() => tries.at.length >= 4, within: const Duration(seconds: 2));
+    await until(
+      () => tries.at.length >= 4,
+      within: const Duration(seconds: 10),
+    );
     expect(
       tries.at[3].difference(tries.at[0]),
-      lessThan(const Duration(milliseconds: 300)),
+      lessThan(const Duration(seconds: 10)),
     );
     expect(f.waitingAfter, ConnectStage.noInternet);
   });

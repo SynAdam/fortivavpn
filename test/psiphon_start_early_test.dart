@@ -55,6 +55,11 @@ const probeTime = Duration(milliseconds: 80);
 /// The backend's start_after_ms in these tests: about the third check.
 const startAfter = Duration(milliseconds: 200);
 
+/// A later start_after_ms, for the tests in which several checks must end
+/// before the deadline, and the time of a check that runs past it.
+const lateStart = Duration(milliseconds: 600);
+const pastLateStart = Duration(milliseconds: 800);
+
 final backupKey = Server.psiphon.pathKey;
 
 const network = 'mobile';
@@ -363,6 +368,11 @@ void main() {
   group('past start_after the search stops', () {
     test('at the check in flight, and the backup network is dialled at '
         'about that time', () async {
+      // Twice the usual times, so a short stall does not reach the limit.
+      settings = backup(after: startAfter * 2);
+      for (final d in doors) {
+        probeTimes[d.pathKey] = probeTime * 2;
+      }
       final vpn = _FakeVpn({backupKey});
       final f = flow(vpn);
       final from = DateTime.now();
@@ -370,8 +380,8 @@ void main() {
       await f.connect(doors);
 
       final at = vpn.backupAt.single.difference(from);
-      expect(at, greaterThanOrEqualTo(startAfter));
-      expect(at, lessThan(startAfter + probeTime * 4));
+      expect(at, greaterThanOrEqualTo(startAfter * 2));
+      expect(at, lessThan((startAfter + probeTime * 4) * 2));
       // The check in flight at the deadline answered; none started after.
       expect(probed.length, lessThan(doors.length ~/ 2));
       expect(probed, keys(doors.take(probed.length)));
@@ -390,14 +400,18 @@ void main() {
           doors: DoorCheckSettings(parallel: 3, stagger: Duration.zero),
         ),
       );
+      // No answer: the finder gives up on each check after 4 s.
       for (final d in doors) {
-        probeTimes[d.pathKey] = startAfter * 3;
+        probeTimes[d.pathKey] = const Duration(seconds: 10);
       }
       final from = DateTime.now();
 
       await f.connect(doors);
 
-      expect(vpn.backupAt.single.difference(from), lessThan(startAfter * 2));
+      expect(
+        vpn.backupAt.single.difference(from),
+        lessThan(const Duration(seconds: 3)),
+      );
       expect(probed, keys(doors.take(3)));
       // The checks the cut left were never answered: no row says closed.
       final steps = lastTrace().steps;
@@ -406,11 +420,12 @@ void main() {
 
     test('in a race of community links, which checks no more links', () async {
       // The own doors answer at once; the links take their time.
+      settings = backup(after: lateStart);
       for (final d in doors) {
         probeTimes[d.pathKey] = Duration.zero;
       }
       for (final l in links) {
-        probeTimes[l.pathKey] = probeTime;
+        probeTimes[l.pathKey] = probeTime * 3;
       }
       final vpn = _FakeVpn({});
       final shared = <Server>[];
@@ -553,12 +568,13 @@ void main() {
   group('a door or link found open is still dialled after the cut', () {
     test('one at a time: the check in flight at the deadline finds a door '
         'open, and the tap connects through it', () async {
-      // Door 3 is checked from about 0 ms to 400 ms, across the deadline.
+      // Door 3 is checked from about 0 ms to 800 ms, across the deadline.
       final door = doors[2];
+      settings = backup(after: lateStart);
       openHere = {door.pathKey};
       probeTimes[doors[0].pathKey] = Duration.zero;
       probeTimes[doors[1].pathKey] = Duration.zero;
-      probeTimes[door.pathKey] = startAfter * 2;
+      probeTimes[door.pathKey] = pastLateStart;
       final vpn = _FakeVpn({door.pathKey, backupKey});
       final f = flow(vpn);
 
@@ -576,10 +592,11 @@ void main() {
     test('one at a time: when that door\'s tunnel fails, the backup network '
         'follows, and no other door or link is checked', () async {
       final door = doors[2];
+      settings = backup(after: lateStart);
       openHere = {door.pathKey};
       probeTimes[doors[0].pathKey] = Duration.zero;
       probeTimes[doors[1].pathKey] = Duration.zero;
-      probeTimes[door.pathKey] = startAfter * 2;
+      probeTimes[door.pathKey] = pastLateStart;
       final vpn = _FakeVpn({backupKey});
       final f = flow(vpn);
 
@@ -595,9 +612,12 @@ void main() {
 
     test('several checks at once: a door found open below one whose check '
         'still runs is dialled at the cut', () async {
-      probeTimes[doors[0].pathKey] = const Duration(seconds: 1);
+      // The others get no answer: the finder gives up on a check after 4 s.
+      settings = backup(after: lateStart);
+      for (final d in doors) {
+        probeTimes[d.pathKey] = const Duration(seconds: 10);
+      }
       probeTimes[doors[1].pathKey] = const Duration(milliseconds: 20);
-      probeTimes[doors[2].pathKey] = const Duration(seconds: 1);
       openHere = {doors[1].pathKey};
       final vpn = _FakeVpn({doors[1].pathKey, backupKey});
       final f = flow(
@@ -613,7 +633,7 @@ void main() {
       // Without the cut, the tap waits for the first door's check.
       expect(
         DateTime.now().difference(from),
-        lessThan(const Duration(milliseconds: 800)),
+        lessThan(const Duration(seconds: 3)),
       );
       // A check that ends lets the next one start, until the cut.
       expect(probed.length, lessThan(doors.length));
@@ -626,13 +646,14 @@ void main() {
     /// Our doors answer closed at once. The first link is open after 20
     /// ms, and the other links of the race take past the deadline.
     ChecklistSettings slowRace() {
+      settings = backup(after: lateStart);
       for (final d in doors) {
         probeTimes[d.pathKey] = Duration.zero;
       }
       openHere = {links[0].pathKey};
       probeTimes[links[0].pathKey] = const Duration(milliseconds: 20);
       for (final l in links.skip(1)) {
-        probeTimes[l.pathKey] = startAfter * 2;
+        probeTimes[l.pathKey] = pastLateStart;
       }
       return ChecklistSettings(
         doors: DoorCheckSettings.oneAtATime,
@@ -664,7 +685,7 @@ void main() {
       // The open link is second, below one still running at the deadline.
       // The race returns at the cut with the link it found open.
       openHere = {links[1].pathKey};
-      probeTimes[links[0].pathKey] = startAfter * 2;
+      probeTimes[links[0].pathKey] = pastLateStart;
       probeTimes[links[1].pathKey] = const Duration(milliseconds: 20);
       final f = flow(vpn, checklist: checklist);
 
@@ -681,13 +702,14 @@ void main() {
     /// door answers closed at once.
     Future<ChecklistSettings> skippedLast() async {
       final skipped = doors.last;
+      settings = backup(after: lateStart);
       for (var i = 0; i < PathMemory.maxFailsPerDay; i++) {
         await PathMemory().markFailed(network, skipped.pathKey);
       }
       for (final d in doors) {
         probeTimes[d.pathKey] = Duration.zero;
       }
-      probeTimes[skipped.pathKey] = startAfter * 2;
+      probeTimes[skipped.pathKey] = pastLateStart;
       openHere = {skipped.pathKey};
       return const ChecklistSettings(
         doors: DoorCheckSettings.oneAtATime,

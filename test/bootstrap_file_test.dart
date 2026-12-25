@@ -210,12 +210,15 @@ void main() {
         ),
       );
       var told = 0;
+      // Every host answers, so the read ends with the last answer and never
+      // waits out this grace. A short one could end the read while the newer
+      // file is still being opened.
       final b = bootstrap({
         'gone.example': () async => http.Response('', 404),
         'old.example': () async => http.Response(older, 200),
         'new.example': () async => http.Response(newer, 200),
         'block.example': () async => http.Response('<html>no</html>', 200),
-      })..addListener(() => told++);
+      }, grace: const Duration(seconds: 10))..addListener(() => told++);
 
       final file = await b.read();
 

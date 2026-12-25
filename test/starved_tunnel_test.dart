@@ -164,8 +164,12 @@ void main() {
 
     diagnostics.hold = Completer<void>();
     vpn.debugFailVerification('first');
-    // The first failure's diagnosis is held; the second one starts.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    // The second failure comes once the first one's diagnosis is held.
+    final end = DateTime.now().add(const Duration(seconds: 10));
+    while (diagnostics.seenBefore.isEmpty && DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(diagnostics.seenBefore, hasLength(1));
     final firstSettled = vpn.failureSettled();
     final firstHold = diagnostics.hold!;
     diagnostics.hold = null;

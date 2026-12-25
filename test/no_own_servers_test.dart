@@ -313,8 +313,11 @@ void main() {
       final vpn = _FakeVpn({community[3].pathKey});
       final f = flow(vpn, checklist: race);
 
-      unawaited(f.connectShared(community[0], shared: () async => community));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      // A tap that waits for the fetch never ends here.
+      await f
+          .connectShared(community[0], shared: () async => community)
+          .timeout(const Duration(seconds: 10));
+      await pumpEventQueue();
 
       expect(fetch.isCompleted, isFalse);
       expect(f.stage, ConnectStage.done);

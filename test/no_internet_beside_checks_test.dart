@@ -182,7 +182,7 @@ void main() {
         fetches++;
         return answer();
       },
-      budget: const Duration(seconds: 1),
+      budget: const Duration(seconds: 20),
     ),
     reporter: VpnEventReporter(
       send: (_, _, _) async {},
@@ -307,7 +307,7 @@ void main() {
       final vpn = _FakeVpn({});
       final f = flow(vpn, checklist: checklist);
 
-      // No shared links, so the search's own budget is the finder's 1 s.
+      // No shared links, so the search's own budget is the finder's 20 s.
       await f.connect(paths);
       await pumpEventQueue();
 

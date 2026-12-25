@@ -777,6 +777,7 @@ void main() {
       test('checks run side by side start together', () async {
         final steps = await tap(
           doors: const DoorCheckSettings(parallel: 3, stagger: Duration.zero),
+          checkTime: const Duration(milliseconds: 500),
         );
         final checks = [
           for (final s in steps)
@@ -786,7 +787,7 @@ void main() {
         final starts = [for (final s in checks) s.at!];
         // All three began before the first of them could have ended.
         for (final at in starts) {
-          expect(at, lessThan(starts.first + 30));
+          expect(at, lessThan(starts.first + 450));
         }
       });
 

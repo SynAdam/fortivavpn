@@ -28,10 +28,10 @@ void main() {
       server.listen((request) async {
         switch (request.uri.path) {
           case '/slow':
-            await Future.delayed(const Duration(milliseconds: 3000));
+            await Future.delayed(const Duration(milliseconds: 2700));
             request.response.statusCode = 204;
           case '/hangs':
-            await Future.delayed(const Duration(seconds: 6));
+            await Future.delayed(const Duration(seconds: 30));
             request.response.statusCode = 204;
           case '/refused':
             request.response.statusCode = 403;
@@ -98,7 +98,8 @@ void main() {
         urls: [refused, hangs],
       );
       expect(out, {'control': 'fail'});
-      expect(clock.elapsed, lessThan(const Duration(seconds: 5)));
+      // Less than twice the time one site gets.
+      expect(clock.elapsed, lessThan(const Duration(seconds: 7)));
       expect(await ConnectDiagnostics().controlCheck(urls: const []), {
         'control': 'fail',
       });

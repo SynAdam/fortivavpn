@@ -189,7 +189,6 @@ void main() {
     ),
     Stream<String> Function()? networkChanges,
     Duration networkSettle = const Duration(milliseconds: 10),
-    Duration budget = const Duration(milliseconds: 300),
     String Function()? networkNow,
   }) {
     final f = ConnectFlow(
@@ -202,7 +201,8 @@ void main() {
         },
         internet: abroad ?? () async => true,
         home: () async => true,
-        budget: budget,
+        // Long, so that no search here runs out of time.
+        budget: const Duration(seconds: 20),
       ),
       reporter: VpnEventReporter(
         send: (_, _, _) async {},
@@ -335,7 +335,6 @@ void main() {
       final f = flow(
         vpn,
         readDelay: const Duration(milliseconds: 40),
-        budget: const Duration(milliseconds: 600),
         checklist: const ChecklistSettings(
           fallback: FallbackSettings(
             links: 2,
