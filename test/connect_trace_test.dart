@@ -719,6 +719,7 @@ void main() {
           TraceTrigger.network: 'network',
           TraceTrigger.recheck: 'recheck',
           TraceTrigger.stall: 'stall',
+          TraceTrigger.move: 'move',
         },
       );
     });

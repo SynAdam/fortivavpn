@@ -29,7 +29,9 @@ import 'core/state/locale_state.dart';
 import 'core/state/message_state.dart';
 import 'core/state/premium_prompt.dart';
 import 'core/state/review_prompt.dart';
+import 'core/state/shared_link_allowance.dart';
 import 'core/state/stall_recovery.dart';
+import 'core/state/stand_in_move.dart';
 import 'core/state/support_state.dart';
 import 'core/update_gate.dart';
 import 'api/api_client.dart';
@@ -299,6 +301,45 @@ class FortivaVpnApp extends StatelessWidget {
             locale: localeState,
           )..start(),
           dispose: (_, tray) => tray.dispose(),
+        ),
+        // A tunnel on a shared link that only stood in for this device's
+        // own servers moves to them once they arrive.
+        Provider(
+          lazy: false,
+          create: (ctx) {
+            final vpn = ctx.read<VpnService>();
+            final flow = ctx.read<ConnectFlow>();
+            final dedicated = ctx.read<DedicatedState>();
+            final servers = ctx.read<ServerState>();
+            return StandInMove(
+              vpn: vpn,
+              flow: flow,
+              dedicated: dedicated,
+              move: () => moveToOwnServers(
+                vpn: vpn,
+                flow: flow,
+                dedicated: dedicated,
+                servers: servers,
+              ),
+            );
+          },
+          dispose: (_, move) => move.dispose(),
+        ),
+        // A tunnel on a shared link held with this device's own servers
+        // comes down once the allowance is spent, also in an app opened
+        // again over the tunnel, which has no run that follows the core.
+        Provider(
+          lazy: false,
+          create: (ctx) {
+            final vpn = ctx.read<VpnService>();
+            final dedicated = ctx.read<DedicatedState>();
+            return SharedLinkAllowance(
+              vpn: vpn,
+              dedicated: dedicated,
+              ask: () => refreshAllowance(vpn: vpn, dedicated: dedicated),
+            );
+          },
+          dispose: (_, allowance) => allowance.dispose(),
         ),
         ChangeNotifierProvider(create: (_) => SpeedTestService()),
         ChangeNotifierProvider(create: (_) => SessionTracker()),

@@ -126,6 +126,13 @@ class FeatureFlags {
   /// leaves the checks to the core's own timing.
   final Duration? moveBackEvery;
 
+  /// Whether a tunnel on a shared link that only stood in for this
+  /// device's own servers moves to them once they arrive (StandInMove).
+  /// On unless the config sends `move_off_stand_in: false`, like
+  /// [stallWatch], so the team can stop the move for every phone without
+  /// a release.
+  final bool moveOffStandIn;
+
   /// The keys of the three switches above, which [AppConfig.fromJson] also
   /// reads at the top level of the config.
   static const communityKeys = [
@@ -155,6 +162,7 @@ class FeatureFlags {
     this.apiViaRelaysOnCommunity = false,
     this.moveBackToOwn = false,
     this.moveBackEvery,
+    this.moveOffStandIn = true,
   });
 
   factory FeatureFlags.fromJson(Map<String, dynamic> json) {
@@ -179,6 +187,7 @@ class FeatureFlags {
       apiViaRelaysOnCommunity: json['api_via_relays_on_community'] == true,
       moveBackToOwn: json['move_back_to_own'] == true,
       moveBackEvery: _moveBackEvery(json['move_back_every_s']),
+      moveOffStandIn: json['move_off_stand_in'] != false,
     );
   }
 
@@ -218,6 +227,7 @@ class FeatureFlags {
       'api_via_relays_on_community': apiViaRelaysOnCommunity,
       'move_back_to_own': moveBackToOwn,
       if (moveBackEvery case final every?) 'move_back_every_s': every.inSeconds,
+      'move_off_stand_in': moveOffStandIn,
     };
   }
 }

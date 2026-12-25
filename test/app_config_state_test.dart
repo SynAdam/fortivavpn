@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/core/play_track.dart';
 import 'package:fortiva_vpn/core/state/app_config_state.dart';
+import 'package:fortiva_vpn/core/state/stand_in_move.dart';
 import 'package:fortiva_vpn/data/models/app_config.dart';
 import 'package:fortiva_vpn/data/models/checklist_settings.dart';
 import 'package:fortiva_vpn/services/connect_trace.dart';
@@ -33,6 +34,7 @@ AppConfig configWith(
   Map<String, dynamic>? connectTrace,
   bool? standbyDoors,
   Map<String, dynamic>? apnGuide,
+  Object? moveOffStandIn,
 }) => AppConfig.fromJson({
   'privacy_policy_url': 'https://example.com/privacy',
   'terms_of_service_url': 'https://example.com/terms',
@@ -46,6 +48,7 @@ AppConfig configWith(
   'feature_flags': {
     'tls_fragment': tlsFragment,
     'standby_doors': ?standbyDoors,
+    'move_off_stand_in': ?moveOffStandIn,
   },
   'checklist': ?checklist,
   'connect_trace': ?connectTrace,
@@ -61,6 +64,7 @@ void main() {
     ChecklistSettings.current = null;
     ConnectTraces.enabled = null;
     StandbyDoors.enabled = false;
+    StandInMove.enabled = true;
   });
 
   tearDown(() {
@@ -68,6 +72,7 @@ void main() {
     ChecklistSettings.current = null;
     ConnectTraces.enabled = null;
     StandbyDoors.enabled = false;
+    StandInMove.enabled = true;
   });
 
   test('a phone the backend has never answered still splits the hello', () {
@@ -297,6 +302,72 @@ void main() {
 
         await AppConfigState(fetch: unreachable, retryGaps: const []).load();
         expect(StandbyDoors.enabled, isFalse);
+      }
+    });
+  });
+
+  group('the move off a stand-in link', () {
+    test('on before the backend has ever answered', () async {
+      await AppConfigState(fetch: unreachable, retryGaps: const []).load();
+      expect(StandInMove.enabled, isTrue);
+    });
+
+    test('on with no word from the backend, or a word that is not '
+        'false', () {
+      expect(FeatureFlags.fromJson(const {}).moveOffStandIn, isTrue);
+      expect(
+        FeatureFlags.fromJson(const {
+          'move_off_stand_in': 'off',
+        }).moveOffStandIn,
+        isTrue,
+      );
+      expect(
+        FeatureFlags.fromJson(const {
+          'move_off_stand_in': false,
+        }).moveOffStandIn,
+        isFalse,
+      );
+      expect(
+        FeatureFlags.fromJson(const {'move_off_stand_in': false}).toJson(),
+        containsPair('move_off_stand_in', false),
+      );
+    });
+
+    test(
+      'turned off by the backend and kept off for the next launch',
+      () async {
+        await AppConfigState(
+          fetch: () async => configWith('', moveOffStandIn: false),
+        ).load();
+        expect(StandInMove.enabled, isFalse);
+
+        // The next launch, with the backend out of reach.
+        StandInMove.enabled = true;
+        await AppConfigState(fetch: unreachable, retryGaps: const []).load();
+        expect(StandInMove.enabled, isFalse);
+      },
+    );
+
+    test('a config with it on, or with no flag, turns it on again, here and '
+        'on the next launch', () async {
+      for (final on in [true, null]) {
+        SharedPreferences.setMockInitialValues({});
+        await AppConfigState(
+          fetch: () async => configWith('', moveOffStandIn: false),
+        ).load();
+        await AppConfigState(
+          fetch: () async => configWith('', moveOffStandIn: on),
+        ).load();
+        expect(StandInMove.enabled, isTrue);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.containsKey(AppConfigState.moveOffStandInOffKey), isFalse);
+
+        StandInMove.enabled = false;
+        await AppConfigState(fetch: unreachable, retryGaps: const []).load();
+        expect(StandInMove.enabled, isFalse);
+        StandInMove.enabled = true;
+        await AppConfigState(fetch: unreachable, retryGaps: const []).load();
+        expect(StandInMove.enabled, isTrue);
       }
     });
   });

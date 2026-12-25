@@ -234,6 +234,45 @@ class StandbyDoors {
     return [...fresh, ...again].take(slots).toList();
   }
 
+  /// What the core's door group adds to the score of a shared link held
+  /// behind one of our doors ([withStandIn]): the mark the core gives every
+  /// door that is not ours while our doors stand behind a community link
+  /// (V2rayConfigManager.OWN_FIRST_PENALTY_MS, and OwnFirstPenalty in
+  /// windows/core/internal/config). The group counts a penalty only for a
+  /// door it measured alive, so the link carries the tunnel only while none
+  /// of our doors in the group works.
+  static const sharedBehindOwnMs = 30000;
+
+  /// [standby], the doors held next to [dialled], one of our doors, with
+  /// [standIn] in the last slot: the shared link the tunnel was on before
+  /// it moved to our doors (ConnectFlow.moveOffStandIn). When our door
+  /// fails, while the tunnel comes up or later, the core moves to the link
+  /// by itself, with no second break. It ranks the link behind our doors
+  /// (VpnService.penaltyIn, [sharedBehindOwnMs]).
+  ///
+  /// [standby] as it is when the feature is off, on a platform whose core
+  /// has no group ([TunnelCore.sameAsAndroid]), when [dialled] is not one
+  /// of our doors, or when the core cannot dial [standIn].
+  static List<Server> withStandIn(
+    Server dialled,
+    List<Server> standby,
+    Server standIn, {
+    bool? android,
+  }) {
+    final grouped = android ?? androidOverride ?? TunnelCore.sameAsAndroid;
+    if (!enabled || !grouped) return standby;
+    if (!dialled.isDedicated || dialled.door == null) return standby;
+    if (standIn.isDedicated ||
+        standIn.isPsiphon ||
+        !SharedLink.usable(standIn.connectionUri)) {
+      return standby;
+    }
+    return [
+      ...standby.where((d) => d.pathKey != standIn.pathKey).take(max - 1),
+      standIn,
+    ];
+  }
+
   /// Whether [door] is dialled at an IPv6 address, such as the backend's
   /// "-v6" doors. Read from the link, not the door id.
   static bool dialsIpv6(Server door) =>

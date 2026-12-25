@@ -4,6 +4,7 @@ import 'package:fortiva_vpn/data/models/server.dart';
 import 'package:fortiva_vpn/services/connect_diagnostics.dart';
 import 'package:fortiva_vpn/services/vpn_event_reporter.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
+import 'package:fortiva_vpn/utils/standby_doors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The core's door group is told the backend's penalty for each door, and
@@ -93,6 +94,35 @@ void main() {
 
     expect(sent.containsKey('exits'), isTrue);
     expect(sent.containsKey('penalties'), isFalse);
+  });
+
+  test('a shared link held behind our doors ranks behind them', () async {
+    final link = Server.fromConnectionUri(
+      'vless://u@h0.example:443?type=tcp&security=reality'
+      '&sni=www.samsung.com&pbk=key#Link0',
+      index: 0,
+    );
+    await service.connect(
+      door('203.0.113.10', 'xhttp-reality'),
+      standby: [door('cdn10', 'ws-tls', penaltyMs: 1200), link],
+    );
+
+    expect((sent['alternates'] as List).length, 2);
+    expect(sent['penalties'], [0, 1200, StandbyDoors.sharedBehindOwnMs]);
+  });
+
+  test('a shared link gets the mark only behind one of our doors', () {
+    final link = Server.fromConnectionUri(
+      'vless://u@h0.example:443?type=tcp&security=reality'
+      '&sni=www.samsung.com&pbk=key#Link0',
+      index: 0,
+    );
+    final own = door('203.0.113.10', 'xhttp-reality', penaltyMs: 1200);
+    expect(VpnService.penaltyIn(own, link), StandbyDoors.sharedBehindOwnMs);
+    expect(VpnService.penaltyIn(own, own), 1200);
+    expect(VpnService.penaltyIn(link, own), 1200);
+    expect(VpnService.penaltyIn(link, link), 0);
+    expect(VpnService.penaltyIn(own, Server.psiphon), 0);
   });
 
   test('one door sends no penalties, even one it has', () async {

@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../data/models/connection_info.dart';
 export '../../data/models/connection_info.dart' show VpnStatus;
 import '../../data/models/server.dart';
@@ -870,6 +872,17 @@ class VpnService extends ChangeNotifier {
     return moveBackArgs(server, standby, every: StandbyDoors.moveBackEvery);
   }
 
+  /// What the core's door group adds to [door]'s score in a connect that
+  /// dials [dialled]: the backend's penalty ([Server.penaltyMs]), and for a
+  /// shared link held behind one of our doors
+  /// (StandbyDoors.withStandIn) [StandbyDoors.sharedBehindOwnMs], so the
+  /// group keeps to our doors while one of them works.
+  @visibleForTesting
+  static int penaltyIn(Server dialled, Server door) =>
+      dialled.isDedicated && !door.isDedicated && !door.isPsiphon
+      ? StandbyDoors.sharedBehindOwnMs
+      : door.penaltyMs;
+
   /// [_moveBackArgs] without the platform check, for tests.
   @visibleForTesting
   static Map<String, dynamic> moveBackArgs(
@@ -967,6 +980,32 @@ class VpnService extends ChangeNotifier {
     }
     return _keptCommunity[_doorIndex];
   }
+
+  /// The positions of the shared links among the doors of the tunnel, when
+  /// the doors held one of this device's own doors too, as the attempt
+  /// kept them, for an app reopened over it, which has no doors
+  /// ([onSharedHeldWithOwn]).
+  Set<int> _keptShared = const {};
+
+  /// Whether the tunnel is on a shared link, community or official, that
+  /// was held with this device's own doors: the link the tunnel stood on
+  /// before it moved to them (StandbyDoors.withStandIn), or a community
+  /// link they are held behind (StandbyDoors.ownBehind).
+  ///
+  /// The core goes to such a link by itself when our doors stop carrying,
+  /// also while the app is closed, and nothing meters it. In an app
+  /// reopened over the tunnel this reads the positions the attempt kept.
+  /// False on the backup network and when the app cannot tell.
+  bool get onSharedHeldWithOwn {
+    if (onPsiphon) return false;
+    if (_doors.isEmpty) return _keptShared.contains(_doorIndex);
+    return _sharedHeldWithOwn().contains(_doorIndex);
+  }
+
+  /// Whether this run of the app has the doors of the tunnel. False in an
+  /// app reopened over a running tunnel, which has only what the attempt
+  /// kept, and before the first connect.
+  bool get knowsDoors => _doors.isNotEmpty;
 
   /// The key the attempt is kept under, also read by the engines that run
   /// with no screen (SavedTunnel).
@@ -1135,6 +1174,19 @@ class VpnService extends ChangeNotifier {
   /// [interfaceFailedInTap] as the current attempt took it.
   bool _interfaceFailedInTap = false;
 
+  /// Whether the next [connect] is a dial of the move off a shared link
+  /// that only stood in for this device's own servers: the dial of one of
+  /// its doors, or of that link again after the first dial failed
+  /// (ConnectFlow.moveOffStandIn). Set and taken like [tapStarted].
+  ///
+  /// When such a dial fails, no connect_failed or verify_failed row is
+  /// filed, no diagnosis runs and [onOutcome] is not told. The connect
+  /// trace of its run is the record: trigger move, outcome failed.
+  bool moveDial = false;
+
+  /// [moveDial] as the current attempt took it.
+  bool _moveAttempt = false;
+
   /// The link behind the current attempt. Kept because a diagnosis needs the
   /// port and the Reality SNI, and only the link carries them; the host on
   /// its own cannot say which handshake was supposed to happen.
@@ -1298,13 +1350,21 @@ class VpnService extends ChangeNotifier {
   /// community link the connect flow fell back on are community links of
   /// the same fallback (StandbyDoors.shared), which the user did not pick
   /// either.
+  ///
+  /// The one shared link held next to one of our own doors is the link the
+  /// tunnel was on before it moved to our doors (StandbyDoors.withStandIn).
+  /// The connect flow chose that link, never the user (ConnectFlow
+  /// moveOffStandIn), so a community link there is
+  /// [LinkSource.communityFallback] too.
   LinkSource _dialledSource = LinkSource.own;
 
   /// The [LinkSource] of the door at [index] of the doors the core holds.
   LinkSource _sourceOf(int index) {
     if (index == 0) return _dialledSource;
     final door = _doors[index];
-    if (_dialledSource == LinkSource.communityFallback && door.isCommunity) {
+    if (door.isCommunity &&
+        (_dialledSource == LinkSource.communityFallback ||
+            _dialledSource == LinkSource.own)) {
       return LinkSource.communityFallback;
     }
     return LinkSource.of(door);
@@ -3331,17 +3391,28 @@ class VpnService extends ChangeNotifier {
 
   /// For a move from a community link back to one of our doors held behind
   /// it: `move_back` true, and `from_src`, where the link it left came from
-  /// (community_fallback or community_pick). Empty for any other move. The
-  /// backend counts these from door_switched rows.
+  /// (community_fallback or community_pick). The backend counts these from
+  /// door_switched rows.
+  ///
+  /// For a move from a shared link held behind one of our doors, the link
+  /// the tunnel was on before it moved to them (StandbyDoors.withStandIn),
+  /// back to one of our doors: `stand_in_back` true and `from_src`, and no
+  /// `move_back`. Those counts are of the move back a community link holds
+  /// our doors for (StandbyDoors.ownBehind), and this is another move.
+  ///
+  /// Empty for any other move.
   Map<String, dynamic> _moveBackFacts(int from, int to) {
     if (from < 0 || from >= _doors.length || to < 0 || to >= _doors.length) {
       return const {};
     }
     final left = _doors[from];
     final now = _doors[to];
-    if (!left.isCommunity || !now.isDedicated || now.door == null) {
-      return const {};
+    if (!now.isDedicated || now.door == null) return const {};
+    if (_dialledSource == LinkSource.own) {
+      if (left.isDedicated || left.isPsiphon) return const {};
+      return {'stand_in_back': true, 'from_src': _sourceOf(from).wire};
     }
+    if (!left.isCommunity) return const {};
     return {'move_back': true, 'from_src': _sourceOf(from).wire};
   }
 
@@ -3623,11 +3694,12 @@ class VpnService extends ChangeNotifier {
     String? uri,
     String reason,
   ) async {
-    _tellOutcome(VpnEventType.verifyFailed);
     // Read before the first await. The connect flow dials the next door as
     // soon as this attempt fails, and that overwrites all four; read after
     // the teardown and the diagnosis, a failed shared link was reported
     // under the door that replaced it.
+    final move = _moveAttempt;
+    if (!move) _tellOutcome(VpnEventType.verifyFailed);
     final door = _currentDoor;
     final attemptId = _currentAttemptId;
     final strategy = _currentStrategy;
@@ -3645,6 +3717,12 @@ class VpnService extends ChangeNotifier {
           .timeout(const Duration(seconds: 3), onTimeout: () => null);
     } catch (_) {
       // A teardown that failed is not a reason to lose the report.
+    }
+    if (move) {
+      // A failed dial of the move files no row and runs no diagnosis
+      // ([moveDial]). A wait for the verdict ends here ([failureSettled]).
+      _keepDiagnosis(null, reason, ready, since, shown: shown);
+      return;
     }
     await _tunnelGone();
     final diag = await diagnose(host, uri);
@@ -4022,14 +4100,23 @@ class VpnService extends ChangeNotifier {
     String reason, {
     Map<String, String> native = const {},
   }) async {
-    _tellOutcome(VpnEventType.connectFailed);
     // Before the first await, for the reason given in reportVerifyFailure.
+    final move = _moveAttempt;
     final door = _currentDoor;
     final attemptId = _currentAttemptId;
     final strategy = _currentStrategy;
     final ready = _verdictReady;
     final since = _tapStartedAt;
     final shown = _failureShown;
+    if (move) {
+      // A failed dial of the move files no row and runs no diagnosis
+      // ([moveDial]). What the platform kept about the start is taken all
+      // the same, so the next failure does not read it.
+      if (_readsTunnelEnds) unawaited(_takeStartFailure());
+      _keepDiagnosis(null, reason, ready, since, native: native, shown: shown);
+      return;
+    }
+    _tellOutcome(VpnEventType.connectFailed);
     // For the verdict only: nothing about it goes into the row.
     final interfaceBefore = _android && _interfaceFailedInTap;
     // On iOS, what the native side knows about the start that failed:
@@ -4160,6 +4247,8 @@ class VpnService extends ChangeNotifier {
     tapStarted = null;
     _interfaceFailedInTap = interfaceFailedInTap;
     interfaceFailedInTap = false;
+    _moveAttempt = moveDial;
+    moveDial = false;
     _timeline.clear();
     _throughputTaken = false;
     _throughputTimer?.cancel();
@@ -4256,6 +4345,7 @@ class VpnService extends ChangeNotifier {
     _currentAttemptId = attemptId ?? newAttemptId();
     _communityHeld = false;
     _keptCommunity = const {};
+    _keptShared = const {};
     _dialledSource = source ?? LinkSource.of(server);
     _currentStrategy = _dialledSource.strategy(server, link);
     _status = VpnStatus.connecting;
@@ -4359,11 +4449,13 @@ class VpnService extends ChangeNotifier {
             // The backend's penalty for each door, in the same order. The core
             // adds it to the door's score, so a door that answers its probes
             // fast and then fails in the middle of sessions stops winning on
-            // its probes alone. Left out when no door has one.
+            // its probes alone. Left out when no door has one. A shared link
+            // held behind our doors ranks behind them ([penaltyIn]).
             if (alternates.isNotEmpty &&
-                [server, ...standby].any((door) => door.penaltyMs > 0))
+                [server, ...standby].any((door) => penaltyIn(server, door) > 0))
               'penalties': [
-                for (final door in [server, ...standby]) door.penaltyMs,
+                for (final door in [server, ...standby])
+                  penaltyIn(server, door),
               ],
             if (outbounds.any((o) => o.isNotEmpty)) 'doorOutbounds': outbounds,
             // Our own doors held behind a community link, by position in
@@ -4788,7 +4880,32 @@ class VpnService extends ChangeNotifier {
         for (final e in _communityDoors().entries)
           {'at': e.key, 'id': e.value.id, 'uri': e.value.connectionUri},
       ],
+    if (_sharedHeldWithOwn().isNotEmpty)
+      'shared_doors': (_sharedHeldWithOwn().toList()..sort()),
   };
+
+  /// The positions of the shared links among the doors, community or
+  /// official, when the doors hold one of this device's own doors too:
+  /// from the doors when the app has them, else what the attempt kept.
+  /// Empty otherwise. The backup network is no shared link here.
+  Set<int> _sharedHeldWithOwn() {
+    if (_doors.isEmpty) return _keptShared;
+    if (!_doors.any((d) => d.isDedicated)) return const {};
+    return {
+      for (var i = 0; i < _doors.length; i++)
+        if (!_doors[i].isDedicated && !_doors[i].isPsiphon) i,
+    };
+  }
+
+  /// [_attemptFacts]' shared_doors read back. Anything that is not a
+  /// position is left out.
+  static Set<int> _readPositions(Object? raw) {
+    if (raw is! List) return const {};
+    return {
+      for (final at in raw)
+        if (at is int && at >= 0) at,
+    };
+  }
 
   /// The community links among the doors, by position: from the doors
   /// when the app has them, else what the attempt kept.
@@ -4878,6 +4995,7 @@ class VpnService extends ChangeNotifier {
     _failovers = whole('failovers');
     _communityHeld = facts['community_held'] == true;
     _keptCommunity = _readCommunityDoors(facts['community_doors']);
+    _keptShared = _readPositions(facts['shared_doors']);
     return true;
   }
 

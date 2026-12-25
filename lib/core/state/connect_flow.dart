@@ -80,6 +80,34 @@ enum ThrottleStep {
 /// A [ThrottleStep], with the door to move to for [ThrottleStep.move].
 typedef ThrottleCheck = ({ThrottleStep step, Server? door});
 
+/// How a move off a stand-in link ended ([ConnectFlow.moveOffStandIn]).
+enum StandInMoveEnd {
+  /// Nothing to move: no tunnel stands in for this device's servers now,
+  /// or it was given its move already.
+  none,
+
+  /// No door of this device's own passed its check. The tunnel stays on
+  /// the link, and this tunnel gets no other move.
+  stayed,
+
+  /// The tunnel is on one of this device's own doors.
+  moved,
+
+  /// The dial of the door failed, and the tunnel is on the link again.
+  back,
+
+  /// The dial of the door failed, and so did the dial of the link. The
+  /// caller starts the search a dead tunnel starts.
+  lost,
+
+  /// The dial of the door failed in a way no other dial gets past: the VPN
+  /// permission, or the VPN interface again. The run ended at failed.
+  failed,
+
+  /// The user stopped, or a new run began, while the move was under way.
+  stopped,
+}
+
 /// Where the connect button's work stands.
 enum ConnectStage {
   idle,
@@ -208,6 +236,7 @@ class ConnectFlow extends ChangeNotifier {
     bool Function(DateTime since)? answeredSince,
     RecentTaps? recentTaps,
     SearchNotice? searchNotice,
+    this.moveChecksFor = const Duration(seconds: 10),
   }) : _vpn = vpn,
        recentTaps = recentTaps ?? RecentTaps(),
        _searchNotice = searchNotice ?? SearchNotice.platform(),
@@ -263,6 +292,7 @@ class ConnectFlow extends ChangeNotifier {
     _finder.addListener(notifyListeners);
     _vpn.addListener(_followCore);
     _vpn.addListener(_rememberCarried);
+    _vpn.addListener(_watchStandIn);
     _vpn.onDoorSampled = _doorSampled;
   }
 
@@ -380,6 +410,10 @@ class ConnectFlow extends ChangeNotifier {
   /// the service's own connect watchdog plus its traffic verification.
   final Duration attemptTimeout;
 
+  /// How long the door checks of a move off a stand-in link get, all of
+  /// them together ([moveOffStandIn]).
+  final Duration moveChecksFor;
+
   ConnectStage _stage = ConnectStage.idle;
   Server? _chosen;
   bool _cancelled = false;
@@ -477,6 +511,13 @@ class ConnectFlow extends ChangeNotifier {
   /// the session is handled like one it made while connecting.
   Server? _onDoor;
 
+  /// The tunnel run `run` brought up on [link], a shared link that only
+  /// stood in for this device's own servers, which had not arrived
+  /// ([_noteStandIn]). `tried` once its move began ([moveOffStandIn]): one
+  /// move per tunnel. Null for any other tunnel, and from a new run, a
+  /// stop or the tunnel going down on ([_watchStandIn]).
+  ({int run, Server link, bool tried})? _standIn;
+
   /// A door of ours the core moved the tunnel to from another of ours. It
   /// becomes the door to try first on its network only once the tunnel
   /// carried data through it ([_rememberCarried]). Null when none waits. A
@@ -509,11 +550,14 @@ class ConnectFlow extends ChangeNotifier {
   void Function(Server server)? _onMovedBack;
 
   /// Whether the allowance is spent now, for a tap that dials only shared
-  /// links ([connectShared]). Null for any other tap.
+  /// links ([connectShared]) and for the move off a stand-in link
+  /// ([moveOffStandIn]). Null for any other tap.
   bool Function()? _blocked;
 
   /// The tap's question about the allowance, kept for the backup network,
-  /// which asks it once more before it dials. Null when the tap has none.
+  /// which asks it once more before it dials, and for a move of the core
+  /// from our door to a shared link later in the session
+  /// ([_endOnSharedIfSpent]). Null when the tap has none.
   Future<bool> Function()? _allowanceSpent;
 
   /// That question, asked the first time a check of the run needs it
@@ -965,6 +1009,7 @@ class ConnectFlow extends ChangeNotifier {
     }
     _fastFailed = null;
     _dropHeld();
+    _standIn = null;
     _cancelled = true;
     // A stopped run ends as stopped, even when the app is closed before
     // the run gets to its end: its copy goes now.
@@ -1608,7 +1653,7 @@ class ConnectFlow extends ChangeNotifier {
       onMovedBack: onMovedBack,
       blocked: blocked,
       allowanceSpent: allowanceSpent,
-      body: (run, attemptId, trace) {
+      body: (run, attemptId, trace) async {
         final paths = own?.call() ?? const <Server>[];
         if (paths.isNotEmpty) {
           return handOver(paths, run, attemptId, trace, withPick: true);
@@ -1622,7 +1667,8 @@ class ConnectFlow extends ChangeNotifier {
           _enter(RouteKind.of(picked));
           _again.add(RouteKind.community);
         }
-        return _connectShared(
+        var handedOver = false;
+        await _connectShared(
           picked,
           run,
           attemptId,
@@ -1632,9 +1678,17 @@ class ConnectFlow extends ChangeNotifier {
           blocked: blocked,
           pickIsChoice: pickIsChoice || pickByFallback,
           onShared: onShared,
-          handOver: (paths) =>
-              handOver(paths, run, attemptId, trace, withPick: false),
+          handOver: (paths) {
+            handedOver = true;
+            return handOver(paths, run, attemptId, trace, withPick: false);
+          },
         );
+        // A shared link this run brought up only because the device had no
+        // servers of its own yet stands in for them, unless it is the link
+        // the user chose. A link the fallback chose before stands in too.
+        if (!handedOver) {
+          _noteStandIn(run, userPick: pickIsChoice ? picked : null);
+        }
       },
     );
     await tap(afterStall ? TraceTrigger.stall : trigger);
@@ -2152,6 +2206,10 @@ class ConnectFlow extends ChangeNotifier {
   /// The trace says what started the run ([trigger]). Each run has its
   /// own attempt id, the tries the flow makes by itself included, and
   /// nothing else the phone sends tells a person's tap from those tries.
+  ///
+  /// [search] false for a run that only dials, a dial of the move off a
+  /// stand-in link ([moveOffStandIn]): it is never cut short for the backup
+  /// network, never ends on it, and is not one of [recentTaps].
   Future<void> _begin({
     required TraceTrigger trigger,
     required Future<void> Function(
@@ -2166,8 +2224,12 @@ class ConnectFlow extends ChangeNotifier {
     void Function(Server server)? onMovedBack,
     bool Function()? blocked,
     Future<bool> Function()? allowanceSpent,
+    bool search = true,
   }) async {
     final run = ++_run;
+    // A tunnel this run brings up is a stand-in only once the run says so
+    // ([_noteStandIn]).
+    _standIn = null;
     _blocked = blocked;
     _allowanceSpent = allowanceSpent;
     _allowance = null;
@@ -2193,7 +2255,7 @@ class ConnectFlow extends ChangeNotifier {
     _backupNoWay = false;
     _startStages();
     final started = _tapStartedAt = DateTime.now();
-    final tap = recentTaps.began();
+    final tap = search ? recentTaps.began() : null;
     // With the trace off, a trace that keeps only the outcome, for
     // [recentTaps]. Only one the backend asked for is sent.
     final sent = _traces.start(attemptId);
@@ -2204,12 +2266,14 @@ class ConnectFlow extends ChangeNotifier {
     _sinceTry
       ..reset()
       ..start();
-    final disarm = _armCut(run);
+    final disarm = search ? _armCut(run) : null;
     try {
       await body(run, attemptId, trace);
       disarm?.call();
-      _endOnCut(run, trace, started);
-      await _backupNetwork(run, trace);
+      if (search) {
+        _endOnCut(run, trace, started);
+        await _backupNetwork(run, trace);
+      }
     } finally {
       disarm?.call();
       // The try is over: a stage it did not enter was not tried. A stopped
@@ -2224,7 +2288,9 @@ class ConnectFlow extends ChangeNotifier {
       if (trace.outcome == null && !_stale(run)) {
         trace.end(TraceOutcome.failed);
       }
-      recentTaps.ended(tap, trace.outcome ?? TraceOutcome.stopped);
+      if (tap != null) {
+        recentTaps.ended(tap, trace.outcome ?? TraceOutcome.stopped);
+      }
       // The run ended, so the next launch must not file its copy as
       // abandoned. Before the send, and for a run that kept only its
       // outcome too, so no copy is left behind.
@@ -4738,17 +4804,25 @@ class ConnectFlow extends ChangeNotifier {
     // A door that waited to carry data was left before it did.
     _dropHeld();
     if (to.door == null) {
+      // From one of our doors to a shared link held with them, and the
+      // allowance is spent: the tunnel comes down ([_endOnSharedIfSpent]).
+      if (from.isDedicated && (_blocked?.call() ?? false)) {
+        unawaited(_endOnSharedIfSpent(_run));
+        return;
+      }
       // A spare of a shared link the fallback dialled. Remembered as the
       // shared link that last worked here, never as an own door.
       unawaited(_rememberSharedSwitch(from, to, failed: _leftForFailure));
       _onShared?.call(to);
       notifyListeners();
+      if (from.isDedicated) unawaited(_endOnSharedIfSpent(_run));
       return;
     }
-    if (from.isCommunity) {
-      // Back on one of our doors from a community link held in front of
-      // them. The link still worked unless the core left it because it
-      // failed.
+    if (!from.isDedicated) {
+      // Back on one of our doors from a shared link held with them: a
+      // community link held in front of them, or a link that stood in for
+      // them held behind them ([moveOffStandIn]). The link still worked
+      // unless the core left it because it failed.
       final reason = _vpn.switchReason;
       unawaited(
         _rememberSwitch(
@@ -4763,6 +4837,38 @@ class ConnectFlow extends ChangeNotifier {
     }
     if (!_sameServer(from, to)) _onSwitchedServer?.call(to);
     notifyListeners();
+  }
+
+  /// Takes the tunnel down when the allowance is spent, after the core left
+  /// one of our doors for a shared link held with them: the link the
+  /// tunnel stood on before it moved to our doors
+  /// (StandbyDoors.withStandIn), or a community link our doors were held
+  /// behind (StandbyDoors.ownBehind).
+  ///
+  /// Our doors stop carrying for a device whose allowance ran out, so the
+  /// core goes to the link then, and nothing meters a shared link. The
+  /// allowance is read from [_blocked] when it says spent, else from
+  /// [run]'s question ([_allowanceSpent]), within [_spentTimeout]. No
+  /// answer in time, or an error, leaves the tunnel up.
+  ///
+  /// This runs only in the app run that dialled the tunnel. SharedLinkAllowance
+  /// covers an app opened again over the tunnel, and an allowance found
+  /// spent after the move.
+  Future<void> _endOnSharedIfSpent(int run) async {
+    var spent = _blocked?.call() ?? false;
+    final ask = _allowanceSpent;
+    if (!spent && ask != null) {
+      try {
+        spent = await ask().timeout(_spentTimeout);
+      } catch (e) {
+        debugPrint('ConnectFlow: could not ask about the allowance: $e');
+      }
+    }
+    if (!spent || _stale(run)) return;
+    // The question takes the tunnel down itself (askAllowance).
+    if (!_vpn.isConnected && !_vpn.isConnecting) return;
+    debugPrint('ConnectFlow: allowance spent, the shared link comes down');
+    await _vpn.stopFor(TunnelStop.allowance);
   }
 
   /// Whether the core left the previous door because it failed.
@@ -4992,6 +5098,345 @@ class ConnectFlow extends ChangeNotifier {
     }
   }
 
+  /// Notes the tunnel [run] brought up as a stand-in for this device's own
+  /// servers ([_standIn]): a shared link the run dialled because the device
+  /// had none of its own servers yet. Not the user's pick ([userPick]), and
+  /// never the backup network. Called by [connectShared] when its run did
+  /// not hand over to the own doors.
+  void _noteStandIn(int run, {Server? userPick}) {
+    if (_stale(run) || _stage != ConnectStage.done || !_vpn.isConnected) {
+      return;
+    }
+    final link = _chosen;
+    if (link == null || link.isDedicated || link.isPsiphon) return;
+    if (userPick != null && link.pathKey == userPick.pathKey) return;
+    _standIn = (run: run, link: link, tried: false);
+    debugPrint('ConnectFlow: the tunnel stands in for own servers');
+    notifyListeners();
+  }
+
+  /// Drops [_standIn] once the tunnel is down. Heard on every change of
+  /// the service.
+  void _watchStandIn() {
+    if (_standIn != null && !_vpn.isConnected) _standIn = null;
+  }
+
+  /// The shared link the tunnel is on now, when that tunnel only stands in
+  /// for this device's own servers and may be moved to them
+  /// ([moveOffStandIn]). Null for any other tunnel, while the tunnel is
+  /// being checked or carries nothing, and once its move began.
+  ///
+  /// Null too where a door check taken now could go through our own
+  /// tunnel (DoorSweep.measuresRealNetwork): a check through the tunnel
+  /// finds every door open, and the move would dial doors the phone may
+  /// not reach.
+  Server? get standIn {
+    final held = _standIn;
+    if (held == null || held.tried || held.run != _run || _cancelled) {
+      return null;
+    }
+    if (_stage != ConnectStage.done ||
+        !_vpn.isConnected ||
+        _vpn.isVerifying ||
+        _vpn.stalled) {
+      return null;
+    }
+    if (!_sweep.measuresRealNetwork(connected: true)) return null;
+    // The core can have moved to one of the link's spares.
+    final on = _vpn.activeDoor ?? held.link;
+    return on.isDedicated || on.isPsiphon ? null : on;
+  }
+
+  /// Moves the tunnel off [standIn], a shared link that only stood in for
+  /// this device's own servers, now that they arrived: [doors], every door
+  /// of them.
+  ///
+  /// Once per tunnel. The doors are checked first, while the link still
+  /// carries the tunnel, at most door_parallel at once and within
+  /// [moveChecksFor], in the checklist's order: [preferred]'s doors first,
+  /// the door remembered for the network before the rest, doors skipped
+  /// today left out, and IPv6 doors last where the phone has no IPv6. When
+  /// none passes, nothing changes ([StandInMoveEnd.stayed]).
+  ///
+  /// Otherwise the first door that passed is dialled as a run of its own,
+  /// with its own attempt id and a trace started by [TraceTrigger.move].
+  /// The link ends as a restart does, and where the core holds standby
+  /// doors it stands by in the last slot, behind our doors
+  /// (StandbyDoors.withStandIn). On a tunnel up through our door, the card
+  /// and the selection name our server, as when the core moves back from a
+  /// community link ([onMovedBack], [onSwitchedServer]).
+  ///
+  /// When that dial or its traffic check fails, the link is dialled again
+  /// at once, in a second run with the same trigger. When that fails too,
+  /// the caller starts the search a dead tunnel starts
+  /// ([StandInMoveEnd.lost]). A failed dial of either files no failure
+  /// row (VpnService.moveDial): the trace of its run is the record.
+  ///
+  /// [selection], [onShared] and [blocked] are read as [connect] reads
+  /// them, and [latest] as its `latest`. [allowanceSpent] is asked when the
+  /// core leaves our door for the link later in the session
+  /// ([_endOnSharedIfSpent]).
+  Future<StandInMoveEnd> moveOffStandIn(
+    List<Server> doors, {
+    Server? preferred,
+    Server? Function()? selection,
+    List<Server> Function()? latest,
+    bool Function()? blocked,
+    Future<bool> Function()? allowanceSpent,
+    void Function(Server server)? onSwitchedServer,
+    void Function(Server server)? onShared,
+    void Function(Server server)? onMovedBack,
+  }) async {
+    final link = standIn;
+    final held = _standIn;
+    if (link == null || held == null || doors.isEmpty) {
+      return StandInMoveEnd.none;
+    }
+    if (blocked?.call() ?? false) return StandInMoveEnd.none;
+    _standIn = (run: held.run, link: held.link, tried: true);
+    bool over() =>
+        _stale(held.run) ||
+        _standIn == null ||
+        isBusy ||
+        !_vpn.isConnected ||
+        _vpn.stalled;
+
+    final network = await _networkKey();
+    final ordered = _ordered(doors, preferred);
+    final ipv6 = await _ipv6.usable(network);
+    final cdnLast = await _memory.cdnWeak(network);
+    final settings = _checklist();
+    final skip = await _memory.skippable(
+      network,
+      holding: [for (final d in ordered) d.pathKey],
+      rule: settings?.skip,
+    );
+    final remembered = await _recall(network);
+    if (over()) return StandInMoveEnd.stopped;
+    bool first(Server d) =>
+        d.pathKey == remembered &&
+        (preferred == null || _sameServer(d, preferred));
+    bool reach(Server d) => ipv6 || !StandbyDoors.dialsIpv6(d);
+    final rest = [
+      for (final d in ordered)
+        if (!first(d) && !skip.contains(d.pathKey)) d,
+    ];
+    final order = [
+      ...ordered.where(first),
+      ...rest.where(reach),
+      ...rest.where((d) => !reach(d)),
+    ];
+    debugPrint(
+      'ConnectFlow: move: checking ${order.length} own doors beside the '
+      'stand-in',
+    );
+    final rows = await _checkBeside(
+      order,
+      parallel: (settings?.doors ?? DoorCheckSettings.standard).parallel,
+      within: moveChecksFor,
+      over: over,
+    );
+    if (over()) return StandInMoveEnd.stopped;
+    final open = rows
+        .where((r) => r.state == PathCheckState.open)
+        .firstOrNull
+        ?.path;
+    if (open == null) {
+      debugPrint('ConnectFlow: move: no own door passed, the stand-in stays');
+      return StandInMoveEnd.stayed;
+    }
+    if (blocked?.call() ?? false) return StandInMoveEnd.none;
+    final closed = {
+      for (final r in rows)
+        if (r.state == PathCheckState.blocked) r.path.pathKey,
+    };
+    debugPrint(
+      'ConnectFlow: move: dialling ${open.door} of server '
+      '${open.serverId}',
+    );
+
+    var end = StandInMoveEnd.stopped;
+    // One dial of the move, as a run of its own.
+    Future<void> moveRun(
+      Future<void> Function(int run, ConnectTrace? trace) dial,
+    ) => _begin(
+      trigger: TraceTrigger.move,
+      search: false,
+      onSwitchedServer: onSwitchedServer,
+      selection: selection,
+      onShared: onShared,
+      onMovedBack: onMovedBack,
+      blocked: blocked,
+      allowanceSpent: allowanceSpent,
+      body: (run, attemptId, trace) {
+        // As a tap sets them ([connect]). A move never takes the VPN slot
+        // from another app.
+        _tapDial = false;
+        _retries = 0;
+        _interfaceFailures = 0;
+        _afterStall = false;
+        _latestDoors = latest;
+        _standbyPool = ordered;
+        _poolPreferred = preferred;
+        _standbyIpv6 = ipv6;
+        _standbyCdnLast = cdnLast;
+        return dial(run, trace);
+      },
+    );
+
+    await moveRun((run, trace) async {
+      trace?.checks(rows, TraceStage.checklist);
+      _set(ConnectStage.connecting, open);
+      final standby = StandbyDoors.withStandIn(
+        open,
+        StandbyDoors.pick(
+          open,
+          ordered,
+          ipv6: ipv6,
+          closed: closed,
+          cdnLast: cdnLast,
+        ),
+        link,
+      );
+      if (await _attempt(open, run, standby: standby, move: true)) {
+        final on = _vpn.activeDoor ?? open;
+        if (!on.isDedicated) {
+          // Our door failed as the tunnel came up, and the core went back
+          // to the link held behind it.
+          if (_leftForFailure) await _markFailed(network, open.pathKey);
+          _onDoor = on;
+          _onShared?.call(on);
+          _finish(ConnectStage.done, on, run);
+          end = _stale(run) ? StandInMoveEnd.stopped : StandInMoveEnd.back;
+          return;
+        }
+        final used = await _settle(open, network, run);
+        if (_stale(run)) return;
+        _onMovedBack?.call(used);
+        final named = _selection?.call();
+        if (named == null || !_sameServer(used, named)) {
+          _onSwitchedServer?.call(used);
+        }
+        _finish(ConnectStage.done, used, run);
+        _sweepAfter(ordered, network);
+        end = StandInMoveEnd.moved;
+        debugPrint('ConnectFlow: move: on own door ${used.door}');
+        return;
+      }
+      if (_stale(run)) return;
+      await _markFailed(network, open.pathKey);
+      if (_stale(run)) return;
+      if (_dialsOver) {
+        _finish(ConnectStage.failed, open, run);
+        end = StandInMoveEnd.failed;
+        return;
+      }
+      // Not [_finish]: the screen goes on to the link's dial, with no error.
+      trace?.end(TraceOutcome.failed, chosen: open);
+      end = StandInMoveEnd.lost;
+    });
+    if (end != StandInMoveEnd.lost) return end;
+
+    debugPrint('ConnectFlow: move: own door failed, back to the stand-in');
+    // The failure is the move's own. Left on screen, it would end the
+    // link's dial before it starts.
+    _vpn.clearError();
+    end = StandInMoveEnd.stopped;
+    await moveRun((run, trace) async {
+      _set(ConnectStage.connecting, link);
+      final ok = await _attempt(
+        link,
+        run,
+        source: link.isCommunity ? LinkSource.communityFallback : null,
+        standby: const [],
+        move: true,
+      );
+      if (ok) {
+        // Followed like the fallback's own dial (_followCore).
+        _onDoor = link;
+        _onShared?.call(link);
+        _finish(ConnectStage.done, link, run);
+        end = StandInMoveEnd.back;
+        return;
+      }
+      if (_stale(run)) return;
+      if (_dialsOver) {
+        _finish(ConnectStage.failed, link, run);
+        end = StandInMoveEnd.failed;
+        return;
+      }
+      trace?.end(TraceOutcome.failed, chosen: link);
+      // Not busy, so the search the caller starts is not refused.
+      _vpn.clearError();
+      _set(ConnectStage.idle);
+      end = StandInMoveEnd.lost;
+      debugPrint('ConnectFlow: move: the stand-in failed too, searching');
+    });
+    return end;
+  }
+
+  /// Checks [order], doors of this device's own, while a tunnel is up and
+  /// the checks go around it ([moveOffStandIn]): at most [parallel] at
+  /// once, each started in [order], none started after [within] or once
+  /// [over] says so. Ends early once the first door in [order] that is not
+  /// closed is open. The rows are in [order]. Not sent to the backend.
+  Future<List<PathCheck>> _checkBeside(
+    List<Server> order, {
+    required int parallel,
+    required Duration within,
+    required bool Function() over,
+  }) async {
+    final rows = [for (final d in order) PathCheck(d)];
+    if (rows.isEmpty) return rows;
+    final until = DateTime.now().add(within);
+    final done = Completer<void>();
+    void end() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    // Whether the first row that is not closed is open.
+    bool found() {
+      for (final r in rows) {
+        if (r.state == PathCheckState.open) return true;
+        if (r.state != PathCheckState.blocked) return false;
+      }
+      return false;
+    }
+
+    var next = 0;
+    Future<void> worker() async {
+      while (!done.isCompleted && next < rows.length && !over()) {
+        final left = until.difference(DateTime.now());
+        if (left <= Duration.zero) return;
+        final row = rows[next++];
+        row.state = PathCheckState.running;
+        row.startedAt = DateTime.now();
+        final r = await _sweep.probeOne(
+          row.path,
+          timeout: left < _sweep.probeTimeout ? left : null,
+        );
+        row
+          ..state = r.ok ? PathCheckState.open : PathCheckState.blocked
+          ..ms = r.ms
+          ..error = r.error
+          ..tcpMs = r.tcpMs
+          ..phase = r.phase
+          ..timeline = r.timeline;
+        if (found()) end();
+      }
+    }
+
+    final timer = Timer(within, end);
+    unawaited(
+      Future.wait([
+        for (var i = 0; i < parallel.clamp(1, rows.length); i++) worker(),
+      ]).whenComplete(end),
+    );
+    await done.future;
+    timer.cancel();
+    return rows;
+  }
+
   /// One tunnel attempt through [path]: true once traffic is verified.
   ///
   /// Dials nothing for a stale run. The callers check too, but a check
@@ -4999,13 +5444,16 @@ class ConnectFlow extends ChangeNotifier {
   ///
   /// [source] is where [path] came from, when [LinkSource.of] cannot tell.
   /// [standby] stands in for the own doors StandbyDoors.pick would hold.
-  /// [timeout] stands in for [attemptTimeout].
+  /// [timeout] stands in for [attemptTimeout]. [move] for a dial of the
+  /// move off a stand-in link ([moveOffStandIn]), whose failure files no
+  /// failure row (VpnService.moveDial).
   Future<bool> _attempt(
     Server path,
     int run, {
     LinkSource? source,
     List<Server>? standby,
     Duration? timeout,
+    bool move = false,
   }) async {
     if (_stale(run)) return false;
     // This run's trace: a run that is not stale is the latest one.
@@ -5032,6 +5480,7 @@ class ConnectFlow extends ChangeNotifier {
     // (VpnService.interfaceFailedInTap).
     _vpn.tapStarted = _tapStartedAt;
     _vpn.interfaceFailedInTap = _interfaceFailures > 0;
+    _vpn.moveDial = move;
     // Not awaited: the service reports through its status, and its own
     // call can outlive the attempt (a platform that never answers is one
     // of the failures the watchdog exists for). The outcome is the truth.
@@ -5282,6 +5731,7 @@ class ConnectFlow extends ChangeNotifier {
     _finder.removeListener(notifyListeners);
     _vpn.removeListener(_followCore);
     _vpn.removeListener(_rememberCarried);
+    _vpn.removeListener(_watchStandIn);
     if (_vpn.onDoorSampled == _doorSampled) _vpn.onDoorSampled = null;
     super.dispose();
   }

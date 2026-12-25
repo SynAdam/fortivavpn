@@ -121,7 +121,13 @@ enum TraceTrigger {
 
   /// The app searched by itself because the tunnel stopped carrying data
   /// (StallRecovery).
-  stall('stall');
+  stall('stall'),
+
+  /// The app moved a tunnel off a shared link that only stood in for this
+  /// device's own servers, once they arrived: the dial of one of its own
+  /// doors, and the dial of that link again when the first one failed
+  /// (ConnectFlow.moveOffStandIn).
+  move('move');
 
   const TraceTrigger(this.wire);
   final String wire;

@@ -240,6 +240,57 @@ void main() {
     });
   });
 
+  group('a link that stood in for our doors', () {
+    final link = Server.fromConnectionUri(
+      'vless://u@h0.example:443?type=tcp&security=reality'
+      '&sni=www.samsung.com&pbk=key#Link0',
+      index: 0,
+    );
+
+    test('stands by in the last slot behind our doors', () {
+      final standby = StandbyDoors.pick(hel1, [hel1, hel2, fsn1]);
+      expect(keys(StandbyDoors.withStandIn(hel1, standby, link)), [
+        hel2.pathKey,
+        fsn1.pathKey,
+        link.pathKey,
+      ]);
+    });
+
+    test('takes the last slot when our doors fill them', () {
+      final standby = StandbyDoors.pick(hel1, [
+        hel1,
+        hel2,
+        hel3,
+        fsn1,
+        fsn2,
+        fsn3,
+      ]);
+      final held = StandbyDoors.withStandIn(hel1, standby, link);
+      expect(held, hasLength(StandbyDoors.max));
+      expect(held.last.pathKey, link.pathKey);
+      expect(keys(held.take(3).toList()), keys(standby.take(3).toList()));
+    });
+
+    test('is not held behind a shared link, or where the core holds no '
+        'group', () {
+      expect(StandbyDoors.withStandIn(shared, const [], link), isEmpty);
+      expect(StandbyDoors.withStandIn(hel1, [hel2], link, android: false), [
+        hel2,
+      ]);
+      StandbyDoors.enabled = false;
+      expect(StandbyDoors.withStandIn(hel1, [hel2], link), [hel2]);
+    });
+
+    test('is never the backup network or a link the core cannot dial', () {
+      expect(StandbyDoors.withStandIn(hel1, [hel2], Server.psiphon), [hel2]);
+      final insecure = Server.fromConnectionUri(
+        'vless://u@h1.example:443?security=tls&allowInsecure=1#Link1',
+        index: 1,
+      );
+      expect(StandbyDoors.withStandIn(hel1, [hel2], insecure), [hel2]);
+    });
+  });
+
   group('a server with five doors', () {
     final fleet = [...ten.all, ...eleven.all];
 

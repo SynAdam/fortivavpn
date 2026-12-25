@@ -822,6 +822,17 @@ to `internal/config` or `internal/engine` reaches both platforms, so run
 
 ## Not done yet
 
+- Moving a tunnel off a shared link that stood in for the device's own
+  servers once they arrive (`ConnectFlow.moveOffStandIn`, root README,
+  "Which server"). The app does not run the move on Windows, because its
+  door checks while the tunnel is up can go through the tunnel. The
+  service binds their sockets to the physical network, but it looks door
+  host names up with the system resolver, which goes through the tunnel,
+  and the app has no word from the service that its checks go around the
+  tunnel (`DoorSweep.measuresRealNetwork` is false on the desktop). It
+  needs the service to look those names up on the physical network and to
+  tell the app so, and then a try on a Windows PC. Until then the tunnel
+  stays on the link until the next tap.
 - Trying `blockAdult` (see "Blocking adult content" in the root README) on a
   Windows PC. The Go tests refuse a listed site through a real door, with
   the TUN inbound's sniffing but without the adapter.

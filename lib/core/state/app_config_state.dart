@@ -19,6 +19,7 @@ import '../../services/psiphon_entries.dart';
 import '../../services/stall_watch.dart';
 import '../../services/tunnel_channels.dart';
 import '../tunnel_core.dart';
+import 'stand_in_move.dart';
 import '../../utils/standby_doors.dart';
 import '../../utils/tls_fragment.dart';
 
@@ -109,6 +110,11 @@ class AppConfigState extends ChangeNotifier {
   /// `move_back_every_s`) are kept between launches, as JSON. Missing when
   /// the last config that landed had the move back off or had no such key.
   static const moveBackKey = 'remote_move_back';
+
+  /// Set while the last config said `move_off_stand_in: false`, so the
+  /// next launch keeps the move off a stand-in link off before a new
+  /// config arrives (StandInMove.enabled).
+  static const moveOffStandInOffKey = 'remote_move_off_stand_in_off';
 
   final Future<AppConfig> Function() _fetch;
   final Future<String?> Function() _fallbackFile;
@@ -254,6 +260,7 @@ class AppConfigState extends ChangeNotifier {
     await _restorePsiphon();
     await restoreApiRouting();
     await _restoreMoveBack();
+    await _restoreMoveOffStandIn();
     // In the background: a download must never hold up a tap. Usually
     // there is nothing to do, because the list for the saved sha is on the
     // phone already.
@@ -283,6 +290,8 @@ class AppConfigState extends ChangeNotifier {
           ? flags.moveBackEvery
           : null;
       await _keepMoveBack(flags.moveBackToOwn, flags.moveBackEvery);
+      StandInMove.enabled = flags.moveOffStandIn;
+      await _keepMoveOffStandIn(flags.moveOffStandIn);
       // A config with no block turns the settings off here and on the
       // next launch: the newest answer is the one that counts.
       ChecklistSettings.current = _config!.checklist;
@@ -616,6 +625,33 @@ class AppConfigState extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('AppConfigState: could not save the move back ($e)');
+    }
+  }
+
+  /// Put a saved "off" for the move off a stand-in link back in force.
+  /// Nothing saved leaves it on, as on a phone the backend has never
+  /// answered.
+  Future<void> _restoreMoveOffStandIn() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(moveOffStandInOffKey) == true) {
+        StandInMove.enabled = false;
+      }
+    } catch (e) {
+      debugPrint('AppConfigState: could not read the stand-in move ($e)');
+    }
+  }
+
+  Future<void> _keepMoveOffStandIn(bool on) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (on) {
+        await prefs.remove(moveOffStandInOffKey);
+      } else {
+        await prefs.setBool(moveOffStandInOffKey, true);
+      }
+    } catch (e) {
+      debugPrint('AppConfigState: could not save the stand-in move ($e)');
     }
   }
 

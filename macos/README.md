@@ -261,6 +261,14 @@ It also keeps each tunnel's end for the app to file at its next launch
 
 ## Not done yet
 
+- **Moving a tunnel off a shared link that stood in for the device's own
+  servers** once they arrive (`ConnectFlow.moveOffStandIn`, root README,
+  "Which server"). The app does not run the move on a Mac, because its
+  door checks while the tunnel is up can go through the tunnel
+  (`DoorSweep.measuresRealNetwork` is false on the desktop). The core is
+  the Windows one, so it takes what Windows takes
+  ([windows/core README](../windows/core/README.md), "Not done yet"), and
+  a try on a Mac.
 - **Trying the automatic update on a Mac**: the swap of an app in
   Applications by a release that has it, from one that has it too.
 - **Trying the switch that blocks adult content on a Mac.** The Go tests

@@ -346,6 +346,10 @@ class AccountService {
     // the flags above.
     'remote_api_via_relays_on_community',
     'remote_move_back',
+    // Set while the backend last turned off the move off a link that stood
+    // in for the device's own servers. A setting of the app, kept like the
+    // flags above.
+    'remote_move_off_stand_in_off',
     // The backend's last backup network settings. The same for every device
     // and nothing about the account, kept like the flags above. Whether this
     // device may use the network comes with the device's own answer, which

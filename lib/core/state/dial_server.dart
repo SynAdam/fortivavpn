@@ -85,8 +85,9 @@ Future<void> refreshAllowance({
 /// is waited for, and asked again when it did. Otherwise one call, never
 /// two in a row: a backend that answers 5xx to every phone at a peak gets
 /// one more from each. Through [refreshAllowance], so a tunnel on a shared
-/// link comes down when the answer says the allowance is spent. The tunnel
-/// in use is not moved: the doors are what the next tap dials.
+/// link comes down when the answer says the allowance is spent. A tunnel
+/// on a shared link that only stood in for the servers moves to them once
+/// one passes its check ([moveToOwnServers]).
 Future<void> askOwnServersAgain({
   required VpnService vpn,
   required DedicatedState dedicated,
@@ -99,6 +100,50 @@ Future<void> askOwnServersAgain({
   }
   if (!dedicated.lastRefreshMissed) return;
   return refreshAllowance(vpn: vpn, dedicated: dedicated);
+}
+
+/// Moves a tunnel on a shared link that only stood in for this device's
+/// own servers to one of them, now that they arrived
+/// ([ConnectFlow.moveOffStandIn]). StandInMove runs it.
+///
+/// The card and the selection follow the tunnel as on a tap: our server
+/// once the tunnel is on it, and no longer the link the fallback chose.
+/// When the move lost the tunnel, its door's dial and the link's dial
+/// again both failed, the search a dead tunnel starts runs, as
+/// StallRecovery runs it, without the dead link first.
+Future<void> moveToOwnServers({
+  required VpnService vpn,
+  required ConnectFlow flow,
+  required DedicatedState dedicated,
+  required ServerState servers,
+}) async {
+  if (dedicated.isBlocked) return;
+  final end = await flow.moveOffStandIn(
+    dedicated.paths,
+    // Where an earlier tap landed is no pick (see _pickedOwn).
+    preferred: _pickedOwn(null, dedicated),
+    selection: () => dedicated.selectedServer,
+    latest: () => dedicated.isBlocked ? const <Server>[] : dedicated.paths,
+    blocked: () => dedicated.isBlocked,
+    // Asked when the core leaves our door for the link held behind it.
+    allowanceSpent: () => askAllowance(vpn, dedicated),
+    onSwitchedServer: (s) => dedicated.select(s, byUser: false),
+    onShared: (s) => servers.selectServer(s, byFallback: true),
+    onMovedBack: (_) => _movedBack(servers),
+  );
+  if (end != StandInMoveEnd.lost) return;
+  // The link failed just now: not dialled first again.
+  _movedBack(servers);
+  final server = activeServer(dedicated, servers);
+  if (server == null) return;
+  await dialServer(
+    server,
+    vpn: vpn,
+    flow: flow,
+    dedicated: dedicated,
+    servers: servers,
+    afterStall: true,
+  );
 }
 
 /// How long a tap with no servers of its own waits for them before it
