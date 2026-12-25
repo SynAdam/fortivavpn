@@ -87,6 +87,9 @@ type Options struct {
 	// BillingEvery is the least time between two asks about Premium after a
 	// fetch of the doors (readBilling). A Premium code asks at once.
 	BillingEvery time.Duration
+	// RefusedWait is how long a program the backend refused (Refusal) waits
+	// before it asks again.
+	RefusedWait time.Duration
 }
 
 func (o *Options) defaults() {
@@ -126,6 +129,7 @@ func (o *Options) defaults() {
 	set(&o.NoDataWait, 15*time.Minute)
 	// As often as the browser extension asks (BILLING_MS in browser/src/core.js).
 	set(&o.BillingEvery, time.Minute)
+	set(&o.RefusedWait, time.Hour)
 	set(&o.LivenessEvery, time.Minute)
 	if o.LivenessMisses <= 0 {
 		o.LivenessMisses = 3
@@ -146,6 +150,9 @@ const (
 	// is not used up, the reason refreshWhileUp names "no_doors". Before,
 	// it was reported as out_of_data.
 	StateNoDoors State = "no_doors"
+	// StateRefused: the backend refused this program (Refusal), and the
+	// error says why. Only a build with a preview code can get it.
+	StateRefused State = "refused"
 )
 
 // Status is the agent's answer to the status page.
@@ -213,6 +220,9 @@ type Agent struct {
 	// crashUntold is true in a run after a crash (Options.CoreCrash) until
 	// a connected event has said core_crash.
 	crashUntold bool
+	// refused is the backend's refusal of this program, until the wait
+	// after it ends (waitRefused), or nil.
+	refused *Refusal
 
 	// fetching holds one token while the doors are asked for. The calls go
 	// one at a time, so an answer asked for before a choice never replaces
@@ -582,11 +592,19 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.sleep(ctx, time.Hour)
 			continue
 		}
+		if r := a.refusal(); r != nil {
+			a.waitRefused(ctx, *r)
+			registered = false
+			continue
+		}
 		// Someone who just chose a location whose doors are here waits for
 		// no call: the list is fetched once the new tunnel is up (stay).
 		now := a.chosenNow()
 		if !registered && !now {
 			registered = a.register(ctx) == nil
+			if a.refusal() != nil {
+				continue
+			}
 			a.appConfig(ctx)
 			if registered {
 				a.readBilling(false)
@@ -600,6 +618,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			if err := a.fetch(ctx, true); err != nil {
 				a.o.Logf("[agent] fetch doors: %v", err)
 			}
+		}
+		if a.refusal() != nil {
+			continue
 		}
 		cfg := a.currentConfigs()
 		if cfg == nil {
@@ -689,6 +710,7 @@ func (a *Agent) register(ctx context.Context) error {
 	err := a.o.API.Post(ctx, "/api/v1/devices/register", body, nil, false)
 	if err != nil {
 		a.o.Logf("[agent] register: %v", err)
+		a.noteRefusal(err)
 	}
 	return err
 }
@@ -740,6 +762,7 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 			// An unknown device: register before the next try.
 			_ = a.register(ctx)
 		}
+		a.noteRefusal(err)
 		return err
 	}
 	c.FetchedAt = time.Now().UTC()
@@ -789,6 +812,7 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 		}
 	}
 	a.configs = &c
+	a.refused = nil
 	a.mu.Unlock()
 	a.saveMemory()
 	if err := a.o.Store.SaveConfigs(&c); err != nil {
@@ -1079,10 +1103,14 @@ func (a *Agent) stay(ctx context.Context) {
 
 // refreshWhileUp fetches the doors through the tunnel and says why the
 // tunnel must close: "out_of_data" when the allowance ran out, "no_doors"
-// when the backend sent none. It returns "" to keep the tunnel.
+// when the backend sent none, "refused" when it refused the program
+// (Refusal). It returns "" to keep the tunnel.
 func (a *Agent) refreshWhileUp(ctx context.Context) string {
 	if err := a.fetch(ctx, false); err != nil {
 		a.o.Logf("[agent] refresh doors: %v", err)
+		if a.refusal() != nil {
+			return "refused"
+		}
 		return ""
 	}
 	cfg := a.currentConfigs()

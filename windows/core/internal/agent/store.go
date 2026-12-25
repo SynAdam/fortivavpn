@@ -148,6 +148,18 @@ func (s *Store) SaveConfigs(c *Configs) error {
 	return s.write(configsFile, c.unmarked())
 }
 
+// ForgetConfigs deletes the saved doors, as when the backend refuses the
+// program (Refusal).
+func (s *Store) ForgetConfigs() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := os.Remove(filepath.Join(s.dir, configsFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func (s *Store) read(name string, v any) error {
 	data, err := os.ReadFile(filepath.Join(s.dir, name))
 	if err != nil {

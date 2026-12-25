@@ -820,6 +820,20 @@ permissively licensed sources instead of the GPL-3.0 files
 to `internal/config` or `internal/engine` reaches both platforms, so run
 `go test ./...` for both.
 
+## The terminal build
+
+`cmd/fortiva-terminal` is Fortiva for a terminal on Linux and macOS
+([`terminal/README.md`](../../terminal/README.md)): the router's engine and
+agent with `Capture` off, so the tunnel only dials and nothing on the
+computer changes, and a proxy port on the loopback address
+(`internal/localproxy`), SOCKS5 and HTTP on one port. The port takes only
+the user name and the password made for the run, because unlike the
+Windows service, which has no proxy port so that no local program can use
+one, this program runs as the person and other people's programs on the
+computer must stay off it. `Engine.Dial` sends each connection the port
+takes into the running tunnel by its routing rules, and the agent's calls
+go through it too (`API.TunnelDial`) while it is up.
+
 ## Not done yet
 
 - Moving a tunnel off a shared link that stood in for the device's own

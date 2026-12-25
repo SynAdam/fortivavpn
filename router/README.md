@@ -444,6 +444,11 @@ them.
 - The app's support chat, with its notice about the assistant before the
   first question and its contact button. Until then the LuCI page links
   the website's support page.
+- Invite codes: entering a friend's code, and the invite rewards, as the
+  apps' invite card has them.
+- A switch that stops the reports, as the apps' "Share connection
+  diagnostics" does. Until then the router always sends its events and
+  heartbeats (see "How it works").
 - A first-run notice on the LuCI page, as the apps have, that says in
   plain words what the router sends, links the privacy policy and has one
   Continue button. The Terms line is already on the page, under the status

@@ -486,6 +486,12 @@ type backend struct {
 	billing     map[string]any
 	holdBilling chan struct{}
 	billingHeld atomic.Int32
+	// forbid, while set, is the body of the 403 the backend answers
+	// register and /configs/dedicated with, as when it refuses a preview
+	// build. codes is the preview code each call carried.
+	forbid  atomic.Pointer[string]
+	codes   []string
+	refused int
 }
 
 // redeemedUntil is the day the fake backend's Premium ends after a code.
@@ -518,6 +524,14 @@ func (b *backend) handler(t *testing.T) http.Handler {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		b.mu.Lock()
 		defer b.mu.Unlock()
+		b.codes = append(b.codes, r.Header.Get(PreviewHeader))
+		if no := b.forbid.Load(); no != nil && (r.URL.Path == "/api/v1/devices/register" || r.URL.Path == "/api/v1/configs/dedicated") {
+			b.refused++
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, *no)
+			return
+		}
 		switch {
 		case r.URL.Path == "/api/v1/devices/register":
 			b.registers = append(b.registers, body)

@@ -101,6 +101,14 @@ type API struct {
 	Bind func(network, address string, c syscall.RawConn) error
 	// TunnelUp says whether a tunnel is up, so a call can go through it.
 	TunnelUp func() bool
+	// TunnelDial, when set, is how a call through the tunnel dials: by the
+	// tunnel's routing, for a build whose system traffic does not go
+	// through the tunnel (the terminal build). Without it a call through
+	// the tunnel follows the system's routes into it.
+	TunnelDial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Header is sent with every call, on every route, as the preview code
+	// of the terminal build is (PreviewHeader).
+	Header http.Header
 
 	mu     sync.Mutex
 	relays []Relay
@@ -138,6 +146,9 @@ func (a *API) clients(relays []Relay) (tunnel, direct *http.Client, byRelay []*h
 	if a.tunnel == nil {
 		// Unbound, so it follows the routes into the tunnel.
 		a.tunnel = plainClient(nil)
+		if a.TunnelDial != nil {
+			a.tunnel = dialClient(a.TunnelDial)
+		}
 		a.direct = plainClient(a.Bind)
 		a.relayClients = map[Relay]*http.Client{}
 	}
@@ -303,6 +314,9 @@ func (a *API) once(ctx context.Context, client *http.Client, method, target stri
 	if a.Platform != "" {
 		req.Header.Set("X-App-Platform", a.Platform)
 	}
+	for name, values := range a.Header {
+		req.Header[http.CanonicalHeaderKey(name)] = values
+	}
 	for name, values := range header {
 		req.Header[name] = values
 	}
@@ -334,6 +348,20 @@ func plainClient(bind func(network, address string, c syscall.RawConn) error) *h
 		Transport: &http.Transport{
 			Proxy:               nil,
 			DialContext:         dialer.DialContext,
+			TLSHandshakeTimeout: callTimeout,
+			ForceAttemptHTTP2:   true,
+			MaxIdleConns:        2,
+			IdleConnTimeout:     30 * time.Second,
+		},
+	}
+}
+
+// dialClient is plainClient with dial in place of a dialer of its own.
+func dialClient(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{
+			Proxy:               nil,
+			DialContext:         dial,
 			TLSHandshakeTimeout: callTimeout,
 			ForceAttemptHTTP2:   true,
 			MaxIdleConns:        2,
