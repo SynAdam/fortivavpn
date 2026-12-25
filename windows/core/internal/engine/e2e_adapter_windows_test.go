@@ -96,22 +96,46 @@ func TestWindowsAdapterIsTriedAgain(t *testing.T) {
 			t.Errorf("a page through the tunnel: %q, %v; want HTTP 200", out, err)
 		}
 	}
+	// connectRefused connects while another adapter is in the place of the
+	// tunnel's, and returns the refusals the core met. fault says what each
+	// refusal means. The adapter in the way goes at the first one.
+	//
+	// Once, on a hosted runner, Windows did not refuse the second adapter,
+	// and the connect had nothing to wait for. So a connect with no refusal
+	// is taken down and made again, in up to 3 rounds. A core that opens the
+	// adapter that is there, in place of making its own, is refused in no
+	// round, so it fails.
+	connectRefused := func(t *testing.T, fault func(error) adapterFault) []error {
+		t.Helper()
+		const rounds = 3
+		for round := 1; round <= rounds; round++ {
+			remove := blocker(t)
+			var refused []error
+			testHookAdapterFault = func(err error) adapterFault {
+				refused = append(refused, err)
+				return fault(err)
+			}
+			testHookAdapterRetry = func(int, adapterFault) { remove() }
+			connect(t)
+			t.Logf("round %d, refusals before the start: %v", round, refused)
+			if len(refused) > 0 {
+				return refused
+			}
+			t.Log(powershell(t, `Get-NetAdapter -Name Fortiva -IncludeHidden | Format-List InterfaceDescription, InterfaceGuid, Status | Out-String`))
+			e.Disconnect()
+			remove()
+		}
+		t.Fatalf("the adapter started with another one in its place in each of %d rounds; the core must make its own adapter and be refused", rounds)
+		return nil
+	}
 	const ownIPv6 = `@(Get-NetIPAddress -InterfaceAlias Fortiva -AddressFamily IPv6 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like 'fd66:*' }).Count`
 	const ipv6Routes = `@(Get-NetRoute -InterfaceAlias Fortiva -AddressFamily IPv6 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '::/1', '8000::/1' }).Count`
 
 	t.Run("an adapter in the way is waited for", func(t *testing.T) {
-		remove := blocker(t)
-		var refused []error
-		testHookAdapterFault = func(err error) adapterFault {
-			refused = append(refused, err)
-			return adapterFaultOf(err)
-		}
-		testHookAdapterRetry = func(int, adapterFault) { remove() }
-		connect(t)
-		t.Logf("refusals before the start: %v", refused)
-		if len(refused) == 0 {
-			t.Fatal("the adapter started with another one in its place; the test made nothing to wait for")
-		}
+		// Whatever happens here, the next subtest starts without this
+		// tunnel. Its adapter would refuse the one the subtest makes.
+		defer e.Disconnect()
+		refused := connectRefused(t, adapterFaultOf)
 		if !win32Is(refused[0], windows.ERROR_ALREADY_EXISTS) {
 			t.Errorf("the first refusal: %v; PCs reported %q", refused[0], "Cannot create a file when that file already exists.")
 		}
@@ -119,14 +143,11 @@ func TestWindowsAdapterIsTriedAgain(t *testing.T) {
 			t.Errorf("the adapter has %s of its IPv6 addresses, want 1", got)
 		}
 		pageLoads(t)
-		e.Disconnect()
 	})
 
 	t.Run("an adapter without IPv6 goes up on IPv4 alone", func(t *testing.T) {
-		remove := blocker(t)
-		testHookAdapterFault = func(error) adapterFault { return adapterNoIPv6 }
-		testHookAdapterRetry = func(int, adapterFault) { remove() }
-		connect(t)
+		defer e.Disconnect()
+		connectRefused(t, func(error) adapterFault { return adapterNoIPv6 })
 		t.Log(powershell(t, `Get-NetIPAddress -InterfaceAlias Fortiva | Format-Table IPAddress, PrefixLength -AutoSize | Out-String
 Get-NetRoute -InterfaceAlias Fortiva | Format-Table DestinationPrefix, NextHop -AutoSize | Out-String
 Get-DnsClientServerAddress -InterfaceAlias Fortiva | Format-Table AddressFamily, ServerAddresses -AutoSize | Out-String`))

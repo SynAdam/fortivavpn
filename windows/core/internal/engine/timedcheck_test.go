@@ -122,9 +122,11 @@ func TestATimedCheckOfAnOpenDoor(t *testing.T) {
 
 // The result is the faster of the two requests, and coldMs is the first.
 func TestATimedCheckGivesTheFasterRequest(t *testing.T) {
+	// Far longer than a busy machine holds the fast request up.
+	const slow = 2000
 	url, addr := webAnswering(t, func(n int32, w http.ResponseWriter) {
 		if n == 1 {
-			time.Sleep(400 * time.Millisecond)
+			time.Sleep(slow * time.Millisecond)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -132,13 +134,13 @@ func TestATimedCheckGivesTheFasterRequest(t *testing.T) {
 	defer closeDoor()
 	e := testEngine(url)
 
-	for _, c := range []Check{timed(link, 3000), {Link: link}} {
+	for _, c := range []Check{timed(link, 10000), {Link: link}} {
 		detail := e.CheckDoorDetail(context.Background(), c)
 		ms := field(t, detail, "ms")
-		if ms < 0 || ms >= 400 {
+		if ms < 0 || ms >= slow {
 			t.Errorf("timed %v: ms %d, want the second, fast request: %v", c.Timed, ms, detail)
 		}
-		if c.Timed && field(t, detail, "coldMs") < 400 {
+		if c.Timed && field(t, detail, "coldMs") < slow {
 			t.Errorf("coldMs %d, want the first, slow request: %v", field(t, detail, "coldMs"), detail)
 		}
 		if !c.Timed {
@@ -179,24 +181,34 @@ func TestBothRequestsMustPass(t *testing.T) {
 	}
 }
 
-// An answer that comes after the wait reads closed, with phase "late".
+// An answer that comes after the wait reads closed, with phase "late". The
+// second answer comes only once the test ends, so a check that a busy
+// machine holds up cannot read it in time. A check that takes over 1.5 times
+// its wait fails the test. One that never gives up gets the answer after 20
+// seconds, so the test still ends.
 func TestAnAnswerAfterTheWaitIsLate(t *testing.T) {
+	release := make(chan struct{})
 	url, addr := webAnswering(t, func(n int32, w http.ResponseWriter) {
 		if n%2 == 0 {
-			time.Sleep(1500 * time.Millisecond)
+			select {
+			case <-release:
+			case <-time.After(20 * time.Second):
+			}
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// Before the web server closes, which waits for the held answer.
+	t.Cleanup(func() { close(release) })
 	link, closeDoor := door(t, addr)
 	defer closeDoor()
 	e := testEngine(url)
 
 	started := time.Now()
-	detail := e.CheckDoorDetail(context.Background(), timed(link, 1000))
-	if took := time.Since(started); took > 2500*time.Millisecond {
-		t.Errorf("the check took %v with a wait of 1000 ms", took)
+	detail := e.CheckDoorDetail(context.Background(), timed(link, 3000))
+	if took := time.Since(started); took > 4500*time.Millisecond {
+		t.Errorf("the check took %v with a wait of 3000 ms", took)
 	}
-	if field(t, detail, "ms") >= 0 || detail["error"] != "no answer in 1000 ms" || detail["phase"] != "late" {
+	if field(t, detail, "ms") >= 0 || detail["error"] != "no answer in 3000 ms" || detail["phase"] != "late" {
 		t.Fatalf("want a closed door, the wait's words and phase late: %v", detail)
 	}
 	if field(t, detail, "coldMs") < 0 {

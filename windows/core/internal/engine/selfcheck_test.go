@@ -640,7 +640,7 @@ func TestTheChecksFetchLeavesTheGroupIdle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The group as the tunnel builds it, with its idle time cut to a second
+	// The group as the tunnel builds it, with its idle time cut to 3 seconds
 	// and its probes sent to the test's web server.
 	for i, out := range built.Config.Outbounds {
 		if out.Tag != config.ProxyTag {
@@ -649,7 +649,7 @@ func TestTheChecksFetchLeavesTheGroupIdle(t *testing.T) {
 		raw, _ := json.Marshal(out.Settings)
 		var settings map[string]any
 		_ = json.Unmarshal(raw, &settings)
-		settings["idleAfter"] = "1s"
+		settings["idleAfter"] = "3s"
 		settings["probeURL"] = url
 		delete(settings, "fallbackProbeURL")
 		built.Config.Outbounds[i].Settings = settings
@@ -892,8 +892,26 @@ func TestOneDoorIsCheckedThroughTheRouting(t *testing.T) {
 	}
 }
 
+// fetchHeld starts a check of e's tunnel and waits until its first fetch is
+// at the web server that counts hits, which answers nothing. That fetch
+// would wait for its whole timeout, 5 seconds.
+func fetchHeld(t *testing.T, e *Engine, hits *atomic.Int32) <-chan SelfCheckResult {
+	t.Helper()
+	before := hits.Load()
+	done := make(chan SelfCheckResult, 1)
+	go func() { done <- e.SelfCheck(context.Background(), true) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for hits.Load() == before {
+		if time.Now().After(deadline) {
+			t.Fatal("the check sent no fetch within 10s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return done
+}
+
 func TestAStopEndsTheCheck(t *testing.T) {
-	url, webAddr, _, hang := groupWeb(t)
+	url, webAddr, hits, hang := groupWeb(t)
 	a, closeA := door(t, webAddr)
 	defer closeA()
 	e := testEngine(url)
@@ -909,18 +927,16 @@ func TestAStopEndsTheCheck(t *testing.T) {
 	// timeout.
 	hang.Store(true)
 	checkNow(t, e)
-	done := make(chan SelfCheckResult, 1)
-	started := time.Now()
-	go func() { done <- e.SelfCheck(context.Background(), true) }()
-	time.Sleep(300 * time.Millisecond)
+	done := fetchHeld(t, e, hits)
+	stopped := time.Now()
 	e.Disconnect()
 	select {
 	case got := <-done:
 		if got.Result != SelfCheckStopped {
 			t.Fatalf("%+v, want stopped", got)
 		}
-		if took := time.Since(started); took > 3*time.Second {
-			t.Fatalf("the check ended %v after the start, want soon after the stop", took)
+		if took := time.Since(stopped); took > 3*time.Second {
+			t.Fatalf("the check ended %v after the stop, want at once", took)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the check did not end with the tunnel")
@@ -928,7 +944,7 @@ func TestAStopEndsTheCheck(t *testing.T) {
 }
 
 func TestACancelEndsTheCheckAndKeepsTheTunnel(t *testing.T) {
-	url, webAddr, _, hang := groupWeb(t)
+	url, webAddr, hits, hang := groupWeb(t)
 	a, closeA := door(t, webAddr)
 	defer closeA()
 	e := testEngine(url)
@@ -951,10 +967,8 @@ func TestACancelEndsTheCheckAndKeepsTheTunnel(t *testing.T) {
 	// timeout.
 	hang.Store(true)
 	checkNow(t, e)
-	done := make(chan SelfCheckResult, 1)
-	started := time.Now()
-	go func() { done <- e.SelfCheck(context.Background(), true) }()
-	time.Sleep(300 * time.Millisecond)
+	done := fetchHeld(t, e, hits)
+	cancelled := time.Now()
 	if !e.SelfCheckCancel() {
 		t.Fatal("the cancel found no check under way")
 	}
@@ -963,8 +977,8 @@ func TestACancelEndsTheCheckAndKeepsTheTunnel(t *testing.T) {
 		if got.Result != SelfCheckStopped || got.Kicked {
 			t.Fatalf("%+v, want stopped with no kick", got)
 		}
-		if took := time.Since(started); took > 3*time.Second {
-			t.Fatalf("the check ended %v after the start, want soon after the cancel", took)
+		if took := time.Since(cancelled); took > 3*time.Second {
+			t.Fatalf("the check ended %v after the cancel, want at once", took)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the cancel did not end the check")

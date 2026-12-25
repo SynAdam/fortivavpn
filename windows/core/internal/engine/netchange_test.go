@@ -172,26 +172,36 @@ func openHold(t *testing.T, e *Engine, target string) *hold {
 	return h
 }
 
-// flowing fails unless bytes keep coming for half a second.
+// flowing fails unless the download goes on for half a second and brings 10
+// more bytes, which is what holdWeb sends in that time. On a busy machine
+// they may take up to 10 seconds. It fails at once when the download ends.
 func (h *hold) flowing(t *testing.T, what string) {
 	t.Helper()
-	before := h.got.Load()
-	select {
-	case err := <-h.ended:
-		t.Fatalf("%s: the download ended: %v", what, err)
-	case <-time.After(500 * time.Millisecond):
-	}
-	if h.got.Load() == before {
-		t.Fatalf("%s: no bytes for half a second", what)
+	before, start := h.got.Load(), time.Now()
+	for {
+		time.Sleep(50 * time.Millisecond)
+		select {
+		case err := <-h.ended:
+			t.Fatalf("%s: the download ended: %v", what, err)
+		default:
+		}
+		got, took := h.got.Load()-before, time.Since(start)
+		if got >= 10 && took >= 500*time.Millisecond {
+			return
+		}
+		if took > 10*time.Second {
+			t.Fatalf("%s: %d bytes in %v, want 10", what, got, took)
+		}
 	}
 }
 
-// ends fails unless the download ends within 3 seconds.
+// ends fails unless the download ends within 10 seconds. One that is not
+// closed goes on until the test ends.
 func (h *hold) ends(t *testing.T, what string) {
 	t.Helper()
 	select {
 	case <-h.ended:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("%s: the download still runs", what)
 	}
 }

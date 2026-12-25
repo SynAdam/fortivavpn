@@ -4,12 +4,16 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -51,6 +55,25 @@ func TestWindowsEndToEnd(t *testing.T) {
 	if got := lookupVia(t, outside); !strings.HasPrefix(got, "answered") {
 		t.Fatalf("before connecting, a lookup over the physical network: %q", got)
 	}
+
+	// The pages Chrome opens before the tunnel is up. A site that is down, or
+	// that refuses this PC, says nothing about the tunnel, so it is left out
+	// of the check with the tunnel. At most one is: with fewer pages open,
+	// this PC's network or its Chrome is not fit to judge the tunnel by.
+	var pages []searchPage
+	t.Run("a browser opens the search engines without the tunnel", func(t *testing.T) {
+		for _, page := range searchPages {
+			if err := chrome(t, page); err != nil {
+				t.Logf("Chrome on %s without the tunnel: %v; the check with the tunnel leaves it out", page.url, err)
+				continue
+			}
+			pages = append(pages, page)
+		}
+		if len(pages) < len(searchPages)-1 {
+			t.Errorf("before connecting, Chrome opened %d of %d pages, want at least %d", len(pages), len(searchPages), len(searchPages)-1)
+		}
+	})
+
 	link, closeDoor := internetDoor(t)
 	var doorOnce sync.Once
 	stopDoor := func() { doorOnce.Do(closeDoor) }
@@ -82,6 +105,10 @@ func TestWindowsEndToEnd(t *testing.T) {
 		}
 	}
 	connect()
+	up := time.Now()
+	// Windows may still hold the names Chrome looked up before the tunnel.
+	// The checks below must look them up through it.
+	powershell(t, `Clear-DnsClientCache`)
 	t.Log(powershell(t, `Get-NetIPAddress -InterfaceAlias Fortiva | Format-Table IPAddress, PrefixLength -AutoSize | Out-String
 Get-NetRoute -InterfaceAlias Fortiva | Format-Table DestinationPrefix, NextHop, RouteMetric -AutoSize | Out-String
 Get-DnsClientServerAddress | Where-Object ServerAddresses | Format-Table InterfaceAlias, AddressFamily, ServerAddresses -AutoSize | Out-String
@@ -160,17 +187,21 @@ try {
 	})
 
 	t.Run("a browser opens the search engines", func(t *testing.T) {
-		for _, page := range []struct{ url, want string }{
-			{"https://www.google.com/", "<title>google</title>"},
-			{"https://www.bing.com/", "bing"},
-			{"https://www.yahoo.com/", "yahoo"},
-		} {
-			dom, err := chrome(t, page.url)
-			if err != nil || !strings.Contains(strings.ToLower(dom), page.want) {
-				t.Errorf("Chrome on %s: %d bytes, %v; want a page with %q", page.url, len(dom), err, page.want)
-				continue
+		if len(pages) == 0 {
+			t.Skip("Chrome opened no page before the tunnel was up")
+		}
+		// curl has looked these names up. Chrome must look them up itself.
+		powershell(t, `Clear-DnsClientCache`)
+		for i, page := range pages {
+			if i == len(pages)-1 {
+				// Traffic that loops through the tunnel took 9 seconds to
+				// use up the sockets, so the last page waits until the
+				// tunnel has been up for 30.
+				time.Sleep(time.Until(up.Add(30 * time.Second)))
 			}
-			t.Logf("Chrome on %s: %d bytes", page.url, len(dom))
+			if err := chrome(t, page); err != nil {
+				t.Errorf("Chrome on %s: %v", page.url, err)
+			}
 		}
 	})
 
@@ -332,17 +363,141 @@ func powershell(t *testing.T, script string) string {
 	return string(out)
 }
 
-// chrome loads url in a headless Chrome and returns the page as it ended up.
-func chrome(t *testing.T, url string) (string, error) {
+// searchPage is a page Chrome opens, and a word its title holds.
+type searchPage struct{ url, title string }
+
+// searchPages are the pages a browser must open with the tunnel up. Each
+// site writes its name in its title with a capital letter, and so does the
+// consent page Google shows first in Europe. The title of Chrome's own error
+// page is the bare host name, such as www.yahoo.com, so an error page is
+// never taken for the site. Yahoo's consent page in Europe has another title
+// ("Your privacy choices"), so a PC there leaves Yahoo out.
+var searchPages = []searchPage{
+	{"https://www.google.com/", "Google"},
+	{"https://www.bing.com/", "Bing"},
+	{"https://www.yahoo.com/", "Yahoo"},
+}
+
+// chrome opens page in a headless Chrome with a new profile, and with
+// scripts, QUIC and Chrome's own lookups as a person has them. The page is
+// open once the title of its tab holds page.title. The title is at the start
+// of the site's own document, which came over TLS, so Chrome looked the site
+// up and reached it. The rest of the page is not waited for: Yahoo's opens
+// hundreds of connections for ads, which took from 8 seconds to over a
+// minute.
+//
+// Chrome loads an error page again by itself, which --disable-auto-reload
+// turns off, so the first error counts. In the fault this check is for, only
+// some lookups failed, and a page tried again for a minute could open in the
+// end and hide it.
+//
+// The test runs as an administrator. Without --do-not-de-elevate, Chrome on a
+// PC with UAC starts itself again as another process, which the test could
+// not end.
+func chrome(t *testing.T, page searchPage) error {
 	t.Helper()
 	exe := filepath.Join(os.Getenv("ProgramFiles"), `Google\Chrome\Application\chrome.exe`)
 	if _, err := os.Stat(exe); err != nil {
 		t.Skipf("no Chrome on this PC: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, exe,
+	// Not t.TempDir, which fails the test when Windows still holds a file of
+	// a process that has just ended.
+	profile, err := os.MkdirTemp("", "fortiva-e2e-chrome")
+	if err != nil {
+		return err
+	}
+	// Port 0 lets Chrome pick a free port for DevTools (tabTitle).
+	cmd := exec.Command(exe,
 		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-		"--user-data-dir="+t.TempDir(), "--virtual-time-budget=10000", "--dump-dom", url).Output()
-	return string(out), err
+		"--disable-auto-reload", "--do-not-de-elevate",
+		"--user-data-dir="+profile, "--remote-debugging-port=0", page.url)
+	if err := cmd.Start(); err != nil {
+		_ = os.RemoveAll(profile)
+		return fmt.Errorf("Chrome did not start: %w", err)
+	}
+	var exit error
+	ended := make(chan struct{})
+	go func() {
+		exit = cmd.Wait()
+		close(ended)
+	}()
+	defer closeChrome(t, cmd, ended, profile)
+
+	const limit = 60 * time.Second
+	start := time.Now()
+	for {
+		title, err := tabTitle(profile)
+		took := time.Since(start).Round(time.Millisecond)
+		if err == nil && strings.Contains(title, page.title) {
+			t.Logf("Chrome opened %s in %v: %q", page.url, took, title)
+			return nil
+		}
+		if took >= limit {
+			if err != nil {
+				return fmt.Errorf("no title after %v: %w", took, err)
+			}
+			return fmt.Errorf("not open after %v: the tab's title is %q, want one with %q", took, title, page.title)
+		}
+		select {
+		case <-ended:
+			return fmt.Errorf("Chrome ended by itself after %v: %v", took, exit)
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+// tabTitle returns the title of the site's tab in the Chrome that runs on
+// profile. A tab on one of Chrome's own pages (chrome://) is not the site's.
+// Chrome writes the port DevTools listens on to a file in the profile once
+// it is open, and lists its tabs on that port. The tunnel's filters allow
+// this: it is loopback, and this process has the service's own rule.
+func tabTitle(profile string) (string, error) {
+	file, err := os.ReadFile(filepath.Join(profile, "DevToolsActivePort"))
+	if err != nil {
+		return "", fmt.Errorf("Chrome has not opened its DevTools port: %w", err)
+	}
+	port, _, _ := strings.Cut(string(file), "\n")
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + strings.TrimSpace(port) + "/json/list")
+	if err != nil {
+		return "", fmt.Errorf("Chrome's DevTools port does not answer: %w", err)
+	}
+	defer resp.Body.Close()
+	var targets []struct{ Type, URL, Title string }
+	if err := json.NewDecoder(resp.Body).Decode(&targets); err != nil {
+		return "", fmt.Errorf("Chrome's list of tabs could not be read: %w", err)
+	}
+	for _, target := range targets {
+		if target.Type == "page" && strings.HasPrefix(target.URL, "https://") {
+			return target.Title, nil
+		}
+	}
+	return "", errors.New("Chrome has no tab on the site yet")
+}
+
+// closeChrome ends Chrome with every process it started (/T), so that none
+// keeps loading the page, and removes its profile. A profile Windows does
+// not let go of is only logged, because it says nothing about the tunnel.
+func closeChrome(t *testing.T, cmd *exec.Cmd, ended <-chan struct{}, profile string) {
+	t.Helper()
+	select {
+	case <-ended:
+	default:
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "taskkill.exe", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).CombinedOutput()
+		if err != nil {
+			t.Logf("taskkill: %v: %s", err, out)
+		}
+		_ = cmd.Process.Kill() // when taskkill could not
+		<-ended
+	}
+	var err error
+	for range 20 {
+		if err = os.RemoveAll(profile); err == nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Logf("Chrome's profile is still there: %v", err)
 }

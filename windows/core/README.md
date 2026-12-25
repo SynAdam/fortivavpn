@@ -567,7 +567,10 @@ curl.exe https://ifconfig.me      # the server's address, not the PC's
 the tunnel through a door in the test process, then checks curl and a
 headless Chrome on Google, Bing and Yahoo, that IPv6 is refused at once, that
 lookups go only through the tunnel, and that a disconnect takes everything
-back. It changes the PC's routes, so it runs only with
+back. Chrome opens the same pages before the tunnel is up, and one page that
+does not open then is left out of the check with the tunnel. A page counts as
+open once its tab has the site's own title.
+It changes the PC's routes, so it runs only with
 `FORTIVA_WINDOWS_E2E=1`, as an administrator. The `windows-e2e.yml`
 workflow runs it on a hosted Windows runner for one commit, given as its
 full SHA. Run it before merging a change to how the Windows tunnel
