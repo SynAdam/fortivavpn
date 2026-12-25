@@ -149,7 +149,11 @@ abstract final class KeeperChannel {
 /// The heartbeat says what the app's would: the bytes since the counters
 /// were last read, the carrier and network, the session's readings and the
 /// attempt the app saved (VpnService keeps it for an app reopened over its
-/// tunnel), with `keeper` in diag so the backend can tell them apart.
+/// tunnel), with `keeper` in diag so the backend can tell them apart. The
+/// attempt and the session's length go only on a beat of the tunnel the app
+/// saved them for ([runKey]). One started again from the tile, the widget
+/// or always-on saves none, and before 2.9.0 its beats carried the attempt
+/// of an earlier tunnel and a length counted from that tunnel's start.
 ///
 /// The dead tunnel check is the app's (StallWatch): data sent and almost
 /// nothing back since the last read, then up to [checks] requests through
@@ -273,6 +277,11 @@ class Keeper {
   static const attemptKey = 'vpn_connected_attempt';
   static const startTimeKey = 'vpn_connected_start_time';
 
+  /// The tunnel VpnService saved the two for (VpnService.runKey). A beat
+  /// uses them only while the counters' `tunnel_run` names the same one
+  /// (SavedTunnel.isFor).
+  static const runKey = 'vpn_connected_run';
+
   Future<void> run() async {
     // The app came back while this started: it reads its own from here.
     // Asked before the read, because the read takes the bytes and closes
@@ -293,7 +302,14 @@ class Keeper {
     // network shows the phone is online ([_check]).
     final started = DateTime.now();
     final prefs = await SharedPreferences.getInstance();
-    final attempt = _attempt(prefs);
+    // What the app saved is an earlier tunnel's when this one was started
+    // without the app, from the tile, the widget or always-on: no attempt
+    // and no length then.
+    final saved = SavedTunnel.isFor(
+      saved: prefs.getString(runKey),
+      current: stats['tunnel_run']?.toString(),
+    );
+    final attempt = saved ? _attempt(prefs) : const <String, dynamic>{};
     final attemptId = attempt['attempt_id'] as String?;
     final tunnel = stats['tunnel']?.toString();
     final stalledBefore = await _stalledBefore(prefs, attemptId, tunnel);
@@ -313,7 +329,7 @@ class Keeper {
         attemptId: attemptId,
         strategy: _map(attempt['strategy']),
         serverHost: attempt['server_host'] as String?,
-        duration: _duration(prefs),
+        duration: saved ? _duration(prefs) : null,
         bytesUp: up,
         bytesDown: down,
         diag: {

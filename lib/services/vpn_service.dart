@@ -38,6 +38,7 @@ import 'desktop_window.dart';
 import 'keeper.dart';
 import 'permission_failure.dart';
 import 'psiphon_entries.dart';
+import 'saved_tunnel.dart';
 import 'stall_watch.dart';
 import 'stored_from_background.dart';
 import 'tunnel_channels.dart';
@@ -528,7 +529,9 @@ class VpnService extends ChangeNotifier {
     @visibleForTesting Future<bool> Function()? tellStalled,
     @visibleForTesting Future<void> Function()? clearStalled,
     @visibleForTesting Future<String?> Function()? phoneReach,
+    @visibleForTesting Duration? runRetryAfter,
   }) : _android = android ?? Platform.isAndroid,
+       _runRetryAfter = runRetryAfter ?? runRetryDelay,
        _now = now ?? DateTime.now,
        _appInFront = appInFront ?? _resumed,
        _tellStalled = tellStalled ?? AppKeeperBeat.instance.tellStalled,
@@ -582,6 +585,7 @@ class VpnService extends ChangeNotifier {
     addListener(_syncThroughput);
     addListener(_syncStallWatch);
     addListener(_syncChecksAround);
+    addListener(_syncRunRetry);
     _listeningSince = DateTime.now();
     _listenToStatusUpdates();
     // A tunnel iOS ended while the app was closed or suspended.
@@ -1659,7 +1663,15 @@ class VpnService extends ChangeNotifier {
       return;
     }
 
-    if (_status == newStatus) return;
+    if (_status == newStatus) {
+      // The tunnel's process says "connected" once more after it has kept
+      // the run. A record made at an earlier "connected", with no run read
+      // ([_runUnknown]), gets it now.
+      if (newStatus == VpnStatus.connected && _runUnknown) {
+        unawaited(_saveConnectionInfo(onlyIfKept: true));
+      }
+      return;
+    }
 
     // Ignore stale "disconnected" events while connecting to a new server.
     if (_status == VpnStatus.connecting &&
@@ -1704,6 +1716,11 @@ class VpnService extends ChangeNotifier {
       // A tunnel this run did not start is not the one found dead.
       _stall = null;
       _heldMove = null;
+      // Nor, on Android, does it belong to this run's last attempt, which
+      // ended with the tunnel that went down: the tile, the widget or
+      // always-on started it. Its beats carry the attempt saved for it, or
+      // none.
+      if (_android) _forgetEndedAttempt();
       _restoreConnectionInfo().then((_) {
         if (!_disposed) notifyListeners();
       });
@@ -4753,6 +4770,7 @@ class VpnService extends ChangeNotifier {
     _heartbeat = null;
     _throughputTimer?.cancel();
     _throughputTimer = null;
+    _stopRunRetry();
     super.dispose();
   }
 
@@ -4780,6 +4798,96 @@ class VpnService extends ChangeNotifier {
   /// heartbeat with no door, attempt or strategy.
   static const _prefAttempt = 'vpn_connected_attempt';
 
+  /// The tunnel the record above is for, as the platform names it
+  /// ([_platformRun]). A tunnel started without the app, from the quick
+  /// settings tile, the widget or always-on, saves no record, so the keeper
+  /// and an app reopened over a tunnel use the record only for the tunnel
+  /// it names (SavedTunnel.isFor). Before 2.9.0 they sent the heartbeats of
+  /// such a tunnel under the earlier tunnel's attempt, with a length from
+  /// that tunnel's start, and the Home screen counted from there.
+  static const _prefRun = 'vpn_connected_run';
+
+  /// The key [_prefRun] is kept under, also read by the keeper.
+  static const runKey = _prefRun;
+
+  /// The tunnel the session is for ([_prefRun]): read when this app's
+  /// connect comes up, or put back with the session.
+  String? _tunnelRun;
+
+  /// True while the run of this app's own connect is not known: the read
+  /// at "connected" failed, took more than 5 s, or came before the tunnel's
+  /// process kept the run, as when the quick settings tile asked how the
+  /// tunnel was during the connect. Every later save of the session reads
+  /// it again until it is known: the save once the traffic is verified,
+  /// the tunnel's own "connected", which comes after the run is kept, a
+  /// door move, and the saves of [_runRetry]. Without it the record named
+  /// no run, and the keeper and a reopened app took the app's own session
+  /// for an earlier build's.
+  bool _runUnknown = false;
+
+  /// How long after a save that left the run unknown the app saves the
+  /// record again, which reads the run ([_runRetry]), and how many such
+  /// saves a session gets.
+  static const runRetryDelay = Duration(seconds: 20);
+  static const runRetries = 6;
+  final Duration _runRetryAfter;
+
+  /// Saves the record again a little later while the run is not known
+  /// after a save ([_runUnknown]). The tunnel's side answers the read on
+  /// one thread, shared with the status and network reads, and a busy
+  /// phone can hold that thread for more than 5 s while the VPN network
+  /// comes up. Then the read at the connect and the read at the save once
+  /// the traffic is verified, about 2 s later, both fail. On a server with
+  /// one door nothing else saves the record in the session, so it kept no
+  /// run until the tunnel went down.
+  Timer? _runRetry;
+
+  /// Saves left to [_runRetry] in this session.
+  int _runRetriesLeft = 0;
+
+  void _retryRunRead() {
+    if (_disposed || !isConnected) return;
+    if (_runRetry != null || _runRetriesLeft <= 0) return;
+    _runRetriesLeft--;
+    _runRetry = Timer(_runRetryAfter, () {
+      _runRetry = null;
+      if (_runUnknown && isConnected) {
+        unawaited(_saveConnectionInfo(onlyIfKept: true));
+      }
+    });
+  }
+
+  /// Stops [_runRetry] once the tunnel is not up. Called on every
+  /// notification, like [_syncHeartbeat], so no state change leaves it
+  /// reading for a tunnel that is down.
+  void _syncRunRetry() {
+    if (isConnected) return;
+    _stopRunRetry();
+  }
+
+  void _stopRunRetry() {
+    _runRetry?.cancel();
+    _runRetry = null;
+  }
+
+  /// The tunnel up now, as the platform names it: on Android when it began
+  /// (TunnelEnds.runId), which the tunnel's process keeps before it says the
+  /// tunnel is up. The run is null when the platform keeps none for a
+  /// tunnel that runs. [read] is false when there was no answer: on other
+  /// platforms, which never ask, on an error, and after 5 s.
+  Future<({bool read, String? run})> _platformRun() async {
+    if (!_android) return (read: false, run: null);
+    try {
+      final run = await _methodChannel
+          .invokeMethod<String>('tunnelRun')
+          .timeout(const Duration(seconds: 5));
+      return (read: true, run: run);
+    } catch (e) {
+      debugPrint('VpnService: tunnelRun: ${e.runtimeType}');
+      return (read: false, run: null);
+    }
+  }
+
   /// Keeps the connection for an app reopened over this tunnel.
   ///
   /// With [onlyIfKept] it only updates a record that is still there. That
@@ -4792,7 +4900,26 @@ class VpnService extends ChangeNotifier {
     // reading it again after the await threw.
     final connection = _currentConnection;
     if (connection == null) return;
+    if (_android && !onlyIfKept) {
+      // The record is made when this app's connect comes up, and it names
+      // that tunnel. Not known until a read finds it ([_runUnknown]).
+      _tunnelRun = null;
+      _runUnknown = true;
+      _stopRunRetry();
+      _runRetriesLeft = runRetries;
+    }
+    if (_android && _runUnknown) {
+      // A tunnel that went down or was replaced meanwhile keeps no record.
+      // A read with no run leaves the one a later read found.
+      final read = await _platformRun();
+      if (!identical(_currentConnection, connection)) return;
+      if (read.run != null) {
+        _tunnelRun = read.run;
+        _runUnknown = false;
+      }
+    }
     final attempt = _attemptFacts();
+    final run = _tunnelRun;
     final prefs = await SharedPreferences.getInstance();
     if (onlyIfKept && !prefs.containsKey(_prefServerId)) return;
     // Started together, with no await between the check and the writes, so
@@ -4802,7 +4929,13 @@ class VpnService extends ChangeNotifier {
       prefs.setString(_prefServerName, connection.serverName),
       prefs.setString(_prefStartTime, connection.startTime.toIso8601String()),
       prefs.setString(_prefAttempt, jsonEncode(attempt)),
+      if (run != null)
+        prefs.setString(_prefRun, run)
+      else
+        prefs.remove(_prefRun),
     ]);
+    // Still not known: saved again a little later, which reads it.
+    if (_android && _runUnknown) _retryRunRead();
     // The same facts for the tunnel service's heartbeats, once the window
     // is closed.
     await _reportAs();
@@ -4938,11 +5071,37 @@ class VpnService extends ChangeNotifier {
 
   Future<void> _restoreConnectionInfo() async {
     if (_currentConnection != null) return; // already set
+    // Which tunnel is up, read before the record: a connect or a stop
+    // during the read replaces or removes the record, and is seen below.
+    var current = (read: false, run: null as String?);
+    if (_android) {
+      current = await _platformRun();
+      if (_disposed || _currentConnection != null) return;
+    }
     final prefs = await SharedPreferences.getInstance();
     final id = prefs.getString(_prefServerId);
     final name = prefs.getString(_prefServerName);
     final startStr = prefs.getString(_prefStartTime);
     if (id != null && name != null && startStr != null) {
+      final saved = prefs.getString(_prefRun);
+      // Started from the tile, the widget or always-on after the tunnel the
+      // record is for: its start and attempt are not this tunnel's. The
+      // app then has no session, as when nothing was saved. Its beats carry
+      // no attempt and no length, and the Home screen shows no start.
+      //
+      // So is a tunnel up that has no run kept yet. The tunnel's process
+      // keeps the run only after Android has made the tunnel, and an app
+      // opened in between hears "connected" before it. A run kept by a
+      // process that is gone, as after a restart, reads as none
+      // (TunnelEnds.runId). Only a read with no answer leaves the record
+      // used as before.
+      final notKept = current.read && current.run == null;
+      if (notKept || !SavedTunnel.isFor(saved: saved, current: current.run)) {
+        debugPrint('VpnService: the saved session is an earlier tunnel\'s');
+        return;
+      }
+      _tunnelRun = saved;
+      _runUnknown = false;
       _currentConnection = ConnectionInfo(
         startTime: DateTime.tryParse(startStr) ?? DateTime.now(),
         serverId: id,
@@ -4962,6 +5121,19 @@ class VpnService extends ChangeNotifier {
         unawaited(_readDoor().then((_) => _reportAs()));
       }
     }
+  }
+
+  /// Forgets the attempt of a tunnel that went down while this run of the
+  /// app was there: its id, and when it was verified and how often it
+  /// moved, which a beat of the next tunnel would carry. Before 2.9.0 the
+  /// beats of a tunnel started next from the tile, the widget or always-on
+  /// went out under that attempt. The doors stay: they are the settings
+  /// such a start dials again.
+  void _forgetEndedAttempt() {
+    _currentAttemptId = null;
+    _verifiedAt = null;
+    _moves = 0;
+    _failovers = 0;
   }
 
   /// Puts back what [_attemptFacts] kept, when this run of the app has no
@@ -5000,11 +5172,15 @@ class VpnService extends ChangeNotifier {
   }
 
   Future<void> _clearConnectionInfo() async {
+    _tunnelRun = null;
+    _runUnknown = false;
+    _stopRunRetry();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefServerId);
     await prefs.remove(_prefServerName);
     await prefs.remove(_prefStartTime);
     await prefs.remove(_prefAttempt);
+    await prefs.remove(_prefRun);
   }
 }
 

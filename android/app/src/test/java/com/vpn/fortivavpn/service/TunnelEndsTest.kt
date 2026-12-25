@@ -174,4 +174,41 @@ class TunnelEndsTest {
         assertEquals(60L, map["ran_s"])
         assertEquals("user_stop", map["reason"])
     }
+
+    @Test
+    fun eachStartOfTheTunnelIsNamedByWhenItBegan() {
+        // The app connects, then the tunnel stops while the app is gone and
+        // starts again from the quick settings tile a day later.
+        val (first, ends) = TunnelEnds.began(null, emptyList(), emptySet(), start, pid, bootMs = 0L, updatedMs = 0L)
+        val stopped = TunnelEnds.ended(first, ends, emptySet(), start + 10 * minute, V2RayVpnService.REASON_USER_STOP)
+        val (again, _) = TunnelEnds.began(null, stopped, emptySet(), start + 36 * 60 * minute, pid, bootMs = 0L, updatedMs = 0L)
+        assertEquals(start.toString(), TunnelEnds.runId(first))
+        assertEquals((start + 36 * 60 * minute).toString(), TunnelEnds.runId(again))
+        // The keeper and a reopened app put back the app's session only for
+        // the same run.
+        assertTrue(TunnelEnds.runId(first) != TunnelEnds.runId(again))
+    }
+
+    @Test
+    fun noRunKeptNamesNoTunnel() {
+        assertNull(TunnelEnds.runId(null))
+        assertNull(TunnelEnds.runId(TunnelEnds.runFromJson("{")))
+    }
+
+    @Test
+    fun aRunWhoseProcessIsGoneNamesNoTunnelToTheApp() {
+        val run = TunnelEnds.Run(start, start + 30 * minute, pid)
+        val before = start - minute
+        // Up, in its own process.
+        assertEquals(start.toString(), TunnelEnds.liveRunId(run, bootMs = before, updatedMs = before) { it == pid })
+        // Kept before the phone restarted. Always-on starts the next tunnel
+        // at boot, and an app opened before that tunnel keeps its own run
+        // must not take this one for it.
+        assertNull(TunnelEnds.liveRunId(run, bootMs = start + 40 * minute, updatedMs = before) { true })
+        // Begun before the app was updated.
+        assertNull(TunnelEnds.liveRunId(run, bootMs = before, updatedMs = start + minute) { true })
+        // Its process was killed.
+        assertNull(TunnelEnds.liveRunId(run, bootMs = before, updatedMs = before) { false })
+        assertNull(TunnelEnds.liveRunId(null, bootMs = 0L, updatedMs = 0L) { true })
+    }
 }

@@ -12,13 +12,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// gone and the tunnel runs on (Keeper on the Android side starts a run).
 
 class _Event {
-  _Event(this.type, this.attemptId, this.error, this.diag, this.up, this.down);
+  _Event(
+    this.type,
+    this.attemptId,
+    this.error,
+    this.diag,
+    this.up,
+    this.down, {
+    this.door,
+    this.duration,
+  });
   final VpnEventType type;
   final String? attemptId;
   final String? error;
   final Map<String, dynamic>? diag;
   final int? up;
   final int? down;
+  final String? door;
+  final Duration? duration;
 }
 
 class _Recorder extends VpnEventReporter {
@@ -41,7 +52,18 @@ class _Recorder extends VpnEventReporter {
     int? bytesDown,
     DateTime? at,
   }) async {
-    events.add(_Event(type, attemptId, error, diag, bytesUp, bytesDown));
+    events.add(
+      _Event(
+        type,
+        attemptId,
+        error,
+        diag,
+        bytesUp,
+        bytesDown,
+        door: door,
+        duration: duration,
+      ),
+    );
   }
 
   @override
@@ -710,6 +732,94 @@ void main() {
       expect(dropped.diag, containsPair('stall_trigger', 'keeper'));
       expect(dropped.diag, containsPair('stall_online', 'skip_limit'));
       expect(notified, ['fa']);
+    });
+  });
+
+  group('a tunnel started again without the app (#801)', () {
+    // The app saved its session for the tunnel that began at [first]. The
+    // tunnel stopped while the app was gone, and the tile, the widget or
+    // always-on started it again at [second].
+    const first = '1797400000000';
+    const second = '1797530000000';
+
+    Future<void> savedFor(String? run) async {
+      final prefs = await SharedPreferences.getInstance();
+      if (run == null) {
+        await prefs.remove('vpn_connected_run');
+      } else {
+        await prefs.setString('vpn_connected_run', run);
+      }
+    }
+
+    test('its beat carries no attempt and no length of the earlier '
+        'tunnel', () async {
+      await savedFor(first);
+      stats = {...?stats, 'tunnel_run': second};
+      await keeper().run();
+      final beat = recorder.events.single;
+      expect(beat.type, VpnEventType.heartbeat);
+      expect(beat.attemptId, isNull);
+      expect(beat.duration, isNull);
+      expect(beat.door, isNull);
+      // Nor the earlier tunnel's verification and moves.
+      expect(beat.diag, {
+        'carrier': 'MCI',
+        'network': 'mobile',
+        'session': {'samples': 60},
+        'keeper': true,
+      });
+      // Still the bytes this tunnel carried.
+      expect((beat.up, beat.down), (50000, 900000));
+    });
+
+    test('the tunnel the app saved its session for keeps its attempt and '
+        'length', () async {
+      await savedFor(first);
+      stats = {...?stats, 'tunnel_run': first};
+      await keeper().run();
+      final beat = recorder.events.single;
+      expect(beat.attemptId, 'tap-7');
+      expect(beat.door, 'xhttp-reality');
+      expect(beat.duration, const Duration(minutes: 21));
+      expect(beat.diag, containsPair('moves', 2));
+    });
+
+    test('a session an earlier build saved, with no tunnel, is not used for '
+        'a tunnel that names one', () async {
+      await savedFor(null);
+      stats = {...?stats, 'tunnel_run': second};
+      await keeper().run();
+      final beat = recorder.events.single;
+      expect(beat.attemptId, isNull);
+      expect(beat.duration, isNull);
+    });
+
+    test('a tunnel that names no run is taken as the saved one, as '
+        'before', () async {
+      await savedFor(first);
+      await keeper().run();
+      final beat = recorder.events.single;
+      expect(beat.attemptId, 'tap-7');
+      expect(beat.duration, const Duration(minutes: 21));
+    });
+
+    test('found dead, it is reported and marked with no attempt', () async {
+      await savedFor(first);
+      stats = {
+        'bytes_up': 50000,
+        'bytes_down': 100,
+        'tunnel': '102',
+        'tunnel_run': second,
+      };
+      probes = [false, false, false, false];
+      await keeper().run();
+      final dropped = recorder.events.last;
+      expect(dropped.type, VpnEventType.dropped);
+      expect(dropped.attemptId, isNull);
+      expect(dropped.door, isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(Keeper.stalledKey), '');
+      expect(prefs.getString(Keeper.stalledTunnelKey), '102');
     });
   });
 }

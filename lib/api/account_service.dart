@@ -39,6 +39,8 @@ class AccountService {
     'vpn_connected_start_time',
     // And the attempt behind that connection: its door, link and moves.
     'vpn_connected_attempt',
+    // And which start of the tunnel it is for.
+    'vpn_connected_run',
     // Which of the device's own servers it was set to use. The VLESS
     // clients behind that choice are removed from the panels by the
     // deletion, so the choice cannot outlive them.

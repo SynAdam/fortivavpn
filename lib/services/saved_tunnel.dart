@@ -28,6 +28,23 @@ abstract final class SavedTunnel {
     }
   }
 
+  /// Whether the session the app saved (its start and attempt) is about the
+  /// tunnel up now. [saved] is the tunnel the app saved with the session
+  /// (VpnService.runKey), and [current] the tunnel up now, both named by
+  /// when the tunnel began (TunnelEnds.runId on Android).
+  ///
+  /// A tunnel started from the quick settings tile, the widget or always-on
+  /// saves no session of its own. The one saved is then an earlier
+  /// tunnel's, and its start and attempt are not used: the keeper's
+  /// heartbeat and an app opened over the tunnel send no attempt and no
+  /// length, and the Home screen shows no start.
+  ///
+  /// With no [current], as on a platform that names no tunnel, the saved
+  /// session is used as before. A saved session that names no tunnel while
+  /// [current] names one is not used: it was saved by an earlier build.
+  static bool isFor({required String? saved, required String? current}) =>
+      current == null || saved == current;
+
   /// [onCommunity] for the JSON the app saved.
   @visibleForTesting
   static bool? fromSaved(String? saved) {

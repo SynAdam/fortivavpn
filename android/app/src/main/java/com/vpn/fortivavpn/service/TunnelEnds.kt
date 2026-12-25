@@ -138,6 +138,37 @@ object TunnelEnds {
             tunnelProcessRuns(context, pid)
         }
 
+    /**
+     * The tunnel up now, named by when it began (Unix ms, as text), or null
+     * when no run is kept. Each start of the tunnel has its own: one from
+     * the app, the quick settings tile, the widget or always-on. The app
+     * saves it with a session it starts, and the session's start and
+     * attempt are used only while the tunnel up names the same run
+     * (lib/services/saved_tunnel.dart, SavedTunnel.isFor). The run is kept
+     * before the app hears the tunnel is up ([began]).
+     */
+    fun runId(): String? = runId(readRun())
+
+    /** [runId] of [run]. */
+    fun runId(run: Run?): String? = run?.id?.toString()
+
+    /**
+     * [runId], or null also when the process that kept the run is gone: the
+     * phone restarted, the app was updated, or the process was killed
+     * without the tunnel's stop, as [unfiled] tells. A tunnel started after
+     * that, by always-on at boot for one, has not kept its own run yet
+     * ([began]), and an app opened over it then must not take the dead run
+     * for its own. The app reads this one (MainActivity, "tunnelRun"). It
+     * lists the running processes, a binder call, so never on the main
+     * thread.
+     */
+    fun liveRunId(context: Context): String? =
+        liveRunId(readRun(), bootMs(), updatedMs(context)) { pid -> tunnelProcessRuns(context, pid) }
+
+    /** [liveRunId] of [run], with its process told by [processRuns]. */
+    fun liveRunId(run: Run?, bootMs: Long, updatedMs: Long, processRuns: (Int) -> Boolean): String? =
+        run?.takeUnless { gone(it, bootMs, updatedMs, processRuns) }?.let { runId(it) }
+
     /** The app has filed, or seen, the ends of [ids]. */
     fun filed(ids: Collection<Long>) {
         if (ids.isEmpty()) return
@@ -210,12 +241,20 @@ object TunnelEnds {
     ): List<End> {
         val out = ends.filter { it.id !in filed }.toMutableList()
         if (run != null && run.id !in filed && out.none { it.id == run.id } &&
-            (run.aliveMs < bootMs || run.id < updatedMs || !processRuns(run.pid))
+            gone(run, bootMs, updatedMs, processRuns)
         ) {
             out += deadEnd(run, bootMs, updatedMs)
         }
         return out.sortedBy { it.endedMs }
     }
+
+    /**
+     * Whether the process that kept [run] is gone: the phone restarted or
+     * the app was updated since ([deadReason]), or [processRuns] says no
+     * process of its pid runs.
+     */
+    private fun gone(run: Run, bootMs: Long, updatedMs: Long, processRuns: (Int) -> Boolean): Boolean =
+        run.aliveMs < bootMs || run.id < updatedMs || !processRuns(run.pid)
 
     /**
      * Why [run] ended, when its process died without its stop. A restart

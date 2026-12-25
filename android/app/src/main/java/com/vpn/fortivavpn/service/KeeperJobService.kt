@@ -190,6 +190,14 @@ class KeeperJobService : JobService() {
      * as a heartbeat does and does not count as the app being there. The
      * question is numbered and paired with its own answer, as the app's
      * are, and it gets what the app's questions left kept (TrafficPairing).
+     *
+     * The answer names the tunnel twice: `tunnel`, the VPN network, which
+     * marks a dead tunnel, and `tunnel_run`, its start (TunnelEnds.runId).
+     * The keeper uses the session the app saved only for that run. It reads
+     * the run without the process test of TunnelEnds.liveRunId, which is a
+     * binder call and this answer comes on the main thread. The keeper
+     * takes a run it cannot name as the saved one, so a dead run and none
+     * give the same beat.
      */
     private fun askStats(result: MethodChannel.Result) {
         // Dart stops waiting 5 s after about now (TrafficQuestions).
@@ -204,7 +212,8 @@ class KeeperJobService : JobService() {
         pendingStats = TrafficQuestions.ask(applicationContext, AppConfig.TRAFFIC_KEEPER, askedAt) { stats ->
             result.success(
                 stats?.plus(TunnelProbe.networkFacts(applicationContext))
-                    ?.plus("tunnel" to TunnelProbe.vpnId(applicationContext)),
+                    ?.plus("tunnel" to TunnelProbe.vpnId(applicationContext))
+                    ?.plus("tunnel_run" to TunnelEnds.runId()),
             )
         }
     }

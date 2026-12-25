@@ -541,6 +541,14 @@ class MainActivity : FlutterActivity() {
                     // thread as the marks below, one at a time.
                     OffMain.reads.answer(result) { TunnelEnds.unfiled(this).map(TunnelEnds::endToMap) }
                 }
+                "tunnelRun" -> {
+                    // The tunnel up now (TunnelEnds.liveRunId). The app saves
+                    // it with a session it starts, and an app opened over a
+                    // tunnel puts the saved session back only for the same
+                    // run. None while a run is not kept yet, or its process
+                    // is gone. Read on the same thread as the ends above.
+                    OffMain.reads.answer(result) { TunnelEnds.liveRunId(this) }
+                }
                 "tunnelEndsFiled" -> {
                     // The app has filed, or seen, these ends.
                     val ids = call.argument<List<String>>("ids").orEmpty().mapNotNull { it.toLongOrNull() }
