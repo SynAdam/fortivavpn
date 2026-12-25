@@ -137,4 +137,17 @@ void main() {
       vpn.dispose();
     });
   });
+
+  test('a service disposed during the check stops it', () {
+    fakeAsync((async) {
+      final vpn = service([]);
+      up(vpn, async);
+      async.elapse(const Duration(milliseconds: 2050));
+      expect(vpn.trafficMisses, 1);
+      vpn.dispose();
+      // The next pass would come 1.5 s later. A disposed service must not
+      // tell its listeners, which throws in a debug build.
+      async.elapse(const Duration(seconds: 30));
+    });
+  });
 }

@@ -3560,11 +3560,12 @@ class VpnService extends ChangeNotifier {
   /// dead one shows no traffic and they switch server, while the healthy
   /// one that was killed looks like the app cannot connect at all.
   Future<void> _verifyTrafficInBackground() async {
-    // The user may stop this attempt, or a new one may start, while this
-    // waits. A new one sets the flag again, so the flag alone would let
-    // this check carry on as if it were the new attempt's.
+    // The user may stop this attempt, a new one may start, or the service
+    // may be disposed, while this waits. A new one sets the flag again, so
+    // the flag alone would let this check carry on as if it were the new
+    // attempt's. A disposed service must not tell its listeners.
     final run = _attemptRun;
-    bool gone() => run != _attemptRun || !_isVerifying;
+    bool gone() => _disposed || run != _attemptRun || !_isVerifying;
     _isVerifying = true;
     _trafficMisses = 0;
     notifyListeners();
