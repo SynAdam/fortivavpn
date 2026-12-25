@@ -258,6 +258,12 @@ class AccountService {
     // would drop the user back to English in the middle of a flow they
     // just confirmed in their own language.
     'pref_locale',
+    // Whether the install link's creator code was read, and the code
+    // waiting for the person's yes or no (InstallReferrer.creatorCode).
+    // Its terms are shown once per install, so a new account on the same
+    // install is not asked again. Anyone can still type the code.
+    'fortiva_creator_link_read',
+    'fortiva_creator_link_pending',
     // DNS servers. A network preference the user configured by hand; it
     // describes their network, not their account.
     'pref_remote_dns',

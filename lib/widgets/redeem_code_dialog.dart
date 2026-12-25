@@ -7,6 +7,10 @@ import '../core/design_system.dart';
 import '../core/state/billing_state.dart';
 import '../core/store_rules.dart';
 import '../data/models/billing.dart';
+import '../features/codes/code_models.dart';
+import '../features/codes/code_terms.dart';
+import '../features/codes/code_widgets.dart';
+import '../features/codes/codes_state.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/invite_code.dart';
 import '../utils/number_localizer.dart';
@@ -30,15 +34,40 @@ import 'quota_card.dart';
 /// closes and says what the code did. Returns the result, or null when the
 /// user closed the dialog.
 ///
-/// Never opens where this platform may not take a code for Premium
-/// (StoreRules.sellsPremium), and returns null there.
+/// A creator's code is shown with its terms before it is applied. While
+/// the backend takes creators' codes (CodesState.available), a code that
+/// does not look like a key is first asked for its terms
+/// (GET .../codes/{code}/preview). A creator's code then shows them in the
+/// same dialog, and Apply sends it to POST .../codes/redeem. A code the
+/// backend does not know as a creator's goes on to /billing/redeem as
+/// before. While codes are off, nothing changes.
+///
+/// Where this platform may not take a code for Premium
+/// (StoreRules.sellsPremium), the dialog takes creators' codes only, and
+/// opens only while the backend takes them. Returns null when it does not
+/// open.
 Future<RedeemResult?> showRedeemCodeDialog(BuildContext context) async {
-  if (!StoreRules.sellsPremium) return null;
+  final creatorOnly = !StoreRules.sellsPremium;
+  if (creatorOnly && !(context.read<CodesState?>()?.available ?? false)) {
+    return null;
+  }
   return showDialog<RedeemResult>(
     context: context,
-    builder: (_) => const _RedeemCodeDialog(),
+    builder: (_) => _RedeemCodeDialog(creatorOnly: creatorOnly),
   );
 }
+
+/// A Premium key as the backend writes it: four groups of four.
+final _keyShape = RegExp(r'^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$');
+
+/// Whether [code] is written as a Premium key, which is never a creator's
+/// code, so the code box sends it straight to /billing/redeem.
+bool looksLikeKey(String code) =>
+    _keyShape.hasMatch(code.replaceAll(' ', '').toUpperCase());
+
+/// The refusals of a preview that mean "not a creator's code": the code
+/// box then tries it as a key or a channel code.
+const _notCreator = {'unknown_code', 'invalid_code', BillingException.notFound};
 
 /// The fewest letters and digits worth sending.
 const _shortestCode = 4;
@@ -69,6 +98,8 @@ String redeemFailureText(S l10n, BillingException e) {
 /// What to tell the user once a code worked.
 String redeemSuccessText(BuildContext context, RedeemResult result) {
   final l10n = S.of(context)!;
+  final creator = result.creator;
+  if (creator != null) return codeAppliedText(context, creator);
   if (result.isPremium) {
     return result.moved ? l10n.redeemMoved : l10n.premiumNowOn;
   }
@@ -137,7 +168,10 @@ String? redeemCodeIn(String text) {
 }
 
 class _RedeemCodeDialog extends StatefulWidget {
-  const _RedeemCodeDialog();
+  const _RedeemCodeDialog({this.creatorOnly = false});
+
+  /// Takes creators' codes only (StoreRules.sellsPremium is false).
+  final bool creatorOnly;
 
   @override
   State<_RedeemCodeDialog> createState() => _RedeemCodeDialogState();
@@ -147,6 +181,10 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
   final TextEditingController _controller = TextEditingController();
   String? _error;
   bool _busy = false;
+
+  /// The terms of the creator's code typed in, once the backend sent them.
+  /// The dialog then shows them in place of the field.
+  CodePreview? _preview;
 
   @override
   void initState() {
@@ -191,26 +229,54 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
   Future<void> _submit() async {
     if (_busy || _length < _shortestCode) return;
     final l10n = S.of(context)!;
-    final billing = context.read<BillingState>();
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
+    final codes = context.read<CodesState?>();
+    final code = _controller.text.trim();
     setState(() {
       _busy = true;
       _error = null;
     });
+    if (codes != null && codes.available && !looksLikeKey(code)) {
+      try {
+        final preview = await codes.preview(code);
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _preview = preview;
+        });
+        return;
+      } on BillingException catch (e) {
+        if (!mounted) return;
+        if (widget.creatorOnly || !_notCreator.contains(e.reason)) {
+          setState(() {
+            _busy = false;
+            _error = widget.creatorOnly
+                ? codeRefusalText(l10n, e.reason)
+                : redeemFailureText(l10n, e);
+          });
+          return;
+        }
+      }
+    } else if (widget.creatorOnly) {
+      setState(() {
+        _busy = false;
+        _error = l10n.redeemUnknown;
+      });
+      return;
+    }
+    await _redeem(code);
+  }
+
+  /// POST .../billing/redeem: a key or a channel code.
+  Future<void> _redeem(String code) async {
+    final l10n = S.of(context)!;
+    final billing = context.read<BillingState>();
+    final codes = context.read<CodesState?>();
     try {
-      final result = await billing.redeem(_controller.text.trim());
+      final result = await billing.redeem(code);
+      final creator = result.creator;
+      if (creator != null) codes?.applied(creator);
       if (!mounted) return;
-      final text = redeemSuccessText(context, result);
-      navigator.pop(result);
-      // The theme's snackbar colors: light text on the bar.
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 5),
-        ),
-      );
+      _done(result);
     } on BillingException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -227,15 +293,101 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
     }
   }
 
+  /// Apply the creator's code whose terms are shown.
+  Future<void> _applyCreator() async {
+    final preview = _preview;
+    if (_busy || preview == null || !preview.canUse) return;
+    final l10n = S.of(context)!;
+    final codes = context.read<CodesState>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await codes.redeem(preview.code);
+      if (!mounted) return;
+      _done(RedeemResult.ofCreator(result));
+    } on BillingException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = codeRefusalText(l10n, e.reason);
+      });
+    }
+  }
+
+  /// Close the dialog and say what the code did.
+  void _done(RedeemResult result) {
+    final text = redeemSuccessText(context, result);
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop(result);
+    // The theme's snackbar colors: light text on the bar.
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
+
+  /// The terms of a creator's code, with Apply when it can be used.
+  Widget _termsDialog(BuildContext context, S l10n, CodePreview preview) {
+    final error = _error;
+    return AlertDialog(
+      title: Text(l10n.codeTermsTitle(preview.code)),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CodeTermsView(preview: preview),
+              if (error != null)
+                Text(
+                  error,
+                  style: AppDesign.textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            if (!_busy) Navigator.of(context).pop();
+          },
+          style: TextButton.styleFrom(foregroundColor: AppDesign.textSecondary),
+          child: Text(l10n.redeemCancel),
+        ),
+        if (preview.canUse)
+          FilledButton(
+            key: const Key('redeem-creator-apply'),
+            onPressed: _applyCreator,
+            style: FilledButton.styleFrom(minimumSize: const Size(88, 48)),
+            child: _busy ? const CodeSendingSpinner() : Text(l10n.redeemApply),
+          ),
+      ],
+      actionsPadding: codeDialogActionsPadding,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = S.of(context)!;
+    final preview = _preview;
+    if (preview != null) return _termsDialog(context, l10n, preview);
     // Apply waits for a code long enough to send. It is not disabled while
     // the code is sent, nor are the other buttons, because a disabled
     // button loses a TV remote's focus: a tap then is ignored.
     final ready = _length >= _shortestCode;
     return AlertDialog(
-      title: Text(l10n.redeemTitle),
+      title: Text(
+        widget.creatorOnly ? l10n.creatorCodeEnter : l10n.redeemTitle,
+      ),
       // The lines and the field under the title scroll, and the buttons
       // stay below them, so a small phone with large text or with the
       // keyboard up keeps Apply in view instead of overflowing. Not
@@ -252,7 +404,7 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                l10n.redeemSubtitle,
+                widget.creatorOnly ? l10n.creatorCodeLine : l10n.redeemSubtitle,
                 style: AppDesign.textTheme.bodyMedium?.copyWith(
                   color: AppDesign.textSecondary,
                 ),

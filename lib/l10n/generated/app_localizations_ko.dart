@@ -2961,4 +2961,135 @@ class SKo extends S {
   String eventGiftQuotaPart(String amount) {
     return '매일 $amount 선물 포함';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return '코드 $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '하루 $amount 추가 데이터, $days일 동안',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return '하루 $amount 추가 데이터';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return '프리미엄 $percent% 할인';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: '처음 $months개월 동안 프리미엄 $percent% 할인',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return '할인을 받으려면 $date까지 프리미엄을 구매하세요.';
+  }
+
+  @override
+  String get codeNewSubscribers => '프리미엄을 이용한 적이 없는 경우에만 해당됩니다.';
+
+  @override
+  String get codeNothingHere =>
+      '이 코드는 이 기기에서 아무것도 추가하지 않습니다. 입력하면 코드 제작자를 응원할 수 있습니다.';
+
+  @override
+  String codeUntil(String date) {
+    return '이 코드는 $date까지 입력할 수 있습니다.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return '조건이 $date에 바뀝니다.';
+  }
+
+  @override
+  String get codeEnded => '이 코드는 종료되었습니다.';
+
+  @override
+  String get codePaused => '이 코드는 일시 중지되었습니다. 나중에 다시 시도하세요.';
+
+  @override
+  String get codeNotStarted => '이 코드는 아직 시작되지 않았습니다.';
+
+  @override
+  String get codeAlreadyUsed => '이 기기는 이미 이 코드를 사용 중입니다.';
+
+  @override
+  String get codeOneOnly => '이 기기는 이미 다른 크리에이터의 코드를 사용 중입니다.';
+
+  @override
+  String get codeNotEligible => '이 코드는 Fortiva 신규 사용자 전용입니다.';
+
+  @override
+  String get codeApplied => '코드가 적용되었습니다.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return '코드가 적용되었습니다. $date까지 하루 $amount 추가 데이터.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return '코드가 적용되었습니다. $date까지 프리미엄 $percent% 할인.';
+  }
+
+  @override
+  String get creatorCodeEnter => '크리에이터 코드 입력';
+
+  @override
+  String get creatorCodeLine => '영상이나 게시물에서 본 코드';
+
+  @override
+  String yourCodeTitle(String code) {
+    return '내 코드: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return '$date까지 하루 $amount 추가 데이터';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return '$date까지 프리미엄 $percent% 할인';
+  }
+
+  @override
+  String get yourCodeSupports => '이 코드의 크리에이터를 응원하고 있습니다.';
+
+  @override
+  String get codeOfferLine => '크리에이터 코드가 적용된 가격입니다.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '그 후 $count개월 더 매월 $price.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere => '크리에이터 코드가 적용된 가격은 여기에서 이용할 수 없습니다. 일반 가격입니다.';
+
+  @override
+  String get codeOfferNotHereDiscount => '크리에이터 코드가 적용된 가격은 여기에서 이용할 수 없습니다.';
 }

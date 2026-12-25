@@ -180,7 +180,44 @@ String premiumBuyLabel(BuildContext context, PremiumTerms t) {
 /// The line under Buy: what Play charges after the offer and that the plan
 /// renews automatically, or how often it charges, and that the user can
 /// cancel in Google Play. Null for a plan that does not renew.
+///
+/// When a creator's code gave a discount that Play does not sell this user
+/// on the plan (PlayProduct.creatorOfferMissing), the line starts by
+/// saying so. It adds that this is the usual price only when the plan
+/// sells with no offer, because the backend's discount sold in its place
+/// (PlayProduct.offerId) is not the usual price.
 String? premiumBarLine(BuildContext context, PremiumTerms t) {
+  final line = _premiumBarLine(context, t);
+  if (t.product.creatorOfferMissing) {
+    final l10n = S.of(context)!;
+    final notHere = t.product.offerId == null
+        ? l10n.codeOfferNotHere
+        : l10n.codeOfferNotHereDiscount;
+    return [notHere, ?line].join(' ');
+  }
+  if (line == null || t.product.profileId == null) return line;
+  return [?premiumCreatorLine(context, t), line].join(' ');
+}
+
+/// On a creator's price (PlayProduct.profileId): that the price comes
+/// from the code, and the code's monthly price between the first month
+/// and the plan's own price, when the offer has one. Google Play's
+/// subscriptions policy asks for every price and how long it lasts.
+String? premiumCreatorLine(BuildContext context, PremiumTerms t) {
+  final l10n = S.of(context)!;
+  final then = t.product.then;
+  final period = then == null ? null : PlayPeriod.parse(then.billingPeriod);
+  final middle = then != null && period?.months == 1 && period?.count == 1
+      ? premiumWithPrice(
+          context,
+          (p) => l10n.codeOfferNextMonths(then.cycles, p),
+          then.price,
+        )
+      : null;
+  return [l10n.codeOfferLine, ?middle].join(' ');
+}
+
+String? _premiumBarLine(BuildContext context, PremiumTerms t) {
   final product = t.product;
   if (!product.renews) return null;
   final l10n = S.of(context)!;

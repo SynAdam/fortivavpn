@@ -3103,4 +3103,139 @@ class SVi extends S {
   String eventGiftQuotaPart(String amount) {
     return 'Gồm quà $amount mỗi ngày';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return 'Mã $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Thêm $amount dữ liệu mỗi ngày, trong $days ngày',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return 'Thêm $amount dữ liệu mỗi ngày';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return 'Giảm $percent% Premium';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: 'Giảm $percent% Premium trong $months tháng đầu',
+      one: 'Giảm $percent% Premium trong tháng đầu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return 'Mua Premium trước $date để được giảm giá.';
+  }
+
+  @override
+  String get codeNewSubscribers => 'Chỉ khi bạn chưa từng có Premium.';
+
+  @override
+  String get codeNothingHere =>
+      'Mã này không thêm gì trên thiết bị này. Nhập mã là ủng hộ người tạo ra nó.';
+
+  @override
+  String codeUntil(String date) {
+    return 'Bạn có thể nhập mã này đến $date.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return 'Điều khoản của mã thay đổi vào $date.';
+  }
+
+  @override
+  String get codeEnded => 'Mã này đã kết thúc.';
+
+  @override
+  String get codePaused => 'Mã này đang tạm dừng. Hãy thử lại sau.';
+
+  @override
+  String get codeNotStarted => 'Mã này chưa bắt đầu.';
+
+  @override
+  String get codeAlreadyUsed => 'Thiết bị này đã dùng mã này.';
+
+  @override
+  String get codeOneOnly =>
+      'Thiết bị này đã dùng mã của một nhà sáng tạo khác.';
+
+  @override
+  String get codeNotEligible => 'Mã này chỉ dành cho người mới dùng Fortiva.';
+
+  @override
+  String get codeApplied => 'Đã áp dụng mã.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return 'Đã áp dụng mã. Thêm $amount dữ liệu mỗi ngày đến $date.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return 'Đã áp dụng mã. Giảm $percent% Premium đến $date.';
+  }
+
+  @override
+  String get creatorCodeEnter => 'Nhập mã của nhà sáng tạo';
+
+  @override
+  String get creatorCodeLine => 'Mã từ một video hoặc bài đăng';
+
+  @override
+  String yourCodeTitle(String code) {
+    return 'Mã của bạn: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return 'Thêm $amount dữ liệu mỗi ngày đến $date';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return 'Giảm $percent% Premium đến $date';
+  }
+
+  @override
+  String get yourCodeSupports => 'Bạn đang ủng hộ người tạo mã này.';
+
+  @override
+  String get codeOfferLine => 'Giá với mã của nhà sáng tạo.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sau đó $price mỗi tháng trong $count tháng nữa.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere =>
+      'Giá với mã của nhà sáng tạo không khả dụng ở đây. Đây là giá thông thường.';
+
+  @override
+  String get codeOfferNotHereDiscount =>
+      'Giá với mã của nhà sáng tạo không khả dụng ở đây.';
 }

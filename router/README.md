@@ -445,6 +445,18 @@ them.
 
 ## Not done yet
 
+- Showing a creator's code's terms before it is applied, and a "Your
+  code" line. The LuCI page and `fortiva redeem` send every code to
+  `billing/redeem` (`Redeem` in `internal/agent/agent.go`). Once the
+  backend takes creators' codes, that call applies a creator's code at
+  once, so the router applies one without showing what it gives first:
+  the extra data, the discount, the last day to enter it, and that a
+  device takes one creator's code only. The app and the browser extension
+  ask `GET .../codes/{code}/preview` first, show the terms, and apply the
+  code with `POST .../codes/redeem` only after Apply (clients #729). The
+  router needs the same two calls in the agent, the terms on the LuCI
+  page, and "Your code" from `GET .../codes`. The LuCI page is in English
+  only (below), so the terms would show in English there.
 - Trying `block_adult` on a router. The Go tests load its rules on the
   trimmed data with the real core, and refuse a listed site through a real
   door. `test/e2e.sh` does not turn it on yet, and nobody has tried it on

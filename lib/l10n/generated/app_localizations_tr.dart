@@ -3101,4 +3101,143 @@ class STr extends S {
   String eventGiftQuotaPart(String amount) {
     return '$amount günlük hediye dahil';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return '$code kodu';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Günde $amount ek veri, $days gün boyunca',
+      one: 'Günde $amount ek veri, 1 gün boyunca',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return 'Günde $amount ek veri';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return 'Premium\'da %$percent indirim';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: 'İlk $months ay Premium\'da %$percent indirim',
+      one: 'İlk ay Premium\'da %$percent indirim',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return 'İndirim için Premium\'u $date tarihine kadar satın alın.';
+  }
+
+  @override
+  String get codeNewSubscribers =>
+      'Yalnızca daha önce hiç Premium\'unuz olmadıysa.';
+
+  @override
+  String get codeNothingHere =>
+      'Bu kod bu cihaza bir şey eklemez. Girmek, kodun sahibini destekler.';
+
+  @override
+  String codeUntil(String date) {
+    return 'Bu kodu $date tarihine kadar girebilirsiniz.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return 'Koşulları $date tarihinde değişiyor.';
+  }
+
+  @override
+  String get codeEnded => 'Bu kodun süresi doldu.';
+
+  @override
+  String get codePaused => 'Bu kod duraklatıldı. Daha sonra tekrar deneyin.';
+
+  @override
+  String get codeNotStarted => 'Bu kod henüz başlamadı.';
+
+  @override
+  String get codeAlreadyUsed => 'Bu cihaz bu kodu zaten kullanıyor.';
+
+  @override
+  String get codeOneOnly =>
+      'Bu cihaz zaten başka bir içerik üreticisinin kodunu kullanıyor.';
+
+  @override
+  String get codeNotEligible =>
+      'Bu kod yalnızca Fortiva\'nın yeni kullanıcıları için.';
+
+  @override
+  String get codeApplied => 'Kod uygulandı.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return 'Kod uygulandı. $date tarihine kadar günde $amount ek veri.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return 'Kod uygulandı. $date tarihine kadar Premium\'da %$percent indirim.';
+  }
+
+  @override
+  String get creatorCodeEnter => 'İçerik üreticisi kodu girin';
+
+  @override
+  String get creatorCodeLine => 'Bir videodan veya gönderiden kod';
+
+  @override
+  String yourCodeTitle(String code) {
+    return 'Kodunuz: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return '$date tarihine kadar günde $amount ek veri';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return '$date tarihine kadar Premium\'da %$percent indirim';
+  }
+
+  @override
+  String get yourCodeSupports => 'Bu kodun sahibini destekliyorsunuz.';
+
+  @override
+  String get codeOfferLine => 'İçerik üreticinizin koduyla fiyat.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sonra $count ay daha ayda $price.',
+      one: 'Sonra 1 ay daha $price.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere =>
+      'İçerik üreticinizin koduyla fiyat burada kullanılamıyor. Bu normal fiyattır.';
+
+  @override
+  String get codeOfferNotHereDiscount =>
+      'İçerik üreticinizin koduyla fiyat burada kullanılamıyor.';
 }

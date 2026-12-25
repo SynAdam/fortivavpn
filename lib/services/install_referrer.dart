@@ -6,6 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:play_install_referrer/play_install_referrer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/invite_code.dart';
+
 /// Reads what Google Play carried through the install: the invite code,
 /// and the campaign the install came from.
 ///
@@ -95,6 +97,70 @@ class InstallReferrer {
   @visibleForTesting
   static void newRunForTest() => _raw = null;
 
+  /// Set once the referrer has been read for a creator's code, whatever it
+  /// contained.
+  static const String _prefCreatorRead = 'fortiva_creator_link_read';
+
+  /// The creator's code the install link carried, kept until the person
+  /// has seen its terms and said yes or no.
+  static const String _prefCreatorPending = 'fortiva_creator_link_pending';
+
+  /// The start of `utm_source` on a creator's install link:
+  /// `...&referrer=utm_source%3Dcr_ALIHADI`.
+  static const String _creatorPrefix = 'cr_';
+
+  /// The creator's code from the install referrer that the person has not
+  /// answered yet, or null.
+  ///
+  /// The first call reads Play and keeps the code it found. Later calls
+  /// return the kept code until [creatorCodeAnswered]. The code is never
+  /// applied here: the app shows its terms first and applies it only when
+  /// the person says yes (CodesState.checkLinkCode).
+  static Future<String?> creatorCode() async {
+    if (!_android) return null;
+    final prefs = await _prefs();
+    final kept = prefs?.getString(_prefCreatorPending);
+    if (kept != null && kept.isNotEmpty) return kept;
+    if (prefs?.getBool(_prefCreatorRead) ?? false) return null;
+    final code = parseCreatorCode(await _referrer());
+    if (code != null) await prefs?.setString(_prefCreatorPending, code);
+    await prefs?.setBool(_prefCreatorRead, true);
+    return code;
+  }
+
+  /// The person answered the terms of the link's code, or the code cannot
+  /// be used, so it is not shown again.
+  static Future<void> creatorCodeAnswered() async {
+    final prefs = await _prefs();
+    await prefs?.remove(_prefCreatorPending);
+  }
+
+  /// The creator's code in a raw install referrer: `utm_source=cr_<code>`,
+  /// in capitals. Null for anything else.
+  ///
+  /// It is read as the backend reads a code. The prefix counts in any case,
+  /// as in [withoutCreator], so a link the install source leaves out still
+  /// gives its code. Spaces, dashes and underscores are removed and Persian
+  /// and Arabic digits read as 0-9. What is left must be 4 to 32 letters and
+  /// digits.
+  @visibleForTesting
+  static String? parseCreatorCode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final source = parseSource(raw)?['utm_source'];
+    if (source == null || !source.toLowerCase().startsWith(_creatorPrefix)) {
+      return null;
+    }
+    final code = InviteCode.foldDigits(
+      source.substring(_creatorPrefix.length),
+    ).replaceAll(_creatorCodeGaps, '').toUpperCase();
+    return _creatorCodeShape.hasMatch(code) ? code : null;
+  }
+
+  static final _creatorCodeShape = RegExp(r'^[A-Z0-9]{4,32}$');
+
+  /// What the backend removes from a code before it checks it.
+  static final _creatorCodeGaps = RegExp(r'[\s\-_]');
+
   /// The invite code from the install referrer that still waits for a
   /// claim, or null.
   ///
@@ -136,11 +202,15 @@ class InstallReferrer {
   /// Android, for a copy Play did not install (see [_installedByPlay]) or
   /// one without Play Services, for a referrer without these parameters, and
   /// once the source was sent.
+  ///
+  /// A creator's code in `utm_source` (`cr_<code>`) is left out
+  /// ([withoutCreator]). The backend learns which creator's code a device
+  /// uses only when the person applies it.
   static Future<Map<String, String>?> pendingSource() async {
     if (!_android) return null;
 
     final prefs = await _prefs();
-    final kept = _keptSource(prefs?.getString(_prefSource));
+    final kept = withoutCreator(_keptSource(prefs?.getString(_prefSource)));
     if (kept != null) return kept;
     if (prefs?.getBool(_prefSourceRead) ?? false) return null;
 
@@ -148,7 +218,7 @@ class InstallReferrer {
     // Play answers, so register does not wait for the answer.
     final answer = await _installedByPlay() ? await _answer() : null;
     final source = answer != null && _hasInstallTime(answer.installBegin)
-        ? parseSource(answer.referrer)
+        ? withoutCreator(parseSource(answer.referrer))
         : null;
     if (source != null) {
       await prefs?.setString(_prefSource, jsonEncode(source));
@@ -163,6 +233,18 @@ class InstallReferrer {
   static Future<void> sourceSent() async {
     final prefs = await _prefs();
     await prefs?.remove(_prefSource);
+  }
+
+  /// [source] without a creator's code: a `utm_source` that starts with
+  /// `cr_`, in any case, is removed. Null when nothing else is left.
+  @visibleForTesting
+  static Map<String, String>? withoutCreator(Map<String, String>? source) {
+    final from = source?['utm_source'];
+    if (from == null || !from.toLowerCase().startsWith(_creatorPrefix)) {
+      return source;
+    }
+    final rest = {...?source}..remove('utm_source');
+    return rest.isEmpty ? null : rest;
   }
 
   /// Play's answer, asked once per run (see [_raw]).

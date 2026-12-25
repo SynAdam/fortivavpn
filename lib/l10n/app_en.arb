@@ -3066,5 +3066,212 @@
         "description": "The gift's extra data for one day, from the backend, in the app's byte format."
       }
     }
+  },
+  "codeTermsTitle": "Code {code}",
+  "@codeTermsTitle": {
+    "description": "Title of the dialog that shows a creator's code's terms before the person applies it. {code} is the code in Latin letters, such as ALIHADI.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "codeGiftLine": "{days, plural, =1{{amount} more data a day, for 1 day} other{{amount} more data a day, for {days} days}}",
+  "@codeGiftLine": {
+    "description": "A line of a creator's code's terms: the extra free data each day and for how many days. {amount} is a size with its unit, such as 1 GB.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "codeGiftDaily": "{amount} more data a day",
+  "@codeGiftDaily": {
+    "description": "As codeGiftLine, when the backend did not say for how many days.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "codeDiscountLine": "{percent}% off Premium",
+  "@codeDiscountLine": {
+    "description": "A line of a creator's code's terms: the discount on Premium. Write the percent sign the way your language writes it.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "codeDiscountMonths": "{months, plural, =1{{percent}% off Premium for the first month} other{{percent}% off Premium for the first {months} months}}",
+  "@codeDiscountMonths": {
+    "description": "As codeDiscountLine, with how many months the discount lasts.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "months": {
+        "type": "int"
+      }
+    }
+  },
+  "codeBuyBy": "Buy Premium by {date} to get the discount.",
+  "@codeBuyBy": {
+    "description": "A line of a creator's code's terms: the last day to buy with the discount. {date} is a date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "codeNewSubscribers": "Only if you never had Premium.",
+  "@codeNewSubscribers": {
+    "description": "A line of a creator's code's terms, under the discount: only someone who never had Premium gets it."
+  },
+  "codeNothingHere": "This code adds nothing on this device. Entering it supports its creator.",
+  "@codeNothingHere": {
+    "description": "A creator's code's terms when it gives this device no extra data and no discount."
+  },
+  "codeUntil": "You can enter this code until {date}.",
+  "@codeUntil": {
+    "description": "A line of a creator's code's terms: the last day it can be entered. {date} is a date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "codeTermsChange": "Its terms change on {date}.",
+  "@codeTermsChange": {
+    "description": "A line of a creator's code's terms: a new version of the terms starts on {date}.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "codeEnded": "This code has ended.",
+  "@codeEnded": {
+    "description": "A creator's code can no longer be entered."
+  },
+  "codePaused": "This code is paused. Try again later.",
+  "@codePaused": {
+    "description": "A creator's code is stopped for a while."
+  },
+  "codeNotStarted": "This code has not started yet.",
+  "@codeNotStarted": {
+    "description": "A creator's code can be entered only from a later date."
+  },
+  "codeAlreadyUsed": "This device already uses this code.",
+  "@codeAlreadyUsed": {
+    "description": "The person typed a creator's code this device already applied."
+  },
+  "codeOneOnly": "This device already uses another creator's code.",
+  "@codeOneOnly": {
+    "description": "A device can apply one creator's code only."
+  },
+  "codeNotEligible": "This code is only for people new to Fortiva.",
+  "@codeNotEligible": {
+    "description": "A creator's code that only new installs may apply."
+  },
+  "codeApplied": "Code applied.",
+  "@codeApplied": {
+    "description": "After a creator's code was applied, when it gave no extra data and no discount on this device."
+  },
+  "codeAppliedGift": "Code applied. {amount} more data a day until {date}.",
+  "@codeAppliedGift": {
+    "description": "After a creator's code was applied. {amount} is a size with its unit, such as 1 GB. {date} is a date.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "codeAppliedDiscount": "Code applied. {percent}% off Premium until {date}.",
+  "@codeAppliedDiscount": {
+    "description": "After a creator's code was applied that gave a discount. {date} is the last day to buy with it.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "creatorCodeEnter": "Enter a creator's code",
+  "@creatorCodeEnter": {
+    "description": "Settings card and the title of the code box where only creators' codes can be entered. A creator is a person who makes videos or posts about the app."
+  },
+  "creatorCodeLine": "A code from a video or a post",
+  "@creatorCodeLine": {
+    "description": "Under creatorCodeEnter: where such a code comes from."
+  },
+  "yourCodeTitle": "Your code: {code}",
+  "@yourCodeTitle": {
+    "description": "Settings card title: the creator's code this device uses. {code} is the code in Latin letters.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "yourCodeGift": "{amount} more data a day until {date}",
+  "@yourCodeGift": {
+    "description": "Line on the Your code card: the extra data each day and when it ends.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "yourCodeDiscount": "{percent}% off Premium until {date}",
+  "@yourCodeDiscount": {
+    "description": "Line on the Your code card: the discount and the last day to buy with it.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "yourCodeSupports": "You support this code's creator.",
+  "@yourCodeSupports": {
+    "description": "Line on the Your code card when the code gives nothing more now."
+  },
+  "codeOfferLine": "Price with your creator's code.",
+  "@codeOfferLine": {
+    "description": "Starts the line under the Buy button when the price comes from a creator's code."
+  },
+  "codeOfferNextMonths": "{count, plural, =1{Then {price} for 1 more month.} other{Then {price} every month for {count} more months.}}",
+  "@codeOfferNextMonths": {
+    "description": "Under the Buy button with a creator's code: the price after the first month, and for how many more months, before the plan's own price. {price} is Google Play's price.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "codeOfferNotHere": "The price with your creator's code is not available here. This is the usual price.",
+  "@codeOfferNotHere": {
+    "description": "Starts the line under the Buy button on the Premium screen when a creator's code gave the person a discount, but Google Play does not sell that price to them, so the plan shows its usual price."
+  },
+  "codeOfferNotHereDiscount": "The price with your creator's code is not available here.",
+  "@codeOfferNotHereDiscount": {
+    "description": "Starts the line under the Buy button on the Premium screen when a creator's code gave the person a discount that Google Play does not sell to them, and another offer of the team is shown in its place. It is the first sentence of codeOfferNotHere alone, because that offer is not the usual price."
   }
 }

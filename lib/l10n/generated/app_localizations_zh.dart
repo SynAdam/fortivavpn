@@ -2929,4 +2929,134 @@ class SZh extends S {
   String eventGiftQuotaPart(String amount) {
     return '含每日 $amount 礼物';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return '代码 $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '每天多 $amount 流量，持续 $days 天',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return '每天多 $amount 流量';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return '高级版 $percent% 折扣';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: '前 $months 个月高级版 $percent% 折扣',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return '请在 $date 前购买高级版以享受折扣。';
+  }
+
+  @override
+  String get codeNewSubscribers => '仅限从未开通过高级版的用户。';
+
+  @override
+  String get codeNothingHere => '此代码在这台设备上不增加任何内容。输入它可以支持其创作者。';
+
+  @override
+  String codeUntil(String date) {
+    return '此代码可输入至 $date。';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return '其条款将于 $date 变更。';
+  }
+
+  @override
+  String get codeEnded => '此代码已结束。';
+
+  @override
+  String get codePaused => '此代码已暂停，请稍后再试。';
+
+  @override
+  String get codeNotStarted => '此代码尚未开始。';
+
+  @override
+  String get codeAlreadyUsed => '这台设备已在使用此代码。';
+
+  @override
+  String get codeOneOnly => '这台设备已在使用其他创作者的代码。';
+
+  @override
+  String get codeNotEligible => '此代码仅限 Fortiva 新用户。';
+
+  @override
+  String get codeApplied => '代码已使用。';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return '代码已使用。每天多 $amount 流量，至 $date。';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return '代码已使用。高级版 $percent% 折扣，至 $date。';
+  }
+
+  @override
+  String get creatorCodeEnter => '输入创作者代码';
+
+  @override
+  String get creatorCodeLine => '来自视频或帖子的代码';
+
+  @override
+  String yourCodeTitle(String code) {
+    return '你的代码：$code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return '每天多 $amount 流量，至 $date';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return '高级版 $percent% 折扣，至 $date';
+  }
+
+  @override
+  String get yourCodeSupports => '你正在支持此代码的创作者。';
+
+  @override
+  String get codeOfferLine => '使用创作者代码的价格。';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '之后 $count 个月每月 $price。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere => '使用创作者代码的价格在此处不可用。这是常规价格。';
+
+  @override
+  String get codeOfferNotHereDiscount => '使用创作者代码的价格在此处不可用。';
 }

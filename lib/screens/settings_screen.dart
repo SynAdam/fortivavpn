@@ -4,6 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/redeem_code_dialog.dart';
+import '../features/codes/code_widgets.dart';
+import '../features/codes/codes_state.dart';
 import '../api/account_service.dart';
 import '../api/api_client.dart';
 import '../api/device_service.dart';
@@ -292,6 +295,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             )
           else
             const SizedBox.shrink(),
+
+          // The creator's code: the one in use, or a way to enter one where
+          // the Premium card offers none. Always in the list, empty while
+          // codes are off, for the same reason as the slot above.
+          CreatorCodeCard(
+            offersEntry: !premiumCard,
+            onEnter: () => showRedeemCodeDialog(context),
+          ),
 
           // Network Configuration. With no Premium card above it, it keeps
           // the first group's spacing.
@@ -689,6 +700,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final messages = context.read<MessageState?>();
     final support = context.read<SupportState?>();
     final billing = context.read<BillingState?>();
+    final codes = context.read<CodesState?>();
     final review = context.read<ReviewPrompt?>();
     final messenger = ScaffoldMessenger.of(context);
 
@@ -710,6 +722,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       dedicatedCleared = true;
       referralState.reset();
       billing?.reset();
+      codes?.reset();
       await review?.forgetAccount();
       await messages?.reset();
       await support?.reset();

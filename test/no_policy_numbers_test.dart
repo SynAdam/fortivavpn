@@ -165,6 +165,13 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'formatBytes and formatAllowance divide by these to print a '
         'size the backend sent. They state no amount.',
   ),
+  'lib/features/codes/code_models.dart': (
+    hits: ['mb * 1024 * 1024'],
+    reason:
+        'A creator code\'s preview sends its daily gift in MB '
+        '(mb_per_day). This turns the backend\'s number into bytes for '
+        'formatAllowance. It states no amount.',
+  ),
   'lib/widgets/update_dialog.dart': (
     hits: ['16 * 1024', 'movingBytes = 16 * 1024'],
     reason:

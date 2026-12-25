@@ -233,6 +233,36 @@ export function billingOf(data) {
   };
 }
 
+// codesGive says whether the backend gives what creators' codes promise,
+// from the mode its answers carry (codesGive in
+// lib/features/codes/code_models.dart). Only 'on' gives. In 'shadow' it
+// records a use and gives nothing, and a missing mode gives nothing too.
+export function codesGive(mode) {
+  return mode === 'on';
+}
+
+// codesOf keeps the newest creator's code of the backend's list (GET
+// .../codes) for the popup's "Your code": the code, its gift while it
+// runs, and its discount while it can be bought. Null for no code, an
+// answer that is not a list, or a backend that gives nothing yet.
+export function codesOf(data) {
+  const list = data && codesGive(data.mode) && Array.isArray(data.codes) ? data.codes : [];
+  const first = list.find((c) => c && typeof c.code === 'string' && c.code !== '');
+  if (!first) return null;
+  const gift = first.gift && Number.isInteger(first.gift.bytes_per_day) ? first.gift : null;
+  const discount = first.discount && Number.isInteger(first.discount.pct) ? first.discount : null;
+  return {
+    code: first.code,
+    gift: gift && { bytes_per_day: gift.bytes_per_day, until: String(gift.until || '') },
+    discount: discount && {
+      pct: discount.pct,
+      open_until: String(discount.open_until || ''),
+      open: discount.open === true,
+      used: discount.used === true,
+    },
+  };
+}
+
 // waitsForReset says whether a browser out of data has nothing to try
 // before its allowance resets: the quota says it is used up, and the reset
 // is still ahead.
@@ -422,7 +452,7 @@ export class Controller {
       'refreshAfterS', 'registeredVersion', 'misses', 'lastTryAt', 'language',
       'chosenLocation', 'ordered', 'pickedServerId', 'pickWaits', 'pickAsking', 'otherPlaces',
       'billing', 'giftEvent', 'giftClaimed', 'giftClosed', 'giftGone', 'giftRefused',
-      'giftEndWaitS', 'giftEndAsked',
+      'giftEndWaitS', 'giftEndAsked', 'codes',
     ]);
   }
 
@@ -493,6 +523,8 @@ export class Controller {
       billing: s.billing || null,
       // The event's gift the popup shows (giftFor), or null.
       gift: giftFor(s, this.now()),
+      // The creator's code this browser uses (codesOf), or null.
+      codes: s.codes || null,
     };
   }
 
@@ -1026,15 +1058,37 @@ export class Controller {
     return Array.isArray(usedProxies) && usedProxies.includes(where(host, port));
   }
 
-  // redeem applies a Premium key or a gift code to this browser. It
-  // returns {ok, kind, moved} or {ok: false, reason, status}.
-  redeem(code) {
+  // previewCode asks for the terms of a creator's code before it is
+  // applied, as the app's code box does. It returns {ok: true, preview},
+  // {ok: false, notCreator: true} when the backend does not know the code
+  // as a creator's (or has creators' codes off), so the sheet sends it on
+  // as a key or a gift code, or {ok: false, reason, status}.
+  async previewCode(code) {
+    const id = await this.deviceId();
+    try {
+      await this.register(id);
+      const preview = await this.env.api.codePreview(id, String(code).trim());
+      if (!preview || typeof preview.code !== 'string') return { ok: false, reason: 'format', status: 200 };
+      return { ok: true, preview };
+    } catch (e) {
+      const status = e.status || 0;
+      const reason = e.reason || (status === 0 ? 'network' : '');
+      if (status === 404 || reason === 'unknown_code' || reason === 'invalid_code') return { ok: false, notCreator: true };
+      return { ok: false, reason, status };
+    }
+  }
+
+  // redeem applies a Premium key or a gift code to this browser, or with
+  // creator a creator's code whose terms the person saw. It returns
+  // {ok, kind, moved, gift, discount} or {ok: false, reason, status}.
+  redeem(code, creator = false) {
     return this.serial(async () => {
       const id = await this.deviceId();
       await this.register(id);
       let res;
       try {
-        res = await this.env.api.redeem(id, String(code).trim());
+        const clean = String(code).trim();
+        res = creator ? await this.env.api.codeRedeem(id, clean) : await this.env.api.redeem(id, clean);
       } catch (e) {
         return { ok: false, reason: e.reason || (e.status === 0 ? 'network' : ''), status: e.status || 0 };
       }
@@ -1049,7 +1103,17 @@ export class Controller {
         // The quota updates on the next check.
       }
       await this.resumeIfData();
-      return { ok: true, kind: res && res.kind || 'premium', moved: !!(res && res.moved) };
+      const kind = res && res.kind || (creator ? 'creator' : 'premium');
+      if (kind === 'creator') {
+        // While the backend gives nothing (shadow), the code names no gift
+        // and no discount, and "Your code" stays empty.
+        const live = codesGive(res.mode);
+        await this.env.store.set({ codes: codesOf({ mode: res.mode, codes: [res] }) });
+        return {
+          ok: true, kind, moved: false, gift: live && res.gift || null, discount: live && res.discount || null,
+        };
+      }
+      return { ok: true, kind, moved: !!(res && res.moved) };
     });
   }
 
@@ -1083,7 +1147,15 @@ export class Controller {
     } catch {
       // No answer: the popup offers nothing and shows no end day.
     }
-    await this.env.store.set({ billing });
+    // The creator's code in use. The backend answers 404 while it has
+    // creators' codes off, and the popup then shows none.
+    let codes = null;
+    try {
+      codes = codesOf(await this.env.api.codes(deviceId));
+    } catch {
+      // No answer: no "Your code" line.
+    }
+    await this.env.store.set({ billing, codes });
   }
 
   // claimGift takes the gift of the event whose card the popup shows, as

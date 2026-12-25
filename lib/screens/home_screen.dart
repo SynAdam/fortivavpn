@@ -20,6 +20,8 @@ import '../core/update_check.dart';
 import '../core/state/apn_guide.dart';
 import '../core/state/app_config_state.dart';
 import '../core/state/billing_state.dart';
+import '../features/codes/code_widgets.dart';
+import '../features/codes/codes_state.dart';
 import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
@@ -412,6 +414,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // A tap on a message notification brings the app back here.
         unawaited(_openTappedMessage());
         _checkPremiumPrompt();
+        _checkLinkCode();
         _checkLimitSheet();
         // The phone may be on another network now, or back from the APN
         // screen with an IPv6 route, which takes the card away.
@@ -435,6 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchForReview();
     _watchForNoticePrompt();
     _watchForPremiumPrompt();
+    _watchForLinkCode();
     _watchForLimitSheet();
     _watchForApnGuide();
     _invite.watch(context);
@@ -508,6 +512,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _noticeVpn?.removeListener(_checkNoticePrompt);
     _noticeFlow?.removeListener(_checkNoticePrompt);
     _premiumTimer?.cancel();
+    _linkCodeTimer?.cancel();
+    _linkCodes?.removeListener(_checkLinkCode);
     _promptVpn?.removeListener(_checkPremiumPrompt);
     _promptFlow?.removeListener(_checkPremiumPrompt);
     _promptBilling?.removeListener(_checkPremiumPrompt);
@@ -1055,6 +1061,60 @@ class _HomeScreenState extends State<HomeScreen> {
       return false;
     }
     return true;
+  }
+
+  /// The creators' codes, while this screen listens for the install
+  /// link's code ([_checkLinkCode]).
+  CodesState? _linkCodes;
+
+  /// A look again at the install link's code while another page or a
+  /// dialog has the screen.
+  Timer? _linkCodeTimer;
+
+  /// Whether the terms of the install link's code are up.
+  bool _linkCodeUp = false;
+
+  /// Listen for the code the install link carried. Never throws.
+  void _watchForLinkCode() {
+    try {
+      final codes = context.read<CodesState?>();
+      if (codes == null) return;
+      codes.addListener(_checkLinkCode);
+      _linkCodes = codes;
+      _checkLinkCode();
+    } catch (e) {
+      debugPrint('HomeScreen: link code not watched ($e)');
+    }
+  }
+
+  /// Show the terms of the code the install link carried, once, when this
+  /// screen is on top. The code is applied only if the person taps Apply
+  /// (showLinkCodeDialog). While another page or a dialog has the screen,
+  /// look again a little later. Never throws.
+  void _checkLinkCode() {
+    try {
+      final preview = _linkCodes?.linkPreview;
+      if (!mounted || preview == null || _linkCodeUp) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) {
+        _linkCodeTimer ??= Timer(const Duration(seconds: 5), () {
+          _linkCodeTimer = null;
+          _checkLinkCode();
+        });
+        return;
+      }
+      _linkCodeUp = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          if (mounted) await showLinkCodeDialog(context, preview);
+        } catch (e) {
+          debugPrint('HomeScreen: link code not shown ($e)');
+        } finally {
+          _linkCodeUp = false;
+        }
+      });
+    } catch (e) {
+      debugPrint('HomeScreen: link code check failed ($e)');
+    }
   }
 
   /// Listen for the moment to open the Premium page by itself. Read here,

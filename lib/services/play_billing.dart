@@ -28,9 +28,67 @@ class PlayProduct {
     this.offers = const [],
     this.offerId,
     this.replacing,
+    this.then,
+    this.profileId,
+    this.creatorOfferMissing = false,
   });
 
+  /// Whether the backend named a creator's offer for this plan
+  /// (BillingInfo.creatorOffer) that Play does not give this user, so the
+  /// plan sells as it would without the code ([withCreatorOfferMissing]):
+  /// at its usual price, or with the backend's discount ([offerId]).
+  final bool creatorOfferMissing;
+
+  /// This product, marked as selling in place of the creator's offer the
+  /// backend named.
+  PlayProduct withCreatorOfferMissing() => PlayProduct(
+    productId: productId,
+    price: price,
+    basePlanId: basePlanId,
+    renews: renews,
+    billingPeriod: billingPeriod,
+    intro: intro,
+    details: details,
+    priceMicros: priceMicros,
+    currencyCode: currencyCode,
+    offers: offers,
+    offerId: offerId,
+    replacing: replacing,
+    then: then,
+    profileId: profileId,
+    creatorOfferMissing: true,
+  );
+
+  /// What the purchase carries as Play's obfuscated profile id, or null.
+  /// Set only on a creator's offer, with the id the backend sent for it
+  /// ([forProfile]).
+  final String? profileId;
+
+  /// This product, bought with [id] as the obfuscated profile id.
+  PlayProduct forProfile(String id) => PlayProduct(
+    productId: productId,
+    price: price,
+    basePlanId: basePlanId,
+    renews: renews,
+    billingPeriod: billingPeriod,
+    intro: intro,
+    details: details,
+    priceMicros: priceMicros,
+    currencyCode: currencyCode,
+    offers: offers,
+    offerId: offerId,
+    replacing: replacing,
+    then: then,
+    profileId: id,
+  );
+
   final String productId;
+
+  /// The price after [intro] and before [price], for an offer with three
+  /// phases, such as a creator's price: a cheaper first month, then the
+  /// code's price for some more months, then the plan's own price. Null
+  /// for every other offer.
+  final PlayIntro? then;
 
   /// The subscription's base plan, or null for a product with none.
   final String? basePlanId;
@@ -65,10 +123,11 @@ class PlayProduct {
   /// [intro] it is the offer's, so Play sells the plan with the offer.
   final Object? details;
 
-  /// Every offer Play gives this user on the base plan that is one cheaper
-  /// first stretch followed by the plan's own price, whatever its tags.
-  /// The app sells one of them only when the backend names it
-  /// (BillingState.playProductFor).
+  /// Every offer Play gives this user on the base plan that is one or two
+  /// cheaper stretches followed by the plan's own price, whatever its tags
+  /// ([GooglePlayBilling.stepsOf]). The app sells one of them only when
+  /// the backend names it (BillingState.playProductFor): it never picks
+  /// one from here by itself.
   final List<PlayOffer> offers;
 
   /// The offer [details] sells, when it is one the backend named. Null for
@@ -99,17 +158,27 @@ class PlayProduct {
         offers: offers,
         offerId: offer.offerId,
         replacing: replacing,
+        then: offer.then,
       );
 }
 
 /// One offer Play gives this user on a base plan, by its id.
 class PlayOffer {
-  const PlayOffer({required this.offerId, required this.intro, this.details});
+  const PlayOffer({
+    required this.offerId,
+    required this.intro,
+    this.then,
+    this.details,
+  });
 
   final String offerId;
 
   /// Its first price and how long that lasts.
   final PlayIntro intro;
+
+  /// Its second price and how long that lasts, for an offer with three
+  /// phases (PlayProduct.then), or null.
+  final PlayIntro? then;
 
   /// The plugin's own object for the offer, handed back to
   /// [PlayBilling.buy].
@@ -146,6 +215,11 @@ class PlayIntro {
 
   /// The tag an offer needs in Play Console before the app shows it.
   static const appTag = 'in-app';
+
+  /// The tag of a creator's offer. The app never shows or sells one by
+  /// itself, even with [appTag]: only the one the backend names for this
+  /// device (BillingInfo.creatorOffer).
+  static const creatorTag = 'creator';
 
   /// The price of each period of the offer, as Play formats it.
   final String price;
@@ -313,8 +387,10 @@ abstract interface class PlayBilling {
   /// Opens Play's purchase sheet. [accountId] goes to Play as the
   /// obfuscated account id (BillingState.playAccountId). Google hands it
   /// back to the backend with the purchase, which uses it to find this
-  /// device for a purchase the phone never reported. False when the sheet
-  /// did not open; the outcome of one that did arrives on [purchases].
+  /// device for a purchase the phone never reported. The product's
+  /// [PlayProduct.profileId], when set, goes to Play as the obfuscated
+  /// profile id. False when the sheet did not open; the outcome of one
+  /// that did arrives on [purchases].
   ///
   /// [product] carries the offer to buy, and for a plan change the
   /// subscription it replaces (PlayProduct.replacing).
@@ -430,18 +506,25 @@ class GooglePlayBilling implements PlayBilling {
       if (renews && phase != null) {
         for (final other in all) {
           final offer = _offerOf(other);
+          final offerId = offer?.offerId;
           if (other.id != d.id ||
               offer == null ||
-              offer.offerId == null ||
+              offerId == null ||
               offer.basePlanId != base.basePlanId) {
             continue;
           }
-          final first = firstPriceOf(offer, phase);
-          if (first != null) {
+          final steps = stepsOf(offer, phase);
+          if (steps != null) {
             offers.add(
-              PlayOffer(offerId: offer.offerId!, intro: first, details: other),
+              PlayOffer(
+                offerId: offerId,
+                intro: steps.first,
+                then: steps.then,
+                details: other,
+              ),
             );
           }
+          if (offer.offerTags.contains(PlayIntro.creatorTag)) continue;
           final candidate = introOf(offer, phase);
           if (candidate == null) continue;
           final cheaper =
@@ -472,6 +555,69 @@ class GooglePlayBilling implements PlayBilling {
     return out;
   }
 
+  /// The prices [offer] charges before the base plan's repeating phase
+  /// [plan], whatever its tags: its first phase, and the one after it when
+  /// the offer has three. Null when the offer is not one or two phases
+  /// that end, followed by the plan's own price; Play's period cannot be
+  /// read; the currency differs; or a phase before the plan's own price
+  /// costs no less than the plan would for the same time.
+  @visibleForTesting
+  static ({PlayIntro first, PlayIntro? then})? stepsOf(
+    SubscriptionOfferDetailsWrapper offer,
+    PricingPhaseWrapper plan,
+  ) {
+    final phases = offer.pricingPhases;
+    if (phases.length < 2 || phases.length > 3) return null;
+    final last = phases.last;
+    final planPeriod = PlayPeriod.parse(plan.billingPeriod);
+    if (planPeriod == null ||
+        last.recurrenceMode != RecurrenceMode.infiniteRecurring ||
+        last.priceAmountMicros != plan.priceAmountMicros ||
+        last.billingPeriod != plan.billingPeriod) {
+      return null;
+    }
+    final steps = <PlayIntro>[];
+    for (final p in phases.sublist(0, phases.length - 1)) {
+      final period = PlayPeriod.parse(p.billingPeriod);
+      if (p.recurrenceMode == RecurrenceMode.infiniteRecurring ||
+          period == null ||
+          p.priceCurrencyCode != plan.priceCurrencyCode ||
+          p.priceAmountMicros < 0) {
+        return null;
+      }
+      // Cheaper for the same time: a price of three months is set against
+      // three months of the plan. Months count as 30 days here, only to
+      // compare.
+      if (p.priceAmountMicros * planPeriod.days >=
+          plan.priceAmountMicros * period.days) {
+        return null;
+      }
+      final free = p.priceAmountMicros == 0;
+      // Worked out for every offer the app keeps. Whether the page shows it
+      // is the backend's savings switch alone (PlayIntro.savingsPercent).
+      int? savings;
+      if (!free && p.billingPeriod == plan.billingPeriod) {
+        final percent =
+            (plan.priceAmountMicros - p.priceAmountMicros) *
+            100 ~/
+            plan.priceAmountMicros;
+        if (percent >= 1) savings = percent;
+      }
+      steps.add(
+        PlayIntro(
+          price: p.formattedPrice,
+          billingPeriod: p.billingPeriod,
+          cycles: p.billingCycleCount < 1 ? 1 : p.billingCycleCount,
+          free: free,
+          savingsPercent: savings,
+          priceMicros: p.priceAmountMicros,
+          currencyCode: p.priceCurrencyCode,
+        ),
+      );
+    }
+    return (first: steps.first, then: steps.length > 1 ? steps[1] : null);
+  }
+
   static SubscriptionOfferDetailsWrapper? _offerOf(GooglePlayProductDetails d) {
     final index = d.subscriptionIndex;
     final offers = d.productDetails.subscriptionOfferDetails;
@@ -495,58 +641,16 @@ class GooglePlayBilling implements PlayBilling {
   /// [plan], whatever its tags, or null when it is not one first phase
   /// that ends, followed by the plan's own price; Play's period cannot be
   /// read; the currency differs; or the first phase costs no less than the
-  /// plan would for the same time.
+  /// plan would for the same time. It is what [stepsOf] reads from an
+  /// offer with two phases.
   @visibleForTesting
   static PlayIntro? firstPriceOf(
     SubscriptionOfferDetailsWrapper offer,
     PricingPhaseWrapper plan,
   ) {
-    final phases = offer.pricingPhases;
-    if (phases.length != 2) return null;
-    final first = phases.first;
-    final last = phases.last;
-    if (first.recurrenceMode == RecurrenceMode.infiniteRecurring ||
-        last.recurrenceMode != RecurrenceMode.infiniteRecurring ||
-        last.priceAmountMicros != plan.priceAmountMicros ||
-        last.billingPeriod != plan.billingPeriod) {
-      return null;
-    }
-    final firstPeriod = PlayPeriod.parse(first.billingPeriod);
-    final planPeriod = PlayPeriod.parse(plan.billingPeriod);
-    if (firstPeriod == null ||
-        planPeriod == null ||
-        first.priceCurrencyCode != plan.priceCurrencyCode ||
-        first.priceAmountMicros < 0) {
-      return null;
-    }
-    // Cheaper for the same time: a first price of three months is set
-    // against three months of the plan. Months count as 30 days here, only
-    // to compare.
-    if (first.priceAmountMicros * planPeriod.days >=
-        plan.priceAmountMicros * firstPeriod.days) {
-      return null;
-    }
-    final cycles = first.billingCycleCount < 1 ? 1 : first.billingCycleCount;
-    final free = first.priceAmountMicros == 0;
-    // Worked out for every offer the app keeps. Whether the page shows it
-    // is the backend's savings switch alone (PlayIntro.savingsPercent).
-    int? savings;
-    if (!free && first.billingPeriod == plan.billingPeriod) {
-      final percent =
-          (plan.priceAmountMicros - first.priceAmountMicros) *
-          100 ~/
-          plan.priceAmountMicros;
-      if (percent >= 1) savings = percent;
-    }
-    return PlayIntro(
-      price: first.formattedPrice,
-      billingPeriod: first.billingPeriod,
-      cycles: cycles,
-      free: free,
-      savingsPercent: savings,
-      priceMicros: first.priceAmountMicros,
-      currencyCode: first.priceCurrencyCode,
-    );
+    final steps = stepsOf(offer, plan);
+    if (steps == null || steps.then != null) return null;
+    return steps.first;
   }
 
   @override
@@ -570,6 +674,7 @@ class GooglePlayBilling implements PlayBilling {
         productDetails: details,
         applicationUserName: accountId,
         changeSubscriptionParam: change,
+        obfuscatedProfileId: product.profileId,
       ),
     );
   }

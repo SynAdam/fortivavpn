@@ -3271,4 +3271,146 @@ class SUk extends S {
   String eventGiftQuotaPart(String amount) {
     return 'Включно зі щоденним подарунком $amount';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return 'Код $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '+$amount трафіку на день, $days дня',
+      many: '+$amount трафіку на день, $days днів',
+      few: '+$amount трафіку на день, $days дні',
+      one: '+$amount трафіку на день, $days день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return '+$amount трафіку на день';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return 'Знижка $percent% на Преміум';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: 'Знижка $percent% на Преміум на перші $months місяця',
+      many: 'Знижка $percent% на Преміум на перші $months місяців',
+      few: 'Знижка $percent% на Преміум на перші $months місяці',
+      one: 'Знижка $percent% на Преміум на перший $months місяць',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return 'Купіть Преміум до $date, щоб отримати знижку.';
+  }
+
+  @override
+  String get codeNewSubscribers => 'Лише якщо у вас ніколи не було Преміуму.';
+
+  @override
+  String get codeNothingHere =>
+      'На цьому пристрої код нічого не додає. Ввівши його, ви підтримаєте автора.';
+
+  @override
+  String codeUntil(String date) {
+    return 'Ввести цей код можна до $date.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return 'Його умови змінюються $date.';
+  }
+
+  @override
+  String get codeEnded => 'Термін дії цього коду закінчився.';
+
+  @override
+  String get codePaused => 'Цей код призупинено. Спробуйте пізніше.';
+
+  @override
+  String get codeNotStarted => 'Цей код ще не діє.';
+
+  @override
+  String get codeAlreadyUsed => 'Цей пристрій уже використовує цей код.';
+
+  @override
+  String get codeOneOnly => 'Цей пристрій уже використовує код іншого автора.';
+
+  @override
+  String get codeNotEligible => 'Цей код лише для нових користувачів Fortiva.';
+
+  @override
+  String get codeApplied => 'Код застосовано.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return 'Код застосовано. +$amount трафіку на день до $date.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return 'Код застосовано. Знижка $percent% на Преміум до $date.';
+  }
+
+  @override
+  String get creatorCodeEnter => 'Ввести код автора';
+
+  @override
+  String get creatorCodeLine => 'Код із відео чи допису';
+
+  @override
+  String yourCodeTitle(String code) {
+    return 'Ваш код: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return '+$amount трафіку на день до $date';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return 'Знижка $percent% на Преміум до $date';
+  }
+
+  @override
+  String get yourCodeSupports => 'Ви підтримуєте автора цього коду.';
+
+  @override
+  String get codeOfferLine => 'Ціна з кодом вашого автора.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Потім $price щомісяця ще $count місяця.',
+      many: 'Потім $price щомісяця ще $count місяців.',
+      few: 'Потім $price щомісяця ще $count місяці.',
+      one: 'Потім $price щомісяця ще $count місяць.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere =>
+      'Ціна з кодом вашого автора тут недоступна. Це звичайна ціна.';
+
+  @override
+  String get codeOfferNotHereDiscount =>
+      'Ціна з кодом вашого автора тут недоступна.';
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { ApiError } from '../src/api.js';
-import { Controller, GIFT_END_SPREAD_S, GIFT_PICTURES, Status, arrange, billingOf, giftEndAt, giftFor, giftOf, giftOutcome, locationsOf, namesOf, quotaShown, rotate, spread } from '../src/core.js';
+import { Controller, GIFT_END_SPREAD_S, GIFT_PICTURES, Status, arrange, billingOf, codesOf, giftEndAt, giftFor, giftOf, giftOutcome, locationsOf, namesOf, quotaShown, rotate, spread } from '../src/core.js';
 
 const PASSWORD = '11111111-2222-3333-4444-555555555555';
 const PROXY = { server_id: 7, host: 'p.example.com', port: 8443, label: 'Germany', username: 'fortiva', password: PASSWORD };
@@ -128,6 +128,23 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
         w.calls.push('redeem');
         if (code === 'GOOD') return { kind: 'premium', moved: true };
         throw new ApiError(400, 'expired');
+      },
+      async codePreview(id, code) {
+        w.calls.push('preview');
+        if (code === 'ALIHADI') return { code: 'ALIHADI', state: 'active', can_use: true };
+        if (code === 'PAUSED') throw new ApiError(409, 'paused');
+        if (code === 'OFF') throw new ApiError(404, '');
+        throw new ApiError(422, 'unknown_code');
+      },
+      async codeRedeem(id, code) {
+        w.calls.push('codeRedeem');
+        return {
+          kind: 'creator',
+          code,
+          mode: w.codeMode || 'on',
+          gift: { bytes_per_day: 1073741824, until: '2027-01-22T12:00:00Z' },
+          discount: null,
+        };
       },
     },
   };
@@ -347,6 +364,62 @@ test('a code is applied and its refusal keeps the backend reason', async () => {
   const w = world();
   assert.deepEqual(await w.controller.redeem('GOOD'), { ok: true, kind: 'premium', moved: true });
   assert.deepEqual(await w.controller.redeem('OLD'), { ok: false, reason: 'expired', status: 400 });
+});
+
+test('a creator\'s code is previewed first, and applied only as asked', async () => {
+  const w = world();
+  assert.deepEqual(await w.controller.previewCode('ALIHADI'), {
+    ok: true,
+    preview: { code: 'ALIHADI', state: 'active', can_use: true },
+  });
+  // Not a creator's code, or codes off: the sheet sends it on as before.
+  assert.deepEqual(await w.controller.previewCode('NOPE'), { ok: false, notCreator: true });
+  assert.deepEqual(await w.controller.previewCode('OFF'), { ok: false, notCreator: true });
+  assert.deepEqual(await w.controller.previewCode('PAUSED'), { ok: false, reason: 'paused', status: 409 });
+  assert.equal(w.calls.includes('codeRedeem'), false);
+  const res = await w.controller.redeem('ALIHADI', true);
+  assert.equal(res.ok, true);
+  assert.equal(res.kind, 'creator');
+  assert.equal(res.gift.until, '2027-01-22T12:00:00Z');
+  assert.equal(w.calls.filter((c) => c === 'codeRedeem').length, 1);
+  assert.equal(w.calls.includes('redeem'), false);
+});
+
+test('while the backend gives nothing (shadow), an applied code names no gift', async () => {
+  const w = world();
+  w.codeMode = 'shadow';
+  const res = await w.controller.redeem('ALIHADI', true);
+  assert.equal(res.ok, true);
+  assert.equal(res.kind, 'creator');
+  assert.equal(res.gift, null);
+  assert.equal(res.discount, null);
+  assert.equal((await w.controller.snapshot()).codes, null);
+});
+
+test('the newest creator\'s code is kept for "Your code"', () => {
+  assert.equal(codesOf({ mode: 'on', codes: [] }), null);
+  assert.equal(codesOf(null), null);
+  const mine = { code: 'ALIHADI', gift: { bytes_per_day: 1073741824, until: '2027-01-22T12:00:00Z' } };
+  // While the backend gives nothing (shadow), a use counts for nothing.
+  assert.equal(codesOf({ mode: 'shadow', codes: [mine] }), null);
+  assert.equal(codesOf({ codes: [mine] }), null);
+  assert.deepEqual(
+    codesOf({
+      mode: 'on',
+      codes: [
+        {
+          code: 'ALIHADI',
+          gift: { bytes_per_day: 1073741824, until: '2027-01-22T12:00:00Z' },
+          discount: { pct: 30, open_until: '2027-01-22T12:00:00Z', open: true, used: false },
+        },
+      ],
+    }),
+    {
+      code: 'ALIHADI',
+      gift: { bytes_per_day: 1073741824, until: '2027-01-22T12:00:00Z' },
+      discount: { pct: 30, open_until: '2027-01-22T12:00:00Z', open: true, used: false },
+    },
+  );
 });
 
 test('a click and a check at once do one thing at a time', async () => {

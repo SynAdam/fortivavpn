@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'core/design_system.dart';
+import 'features/codes/codes_state.dart';
 import 'core/desktop_core.dart';
 import 'core/form_factor.dart';
 import 'services/desktop_tunnel.dart';
@@ -211,6 +212,14 @@ class FortivaVpnApp extends StatelessWidget {
         // it is handed the device's servers state, listed above.
         ChangeNotifierProvider(
           create: (ctx) => BillingState(dedicated: ctx.read<DedicatedState>()),
+        ),
+        // Creators' codes. A gift changes the allowance the quota card shows,
+        // and a discount what Premium sells, so it is handed both.
+        ChangeNotifierProvider(
+          create: (ctx) => CodesState(
+            adoptQuota: ctx.read<DedicatedState>().adoptQuota,
+            billingChanged: ctx.read<BillingState>().refresh,
+          ),
         ),
         // The record of the Premium page that opens by itself. It hears
         // every Premium grant, so a purchase stops the page for good, and is
@@ -553,6 +562,7 @@ class _AppBootstrapState extends State<_AppBootstrap> {
         _refreshMessages();
         _support((s) => s.resumed());
         _billing((b) => b.resumed());
+        _codes((c) => c.resumed());
       },
     );
     // A check for messages that ran in this engine with no screen saved
@@ -601,6 +611,9 @@ class _AppBootstrapState extends State<_AppBootstrap> {
         // Nor whether Premium is on sale for it. Also how a new account
         // finds out, after a deletion.
         _billing((b) => b.refresh());
+        // Nor whether it takes creators' codes, and so the code the install
+        // link carried waits for this on a first run.
+        _codes((c) => unawaited(c.refresh()));
       };
       device.registerDevice();
       final flow = context.read<ConnectFlow>();
@@ -796,6 +809,16 @@ class _AppBootstrapState extends State<_AppBootstrap> {
       action(context.read<BillingState>());
     } catch (e) {
       debugPrint('App: Premium check failed ($e)');
+    }
+  }
+
+  /// Run [action] on the creators' codes. Never throws.
+  void _codes(void Function(CodesState codes) action) {
+    try {
+      if (!mounted) return;
+      action(context.read<CodesState>());
+    } catch (e) {
+      debugPrint('App: creator code check failed ($e)');
     }
   }
 

@@ -129,11 +129,18 @@ off, only the check through one proxy, or the full rules. Firefox answers
 every request from it, so a background that the browser stopped and
 started again takes up the same rules.
 
-The extension makes four calls: `devices/register`, `configs/browser`,
-`devices/{id}/billing` and `devices/{id}/billing/redeem`. It makes a fifth,
-`devices/{id}/events`, only while the backend turns the session events on
-(below). It sends no other event, because the backend's alerts and
-dashboards read those rows as a phone's.
+The extension calls `devices/register`, `configs/browser`,
+`devices/{id}/billing` and `devices/{id}/billing/redeem`. It also makes
+the app's code calls (clients #729), whether or not the backend has
+creators' codes on: `GET devices/{id}/codes` with every billing call, and
+`GET devices/{id}/codes/{code}/preview` from the code sheet for each code
+not written as a key. Both answer 404 while the backend has codes off.
+`POST devices/{id}/codes/redeem` goes only with a code whose preview
+showed a creator's terms. During an event it calls
+`devices/{id}/event-gift/claim` and `devices/{id}/event-gift/seen` for
+the gift card (below). It calls `devices/{id}/events` only while the
+backend turns the session events on (below). It sends no other event,
+because the backend's alerts and dashboards read those rows as a phone's.
 
 `GET devices/{id}/billing` is the call the app's Premium screen makes. The
 popup makes it after its refresh, at most once a minute, and it never waits
@@ -302,6 +309,18 @@ spaces, up to 32, in capitals, with Persian and Arabic digits made Latin
 (`cleanCode`). The language is in the header, as in the app. While the
 first answer is on its way, the location and the allowance show
 placeholders; when the backend cannot be reached, they are left out.
+
+A code that is not written as a key (four groups of four) is first asked
+for its terms (`previewCode` in `src/core.js`), as the app's code box does.
+A creator's code shows them in the sheet: the extra data a day and until
+when, the discount, the last day to buy with it, the last day to enter the
+code, the next change of its terms, and why it cannot be used when it
+cannot (`codeTermsLines` in `src/view.js`, in the app's words). Apply then
+sends it to `codes/redeem`. A code the backend does not know as a
+creator's, or any code while codes are off, goes on to `billing/redeem` as
+before. The popup has no plural messages, so the gift's length is said as
+its last day. Under "Enter a code", "Your code" shows the creator's code in
+use, as the app's Settings card does (`yourCodeLines`).
 
 Under the code field, the sheet offers "Buy on the website" with the app's
 hint under it ("Pay on our website to get a Premium key, then enter it
@@ -756,8 +775,13 @@ What the app has and the extension does not, besides what a browser cannot
 do (above):
 
 - Invite codes: entering a friend's code, and the invite screen with the
-  data a person's invites earn. The code sheet takes Premium keys and gift
-  codes only (`/billing/redeem`).
+  data a person's invites earn. The code sheet takes Premium keys, gift
+  codes and creators' codes, not invite codes.
+- A creator's price on the website. "Buy on the website" opens the
+  website's Premium page as before, with nothing that names this browser,
+  because the backend has no call yet that gives the extension its link
+  token, and the website does not sell the creator's price yet (backend
+  #1015, "Not done yet"). The same holds for the Windows and Mac apps.
 - Blocking adult content, the app's switch in Settings. The proxy rules see
   the name of every site, so they can refuse one by answering with a proxy
   that leads nowhere (`pacScript`, `firefoxProxies`). It needs the list in

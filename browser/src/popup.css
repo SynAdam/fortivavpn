@@ -306,6 +306,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .quota .left { margin: 8px 0 0; font-weight: 600; }
 
 .muted { margin: 0; color: var(--text-3); }
+/* A creator's code: its terms in the code sheet, and the one in use under
+   the code row. */
+#codeTerms p { margin: 0 0 6px; }
+#yourCode { padding: 2px 16px 8px; font-size: 13px; }
+#yourCode b { display: block; color: var(--text-2); }
+#yourCode p { margin: 2px 0 0; }
 
 /* --- an event's gift ------------------------------------------------------------- */
 

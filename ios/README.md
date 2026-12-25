@@ -452,6 +452,15 @@ checks them by their sums.
   `GET .../billing`, rail `app_store`) as App Store promotional offers for
   current and past subscribers, as Android sells them as Google Play
   offers and plan changes (clients issue #702).
+- **A creator's data gift and discount.** The code box takes a creator's
+  code on the iPhone too (clients #729), and shows its terms before it
+  applies the code. On the iPhone the code only records the creator for
+  now: the backend gives the data gift only while its `gift_ios` setting
+  is on, and the App Store discount is not built (`discount_appstore`).
+  Both wait for App Review's answer under guideline 3.1.1 and for the
+  in-app purchase above (#728). The terms say when a code gives nothing
+  more on this device. The box shows only while the backend takes
+  creators' codes.
 - **Premium days from invites.** Since 2026-12-02 the backend holds the
   Premium days an invite earns for an iOS build below its setting
   `IOS_PREMIUM_MIN_APP_VERSION` (backend PR 790). The setting is empty, so

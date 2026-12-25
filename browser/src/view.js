@@ -3,7 +3,7 @@
 // the locations, the code field's rules, Premium, the Terms line, and an
 // event's gift card.
 
-import { outOfData } from './core.js';
+import { codesGive, outOfData } from './core.js';
 import { cityName, formatBytes, formatDate, isRtl, localizeDigits, resetText, t } from './i18n.js';
 import { COUNTRIES } from './countries.gen.js';
 import { SITE } from './strings.gen.js';
@@ -325,4 +325,116 @@ export function giftPart(quota, lang) {
   const bytes = quota && quota.event_gift_bytes;
   if (!quota || quota.unlimited || !Number.isFinite(bytes) || bytes <= 0) return '';
   return t(lang, 'eventGiftQuotaPart', { amount: isolated(giftAmount(bytes, lang), isRtl(lang)) });
+}
+
+// The backend's reasons a creator's code cannot be used, and the app's
+// words for each (codeRefusalText in lib/features/codes/code_terms.dart).
+const CODE_REFUSALS = {
+  ended: 'codeEnded',
+  paused: 'codePaused',
+  not_started: 'codeNotStarted',
+  already_used: 'codeAlreadyUsed',
+  one_code_only: 'codeOneOnly',
+  not_eligible: 'codeNotEligible',
+  too_many: 'redeemRateLimited',
+  rate_limited: 'redeemRateLimited',
+  invalid_code: 'redeemInvalid',
+  unknown_code: 'redeemUnknown',
+  network: 'redeemNetwork',
+};
+
+// codeRefusal is the line for a creator's code the backend refused.
+export function codeRefusal(reason, lang) {
+  return t(lang, CODE_REFUSALS[reason] || 'redeemFailed');
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// codeAmount is a size as the app's QuotaCard.formatAllowance writes it:
+// whole gigabytes with no decimal, anything else as formatBytes.
+function codeAmount(bytes, lang) {
+  if (bytes >= 2 ** 30 && bytes % 2 ** 30 === 0) return localizeDigits(`${bytes / 2 ** 30} GB`, lang, true);
+  return formatBytes(bytes, lang);
+}
+
+// codeTermsLines are the terms of a creator's code (the backend's
+// preview), one sentence a line, as the app's code box writes them: the
+// extra data a day and until when, the discount, the last day to buy with
+// it, the last day to enter the code, the next change, and why the code
+// cannot be used. The popup has no plural messages, so the gift's length
+// is said as its last day. While the backend gives nothing (shadow), no
+// gift, no discount and no "adds nothing" line.
+export function codeTermsLines(preview, lang, now = Date.now()) {
+  const lines = [];
+  const terms = (preview && preview.terms) || {};
+  const live = !!preview && codesGive(preview.mode);
+  const benefits = live && Array.isArray(terms.benefits) ? terms.benefits : [];
+  const gift = benefits.find((b) => b && b.kind === 'data_gift' && Number.isInteger(b.mb_per_day) && b.mb_per_day > 0);
+  const discount = benefits.find((b) => b && b.kind === 'discount' && Number.isInteger(b.pct) && b.pct > 0 && b.pct < 100);
+  const day = (ms) => formatDate(new Date(ms).toISOString(), lang);
+  if (gift) {
+    const amount = codeAmount(gift.mb_per_day * 1024 * 1024, lang);
+    const days = Number.isInteger(gift.days) && gift.days > 0 ? gift.days : 0;
+    if (days) lines.push(t(lang, 'yourCodeGift', { amount, date: day(now + days * DAY_MS) }));
+  }
+  if (discount) {
+    lines.push(localizeDigits(t(lang, 'codeDiscountLine', { percent: discount.pct }), lang));
+    if (Number.isInteger(discount.claim_days) && discount.claim_days > 0) {
+      lines.push(t(lang, 'codeBuyBy', { date: day(now + discount.claim_days * DAY_MS) }));
+    }
+    if (discount.new_subscribers_only === true) lines.push(t(lang, 'codeNewSubscribers'));
+  }
+  const canUse = !!preview && preview.can_use === true;
+  if (!gift && !discount && canUse && live) lines.push(t(lang, 'codeNothingHere'));
+  const ended = preview && preview.state === 'ended';
+  const until = formatDate((preview && preview.ends_at) || terms.until, lang);
+  if (until && !ended) lines.push(t(lang, 'codeUntil', { date: until }));
+  const next = formatDate(preview && preview.next && preview.next.from, lang);
+  if (next && !ended) lines.push(t(lang, 'codeTermsChange', { date: next }));
+  if (!canUse) lines.push(codeRefusal((preview && (preview.reason || preview.state)) || '', lang));
+  return lines;
+}
+
+// codeAppliedLine is what the popup says once a creator's code was
+// applied: the gift and until when, or the discount and until when, or
+// only that it was applied.
+export function codeAppliedLine(res, lang) {
+  const gift = res && res.gift;
+  const giftUntil = gift && formatDate(gift.until, lang);
+  if (gift && Number.isInteger(gift.bytes_per_day) && giftUntil) {
+    return t(lang, 'codeAppliedGift', { amount: codeAmount(gift.bytes_per_day, lang), date: giftUntil });
+  }
+  const discount = res && res.discount;
+  const discountUntil = discount && formatDate(discount.open_until, lang);
+  if (discount && Number.isInteger(discount.pct) && discountUntil) {
+    return localizeDigits(t(lang, 'codeAppliedDiscount', { percent: discount.pct, date: discountUntil }), lang);
+  }
+  return t(lang, 'codeApplied');
+}
+
+// looksLikeKey: a Premium key as the backend writes it, four groups of
+// four, which is never a creator's code, so the sheet sends it straight on.
+export function looksLikeKey(code) {
+  return /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(String(code).replace(/ /g, '').toUpperCase());
+}
+
+// yourCodeLines are the popup's "Your code" line, as the app's Settings
+// card shows it (CreatorCodeCard): the code, the gift until when while it
+// runs, and the discount until when while it can be bought. Empty for no
+// code.
+export function yourCodeLines(codes, lang, now = Date.now()) {
+  if (!codes || typeof codes.code !== 'string') return [];
+  const lines = [t(lang, 'yourCodeTitle', { code: codes.code })];
+  const gift = codes.gift;
+  const giftEnd = gift && Date.parse(gift.until);
+  if (gift && giftEnd > now) {
+    lines.push(t(lang, 'yourCodeGift', { amount: codeAmount(gift.bytes_per_day, lang), date: formatDate(gift.until, lang) }));
+  }
+  const d = codes.discount;
+  const dEnd = d && Date.parse(d.open_until);
+  if (d && d.open && !d.used && dEnd > now) {
+    lines.push(localizeDigits(t(lang, 'yourCodeDiscount', { percent: d.pct, date: formatDate(d.open_until, lang) }), lang));
+  }
+  if (lines.length === 1) lines.push(t(lang, 'yourCodeSupports'));
+  return lines;
 }

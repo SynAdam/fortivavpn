@@ -107,6 +107,8 @@
       <span class="label"><b id="codeRowTitle"></b><small id="codeRowSub"></small></span>
       <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
+    <!-- The creator's code in use, as the app's Settings card shows it. -->
+    <div id="yourCode" class="muted" hidden></div>
 
     <!-- In Chrome the note opens the browser's page for this extension, where
          private windows are allowed; Firefox lets no extension open it. -->
@@ -143,6 +145,8 @@
         </button>
       </div>
       <p id="codeSubtitle" class="muted"></p>
+      <!-- A creator's code: its terms, before Apply sends it. -->
+      <div id="codeTerms" class="muted" hidden></div>
       <input id="code" type="text" dir="ltr" spellcheck="false" autocapitalize="characters" autocomplete="off" maxlength="40" aria-describedby="codeResult">
       <p id="codeResult" class="result" hidden></p>
       <!-- The website sells a key for this field, as the Windows and Mac

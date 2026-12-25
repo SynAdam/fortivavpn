@@ -14,6 +14,7 @@
 library;
 
 import '../../api/config_service.dart';
+import '../../features/codes/code_models.dart';
 
 /// Whether this device has Premium, and until when.
 ///
@@ -480,6 +481,7 @@ class BillingInfo {
     this.showSavings = false,
     this.campaignEndsAt,
     this.discounts = const [],
+    this.creatorOffer,
   });
 
   /// Nothing on sale and no Premium: what a phone shows before the backend
@@ -521,6 +523,12 @@ class BillingInfo {
   /// plan at most (`discounts`). Empty from a backend that sends none.
   final List<PlayDiscount> discounts;
 
+  /// The creator's price this device may buy (`offers.creator`), while a
+  /// creator's code gave it a discount that is still open. Null at every
+  /// other time, and then the plans sell as they always did. The app buys
+  /// exactly the offer it names and never picks a creator offer itself.
+  final CreatorOffer? creatorOffer;
+
   /// While sales are off, the plans, rails, the upsell block, the savings
   /// switch, the campaign and the discounts are dropped whatever the
   /// backend sent, so nothing can be offered by mistake. The Premium
@@ -554,6 +562,7 @@ class BillingInfo {
       showSavings: _readShow(json['savings']),
       campaignEndsAt: _readEndsAt(json['campaign']),
       discounts: _readDiscounts(json['discounts']),
+      creatorOffer: CreatorOffer.fromOffers(json['offers']),
     );
   }
 
@@ -608,6 +617,7 @@ class BillingInfo {
     showSavings: showSavings,
     campaignEndsAt: campaignEndsAt,
     discounts: discounts,
+    creatorOffer: creatorOffer,
   );
 }
 
@@ -620,9 +630,10 @@ class RedeemResult {
     this.moved = false,
     this.quota,
     this.bonusBytes,
+    this.creator,
   });
 
-  /// premium or promo.
+  /// premium, promo or creator.
   final String kind;
   final Premium premium;
 
@@ -636,18 +647,41 @@ class RedeemResult {
   /// What a promo code added, in bytes. Null when it did not say.
   final int? bonusBytes;
 
+  /// What a creator's code gave, when the code box sent one
+  /// (`kind: creator`), or null.
+  final CreatorRedeem? creator;
+
   bool get isPremium => kind == 'premium';
 
   factory RedeemResult.fromJson(Object? json) {
     if (json is! Map) throw const FormatException('redeem: not an object');
+    final kind = readText(json['kind']) ?? 'premium';
     return RedeemResult(
-      kind: readText(json['kind']) ?? 'premium',
+      kind: kind,
       premium: Premium.fromJson(json['premium']),
       moved: json['moved'] == true,
       quota: readQuota(json['quota']),
       bonusBytes: readPositiveInt(json['bonus_bytes']),
+      creator: kind == 'creator' ? _creatorOf(json) : null,
     );
   }
+
+  static CreatorRedeem? _creatorOf(Map<Object?, Object?> json) {
+    try {
+      return CreatorRedeem.fromJson(json);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The code box applied a creator's code through
+  /// POST .../codes/redeem after showing its terms.
+  factory RedeemResult.ofCreator(CreatorRedeem creator) => RedeemResult(
+    kind: 'creator',
+    premium: creator.premium,
+    quota: creator.quota,
+    creator: creator,
+  );
 }
 
 /// POST .../billing/google: the Premium a Play purchase gave.

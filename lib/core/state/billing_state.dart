@@ -9,6 +9,7 @@ import '../../api/billing_service.dart';
 import '../../api/config_service.dart';
 import '../../api/device_service.dart';
 import '../../data/models/billing.dart';
+import '../../features/codes/code_models.dart';
 import '../../services/play_billing.dart';
 import '../../services/play_signature.dart';
 import '../../services/vpn_event_reporter.dart';
@@ -522,9 +523,31 @@ class BillingState extends ChangeNotifier {
   /// names (BillingInfo.discountOnlyPlans) is sold only while that offer
   /// applies here: null once Play does not give it, it ended, or a change
   /// has no running subscription to start from.
+  ///
+  /// While a creator's code gave this device a discount
+  /// (BillingInfo.creatorOffer), a plan it names is sold with exactly the
+  /// offer it names, carrying the backend's obfuscated profile id. When
+  /// Play does not give this user that offer, the plan sells as it would
+  /// without the code: at its usual price, or with the backend's discount
+  /// when one applies. It is marked with PlayProduct.creatorOfferMissing
+  /// so the Premium screen says the code's price is not sold here. No
+  /// other plan, and no other device, ever gets a creator's offer.
+  ///
+  /// When the backend names both for one plan, a plan change keeps the
+  /// discount, because a creator's offer is only ever a new purchase. A new
+  /// purchase takes the creator's offer, because only it carries the
+  /// creator's profile id.
   PlayProduct? playProductFor(Plan plan) {
     final product = _baseProductFor(plan);
     if (product == null) return null;
+    final sold = _discounted(plan, product);
+    if (sold == null || sold.replacing != null) return sold;
+    return _withCreatorOffer(product, sold);
+  }
+
+  /// [product] sold with the backend's discount for [plan] when it applies
+  /// here, else [product] itself, or null for a plan off sale.
+  PlayProduct? _discounted(Plan plan, PlayProduct product) {
     final plain = _onSale(plan) ? product : null;
     final discount = playDiscountFor(plan);
     if (discount == null ||
@@ -533,7 +556,9 @@ class BillingState extends ChangeNotifier {
       return plain;
     }
     final offer = product.offer(discount.offerId);
-    if (offer == null) return plain;
+    // The page names one first price before the plan's own. An offer with
+    // a second one is sold only as a creator's price, whose line names it.
+    if (offer == null || offer.then != null) return plain;
     final mode = discount.replacementMode;
     if (mode == null) {
       // A new purchase. Play may also give the first-period offer for new
@@ -553,6 +578,28 @@ class BillingState extends ChangeNotifier {
     );
   }
 
+  /// [sold] with the creator's offer in its place, when the backend names
+  /// one for [product]'s base plan and Play gives it to this user.
+  ///
+  /// When Play does not give it, [sold] is marked so the Premium screen
+  /// says the code's price is not sold here. The screen adds that this is
+  /// the usual price only when [sold] carries no offer, because the
+  /// backend's discount is not the usual price.
+  PlayProduct _withCreatorOffer(PlayProduct product, PlayProduct sold) {
+    final creator = _info.creatorOffer;
+    if (creator == null || creator.rail != CreatorOffer.googlePlay) {
+      return sold;
+    }
+    final named = creator.planFor(product.productId, product.basePlanId);
+    if (named == null) return sold;
+    final offer = product.offer(named.offerId);
+    if (offer == null) return sold.withCreatorOfferMissing();
+    return product.withOffer(offer).forProfile(creator.profileId);
+  }
+
+  /// The creator's price this device may buy, or null.
+  CreatorOffer? get creatorOffer => _info.creatorOffer;
+
   /// The Google Play offer the backend names for [plan] now, or null. Only
   /// while Play sells here, and never after its end.
   PlayDiscount? playDiscountFor(Plan plan) {
@@ -566,13 +613,31 @@ class BillingState extends ChangeNotifier {
   }
 
   /// When the offer on [plan] ends, while that is ahead: the end of the
-  /// backend's offer for the plan when Play sells it with that offer, else
-  /// the team's offer ([campaignEndsAt]).
+  /// backend's offer for the plan when Play sells it with that offer, the
+  /// end of a creator's price ([_creatorPriceEndsAt]) when Play sells
+  /// that, else the team's offer's ([campaignEndsAt]).
   DateTime? offerEndsAt(Plan plan) {
-    if (playProductFor(plan)?.offerId != null) {
+    final sold = playProductFor(plan);
+    if (sold != null && sold.profileId != null) return _creatorPriceEndsAt;
+    if (sold != null && sold.offerId != null) {
       return playDiscountFor(plan)?.endsAt;
     }
     return campaignEndsAt;
+  }
+
+  /// When a creator's price ends, while that is ahead: the earlier of the
+  /// last day to buy with the code (CreatorOffer.openUntil) and the team's
+  /// offer's end ([campaignEndsAt]). The price is the team's offer with the
+  /// code's percent off, so it lasts no longer than either. The backend
+  /// stops naming the creator's offer after openUntil, and refuses a
+  /// purchase of it made later. Null once openUntil has passed.
+  DateTime? get _creatorPriceEndsAt {
+    final open = _info.creatorOffer?.openUntil;
+    if (open != null && !open.isAfter(_now())) return null;
+    final campaign = campaignEndsAt;
+    if (open == null) return campaign;
+    if (campaign == null || open.isBefore(campaign)) return open;
+    return campaign;
   }
 
   /// The plans a Google Play subscriber may change to now, with the

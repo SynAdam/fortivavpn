@@ -269,6 +269,13 @@ It also keeps each tunnel's end for the app to file at its next launch
   the Windows one, so it takes what Windows takes
   ([windows/core README](../windows/core/README.md), "Not done yet"), and
   a try on a Mac.
+- **A creator's price on the website.** With a creator's code, Android
+  sells the creator's price on Google Play. On a Mac, "Buy on the
+  website" opens the website's Premium page as before, with nothing that
+  names this computer, because the backend has no call yet that gives the
+  app its link token, and the website does not sell the creator's price
+  yet (clients #729). Windows and the browser extension wait for the
+  same.
 - **Trying the automatic update on a Mac**: the swap of an app in
   Applications by a release that has it, from one that has it too.
 - **Trying the switch that blocks adult content on a Mac.** The Go tests

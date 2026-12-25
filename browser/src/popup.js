@@ -9,9 +9,9 @@ import { onThisComputer } from './api.js';
 import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from './i18n.js';
 import { outOfData } from './core.js';
 import {
-  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, giftPart, giftView,
-  giftWords, headlineKey, isSnapshot, labelParts, leftShare, placeName, shownQuota, sitePage, spentWords, termsLine,
-  unlimitedLine,
+  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeAppliedLine, codeReady, codeRefusal,
+  codeTermsLines, faceOf, flagOf, giftPart, giftView, giftWords, headlineKey, isSnapshot, labelParts, leftShare,
+  looksLikeKey, placeName, shownQuota, sitePage, spentWords, termsLine, unlimitedLine, yourCodeLines,
 } from './view.js';
 import { giftArt } from './gift_art.js';
 
@@ -144,6 +144,7 @@ function errorText(error) {
 // The app's redeemFailureText, with "this browser" where the app says
 // "this phone".
 function redeemText(res) {
+  if (res.ok && res.kind === 'creator') return codeAppliedLine(res, lang);
   if (res.ok) return res.kind === 'premium' ? t(lang, res.moved ? 'extRedeemMoved' : 'premiumNowOn') : t(lang, 'redeemPromoNoAmount');
   if (res.status === 429) return t(lang, 'redeemRateLimited');
   return t(lang, {
@@ -237,6 +238,14 @@ function render(snap) {
 
   $('codeRowTitle').textContent = t(lang, 'redeemTitle');
   $('codeRowSub').textContent = t(lang, 'redeemSubtitle');
+  const mine = yourCodeLines(snap.codes, lang);
+  const yours = $('yourCode');
+  yours.replaceChildren(...mine.map((line, i) => {
+    const el = document.createElement(i === 0 ? 'b' : 'p');
+    el.textContent = line;
+    return el;
+  }));
+  yours.hidden = mine.length === 0;
   $('privateText').textContent = t(lang, 'extPrivateWindows');
   $('private').hidden = privateWindows;
   // Chrome opens its page for this extension; Firefox lets no extension
@@ -586,6 +595,31 @@ function moved(label) {
 const code = $('code');
 const apply = $('codeApply');
 let redeeming = false;
+// The terms of the creator's code typed in, once the backend sent them.
+// The sheet then shows them in place of the field, and Apply sends the
+// code as a creator's.
+let creatorPreview = null;
+
+function showTerms(preview) {
+  creatorPreview = preview;
+  const terms = $('codeTerms');
+  terms.replaceChildren();
+  if (preview) {
+    $('codeTitle').textContent = t(lang, 'codeTermsTitle', { code: preview.code });
+    for (const line of codeTermsLines(preview, lang)) {
+      const p = document.createElement('p');
+      p.textContent = line;
+      terms.append(p);
+    }
+  } else {
+    $('codeTitle').textContent = t(lang, 'redeemTitle');
+  }
+  terms.hidden = !preview;
+  $('codeSubtitle').hidden = !!preview;
+  code.hidden = !!preview;
+  apply.hidden = !!preview && preview.can_use !== true;
+  apply.disabled = redeeming || (!preview && !codeReady(code.value));
+}
 
 function codeResult(text) {
   const result = $('codeResult');
@@ -604,8 +638,8 @@ $('codeRow').addEventListener('click', () => {
   apply.textContent = t(lang, 'redeemApply');
   if (!redeeming) {
     code.value = '';
-    apply.disabled = true;
     codeResult('');
+    showTerms(null);
   }
   openSheet($('codeSheet'));
   code.focus();
@@ -629,7 +663,8 @@ $('codeForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const value = cleanCode(code.value).trim();
   if (redeeming) return;
-  if (!codeReady(value)) {
+  const creator = creatorPreview;
+  if (!creator && !codeReady(value)) {
     codeResult(t(lang, 'redeemInvalid'));
     return;
   }
@@ -637,11 +672,40 @@ $('codeForm').addEventListener('submit', async (ev) => {
   apply.disabled = true;
   apply.classList.add('busy');
   code.readOnly = true;
-  const res = await send('redeem', { code: value });
+  // A code that is not written as a key is first asked for its terms, as
+  // the app's code box does. A creator's code shows them, and is sent only
+  // on the next Apply.
+  if (!creator && !looksLikeKey(value)) {
+    const seen = await send('preview', { code: value });
+    if (seen.ok || !seen.notCreator) {
+      redeeming = false;
+      apply.classList.remove('busy');
+      code.readOnly = false;
+      if (seen.ok) {
+        codeResult('');
+        showTerms(seen.preview);
+      } else {
+        apply.disabled = !codeReady(code.value);
+        codeResult(codeRefusal(seen.reason, lang));
+      }
+      return;
+    }
+  }
+  const res = creator
+    ? await send('redeem', { code: creator.code, creator: true })
+    : await send('redeem', { code: value });
   redeeming = false;
   apply.classList.remove('busy');
   code.readOnly = false;
-  if (res.ok) {
+  if (res.ok && creator) {
+    $('codeSheet').close();
+    code.value = '';
+    showTerms(null);
+    toast(redeemText(res), 5000);
+  } else if (creator) {
+    apply.disabled = false;
+    codeResult(codeRefusal(res.reason, lang));
+  } else if (res.ok) {
     $('codeSheet').close();
     code.value = '';
     toast(redeemText(res), 5000);

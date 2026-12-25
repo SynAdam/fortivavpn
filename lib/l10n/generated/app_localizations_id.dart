@@ -3108,4 +3108,140 @@ class SId extends S {
   String eventGiftQuotaPart(String amount) {
     return 'Termasuk hadiah harian $amount';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return 'Kode $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$amount data tambahan per hari, selama $days hari',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return '$amount data tambahan per hari';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return 'Diskon $percent% untuk Premium';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: 'Diskon $percent% untuk Premium selama $months bulan pertama',
+      one: 'Diskon $percent% untuk Premium pada bulan pertama',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return 'Beli Premium sebelum $date untuk mendapatkan diskon.';
+  }
+
+  @override
+  String get codeNewSubscribers =>
+      'Hanya jika Anda belum pernah punya Premium.';
+
+  @override
+  String get codeNothingHere =>
+      'Kode ini tidak menambahkan apa pun di perangkat ini. Memasukkannya mendukung pembuatnya.';
+
+  @override
+  String codeUntil(String date) {
+    return 'Anda bisa memasukkan kode ini sampai $date.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return 'Ketentuannya berubah pada $date.';
+  }
+
+  @override
+  String get codeEnded => 'Kode ini sudah berakhir.';
+
+  @override
+  String get codePaused => 'Kode ini sedang dijeda. Coba lagi nanti.';
+
+  @override
+  String get codeNotStarted => 'Kode ini belum dimulai.';
+
+  @override
+  String get codeAlreadyUsed => 'Perangkat ini sudah memakai kode ini.';
+
+  @override
+  String get codeOneOnly => 'Perangkat ini sudah memakai kode kreator lain.';
+
+  @override
+  String get codeNotEligible => 'Kode ini hanya untuk pengguna baru Fortiva.';
+
+  @override
+  String get codeApplied => 'Kode diterapkan.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return 'Kode diterapkan. $amount data tambahan per hari sampai $date.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return 'Kode diterapkan. Diskon $percent% untuk Premium sampai $date.';
+  }
+
+  @override
+  String get creatorCodeEnter => 'Masukkan kode kreator';
+
+  @override
+  String get creatorCodeLine => 'Kode dari video atau postingan';
+
+  @override
+  String yourCodeTitle(String code) {
+    return 'Kode Anda: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return '$amount data tambahan per hari sampai $date';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return 'Diskon $percent% untuk Premium sampai $date';
+  }
+
+  @override
+  String get yourCodeSupports => 'Anda mendukung kreator kode ini.';
+
+  @override
+  String get codeOfferLine => 'Harga dengan kode kreator Anda.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Lalu $price per bulan untuk $count bulan lagi.',
+      one: 'Lalu $price untuk 1 bulan lagi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere =>
+      'Harga dengan kode kreator Anda tidak tersedia di sini. Ini harga biasa.';
+
+  @override
+  String get codeOfferNotHereDiscount =>
+      'Harga dengan kode kreator Anda tidak tersedia di sini.';
 }

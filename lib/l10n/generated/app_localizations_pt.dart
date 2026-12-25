@@ -3169,4 +3169,143 @@ class SPt extends S {
   String eventGiftQuotaPart(String amount) {
     return 'Inclui um presente diário de $amount';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return 'Código $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$amount a mais de dados por dia, por $days dias',
+      one: '$amount a mais de dados por dia, por 1 dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return '$amount a mais de dados por dia';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return '$percent% de desconto no Premium';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: '$percent% de desconto no Premium nos primeiros $months meses',
+      one: '$percent% de desconto no Premium no primeiro mês',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return 'Compre o Premium até $date para ter o desconto.';
+  }
+
+  @override
+  String get codeNewSubscribers => 'Só se você nunca teve Premium.';
+
+  @override
+  String get codeNothingHere =>
+      'Este código não adiciona nada neste dispositivo. Inseri-lo apoia o criador dele.';
+
+  @override
+  String codeUntil(String date) {
+    return 'Você pode inserir este código até $date.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return 'As condições dele mudam em $date.';
+  }
+
+  @override
+  String get codeEnded => 'Este código terminou.';
+
+  @override
+  String get codePaused =>
+      'Este código está pausado. Tente de novo mais tarde.';
+
+  @override
+  String get codeNotStarted => 'Este código ainda não começou.';
+
+  @override
+  String get codeAlreadyUsed => 'Este dispositivo já usa este código.';
+
+  @override
+  String get codeOneOnly =>
+      'Este dispositivo já usa o código de outro criador.';
+
+  @override
+  String get codeNotEligible =>
+      'Este código é só para pessoas novas no Fortiva.';
+
+  @override
+  String get codeApplied => 'Código aplicado.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return 'Código aplicado. $amount a mais de dados por dia até $date.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return 'Código aplicado. $percent% de desconto no Premium até $date.';
+  }
+
+  @override
+  String get creatorCodeEnter => 'Inserir o código de um criador';
+
+  @override
+  String get creatorCodeLine => 'Um código de um vídeo ou de uma publicação';
+
+  @override
+  String yourCodeTitle(String code) {
+    return 'Seu código: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return '$amount a mais de dados por dia até $date';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return '$percent% de desconto no Premium até $date';
+  }
+
+  @override
+  String get yourCodeSupports => 'Você apoia o criador deste código.';
+
+  @override
+  String get codeOfferLine => 'Preço com o código do seu criador.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Depois $price por mês por mais $count meses.',
+      one: 'Depois $price por mais 1 mês.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere =>
+      'O preço com o código do seu criador não está disponível aqui. Este é o preço normal.';
+
+  @override
+  String get codeOfferNotHereDiscount =>
+      'O preço com o código do seu criador não está disponível aqui.';
 }

@@ -353,6 +353,48 @@ void main() {
       expect(reads, 0);
     });
 
+    test('a creator link leaves its code out of the install source', () async {
+      answer = 'utm_source=cr_ALIHADI&utm_medium=video';
+      expect(await InstallReferrer.pendingSource(), {'utm_medium': 'video'});
+      // The code still waits on the phone for the person's answer.
+      expect(await InstallReferrer.creatorCode(), 'ALIHADI');
+      expect(reads, 1);
+    });
+
+    test('a creator link with nothing else sends no install source', () async {
+      answer = 'utm_source=CR_alihadi';
+      expect(await InstallReferrer.pendingSource(), isNull);
+    });
+
+    test('a creator link the source leaves out still gives its code', () async {
+      // The install source drops any utm_source that starts with cr_ in
+      // any case, so the code must be read from the same links.
+      for (final from in ['CR_alihadi', 'cr_ali-hadi', 'cr_ALI_HADI']) {
+        SharedPreferences.setMockInitialValues({});
+        InstallReferrer.newRunForTest();
+        reads = 0;
+        answer = 'utm_source=$from&utm_medium=video';
+        expect(await InstallReferrer.pendingSource(), {
+          'utm_medium': 'video',
+        }, reason: from);
+        expect(await InstallReferrer.creatorCode(), 'ALIHADI', reason: from);
+        // A later launch still has the code until the person answers.
+        InstallReferrer.newRunForTest();
+        expect(await InstallReferrer.creatorCode(), 'ALIHADI', reason: from);
+        expect(reads, 1, reason: from);
+      }
+    });
+
+    test('a kept source with a creator code sends the rest only', () async {
+      SharedPreferences.setMockInitialValues({
+        'fortiva_install_source_read': true,
+        'fortiva_install_source':
+            '{"utm_source":"cr_ALIHADI","utm_campaign":"winter"}',
+      });
+      expect(await InstallReferrer.pendingSource(), {'utm_campaign': 'winter'});
+      expect(reads, 0);
+    });
+
     test('reset clears both flags and both kept values', () async {
       SharedPreferences.setMockInitialValues({
         'fortiva_install_referrer_read': true,

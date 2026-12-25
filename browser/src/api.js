@@ -150,6 +150,23 @@ export class Api {
     return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/billing/redeem`, { code });
   }
 
+  // A creator's code: its terms before it is applied, as the app's code
+  // box asks (CodesService in lib/features/codes). Writes nothing. The
+  // backend answers 404 while it has creators' codes off.
+  codePreview(deviceId, code) {
+    return this.get(`/api/v1/devices/${encodeURIComponent(deviceId)}/codes/${encodeURIComponent(code)}/preview`);
+  }
+
+  // The creators' codes this browser uses, for the popup's "Your code".
+  codes(deviceId) {
+    return this.get(`/api/v1/devices/${encodeURIComponent(deviceId)}/codes`);
+  }
+
+  // Applies a creator's code the person saw the terms of and said yes to.
+  codeRedeem(deviceId, code) {
+    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/codes/redeem`, { code, source: 'typed' });
+  }
+
   // Premium and the ways to get it, as the app's Premium screen asks
   // (BillingState). The popup reads whether sales are on, whether the
   // backend takes keys (rails.codes), and this browser's Premium.

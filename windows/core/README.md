@@ -848,6 +848,13 @@ go through it too (`API.TunnelDial`) while it is up.
   needs the service to look those names up on the physical network and to
   tell the app so, and then a try on a Windows PC. Until then the tunnel
   stays on the link until the next tap.
+- A creator's price on the website. With a creator's code, Android sells
+  the creator's price on Google Play. On Windows, "Buy on the website"
+  opens the website's Premium page as before, with nothing that names
+  this PC, because the backend has no call yet that gives the app its
+  link token, and the website does not sell the creator's price yet
+  (clients #729). The Mac app and the browser extension wait for the
+  same.
 - Trying `blockAdult` (see "Blocking adult content" in the root README) on a
   Windows PC. The Go tests refuse a listed site through a real door, with
   the TUN inbound's sniffing but without the adapter.

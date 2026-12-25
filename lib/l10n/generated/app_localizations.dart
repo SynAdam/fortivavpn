@@ -4756,6 +4756,180 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Includes a {amount} daily gift'**
   String eventGiftQuotaPart(String amount);
+
+  /// Title of the dialog that shows a creator's code's terms before the person applies it. {code} is the code in Latin letters, such as ALIHADI.
+  ///
+  /// In en, this message translates to:
+  /// **'Code {code}'**
+  String codeTermsTitle(String code);
+
+  /// A line of a creator's code's terms: the extra free data each day and for how many days. {amount} is a size with its unit, such as 1 GB.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{{amount} more data a day, for 1 day} other{{amount} more data a day, for {days} days}}'**
+  String codeGiftLine(String amount, int days);
+
+  /// As codeGiftLine, when the backend did not say for how many days.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} more data a day'**
+  String codeGiftDaily(String amount);
+
+  /// A line of a creator's code's terms: the discount on Premium. Write the percent sign the way your language writes it.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off Premium'**
+  String codeDiscountLine(int percent);
+
+  /// As codeDiscountLine, with how many months the discount lasts.
+  ///
+  /// In en, this message translates to:
+  /// **'{months, plural, =1{{percent}% off Premium for the first month} other{{percent}% off Premium for the first {months} months}}'**
+  String codeDiscountMonths(int percent, int months);
+
+  /// A line of a creator's code's terms: the last day to buy with the discount. {date} is a date.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy Premium by {date} to get the discount.'**
+  String codeBuyBy(String date);
+
+  /// A line of a creator's code's terms, under the discount: only someone who never had Premium gets it.
+  ///
+  /// In en, this message translates to:
+  /// **'Only if you never had Premium.'**
+  String get codeNewSubscribers;
+
+  /// A creator's code's terms when it gives this device no extra data and no discount.
+  ///
+  /// In en, this message translates to:
+  /// **'This code adds nothing on this device. Entering it supports its creator.'**
+  String get codeNothingHere;
+
+  /// A line of a creator's code's terms: the last day it can be entered. {date} is a date.
+  ///
+  /// In en, this message translates to:
+  /// **'You can enter this code until {date}.'**
+  String codeUntil(String date);
+
+  /// A line of a creator's code's terms: a new version of the terms starts on {date}.
+  ///
+  /// In en, this message translates to:
+  /// **'Its terms change on {date}.'**
+  String codeTermsChange(String date);
+
+  /// A creator's code can no longer be entered.
+  ///
+  /// In en, this message translates to:
+  /// **'This code has ended.'**
+  String get codeEnded;
+
+  /// A creator's code is stopped for a while.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is paused. Try again later.'**
+  String get codePaused;
+
+  /// A creator's code can be entered only from a later date.
+  ///
+  /// In en, this message translates to:
+  /// **'This code has not started yet.'**
+  String get codeNotStarted;
+
+  /// The person typed a creator's code this device already applied.
+  ///
+  /// In en, this message translates to:
+  /// **'This device already uses this code.'**
+  String get codeAlreadyUsed;
+
+  /// A device can apply one creator's code only.
+  ///
+  /// In en, this message translates to:
+  /// **'This device already uses another creator\'s code.'**
+  String get codeOneOnly;
+
+  /// A creator's code that only new installs may apply.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is only for people new to Fortiva.'**
+  String get codeNotEligible;
+
+  /// After a creator's code was applied, when it gave no extra data and no discount on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Code applied.'**
+  String get codeApplied;
+
+  /// After a creator's code was applied. {amount} is a size with its unit, such as 1 GB. {date} is a date.
+  ///
+  /// In en, this message translates to:
+  /// **'Code applied. {amount} more data a day until {date}.'**
+  String codeAppliedGift(String amount, String date);
+
+  /// After a creator's code was applied that gave a discount. {date} is the last day to buy with it.
+  ///
+  /// In en, this message translates to:
+  /// **'Code applied. {percent}% off Premium until {date}.'**
+  String codeAppliedDiscount(int percent, String date);
+
+  /// Settings card and the title of the code box where only creators' codes can be entered. A creator is a person who makes videos or posts about the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a creator\'s code'**
+  String get creatorCodeEnter;
+
+  /// Under creatorCodeEnter: where such a code comes from.
+  ///
+  /// In en, this message translates to:
+  /// **'A code from a video or a post'**
+  String get creatorCodeLine;
+
+  /// Settings card title: the creator's code this device uses. {code} is the code in Latin letters.
+  ///
+  /// In en, this message translates to:
+  /// **'Your code: {code}'**
+  String yourCodeTitle(String code);
+
+  /// Line on the Your code card: the extra data each day and when it ends.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} more data a day until {date}'**
+  String yourCodeGift(String amount, String date);
+
+  /// Line on the Your code card: the discount and the last day to buy with it.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off Premium until {date}'**
+  String yourCodeDiscount(int percent, String date);
+
+  /// Line on the Your code card when the code gives nothing more now.
+  ///
+  /// In en, this message translates to:
+  /// **'You support this code\'s creator.'**
+  String get yourCodeSupports;
+
+  /// Starts the line under the Buy button when the price comes from a creator's code.
+  ///
+  /// In en, this message translates to:
+  /// **'Price with your creator\'s code.'**
+  String get codeOfferLine;
+
+  /// Under the Buy button with a creator's code: the price after the first month, and for how many more months, before the plan's own price. {price} is Google Play's price.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Then {price} for 1 more month.} other{Then {price} every month for {count} more months.}}'**
+  String codeOfferNextMonths(int count, String price);
+
+  /// Starts the line under the Buy button on the Premium screen when a creator's code gave the person a discount, but Google Play does not sell that price to them, so the plan shows its usual price.
+  ///
+  /// In en, this message translates to:
+  /// **'The price with your creator\'s code is not available here. This is the usual price.'**
+  String get codeOfferNotHere;
+
+  /// Starts the line under the Buy button on the Premium screen when a creator's code gave the person a discount that Google Play does not sell to them, and another offer of the team is shown in its place. It is the first sentence of codeOfferNotHere alone, because that offer is not the usual price.
+  ///
+  /// In en, this message translates to:
+  /// **'The price with your creator\'s code is not available here.'**
+  String get codeOfferNotHereDiscount;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

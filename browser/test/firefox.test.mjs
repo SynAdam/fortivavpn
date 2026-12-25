@@ -315,7 +315,10 @@ test('Firefox: the popup asks about Premium through the background, once a minut
   );
   const snap = await ff.send({ type: 'billing' });
   assert.deepEqual(snap.billing, { enabled: true, codes: true, premium: { active: true, until: '2027-01-21T12:00:00Z' } });
-  assert.deepEqual(ff.log, [`/api/v1/devices/${id}/billing via direct`]);
+  // With it, the creators' codes in use for "Your code". This backend has
+  // none, so the popup shows no code.
+  assert.deepEqual(ff.log, [`/api/v1/devices/${id}/billing via direct`, `/api/v1/devices/${id}/codes via direct`]);
+  assert.equal(snap.codes, null);
   assert.equal(ff.billingAsks[0].method, 'GET');
   assert.equal(ff.billingAsks[0].headers['X-App-Platform'], 'browser');
   assert.equal((await ff.send({ type: 'billing' })).billing.codes, true);

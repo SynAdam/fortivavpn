@@ -4,9 +4,9 @@ import { test } from 'node:test';
 
 import { cityName, LANGUAGES, formatDate, isRtl, t } from '../src/i18n.js';
 import {
-  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf,
-  giftAmount, giftEnd, giftPart, giftView, giftWords, headlineKey, isSnapshot, labelParts, leftShare, placeName,
-  shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine,
+  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeAppliedLine, codeReady, codeTermsLines,
+  countryName, faceOf, flagOf, giftAmount, giftEnd, giftPart, giftView, giftWords, headlineKey, isSnapshot, labelParts,
+  leftShare, looksLikeKey, placeName, shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine, yourCodeLines,
 } from '../src/view.js';
 import { giftArt } from '../src/gift_art.js';
 import { GIFT_PICTURES, giftOf } from '../src/core.js';
@@ -545,4 +545,95 @@ test('each picture is drawn in the app\'s colours on its grid, and an unknown on
   }
   assert.equal(drawn.size, GIFT_PICTURES.length, 'six pictures, each its own');
   for (const name of ['comet', '', undefined, 'constructor', '__proto__']) assert.deepEqual(giftArt(name), giftArt('gift'), String(name));
+});
+
+// A creator's code, as the backend's preview sends it (backend #1015).
+const preview = (o = {}) => ({
+  code: 'ALIHADI',
+  state: 'active',
+  mode: 'on',
+  terms: {
+    until: '2027-01-31T12:00:00Z',
+    benefits: [
+      { kind: 'data_gift', mb_per_day: 1024, days: 30 },
+      { kind: 'discount', pct: 30, periods: { monthly: 3 }, claim_days: 30, new_subscribers_only: true },
+    ],
+    not_here: [],
+  },
+  next: null,
+  ends_at: '2027-01-31T12:00:00Z',
+  can_use: true,
+  reason: null,
+  ...o,
+});
+
+test('a creator\'s code shows its terms and end date before it is applied', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  assert.deepEqual(codeTermsLines(preview(), 'en', now), [
+    '1 GB more data a day until Jan 23, 2027',
+    '30% off Premium',
+    'Buy Premium by Jan 23, 2027 to get the discount.',
+    'Only if you never had Premium.',
+    'You can enter this code until Jan 31, 2027.',
+  ]);
+  assert.deepEqual(codeTermsLines(preview({ state: 'paused', can_use: false, reason: 'paused' }), 'en', now).slice(-2), [
+    'You can enter this code until Jan 31, 2027.',
+    'This code is paused. Try again later.',
+  ]);
+  const ended = codeTermsLines(preview({ state: 'ended', can_use: false, reason: 'ended' }), 'en', now);
+  assert.equal(ended.at(-1), 'This code has ended.');
+  assert.equal(ended.some((l) => l.startsWith('You can enter')), false);
+  assert.deepEqual(
+    codeTermsLines(preview({ terms: { benefits: [] }, next: { from: '2027-02-01T12:00:00Z' } }), 'en', now),
+    [
+      'This code adds nothing on this device. Entering it supports its creator.',
+      'You can enter this code until Jan 31, 2027.',
+      'Its terms change on Feb 1, 2027.',
+    ],
+  );
+  // Every language has every line.
+  for (const lang of LANGUAGES) {
+    for (const line of codeTermsLines(preview(), lang, now)) assert.doesNotMatch(line, /\{/);
+  }
+});
+
+test('while the backend gives nothing (shadow), a code\'s terms promise nothing', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  for (const mode of ['shadow', 'off', undefined]) {
+    assert.deepEqual(codeTermsLines(preview({ mode }), 'en', now), ['You can enter this code until Jan 31, 2027.'], String(mode));
+    assert.deepEqual(
+      codeTermsLines(preview({ mode, terms: { benefits: [] } }), 'en', now),
+      ['You can enter this code until Jan 31, 2027.'],
+      String(mode),
+    );
+  }
+});
+
+test('an applied creator\'s code says what it gave', () => {
+  assert.equal(
+    codeAppliedLine({ gift: { bytes_per_day: 2 ** 30, until: '2027-01-22T12:00:00Z' } }, 'en'),
+    'Code applied. 1 GB more data a day until Jan 22, 2027.',
+  );
+  assert.equal(codeAppliedLine({ gift: null, discount: null }, 'en'), 'Code applied.');
+  assert.equal(looksLikeKey('K7QD-3MWX-9TZB-H2CF'), true);
+  assert.equal(looksLikeKey('ALIHADI'), false);
+});
+
+test('"Your code" shows the gift and the discount while they last', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  const codes = {
+    code: 'ALIHADI',
+    gift: { bytes_per_day: 2 ** 30, until: '2027-01-22T12:00:00Z' },
+    discount: { pct: 30, open_until: '2027-01-22T12:00:00Z', open: true, used: false },
+  };
+  assert.deepEqual(yourCodeLines(codes, 'en', now), [
+    'Your code: ALIHADI',
+    '1 GB more data a day until Jan 22, 2027',
+    '30% off Premium until Jan 22, 2027',
+  ]);
+  assert.deepEqual(yourCodeLines(codes, 'en', Date.parse('2027-02-01T00:00:00Z')), [
+    'Your code: ALIHADI',
+    'You support this code\'s creator.',
+  ]);
+  assert.deepEqual(yourCodeLines(null, 'en', now), []);
 });

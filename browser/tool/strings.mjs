@@ -53,6 +53,11 @@ export const FROM_APP = [
   'eventGiftTitle', 'eventGiftBody', 'eventGiftButton', 'eventGiftAdded',
   'eventGiftWaiting', 'eventGiftGetIt', 'eventGiftTryAgain', 'eventGiftClose',
   'eventGiftQuotaPart',
+  'codeTermsTitle', 'yourCodeGift', 'codeDiscountLine', 'codeBuyBy',
+  'codeNewSubscribers', 'codeNothingHere', 'codeUntil', 'codeTermsChange',
+  'codeEnded', 'codePaused', 'codeNotStarted', 'codeAlreadyUsed',
+  'codeOneOnly', 'codeNotEligible', 'codeApplied', 'codeAppliedGift',
+  'codeAppliedDiscount', 'yourCodeTitle', 'yourCodeDiscount', 'yourCodeSupports',
 ];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');

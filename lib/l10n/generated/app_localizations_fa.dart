@@ -3071,4 +3071,141 @@ class SFa extends S {
   String eventGiftQuotaPart(String amount) {
     return 'شامل $amount هدیهٔ روزانه';
   }
+
+  @override
+  String codeTermsTitle(String code) {
+    return 'کد $code';
+  }
+
+  @override
+  String codeGiftLine(String amount, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'روزانه $amount حجم بیشتر، به مدت $days روز',
+      one: 'روزانه $amount حجم بیشتر، به مدت ۱ روز',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeGiftDaily(String amount) {
+    return 'روزانه $amount حجم بیشتر';
+  }
+
+  @override
+  String codeDiscountLine(int percent) {
+    return '$percent٪ تخفیف پریمیوم';
+  }
+
+  @override
+  String codeDiscountMonths(int percent, int months) {
+    String _temp0 = intl.Intl.pluralLogic(
+      months,
+      locale: localeName,
+      other: '$percent٪ تخفیف پریمیوم برای $months ماه اول',
+      one: '$percent٪ تخفیف پریمیوم برای ماه اول',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeBuyBy(String date) {
+    return 'برای گرفتن تخفیف، تا $date پریمیوم بخرید.';
+  }
+
+  @override
+  String get codeNewSubscribers => 'فقط اگر هرگز پریمیوم نداشته‌اید.';
+
+  @override
+  String get codeNothingHere =>
+      'این کد روی این دستگاه چیزی اضافه نمی‌کند. وارد کردن آن از سازنده‌اش حمایت می‌کند.';
+
+  @override
+  String codeUntil(String date) {
+    return 'این کد را تا $date می‌توانید وارد کنید.';
+  }
+
+  @override
+  String codeTermsChange(String date) {
+    return 'شرایط آن از $date تغییر می‌کند.';
+  }
+
+  @override
+  String get codeEnded => 'این کد تمام شده است.';
+
+  @override
+  String get codePaused => 'این کد فعلاً متوقف است. بعداً دوباره امتحان کنید.';
+
+  @override
+  String get codeNotStarted => 'این کد هنوز شروع نشده است.';
+
+  @override
+  String get codeAlreadyUsed =>
+      'این دستگاه همین حالا از این کد استفاده می‌کند.';
+
+  @override
+  String get codeOneOnly => 'این دستگاه از کد سازنده دیگری استفاده می‌کند.';
+
+  @override
+  String get codeNotEligible => 'این کد فقط برای کاربران تازه فورتیوا است.';
+
+  @override
+  String get codeApplied => 'کد اعمال شد.';
+
+  @override
+  String codeAppliedGift(String amount, String date) {
+    return 'کد اعمال شد. روزانه $amount حجم بیشتر تا $date.';
+  }
+
+  @override
+  String codeAppliedDiscount(int percent, String date) {
+    return 'کد اعمال شد. $percent٪ تخفیف پریمیوم تا $date.';
+  }
+
+  @override
+  String get creatorCodeEnter => 'وارد کردن کد سازنده';
+
+  @override
+  String get creatorCodeLine => 'کدی از یک ویدیو یا پست';
+
+  @override
+  String yourCodeTitle(String code) {
+    return 'کد شما: $code';
+  }
+
+  @override
+  String yourCodeGift(String amount, String date) {
+    return 'روزانه $amount حجم بیشتر تا $date';
+  }
+
+  @override
+  String yourCodeDiscount(int percent, String date) {
+    return '$percent٪ تخفیف پریمیوم تا $date';
+  }
+
+  @override
+  String get yourCodeSupports => 'شما از سازنده این کد حمایت می‌کنید.';
+
+  @override
+  String get codeOfferLine => 'قیمت با کد سازنده شما.';
+
+  @override
+  String codeOfferNextMonths(int count, String price) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'سپس ماهانه $price برای $count ماه دیگر.',
+      one: 'سپس $price برای ۱ ماه دیگر.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeOfferNotHere =>
+      'قیمت با کد سازنده شما اینجا در دسترس نیست. این قیمت معمول است.';
+
+  @override
+  String get codeOfferNotHereDiscount =>
+      'قیمت با کد سازنده شما اینجا در دسترس نیست.';
 }
