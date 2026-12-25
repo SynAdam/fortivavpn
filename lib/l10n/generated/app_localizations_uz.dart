@@ -2433,6 +2433,21 @@ class SUz extends S {
       'Sizda allaqachon Google Play obunasi bor. Uni Google Play orqali boshqaring yoki bekor qiling.';
 
   @override
+  String get premiumChangeTitle => 'Tarifni almashtirish';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play obunangizni siz tanlagan tarifga oʻtkazadi. Tasdiqlashdan oldin narx va qachon boshlanishini koʻrsatadi.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Tayyor. Yangi tarifingiz joriy tarif yangilanganda boshlanadi.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Yangi tarifingiz joriy tarif yangilanganda boshlanadi.';
+
+  @override
   String get premiumEnterCode => 'Kod kiritish';
 
   @override

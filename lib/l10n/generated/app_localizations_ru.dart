@@ -2565,6 +2565,21 @@ class SRu extends S {
       'У вас уже есть подписка Google Play. Управлять ею или отменить её можно в Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Сменить тариф';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play переведёт вашу подписку на выбранный тариф. Перед подтверждением он покажет цену и дату начала.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Готово. Новый тариф начнётся, когда продлится текущий.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Новый тариф начнётся, когда продлится текущий.';
+
+  @override
   String get premiumEnterCode => 'Ввести код';
 
   @override

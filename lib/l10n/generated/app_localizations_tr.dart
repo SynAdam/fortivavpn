@@ -2391,6 +2391,21 @@ class STr extends S {
       'Zaten bir Google Play aboneliğiniz var. Google Play\'den yönetebilir veya iptal edebilirsiniz.';
 
   @override
+  String get premiumChangeTitle => 'Planınızı değiştirin';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play aboneliğinizi seçtiğiniz plana geçirir. Onaylamadan önce fiyatı ve ne zaman başlayacağını gösterir.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Tamam. Yeni planınız, mevcut planınız yenilendiğinde başlar.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Yeni planınız, mevcut planınız yenilendiğinde başlar.';
+
+  @override
   String get premiumEnterCode => 'Kod girin';
 
   @override

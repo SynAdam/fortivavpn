@@ -2368,6 +2368,21 @@ class SFa extends S {
       'شما از قبل یک اشتراک گوگل پلی دارید. می‌توانید آن را در گوگل پلی مدیریت یا لغو کنید.';
 
   @override
+  String get premiumChangeTitle => 'تغییر طرح';
+
+  @override
+  String get premiumChangeNote =>
+      'گوگل پلی اشتراک شما را به طرحی که انتخاب می‌کنید تغییر می‌دهد. پیش از تأیید، قیمت و زمان شروع را نشان می‌دهد.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'انجام شد. طرح جدید شما وقتی طرح فعلی تمدید شود شروع می‌شود.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'طرح جدید شما وقتی طرح فعلی تمدید شود شروع می‌شود.';
+
+  @override
   String get premiumEnterCode => 'وارد کردن کد';
 
   @override

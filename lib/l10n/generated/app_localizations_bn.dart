@@ -2446,6 +2446,21 @@ class SBn extends S {
       'আপনার ইতিমধ্যে একটি Google Play সাবস্ক্রিপশন আছে। Google Play-তে এটি পরিচালনা বা বাতিল করুন।';
 
   @override
+  String get premiumChangeTitle => 'আপনার প্ল্যান বদলান';
+
+  @override
+  String get premiumChangeNote =>
+      'আপনি যে প্ল্যান বাছবেন, Google Play আপনার সাবস্ক্রিপশন সেটিতে বদলে দেবে। নিশ্চিত করার আগে এটি দাম আর কবে শুরু হবে তা দেখায়।';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'হয়ে গেছে। আপনার বর্তমান প্ল্যান নবায়ন হলে নতুন প্ল্যান শুরু হবে।';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'আপনার বর্তমান প্ল্যান নবায়ন হলে নতুন প্ল্যান শুরু হবে।';
+
+  @override
   String get premiumEnterCode => 'কোড দিন';
 
   @override

@@ -2456,6 +2456,21 @@ class SEs extends S {
       'Ya tienes una suscripción de Google Play. Adminístrala o cancélala en Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Cambia tu plan';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play cambia tu suscripción al plan que elijas. Antes de confirmar, te muestra el precio y cuándo empieza.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Listo. Tu nuevo plan empieza cuando se renueve el actual.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Tu nuevo plan empieza cuando se renueve el actual.';
+
+  @override
   String get premiumEnterCode => 'Ingresar código';
 
   @override

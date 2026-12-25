@@ -2426,6 +2426,21 @@ class SHi extends S {
       'आपके पास पहले से Google Play सब्सक्रिप्शन है। उसे Google Play में मैनेज या रद्द करें।';
 
   @override
+  String get premiumChangeTitle => 'अपना प्लान बदलें';
+
+  @override
+  String get premiumChangeNote =>
+      'आप जो प्लान चुनेंगे, Google Play आपका सब्सक्रिप्शन उसमें बदल देगा। पुष्टि करने से पहले वह कीमत और शुरू होने का समय दिखाता है।';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'हो गया। आपका नया प्लान तब शुरू होगा जब मौजूदा प्लान रिन्यू होगा।';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'आपका नया प्लान तब शुरू होगा जब मौजूदा प्लान रिन्यू होगा।';
+
+  @override
   String get premiumEnterCode => 'कोड डालें';
 
   @override

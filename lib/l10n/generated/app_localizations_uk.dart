@@ -2563,6 +2563,21 @@ class SUk extends S {
       'У вас уже є підписка Google Play. Керуйте нею або скасуйте її в Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Змінити план';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play переведе вашу підписку на обраний план. Перед підтвердженням він покаже ціну й дату початку.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Готово. Новий план почнеться, коли поточний поновиться.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Новий план почнеться, коли поточний поновиться.';
+
+  @override
   String get premiumEnterCode => 'Ввести код';
 
   @override

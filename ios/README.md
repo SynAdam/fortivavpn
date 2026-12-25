@@ -448,7 +448,10 @@ checks them by their sums.
   Store rail in the backend. It also needs the App Store's introductory
   offers on the plan cards, as Android shows Google Play's offers (the
   main README, "Offers"): the first price, how long it lasts and the
-  price after it.
+  price after it. It also needs the backend's discounts (`discounts` in
+  `GET .../billing`, rail `app_store`) as App Store promotional offers for
+  current and past subscribers, as Android sells them as Google Play
+  offers and plan changes (clients issue #702).
 - **Premium days from invites.** Since 2026-12-02 the backend holds the
   Premium days an invite earns for an iOS build below its setting
   `IOS_PREMIUM_MIN_APP_VERSION` (backend PR 790). The setting is empty, so

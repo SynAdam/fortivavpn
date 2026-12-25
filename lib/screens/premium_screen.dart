@@ -146,7 +146,9 @@ class _Play {
   final bool manage;
 
   /// Whether Premium is on through Google Play, or the Google account
-  /// already subscribes: the current plan in place of the chips.
+  /// already subscribes: the current plan in place of the chips. The
+  /// chips then hold only the plans the backend offers as a change from
+  /// it (BillingState.playChangePlans), and none when it offers none.
   final bool subscribed;
 
   /// Whether this device's Premium comes from Google Play: the plan it is
@@ -246,19 +248,34 @@ class _PremiumScreenState extends State<PremiumScreen> {
     final manage = restore || premium.source == 'google_play';
     if (!sell) return _Play(restore: restore, manage: manage);
     final plans = billing.playPlans;
-    // Play holds one base plan of a product per account, and the app has
-    // no way to change plans: a subscriber manages it in Google Play.
+    // Play holds one base plan of a product per account. A subscriber
+    // manages it in Google Play, and changes plans here only to one the
+    // backend offers a price for.
     if (fromPlay || plans.any(billing.playSubscribedTo)) {
+      final change = premiumTerms(
+        plans: billing.playChangePlans,
+        productFor: billing.playProductFor,
+        showSavings: billing.showSavings,
+      );
+      final chosen = change.where((t) => t.plan.code == _chosen).firstOrNull;
+      // The backend names the plan of this device's Premium. Only when it
+      // names none is the plan guessed from the product the account owns.
+      // A plan this phone does not know, such as one off sale whose
+      // discount is gone, shows no plan, never another one of its product.
+      final current = !fromPlay
+          ? null
+          : premium.plan == null
+          ? plans.where(billing.playSubscribedTo).firstOrNull
+          : billing.currentPlayPlan;
       return _Play(
         sell: true,
         restore: restore,
         manage: true,
         subscribed: true,
         fromPlay: fromPlay,
-        current: fromPlay
-            ? billing.currentPlayPlan ??
-                  plans.where(billing.playSubscribedTo).firstOrNull
-            : null,
+        current: current,
+        terms: change,
+        selected: chosen ?? premiumOpeningPlan(change),
       );
     }
     final terms = premiumTerms(
@@ -569,6 +586,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     required bool compact,
   }) {
     if (play.subscribed) {
+      final selected = play.selected;
       return [
         // The Google account may own the subscription while this device's
         // Premium comes from elsewhere: then no plan is this one's.
@@ -576,9 +594,33 @@ class _PremiumScreenState extends State<PremiumScreen> {
           _currentPlan(context, l10n, billing, play.current),
           const SizedBox(height: 12),
         ],
-        ?_flowLine(l10n, billing.playFlow),
-        PremiumNote(text: l10n.premiumPlaySubscribed),
-        const SizedBox(height: 4),
+        if (selected != null) ...[
+          // The plans the backend offers as a change, with Buy in the bar.
+          SizedBox(height: compact ? 4 : 8),
+          PremiumSectionTitle(text: l10n.premiumChangeTitle),
+          _chips(billing, play, compact: compact),
+          SizedBox(height: compact ? 8 : 16),
+          _panel(context, billing, selected, compact: compact),
+          const SizedBox(height: 16),
+          PremiumNote(text: l10n.premiumChangeNote),
+          const SizedBox(height: 8),
+          if (play.terms.any((t) => t.product.renews)) _cancelNote(l10n),
+        ] else ...[
+          ?_flowLine(l10n, billing.playFlow),
+          // After a restart, or once the line above is gone, a change that
+          // waits for the renewal still says so.
+          if (billing.playChangeWaiting != null &&
+              billing.playFlow != PlayFlow.changeLater)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: PremiumNote(
+                text: l10n.premiumPlayChangeWaiting,
+                tone: PremiumNoteTone.success,
+              ),
+            ),
+          PremiumNote(text: l10n.premiumPlaySubscribed),
+          const SizedBox(height: 4),
+        ],
         ..._restoreManage(context, l10n, billing, play),
       ];
     }
@@ -659,7 +701,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     bool tv = false,
   }) {
     final l10n = S.of(context)!;
-    final ends = billing.campaignEndsAt;
+    final ends = billing.offerEndsAt(selected.plan);
     return AnimatedSwitcher(
       duration: AppMotion.reduced(context)
           ? Duration.zero
@@ -924,11 +966,17 @@ class _PremiumScreenState extends State<PremiumScreen> {
     final selected = play.selected;
     final start = <Widget>[
       ..._top(context, l10n, billing, _HeroMode.tv),
+      if (play.subscribed && play.fromPlay) ...[
+        const SizedBox(height: 16),
+        _currentPlan(context, l10n, billing, play.current),
+      ],
       if (codes) ...[
         const SizedBox(height: 16),
         _codeButton(context, l10n, height: 48),
       ],
       const SizedBox(height: 20),
+      if (play.subscribed && selected != null)
+        PremiumSectionTitle(text: l10n.premiumChangeTitle),
       if (selected == null)
         _skeleton(billing, play, compact: true, tv: true, panel: false)
       else
@@ -949,6 +997,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
       const SizedBox(height: 6),
       ..._restoreManage(context, l10n, billing, play),
       const SizedBox(height: 4),
+      if (play.subscribed) PremiumNote(text: l10n.premiumChangeNote),
       _cancelNote(l10n),
     ];
     return SafeArea(
@@ -1119,6 +1168,10 @@ class _PremiumScreenState extends State<PremiumScreen> {
       PremiumNoteTone.problem,
     ),
     PlayFlow.failed => (l10n.premiumPlayFailed, PremiumNoteTone.problem),
+    PlayFlow.changeLater => (
+      l10n.premiumPlayChangeLater,
+      PremiumNoteTone.success,
+    ),
   };
 
   /// The purchase's state as a note in the page, for when there is no Buy

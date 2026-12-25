@@ -2430,6 +2430,21 @@ class SEn extends S {
       'You already have a Google Play subscription. Manage or cancel it in Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Change your plan';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play changes your subscription to the plan you pick. It shows the price and when it starts before you confirm.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Done. Your new plan starts when your current one renews.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Your new plan starts when your current one renews.';
+
+  @override
   String get premiumEnterCode => 'Enter a code';
 
   @override

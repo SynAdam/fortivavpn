@@ -212,6 +212,10 @@ class AccountService {
     // The same list as builds up to 2.5.0 kept it. This build writes it no
     // more, and still clears what an older build left.
     'billing_play_auto_restored',
+    // A plan change Google Play took to start at the next renewal of this
+    // device's subscription (BillingState.playChangeWaiting). About this
+    // account's Premium, so it goes with it.
+    'billing_play_change_waiting',
     // Premium offers: the refill the limit sheet last opened for, when the
     // Premium page last opened by itself and how often, the end of Premium
     // the note after the end last showed for, and whether the tunnel has

@@ -2407,6 +2407,21 @@ class SId extends S {
       'Anda sudah punya langganan Google Play. Kelola atau batalkan di Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Ganti paket';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play mengganti langganan Anda ke paket yang Anda pilih. Sebelum Anda mengonfirmasi, harga dan waktu mulainya ditampilkan.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Selesai. Paket baru Anda dimulai saat paket sekarang diperpanjang.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Paket baru Anda dimulai saat paket sekarang diperpanjang.';
+
+  @override
   String get premiumEnterCode => 'Masukkan kode';
 
   @override

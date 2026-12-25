@@ -2291,6 +2291,19 @@ class SKo extends S {
       '이미 Google Play 구독이 있습니다. Google Play에서 관리하거나 해지하세요.';
 
   @override
+  String get premiumChangeTitle => '요금제 변경';
+
+  @override
+  String get premiumChangeNote =>
+      '선택한 요금제로 Google Play가 구독을 바꿉니다. 확인하기 전에 가격과 시작 시점을 보여 줍니다.';
+
+  @override
+  String get premiumPlayChangeLater => '완료되었습니다. 새 요금제는 현재 요금제가 갱신될 때 시작됩니다.';
+
+  @override
+  String get premiumPlayChangeWaiting => '새 요금제는 현재 요금제가 갱신될 때 시작됩니다.';
+
+  @override
   String get premiumEnterCode => '코드 입력';
 
   @override

@@ -2170,6 +2170,22 @@
   "@premiumPlaySubscribed": {
     "description": "Under the Google Play plans when this phone already has a Google Play subscription, so another plan of it is not sold here."
   },
+  "premiumChangeTitle": "Change your plan",
+  "@premiumChangeTitle": {
+    "description": "Heading above the Google Play plans a subscriber may change to, when the team offers them a price for the change. The chips, the price panel and Buy follow it."
+  },
+  "premiumChangeNote": "Google Play changes your subscription to the plan you pick. It shows the price and when it starts before you confirm.",
+  "@premiumChangeNote": {
+    "description": "Under those plans: Buy changes the Google Play subscription the person has now to the plan picked, and Google Play's own sheet shows the price and the start before they confirm. Names no number."
+  },
+  "premiumPlayChangeLater": "Done. Your new plan starts when your current one renews.",
+  "@premiumPlayChangeLater": {
+    "description": "After Buy, when Google Play took the plan change and starts the new plan at the next renewal of the one that runs now."
+  },
+  "premiumPlayChangeWaiting": "Your new plan starts when your current one renews.",
+  "@premiumPlayChangeWaiting": {
+    "description": "On the Premium page of a Google Play subscriber, while a plan change Google Play took waits to start at the next renewal of the plan that runs now. Shown in place of the plans to change to, also after the app was closed and opened again."
+  },
   "premiumEnterCode": "Enter a code",
   "premiumKeyChip": "Premium key",
   "@premiumKeyChip": {

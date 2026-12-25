@@ -47,6 +47,10 @@ enum PlayFlow {
 
   /// The purchase did not go through in Play.
   failed,
+
+  /// Play took a plan change that starts when the subscription that runs
+  /// now renews (PlayPurchaseStatus.accepted).
+  changeLater,
 }
 
 /// What Restore purchases found. [notAvailable] means the backend restored
@@ -170,6 +174,10 @@ class BillingState extends ChangeNotifier {
   /// is deleted.
   static const String _workedKey = 'upsell_after_first_connect';
 
+  /// The plan change Google Play took to start at the next renewal, as
+  /// JSON ([playChangeWaiting]). Cleared when the account is deleted.
+  static const String _changeWaitingKey = 'billing_play_change_waiting';
+
   /// How long a loaded answer is trusted before a return to the app loads
   /// it again.
   static const refreshAfter = Duration(minutes: 10);
@@ -260,6 +268,17 @@ class BillingState extends ChangeNotifier {
 
   /// The Play products this Google account owns, as Play last said.
   Set<String> _ownedProducts = const {};
+
+  /// The paid purchases behind [_ownedProducts], for a plan change.
+  List<PlayPurchase> _ownedPurchases = const [];
+
+  /// Whether the purchase Play's sheet is open for changes the plan of the
+  /// subscription that runs now.
+  bool _buyingChange = false;
+
+  /// The plan change Google Play took to start at the next renewal, if
+  /// any ([playChangeWaiting]).
+  _ChangeWaiting? _changeWaiting;
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -406,6 +425,25 @@ class BillingState extends ChangeNotifier {
 
   List<Plan> get plans => _info.plans;
 
+  /// The plans only a Google Play discount names, off sale
+  /// (BillingInfo.discountOnlyPlans), worked out once for each answer.
+  List<Plan> get _discountOnlyPlans {
+    if (!identical(_discountOnlyFor, _info)) {
+      _discountOnlyFor = _info;
+      _discountOnly = _info.discountOnlyPlans;
+    }
+    return _discountOnly;
+  }
+
+  BillingInfo? _discountOnlyFor;
+  List<Plan> _discountOnly = const [];
+
+  /// [plans], then the plans only a discount names.
+  List<Plan> get _knownPlans => [...plans, ..._discountOnlyPlans];
+
+  /// Whether [plan] is in the backend's catalog, not only in a discount.
+  bool _onSale(Plan plan) => plans.any((p) => p.code == plan.code);
+
   /// Whether the Premium screen may show how much an offer saves (the
   /// backend's `savings.show`): the percent off, and the plan's own price
   /// struck through. False when the backend did not send it.
@@ -477,13 +515,143 @@ class BillingState extends ChangeNotifier {
   /// purchase to a plan. It is offered only when exactly one is left,
   /// because with several there is no telling which price and period it
   /// stands for, and Play lists them in no set order.
+  ///
+  /// When the backend names a Google Play offer for [plan] (BillingInfo
+  /// .discounts) and Play gives that offer here, the product is sold with
+  /// it ([playDiscountFor]). A plan that is off sale and only a discount
+  /// names (BillingInfo.discountOnlyPlans) is sold only while that offer
+  /// applies here: null once Play does not give it, it ended, or a change
+  /// has no running subscription to start from.
   PlayProduct? playProductFor(Plan plan) {
+    final product = _baseProductFor(plan);
+    if (product == null) return null;
+    final plain = _onSale(plan) ? product : null;
+    final discount = playDiscountFor(plan);
+    if (discount == null ||
+        discount.productId != product.productId ||
+        discount.basePlanId != product.basePlanId) {
+      return plain;
+    }
+    final offer = product.offer(discount.offerId);
+    if (offer == null) return plain;
+    final mode = discount.replacementMode;
+    if (mode == null) {
+      // A new purchase. Play may also give the first-period offer for new
+      // subscribers on the same plan: the one that costs less wins.
+      final intro = product.intro;
+      if (intro != null && !_costsLess(offer.intro, intro)) return product;
+      return product.withOffer(offer);
+    }
+    // A plan change needs the subscription that runs now, as Play lists
+    // it on this phone. Without it the offer is not shown, because a new
+    // purchase would leave that subscription running as well.
+    final running = _runningSubscription();
+    if (running == null) return plain;
+    return product.withOffer(
+      offer,
+      replacing: PlayReplacement(purchase: running, mode: mode),
+    );
+  }
+
+  /// The Google Play offer the backend names for [plan] now, or null. Only
+  /// while Play sells here, and never after its end.
+  PlayDiscount? playDiscountFor(Plan plan) {
+    if (!enabled || !rails.googlePlay) return null;
+    final discount = _info.discounts
+        .where((d) => d.plan == plan.code)
+        .firstOrNull;
+    final ends = discount?.endsAt;
+    if (ends != null && !ends.isAfter(_now())) return null;
+    return discount;
+  }
+
+  /// When the offer on [plan] ends, while that is ahead: the end of the
+  /// backend's offer for the plan when Play sells it with that offer, else
+  /// the team's offer ([campaignEndsAt]).
+  DateTime? offerEndsAt(Plan plan) {
+    if (playProductFor(plan)?.offerId != null) {
+      return playDiscountFor(plan)?.endsAt;
+    }
+    return campaignEndsAt;
+  }
+
+  /// The plans a Google Play subscriber may change to now, with the
+  /// backend's offer: each is sold as a change from the subscription that
+  /// runs now.
+  ///
+  /// None while a change Google Play took waits for the next renewal
+  /// ([playChangeWaiting]).
+  List<Plan> get playChangePlans => [
+    if (playChangeWaiting == null)
+      for (final plan in playPlans)
+        if (playProductFor(plan)?.replacing != null) plan,
+  ];
+
+  /// The code of the plan Google Play changes this device's subscription
+  /// to when it renews, after a change Play took to start then
+  /// (PlayFlow.changeLater). Null when none waits.
+  ///
+  /// Play's answer to such a change has no purchase in it, and the
+  /// backend's answer still names the old plan and the same offer, so the
+  /// phone keeps the change itself. It lasts while this device's Premium
+  /// is from Google Play on the same plan, until the end Premium had when
+  /// Play took the change ([_ChangeWaiting.holds]). That end is Play's
+  /// renewal only when no other license followed the subscription then.
+  ///
+  /// Null too while the backend's answer says the subscription does not
+  /// renew (Premium.autoRenewing false), and the page offers the plans as
+  /// to any subscriber. The phone still keeps the change, so it waits
+  /// again once renewal is back on.
+  ///
+  /// Google Play turns renewal off on the old plan while a change waits,
+  /// and Play's record of the change's purchase names the waiting change
+  /// (deferredItemReplacement). A backend that reads that record still
+  /// says true then, so false means renewal was turned off in Google
+  /// Play. A backend that does not read it says false once it reads the
+  /// change's purchase, and the change is then offered again.
+  String? get playChangeWaiting {
+    final waiting = _changeWaiting;
+    if (waiting == null || !waiting.holds(premium, _now())) return null;
+    if (premium.autoRenewing == false) return null;
+    return waiting.plan;
+  }
+
+  /// The subscription that runs now, as Play listed it on this phone: the
+  /// one of this device's plan when it is there, else the only paid one
+  /// of a product the plans name. Null when there is none or no telling
+  /// which.
+  PlayPurchase? _runningSubscription() {
+    final products = {for (final plan in _knownPlans) ?plan.google?.productId};
+    final paid = [
+      for (final p in _ownedPurchases)
+        if (p.token.isNotEmpty && products.contains(p.productId)) p,
+    ];
+    final current = currentPlayPlan?.google?.productId;
+    final own = paid.where((p) => p.productId == current).toList();
+    if (own.length == 1) return own.single;
+    return paid.length == 1 ? paid.single : null;
+  }
+
+  /// Whether [a]'s first price costs less than [b]'s for the same time.
+  /// True when the two cannot be set against each other, because the
+  /// backend named [a] for this device.
+  static bool _costsLess(PlayIntro a, PlayIntro b) {
+    final am = a.priceMicros;
+    final bm = b.priceMicros;
+    final ad = PlayPeriod.parse(a.billingPeriod)?.days;
+    final bd = PlayPeriod.parse(b.billingPeriod)?.days;
+    if (am == null || bm == null || ad == null || bd == null) return true;
+    if (a.currencyCode != b.currencyCode) return true;
+    return am * bd < bm * ad;
+  }
+
+  PlayProduct? _baseProductFor(Plan plan) {
     final ref = plan.google;
     if (ref == null) return null;
     final exact = _products[_productKey(ref.productId, ref.basePlanId)];
     if (exact != null || ref.basePlanId != null) return exact;
     final named = {
-      for (final other in plans)
+      for (final other in _knownPlans)
         if (other.google?.productId == ref.productId) ?other.google?.basePlanId,
     };
     final left = [
@@ -494,10 +662,11 @@ class BillingState extends ChangeNotifier {
   }
 
   /// The plan this device's Premium comes from in Google Play, or null when
-  /// its Premium is not from Play or the plan is not in the catalog.
+  /// its Premium is not from Play or the plan is not one this phone knows:
+  /// in the catalog, or off sale and named by a discount ([_knownPlans]).
   Plan? get currentPlayPlan {
     if (!premium.active || premium.source != 'google_play') return null;
-    return plans
+    return _knownPlans
         .where((p) => p.code == premium.plan && p.google != null)
         .firstOrNull;
   }
@@ -534,10 +703,11 @@ class BillingState extends ChangeNotifier {
     );
   }
 
-  /// The plans Play sells on this phone right now.
+  /// The plans Play sells on this phone right now: those of the catalog,
+  /// then those only a discount names, while Play gives that offer.
   List<Plan> get playPlans => [
     if (rails.googlePlay)
-      for (final plan in plans)
+      for (final plan in _knownPlans)
         if (playProductFor(plan) != null) plan,
   ];
 
@@ -566,9 +736,64 @@ class BillingState extends ChangeNotifier {
     if (_started) return;
     _started = true;
     await _readWorked();
+    await _readChangeWaiting();
     await _readSharing();
     await refresh();
     await _retrySaved();
+  }
+
+  /// Keep the change to [plan] that Google Play took to start at the next
+  /// renewal, so the page stops offering it ([playChangeWaiting]). Only
+  /// while this device's Premium is from Google Play with a known plan and
+  /// end. The end kept is Play's renewal only when no license followed the
+  /// subscription ([_ChangeWaiting.holds]).
+  void _noteChangeWaiting(Plan plan) {
+    final current = premium;
+    final from = current.plan;
+    final until = current.until;
+    if (!current.active ||
+        current.source != 'google_play' ||
+        from == null ||
+        until == null) {
+      return;
+    }
+    final waiting = _ChangeWaiting(plan: plan.code, from: from, until: until);
+    _changeWaiting = waiting;
+    unawaited(_writeChangeWaiting(waiting));
+  }
+
+  /// Forget the waiting change once the Premium loaded is on another plan
+  /// or not from Google Play, or the end it had when Play took the change
+  /// has passed.
+  void _dropChangeWaitingWhenOver() {
+    final waiting = _changeWaiting;
+    if (waiting == null || waiting.holds(premium, _now())) return;
+    _changeWaiting = null;
+    unawaited(_writeChangeWaiting(null));
+  }
+
+  Future<void> _readChangeWaiting() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_changeWaitingKey);
+      if (raw == null) return;
+      _changeWaiting = _ChangeWaiting.fromJson(jsonDecode(raw));
+    } catch (e) {
+      debugPrint('BillingState: could not read the waiting change ($e)');
+    }
+  }
+
+  Future<void> _writeChangeWaiting(_ChangeWaiting? waiting) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (waiting == null) {
+        await prefs.remove(_changeWaitingKey);
+      } else {
+        await prefs.setString(_changeWaitingKey, jsonEncode(waiting.toJson()));
+      }
+    } catch (e) {
+      debugPrint('BillingState: could not keep the waiting change ($e)');
+    }
   }
 
   Future<void> _readWorked() async {
@@ -659,6 +884,7 @@ class BillingState extends ChangeNotifier {
       _loaded = true;
       _loadFailed = false;
       _loadedAt = _now();
+      _dropChangeWaitingWhenOver();
     } catch (e) {
       debugPrint('BillingState: could not load ($e)');
       _loadFailed = true;
@@ -719,7 +945,7 @@ class BillingState extends ChangeNotifier {
 
   Future<void> _loadProducts(PlayBilling play) async {
     final ids = {
-      for (final plan in plans)
+      for (final plan in _knownPlans)
         if (plan.google != null) plan.google!.productId,
     };
     if (ids.isEmpty) {
@@ -770,12 +996,18 @@ class BillingState extends ChangeNotifier {
 
   /// Open Play's purchase sheet for [plan]. The outcome arrives through
   /// Play and shows in [playFlow]. False when the sheet did not open.
+  ///
+  /// A plan of a product the Google account already subscribes to is sold
+  /// only as a plan change with the backend's offer ([playChangePlans]).
   Future<bool> buyOnPlay(Plan plan) async {
     final play = _playBilling;
     final product = playProductFor(plan);
     if (play == null || product == null || playBusy) return false;
-    if (playSubscribedTo(plan)) return false;
+    final change = product.replacing != null;
+    if (!change && playSubscribedTo(plan)) return false;
+    if (change && playChangeWaiting != null) return false;
     _buying = plan;
+    _buyingChange = change;
     _buyingSource = _screens.lastOrNull;
     _flowToken = null;
     _setFlow(PlayFlow.buying);
@@ -821,6 +1053,20 @@ class BillingState extends ChangeNotifier {
         case PlayPurchaseStatus.restored:
           // Bought in the app, so the user asked for it here.
           unawaited(_confirm(p, auto: false));
+        case PlayPurchaseStatus.accepted:
+          // Play's answer has no purchase, so nothing to send here. Play
+          // lists the change's new purchase at once, still on the old
+          // plan. Play's notification, or the background check that
+          // refresh() starts below, brings it to the backend.
+          if (_playFlow == PlayFlow.buying && _buyingChange) {
+            final plan = _buying;
+            _buying = null;
+            _buyingSource = null;
+            _buyingChange = false;
+            if (plan != null) _noteChangeWaiting(plan);
+            _setFlow(PlayFlow.changeLater);
+            unawaited(refresh());
+          }
       }
     }
   }
@@ -859,6 +1105,8 @@ class BillingState extends ChangeNotifier {
       await _sendPlay(await _remember(purchase));
       await _completeInPlay(p);
       if (show) _setFlow(PlayFlow.done);
+      // The offers named for the old plan are out of date.
+      if (bought && _buyingChange) unawaited(refresh());
       return _Confirmed.yes;
     } on BillingException catch (e) {
       debugPrint('BillingState: Play purchase not confirmed ($e)');
@@ -879,6 +1127,7 @@ class BillingState extends ChangeNotifier {
       if (bought) {
         _buying = null;
         _buyingSource = null;
+        _buyingChange = false;
       }
     }
   }
@@ -1080,12 +1329,14 @@ class BillingState extends ChangeNotifier {
 
   /// What Play just said this Google account owns, for [playSubscribedTo].
   void _noteOwned(List<PlayPurchase> owned) {
-    final products = {
+    final paid = [
       for (final p in owned)
         if (p.status == PlayPurchaseStatus.purchased ||
             p.status == PlayPurchaseStatus.restored)
-          p.productId,
-    };
+          p,
+    ];
+    _ownedPurchases = paid;
+    final products = {for (final p in paid) p.productId};
     if (setEquals(products, _ownedProducts)) return;
     _ownedProducts = products;
     _notify();
@@ -1308,6 +1559,7 @@ class BillingState extends ChangeNotifier {
     BillingInfo info, {
     List<PlayProduct> products = const [],
     Set<String> owned = const {},
+    List<PlayPurchase> ownedPurchases = const [],
     bool googleSigned = true,
     bool playAvailable = true,
   }) {
@@ -1319,7 +1571,8 @@ class BillingState extends ChangeNotifier {
     _products = {
       for (final p in products) _productKey(p.productId, p.basePlanId): p,
     };
-    _ownedProducts = owned;
+    _ownedPurchases = ownedPurchases;
+    _ownedProducts = {...owned, for (final p in ownedPurchases) p.productId};
     _notify();
   }
 
@@ -1343,6 +1596,8 @@ class BillingState extends ChangeNotifier {
     _flowToken = null;
     _buying = null;
     _buyingSource = null;
+    _buyingChange = false;
+    _changeWaiting = null;
     _worked = false;
     // They name the deleted device.
     _upsellEvents.clear();
@@ -1472,6 +1727,58 @@ class BillingState extends ChangeNotifier {
   /// The Play purchase tokens this phone has handled, for tests.
   @visibleForTesting
   Future<Set<String>> handledPlayTokens() => _handled();
+}
+
+/// A plan change Google Play took to start at the next renewal: the plan
+/// it changes to, and the plan and end of this device's Premium when Play
+/// took it.
+class _ChangeWaiting {
+  const _ChangeWaiting({
+    required this.plan,
+    required this.from,
+    required this.until,
+  });
+
+  final String plan;
+  final String from;
+  final DateTime until;
+
+  /// Whether the change still waits with this device's Premium as
+  /// [premium]: from Google Play, on the same plan, and the end it had
+  /// when Play took the change still ahead.
+  ///
+  /// Premium's end itself may move before then: it is the end of every
+  /// license in a row, so an invite reward that puts Play's renewal off,
+  /// or a key that adds time after the subscription, moves it. The change
+  /// still waits then.
+  ///
+  /// The end kept is Play's renewal only when no license followed the
+  /// subscription when Play took the change. When one did, and the old
+  /// plan renews in place of the change, the change still waits until
+  /// that license's end. The backend's answer does not give the end of
+  /// the Play subscription alone, so the phone cannot tell the two apart.
+  bool holds(Premium premium, DateTime now) =>
+      premium.active &&
+      premium.source == 'google_play' &&
+      premium.plan == from &&
+      until.isAfter(now);
+
+  Map<String, Object?> toJson() => {
+    'plan': plan,
+    'from': from,
+    'until': until.toUtc().toIso8601String(),
+  };
+
+  static _ChangeWaiting? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final plan = json['plan'];
+    final from = json['from'];
+    final until = json['until'];
+    if (plan is! String || from is! String || until is! String) return null;
+    final at = DateTime.tryParse(until);
+    if (at == null) return null;
+    return _ChangeWaiting(plan: plan, from: from, until: at);
+  }
 }
 
 /// A Play purchase the backend has not confirmed yet.

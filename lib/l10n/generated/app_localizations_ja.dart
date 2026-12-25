@@ -2290,6 +2290,19 @@ class SJa extends S {
       'すでに Google Play の定期購入があります。管理や解約は Google Play で行えます。';
 
   @override
+  String get premiumChangeTitle => 'プランを変更';
+
+  @override
+  String get premiumChangeNote =>
+      '選んだプランに Google Play が定期購入を切り替えます。確定する前に、料金と開始日が表示されます。';
+
+  @override
+  String get premiumPlayChangeLater => '完了しました。新しいプランは、現在のプランの更新時に始まります。';
+
+  @override
+  String get premiumPlayChangeWaiting => '新しいプランは、現在のプランの更新時に始まります。';
+
+  @override
   String get premiumEnterCode => 'コードを入力';
 
   @override

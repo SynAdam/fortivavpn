@@ -131,6 +131,105 @@ class Plan {
   }
 }
 
+/// How Google Play swaps a running subscription for the one bought, as
+/// the backend names it in a discount (`google.replacement_mode`). The
+/// names follow Play Billing's SubscriptionUpdateParams.ReplacementMode.
+enum PlayReplacementMode {
+  withTimeProration('with_time_proration'),
+  chargeProratedPrice('charge_prorated_price'),
+  withoutProration('without_proration'),
+  chargeFullPrice('charge_full_price'),
+  deferred('deferred');
+
+  const PlayReplacementMode(this.wire);
+
+  /// The name on the wire.
+  final String wire;
+
+  /// The mode named [wire], or null for a name this build does not know.
+  static PlayReplacementMode? fromWire(Object? wire) {
+    for (final m in values) {
+      if (m.wire == wire) return m;
+    }
+    return null;
+  }
+}
+
+/// A Google Play offer the backend names for this device on one plan (an
+/// entry of `discounts` with rail `google_play`).
+///
+/// Google Play gives such an offer to anyone who asks for it, so the app
+/// shows it only while the backend names it, and only on the plan it
+/// names. The backend sends no price, percent or length: Play's answer
+/// for [offerId] gives them.
+class PlayDiscount {
+  const PlayDiscount({
+    required this.code,
+    required this.plan,
+    required this.productId,
+    required this.basePlanId,
+    required this.offerId,
+    this.replacementMode,
+    this.endsAt,
+  });
+
+  /// The discount's code, such as winback-2027.
+  final String code;
+
+  /// The code of the plan it is on.
+  final String plan;
+
+  /// The Play product, base plan and offer that sell it.
+  final String productId;
+  final String basePlanId;
+  final String offerId;
+
+  /// How Play swaps the subscription that runs now for this plan. Set only
+  /// when this device has a Google Play subscription now: the offer is
+  /// then bought as a change from it. Null for a new purchase.
+  final PlayReplacementMode? replacementMode;
+
+  /// When the backend stops naming it, or null for no end.
+  final DateTime? endsAt;
+
+  /// Whether it is bought as a change from the running subscription.
+  bool get changesPlan => replacementMode != null;
+
+  /// Null unless it is a Google Play entry with its code, plan, product,
+  /// base plan and offer. An entry whose replacement mode this build does
+  /// not know is dropped too, because buying it as a new purchase would
+  /// leave the running subscription on as well.
+  static PlayDiscount? fromJson(Object? json) {
+    if (json is! Map || json['rail'] != 'google_play') return null;
+    final google = json['google'];
+    if (google is! Map) return null;
+    final code = readText(json['code']);
+    final plan = readText(json['plan']);
+    final product = readText(google['product_id']);
+    final base = readText(google['base_plan_id']);
+    final offer = readText(google['offer_id']);
+    if (code == null ||
+        plan == null ||
+        product == null ||
+        base == null ||
+        offer == null) {
+      return null;
+    }
+    final rawMode = google['replacement_mode'];
+    final mode = PlayReplacementMode.fromWire(rawMode);
+    if (rawMode != null && mode == null) return null;
+    return PlayDiscount(
+      code: code,
+      plan: plan,
+      productId: product,
+      basePlanId: base,
+      offerId: offer,
+      replacementMode: mode,
+      endsAt: readTime(json['ends_at']),
+    );
+  }
+}
+
 /// The ways to pay the backend allows for this device.
 class Rails {
   const Rails({
@@ -380,6 +479,7 @@ class BillingInfo {
     this.renewal,
     this.showSavings = false,
     this.campaignEndsAt,
+    this.discounts = const [],
   });
 
   /// Nothing on sale and no Premium: what a phone shows before the backend
@@ -417,9 +517,14 @@ class BillingInfo {
   /// offer's percent, only while it is still ahead (BillingState).
   final DateTime? campaignEndsAt;
 
+  /// The Google Play offers the backend names for this device, one per
+  /// plan at most (`discounts`). Empty from a backend that sends none.
+  final List<PlayDiscount> discounts;
+
   /// While sales are off, the plans, rails, the upsell block, the savings
-  /// switch and the campaign are dropped whatever the backend sent, so
-  /// nothing can be offered by mistake. The Premium status is kept, and so is Rails.playRestore,
+  /// switch, the campaign and the discounts are dropped whatever the
+  /// backend sent, so nothing can be offered by mistake. The Premium
+  /// status is kept, and so is Rails.playRestore,
   /// which sells nothing: it lets people who already pay restore what they
   /// paid for. The renewal block is kept too, so a phone with a key still
   /// sees when it ends.
@@ -448,7 +553,38 @@ class BillingInfo {
       renewal: renewal,
       showSavings: _readShow(json['savings']),
       campaignEndsAt: _readEndsAt(json['campaign']),
+      discounts: _readDiscounts(json['discounts']),
     );
+  }
+
+  /// The plans a Google Play discount names that are not in [plans]: off
+  /// sale, such as a second base plan made to carry an offer. The backend
+  /// still takes a purchase of one, and the app sells it only with that
+  /// discount (BillingState.playProductFor). Each is built from the
+  /// discount's own plan code, product and base plan. It has no days, so
+  /// its length is Play's billing period.
+  List<Plan> get discountOnlyPlans {
+    final onSale = {for (final p in plans) p.code};
+    return [
+      for (final d in discounts)
+        if (!onSale.contains(d.plan))
+          Plan(
+            code: d.plan,
+            google: PlayProductRef(
+              productId: d.productId,
+              basePlanId: d.basePlanId,
+            ),
+          ),
+    ];
+  }
+
+  /// The Google Play entries of `discounts`, the first one for each plan.
+  static List<PlayDiscount> _readDiscounts(Object? list) {
+    final seen = <String>{};
+    return [
+      for (final d in readList(list).map(PlayDiscount.fromJson))
+        if (d != null && seen.add(d.plan)) d,
+    ];
   }
 
   /// `savings.show`, false unless it is there and true.
@@ -471,6 +607,7 @@ class BillingInfo {
     renewal: renewal,
     showSavings: showSavings,
     campaignEndsAt: campaignEndsAt,
+    discounts: discounts,
   );
 }
 

@@ -2540,6 +2540,21 @@ class SAr extends S {
       'لديك اشتراك في Google Play بالفعل. يمكنك إدارته أو إلغاؤه من Google Play.';
 
   @override
+  String get premiumChangeTitle => 'غيّر خطتك';
+
+  @override
+  String get premiumChangeNote =>
+      'يغيّر Google Play اشتراكك إلى الخطة التي تختارها. ويعرض السعر وموعد البدء قبل أن تؤكد.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'تم. تبدأ خطتك الجديدة عند تجديد خطتك الحالية.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'تبدأ خطتك الجديدة عند تجديد خطتك الحالية.';
+
+  @override
   String get premiumEnterCode => 'إدخال رمز';
 
   @override

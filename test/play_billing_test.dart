@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/data/models/billing.dart' show PlayReplacementMode;
 import 'package:fortiva_vpn/services/play_billing.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
@@ -67,6 +68,51 @@ class _Android extends Fake implements BillingClient {
     }
     return _up;
   }
+
+  /// What each purchase sheet was opened with, as Play Billing gets it.
+  final sheets = <_Sheet>[];
+
+  @override
+  Future<BillingResultWrapper> launchBillingFlow({
+    required String product,
+    String? offerToken,
+    String? accountId,
+    String? obfuscatedProfileId,
+    String? oldProduct,
+    String? purchaseToken,
+    ReplacementMode? replacementMode,
+  }) async {
+    sheets.add(
+      _Sheet(
+        product: product,
+        offerToken: offerToken,
+        accountId: accountId,
+        oldProduct: oldProduct,
+        purchaseToken: purchaseToken,
+        replacementMode: replacementMode,
+      ),
+    );
+    return const BillingResultWrapper(responseCode: BillingResponse.ok);
+  }
+}
+
+/// One call to launchBillingFlow.
+class _Sheet {
+  const _Sheet({
+    required this.product,
+    this.offerToken,
+    this.accountId,
+    this.oldProduct,
+    this.purchaseToken,
+    this.replacementMode,
+  });
+
+  final String product;
+  final String? offerToken;
+  final String? accountId;
+  final String? oldProduct;
+  final String? purchaseToken;
+  final ReplacementMode? replacementMode;
 }
 
 /// Puts the plugin on [android], as the app starts it on a phone, and
@@ -152,6 +198,159 @@ void main() {
       expect(answers, [false, false]);
       expect(android.ends, 1);
       expect(android.connects, 2);
+    });
+  });
+
+  // A plan change reaches Play only through the plugin's
+  // ChangeSubscriptionParam: the running purchase's product and token, and
+  // how Play swaps it. Without them Play gets a plain purchase of another
+  // base plan of a product the account already owns, and refuses it.
+  group('GooglePlayBilling.buy', () {
+    PricingPhaseWrapper phase(int micros, {int cycles = 0}) =>
+        PricingPhaseWrapper(
+          billingCycleCount: cycles,
+          billingPeriod: 'P1Y',
+          formattedPrice: 'USD ${(micros / 1000000).toStringAsFixed(2)}',
+          priceAmountMicros: micros,
+          priceCurrencyCode: 'USD',
+          recurrenceMode: cycles > 0
+              ? RecurrenceMode.finiteRecurring
+              : RecurrenceMode.infiniteRecurring,
+        );
+
+    // The yearly plan's offer, as Play lists it.
+    GooglePlayProductDetails yearOffer() =>
+        GooglePlayProductDetails.fromProductDetails(
+          ProductDetailsWrapper(
+            description: 'Premium',
+            name: 'Premium',
+            productId: 'premium',
+            productType: ProductType.subs,
+            title: 'Premium',
+            subscriptionOfferDetails: [
+              SubscriptionOfferDetailsWrapper(
+                basePlanId: 'p12',
+                offerId: 'winback-2027',
+                offerTags: const ['discount'],
+                offerIdToken: 'token-offer',
+                pricingPhases: [phase(27990000, cycles: 1), phase(39990000)],
+              ),
+            ],
+          ),
+        ).single;
+
+    // The monthly subscription that runs now, as Play listed it.
+    GooglePlayPurchaseDetails running() =>
+        GooglePlayPurchaseDetails.fromPurchase(
+          const PurchaseWrapper(
+            orderId: 'GPA.1',
+            packageName: 'com.vpn.fortivavpn',
+            purchaseTime: 0,
+            purchaseToken: 'token-running',
+            signature: 'sig',
+            products: ['premium'],
+            isAutoRenewing: true,
+            originalJson: '{}',
+            isAcknowledged: true,
+            purchaseState: PurchaseStateWrapper.purchased,
+          ),
+        ).single;
+
+    PlayProduct change(Object? old, PlayReplacementMode mode) => PlayProduct(
+      productId: 'premium',
+      basePlanId: 'p12',
+      price: 'USD 39.99',
+      details: yearOffer(),
+      offerId: 'winback-2027',
+      replacing: PlayReplacement(
+        purchase: PlayPurchase(
+          productId: 'premium',
+          token: 'token-running',
+          status: PlayPurchaseStatus.purchased,
+          details: old,
+        ),
+        mode: mode,
+      ),
+    );
+
+    test(
+      'a plan change hands Play the running purchase and the mode',
+      () async {
+        for (final mode in PlayReplacementMode.values) {
+          final android = _Android(reachable: true);
+          await _start(android);
+          final play = GooglePlayBilling();
+
+          final opened = await play.buy(
+            change(running(), mode),
+            accountId: 'account-hash',
+          );
+
+          expect(opened, isTrue, reason: mode.wire);
+          final sheet = android.sheets.single;
+          expect(sheet.product, 'premium');
+          expect(sheet.offerToken, 'token-offer');
+          expect(sheet.accountId, 'account-hash');
+          expect(sheet.oldProduct, 'premium', reason: mode.wire);
+          expect(sheet.purchaseToken, 'token-running', reason: mode.wire);
+          expect(
+            sheet.replacementMode,
+            GooglePlayBilling.replacementModeOf(mode),
+            reason: mode.wire,
+          );
+        }
+      },
+    );
+
+    test('a plan change without the running purchase as Play listed it '
+        'opens no sheet', () async {
+      final android = _Android(reachable: true);
+      await _start(android);
+      final play = GooglePlayBilling();
+      final notFromPlay = PurchaseDetails(
+        purchaseID: 'GPA.1',
+        productID: 'premium',
+        status: PurchaseStatus.purchased,
+        transactionDate: null,
+        verificationData: PurchaseVerificationData(
+          localVerificationData: '{}',
+          serverVerificationData: 'token-running',
+          source: 'google_play',
+        ),
+      );
+
+      for (final old in [notFromPlay, null]) {
+        expect(
+          await play.buy(
+            change(old, PlayReplacementMode.withTimeProration),
+            accountId: 'account-hash',
+          ),
+          isFalse,
+        );
+      }
+      expect(android.sheets, isEmpty);
+    });
+
+    test('a new purchase names no old purchase', () async {
+      final android = _Android(reachable: true);
+      await _start(android);
+      final play = GooglePlayBilling();
+
+      final opened = await play.buy(
+        PlayProduct(
+          productId: 'premium',
+          basePlanId: 'p12',
+          price: 'USD 39.99',
+          details: yearOffer(),
+        ),
+        accountId: 'account-hash',
+      );
+
+      expect(opened, isTrue);
+      final sheet = android.sheets.single;
+      expect(sheet.oldProduct, isNull);
+      expect(sheet.purchaseToken, isNull);
+      expect(sheet.replacementMode, isNull);
     });
   });
 }

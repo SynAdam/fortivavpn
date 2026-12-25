@@ -2402,6 +2402,21 @@ class SUr extends S {
       'آپ کے پاس پہلے سے Google Play سبسکرپشن ہے۔ اسے Google Play میں سنبھالیں یا منسوخ کریں۔';
 
   @override
+  String get premiumChangeTitle => 'اپنا پلان بدلیں';
+
+  @override
+  String get premiumChangeNote =>
+      'آپ جو پلان چنیں گے، Google Play آپ کی سبسکرپشن اسی پر بدل دے گا۔ تصدیق سے پہلے یہ قیمت اور شروع ہونے کا وقت دکھاتا ہے۔';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'ہو گیا۔ آپ کا نیا پلان تب شروع ہو گا جب موجودہ پلان کی تجدید ہو گی۔';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'آپ کا نیا پلان تب شروع ہو گا جب موجودہ پلان کی تجدید ہو گی۔';
+
+  @override
   String get premiumEnterCode => 'کوڈ درج کریں';
 
   @override

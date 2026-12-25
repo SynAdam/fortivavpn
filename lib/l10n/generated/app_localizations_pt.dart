@@ -2445,6 +2445,21 @@ class SPt extends S {
       'Você já tem uma assinatura do Google Play. Gerencie ou cancele no Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Mude seu plano';
+
+  @override
+  String get premiumChangeNote =>
+      'O Google Play muda sua assinatura para o plano que você escolher. Antes de confirmar, ele mostra o preço e quando começa.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Pronto. Seu novo plano começa quando o atual for renovado.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Seu novo plano começa quando o atual for renovado.';
+
+  @override
   String get premiumEnterCode => 'Inserir um código';
 
   @override

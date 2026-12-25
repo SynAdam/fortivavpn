@@ -2400,6 +2400,21 @@ class SVi extends S {
       'Bạn đã có gói đăng ký trên Google Play. Hãy quản lý hoặc hủy gói đó trên Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Đổi gói';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play sẽ chuyển gói đăng ký của bạn sang gói bạn chọn. Trước khi bạn xác nhận, Google Play cho biết giá và thời điểm bắt đầu.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Xong. Gói mới của bạn bắt đầu khi gói hiện tại được gia hạn.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Gói mới của bạn bắt đầu khi gói hiện tại được gia hạn.';
+
+  @override
   String get premiumEnterCode => 'Nhập mã';
 
   @override

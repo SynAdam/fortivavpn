@@ -3593,6 +3593,30 @@ abstract class S {
   /// **'You already have a Google Play subscription. Manage or cancel it in Google Play.'**
   String get premiumPlaySubscribed;
 
+  /// Heading above the Google Play plans a subscriber may change to, when the team offers them a price for the change. The chips, the price panel and Buy follow it.
+  ///
+  /// In en, this message translates to:
+  /// **'Change your plan'**
+  String get premiumChangeTitle;
+
+  /// Under those plans: Buy changes the Google Play subscription the person has now to the plan picked, and Google Play's own sheet shows the price and the start before they confirm. Names no number.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Play changes your subscription to the plan you pick. It shows the price and when it starts before you confirm.'**
+  String get premiumChangeNote;
+
+  /// After Buy, when Google Play took the plan change and starts the new plan at the next renewal of the one that runs now.
+  ///
+  /// In en, this message translates to:
+  /// **'Done. Your new plan starts when your current one renews.'**
+  String get premiumPlayChangeLater;
+
+  /// On the Premium page of a Google Play subscriber, while a plan change Google Play took waits to start at the next renewal of the plan that runs now. Shown in place of the plans to change to, also after the app was closed and opened again.
+  ///
+  /// In en, this message translates to:
+  /// **'Your new plan starts when your current one renews.'**
+  String get premiumPlayChangeWaiting;
+
   /// No description provided for @premiumEnterCode.
   ///
   /// In en, this message translates to:

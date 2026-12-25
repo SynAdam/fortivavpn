@@ -7,8 +7,11 @@ import 'package:in_app_purchase_android/billing_client_wrappers.dart'
         BillingChoiceMode,
         PricingPhaseWrapper,
         RecurrenceMode,
+        ReplacementMode,
         SubscriptionOfferDetailsWrapper;
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+
+import '../data/models/billing.dart' show PlayReplacementMode;
 
 /// One plan as Google Play sells it to this user.
 class PlayProduct {
@@ -22,6 +25,9 @@ class PlayProduct {
     this.details,
     this.priceMicros,
     this.currencyCode,
+    this.offers = const [],
+    this.offerId,
+    this.replacing,
   });
 
   final String productId;
@@ -58,6 +64,66 @@ class PlayProduct {
   /// The plugin's own object, handed back to [PlayBilling.buy]. With an
   /// [intro] it is the offer's, so Play sells the plan with the offer.
   final Object? details;
+
+  /// Every offer Play gives this user on the base plan that is one cheaper
+  /// first stretch followed by the plan's own price, whatever its tags.
+  /// The app sells one of them only when the backend names it
+  /// (BillingState.playProductFor).
+  final List<PlayOffer> offers;
+
+  /// The offer [details] sells, when it is one the backend named. Null for
+  /// the plan's own price and for the offer of [PlayIntro.appTag].
+  final String? offerId;
+
+  /// The subscription this purchase replaces, for a plan change. Null for
+  /// a new purchase.
+  final PlayReplacement? replacing;
+
+  /// The offer in [offers] with [id], or null.
+  PlayOffer? offer(String id) =>
+      offers.where((o) => o.offerId == id).firstOrNull;
+
+  /// This plan sold with [offer] in place of [intro], as a change from
+  /// [replacing] when it is set.
+  PlayProduct withOffer(PlayOffer offer, {PlayReplacement? replacing}) =>
+      PlayProduct(
+        productId: productId,
+        basePlanId: basePlanId,
+        price: price,
+        renews: renews,
+        billingPeriod: billingPeriod,
+        intro: offer.intro,
+        details: offer.details,
+        priceMicros: priceMicros,
+        currencyCode: currencyCode,
+        offers: offers,
+        offerId: offer.offerId,
+        replacing: replacing,
+      );
+}
+
+/// One offer Play gives this user on a base plan, by its id.
+class PlayOffer {
+  const PlayOffer({required this.offerId, required this.intro, this.details});
+
+  final String offerId;
+
+  /// Its first price and how long that lasts.
+  final PlayIntro intro;
+
+  /// The plugin's own object for the offer, handed back to
+  /// [PlayBilling.buy].
+  final Object? details;
+}
+
+/// The Google Play subscription a purchase replaces, and how Play swaps
+/// it: a plan change.
+class PlayReplacement {
+  const PlayReplacement({required this.purchase, required this.mode});
+
+  /// The running subscription, as Play last listed it ([PlayBilling.owned]).
+  final PlayPurchase purchase;
+  final PlayReplacementMode mode;
 }
 
 /// An offer's first price, such as a cheaper first month or some days
@@ -187,7 +253,17 @@ class PlayQueryException implements Exception {
   String toString() => 'PlayQueryException($message)';
 }
 
-enum PlayPurchaseStatus { pending, purchased, restored, canceled, error }
+enum PlayPurchaseStatus {
+  pending,
+  purchased,
+  restored,
+  canceled,
+  error,
+
+  /// Play took the order but gave no purchase for it: what it answers to
+  /// a plan change that starts at the next renewal. It carries no token.
+  accepted,
+}
 
 /// One purchase as Google Play reports it.
 class PlayPurchase {
@@ -239,6 +315,9 @@ abstract interface class PlayBilling {
   /// back to the backend with the purchase, which uses it to find this
   /// device for a purchase the phone never reported. False when the sheet
   /// did not open; the outcome of one that did arrives on [purchases].
+  ///
+  /// [product] carries the offer to buy, and for a plan change the
+  /// subscription it replaces (PlayProduct.replacing).
   Future<bool> buy(PlayProduct product, {required String accountId});
 
   /// Tells Play the purchase was delivered (acknowledges it).
@@ -347,6 +426,7 @@ class GooglePlayBilling implements PlayBilling {
           phase == null || phase.recurrenceMode != RecurrenceMode.nonRecurring;
       GooglePlayProductDetails? chosen;
       PlayIntro? intro;
+      final offers = <PlayOffer>[];
       if (renews && phase != null) {
         for (final other in all) {
           final offer = _offerOf(other);
@@ -355,6 +435,12 @@ class GooglePlayBilling implements PlayBilling {
               offer.offerId == null ||
               offer.basePlanId != base.basePlanId) {
             continue;
+          }
+          final first = firstPriceOf(offer, phase);
+          if (first != null) {
+            offers.add(
+              PlayOffer(offerId: offer.offerId!, intro: first, details: other),
+            );
           }
           final candidate = introOf(offer, phase);
           if (candidate == null) continue;
@@ -379,6 +465,7 @@ class GooglePlayBilling implements PlayBilling {
           details: chosen ?? d,
           priceMicros: phase?.priceAmountMicros,
           currencyCode: phase?.priceCurrencyCode,
+          offers: offers,
         ),
       );
     }
@@ -393,17 +480,27 @@ class GooglePlayBilling implements PlayBilling {
   }
 
   /// The first price [offer] gives before the base plan's repeating phase
-  /// [plan], or null when the app does not show it: the offer lacks the
-  /// tag [PlayIntro.appTag]; it is not one first phase that ends, followed
-  /// by the plan's own price; Play's period cannot be read; the currency
-  /// differs; or the first phase costs no less than the plan would for the
-  /// same time.
+  /// [plan], or null when the app does not show it to everyone: the offer
+  /// lacks the tag [PlayIntro.appTag], or [firstPriceOf] reads none.
   @visibleForTesting
   static PlayIntro? introOf(
     SubscriptionOfferDetailsWrapper offer,
     PricingPhaseWrapper plan,
   ) {
     if (!offer.offerTags.contains(PlayIntro.appTag)) return null;
+    return firstPriceOf(offer, plan);
+  }
+
+  /// The first price [offer] gives before the base plan's repeating phase
+  /// [plan], whatever its tags, or null when it is not one first phase
+  /// that ends, followed by the plan's own price; Play's period cannot be
+  /// read; the currency differs; or the first phase costs no less than the
+  /// plan would for the same time.
+  @visibleForTesting
+  static PlayIntro? firstPriceOf(
+    SubscriptionOfferDetailsWrapper offer,
+    PricingPhaseWrapper plan,
+  ) {
     final phases = offer.pricingPhases;
     if (phases.length != 2) return null;
     final first = phases.first;
@@ -456,13 +553,39 @@ class GooglePlayBilling implements PlayBilling {
   Future<bool> buy(PlayProduct product, {required String accountId}) async {
     final details = product.details;
     if (details is! ProductDetails) return false;
+    final replacing = product.replacing;
+    ChangeSubscriptionParam? change;
+    if (replacing != null) {
+      final old = replacing.purchase.details;
+      // A plan change needs the running subscription as Play listed it.
+      // Without it the purchase would be a second subscription.
+      if (old is! GooglePlayPurchaseDetails) return false;
+      change = ChangeSubscriptionParam(
+        oldPurchaseDetails: old,
+        replacementMode: replacementModeOf(replacing.mode),
+      );
+    }
     return _iap.buyNonConsumable(
       purchaseParam: GooglePlayPurchaseParam(
         productDetails: details,
         applicationUserName: accountId,
+        changeSubscriptionParam: change,
       ),
     );
   }
+
+  /// The plugin's name for [mode].
+  @visibleForTesting
+  static ReplacementMode replacementModeOf(
+    PlayReplacementMode mode,
+  ) => switch (mode) {
+    PlayReplacementMode.withTimeProration => ReplacementMode.withTimeProration,
+    PlayReplacementMode.chargeProratedPrice =>
+      ReplacementMode.chargeProratedPrice,
+    PlayReplacementMode.withoutProration => ReplacementMode.withoutProration,
+    PlayReplacementMode.chargeFullPrice => ReplacementMode.chargeFullPrice,
+    PlayReplacementMode.deferred => ReplacementMode.deferred,
+  };
 
   @override
   Future<void> complete(PlayPurchase purchase) async {
@@ -498,7 +621,13 @@ class GooglePlayBilling implements PlayBilling {
   }
 
   /// Null for a purchase that says it was paid but carries no token,
-  /// because there is nothing the backend could verify.
+  /// because there is nothing the backend could verify. When Play took an
+  /// order and listed no purchase at all, as for a plan change that starts
+  /// at the next renewal, the plugin reports one paid purchase with no
+  /// product and no token: that is [PlayPurchaseStatus.accepted].
+  @visibleForTesting
+  static PlayPurchase? purchaseOf(PurchaseDetails p) => _purchase(p);
+
   static PlayPurchase? _purchase(PurchaseDetails p) {
     final token = p.verificationData.serverVerificationData;
     final status = switch (p.status) {
@@ -511,6 +640,13 @@ class GooglePlayBilling implements PlayBilling {
     final paid =
         status == PlayPurchaseStatus.purchased ||
         status == PlayPurchaseStatus.restored;
+    if (paid && token.isEmpty && p.productID.isEmpty && p.error == null) {
+      return const PlayPurchase(
+        productId: '',
+        token: '',
+        status: PlayPurchaseStatus.accepted,
+      );
+    }
     if (paid && token.isEmpty) return null;
     return PlayPurchase(
       productId: p.productID,

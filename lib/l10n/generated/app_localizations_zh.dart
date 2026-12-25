@@ -2277,6 +2277,18 @@ class SZh extends S {
       '您已有 Google Play 订阅。请在 Google Play 中管理或取消。';
 
   @override
+  String get premiumChangeTitle => '更换套餐';
+
+  @override
+  String get premiumChangeNote => 'Google Play 会把您的订阅换成您选择的套餐。确认前会显示价格和开始时间。';
+
+  @override
+  String get premiumPlayChangeLater => '已完成。新套餐将在当前套餐续订时开始。';
+
+  @override
+  String get premiumPlayChangeWaiting => '新套餐将在当前套餐续订时开始。';
+
+  @override
   String get premiumEnterCode => '输入代码';
 
   @override

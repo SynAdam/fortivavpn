@@ -2454,6 +2454,21 @@ class SDe extends S {
       'Du hast bereits ein Google-Play-Abo. Verwalte oder kündige es in Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Tarif wechseln';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play stellt dein Abo auf den gewählten Tarif um. Vor dem Bestätigen siehst du den Preis und ab wann er gilt.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'Erledigt. Dein neuer Tarif beginnt, wenn sich dein aktueller verlängert.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Dein neuer Tarif beginnt, wenn sich dein aktueller verlängert.';
+
+  @override
   String get premiumEnterCode => 'Code eingeben';
 
   @override

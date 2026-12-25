@@ -2468,6 +2468,21 @@ class SFr extends S {
       'Vous avez déjà un abonnement Google Play. Gérez-le ou résiliez-le dans Google Play.';
 
   @override
+  String get premiumChangeTitle => 'Changer d\'offre';
+
+  @override
+  String get premiumChangeNote =>
+      'Google Play passe votre abonnement à l\'offre choisie. Avant de confirmer, il affiche le prix et la date de début.';
+
+  @override
+  String get premiumPlayChangeLater =>
+      'C\'est fait. Votre nouvelle offre commence au renouvellement de l\'offre actuelle.';
+
+  @override
+  String get premiumPlayChangeWaiting =>
+      'Votre nouvelle offre commence au renouvellement de l\'offre actuelle.';
+
+  @override
   String get premiumEnterCode => 'Saisir un code';
 
   @override
