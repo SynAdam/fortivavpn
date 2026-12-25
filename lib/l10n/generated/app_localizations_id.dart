@@ -3075,4 +3075,37 @@ class SId extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN masih berjalan. Gunakan ikonnya untuk membukanya, memutuskan koneksi, atau keluar.';
+
+  @override
+  String get eventGiftTitle => 'Hadiah untuk Anda';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Dapatkan data tambahan $amount setiap hari sampai $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Ambil hadiah Anda';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Hadiah ditambahkan: data tambahan $amount per hari sampai $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Hadiah Anda menunggu';
+
+  @override
+  String get eventGiftGetIt => 'Ambil';
+
+  @override
+  String get eventGiftTryAgain => 'Hadiah tidak ditambahkan. Coba lagi.';
+
+  @override
+  String get eventGiftClose => 'Tutup';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Termasuk hadiah harian $amount';
+  }
 }

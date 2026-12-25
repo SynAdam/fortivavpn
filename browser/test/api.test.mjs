@@ -17,17 +17,36 @@ function api(data = { proxies: [], quota: {} }) {
   return { a, sent };
 }
 
-test('the call for proxies says what this version reads, and names the chosen server only when there is one', async () => {
+test('the call for proxies says what this version reads, and names the chosen server and the language only when there is one', async () => {
   const { a, sent } = api();
   await a.browserConfigs('made-up-id');
   await a.browserConfigs('made-up-id', 0);
   await a.browserConfigs('made-up-id', 31);
-  assert.deepEqual(sent.map((s) => s.path), Array(3).fill('/api/v1/configs/browser'));
+  await a.browserConfigs('made-up-id', 0, 'fa');
+  await a.browserConfigs('made-up-id', 31, '');
+  await a.browserConfigs('made-up-id', 0, 7);
+  assert.deepEqual(sent.map((s) => s.path), Array(6).fill('/api/v1/configs/browser'));
   assert.deepEqual(sent.map((s) => s.body), [
-    { device_id: 'made-up-id', offers: true },
-    { device_id: 'made-up-id', offers: true },
-    { device_id: 'made-up-id', offers: true, picked_server_id: 31 },
+    { device_id: 'made-up-id', offers: true, event_gifts: true },
+    { device_id: 'made-up-id', offers: true, event_gifts: true },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, picked_server_id: 31 },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, lang: 'fa' },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, picked_server_id: 31 },
+    { device_id: 'made-up-id', offers: true, event_gifts: true },
   ]);
+});
+
+test('an event\'s gift is taken, and its card reported seen, at the device\'s own routes with the event\'s id', async () => {
+  const { a, sent } = api({ claimed: true, quota: {} });
+  assert.deepEqual(await a.claimGift('made-up id', 7), { claimed: true, quota: {} });
+  await a.giftSeen('made-up id', 7);
+  assert.deepEqual(sent, [
+    { path: '/api/v1/devices/made-up%20id/event-gift/claim', body: { event_id: 7 } },
+    { path: '/api/v1/devices/made-up%20id/event-gift/seen', body: { event_id: 7 } },
+  ]);
+  // A refusal carries the backend's reason.
+  const refused = raw(() => Response.json({ detail: { reason: 'already_claimed', until: '2027-01-20T20:30:00Z' } }, { status: 409 }));
+  await assert.rejects(refused.a.claimGift('made-up-id', 7), (e) => e instanceof ApiError && e.status === 409 && e.reason === 'already_claimed');
 });
 
 test('the registration carries the computer\'s time zone as its place, and no place when the zone is not known', async () => {

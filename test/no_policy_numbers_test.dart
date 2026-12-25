@@ -323,10 +323,13 @@ const allowedCode = <String, ({List<String> hits, String reason})>{
         'fallback file on the phone. A local cache age.',
   ),
   'lib/core/state/dedicated_state.dart': (
-    hits: ['Duration(days: 30)'],
+    hits: ['giftEndSpread = Duration(minutes: 5)', 'Duration(days: 30)'],
     reason:
-        'How long the kept answer with this device\'s servers is used on '
-        'the phone. A local cache age.',
+        'The longest random wait after a taken gift ends before the phone '
+        'asks for its servers again, so the phones that took the gift do '
+        'not all call at once; never shown. And how long the kept answer '
+        'with this device\'s servers is used on the phone, a local cache '
+        'age.',
   ),
   'lib/data/repositories/server_repository.dart': (
     hits: ['Duration(days: 30)'],

@@ -75,6 +75,12 @@ func (a *Agent) noteRefusal(err error) bool {
 	a.mu.Lock()
 	a.refused = &r
 	a.configs, a.doors = nil, nil
+	// The gift went with the doors, so the end of its event asks nothing
+	// before the wait (watchGiftEnd). One case is left: when the timer fired
+	// while the refused call ran, its poke is still in wake, and the program
+	// asks once more at once and is refused again. Taking the poke out here
+	// would also drop a connect sent in that time.
+	a.stopGiftEndLocked()
 	a.mu.Unlock()
 	if err := a.o.Store.ForgetConfigs(); err != nil {
 		a.o.Logf("[agent] forget the doors: %v", err)

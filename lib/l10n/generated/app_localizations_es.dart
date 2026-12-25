@@ -3149,4 +3149,37 @@ class SEs extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN sigue en marcha. Usa su icono para abrirlo, desconectarte o salir.';
+
+  @override
+  String get eventGiftTitle => 'Un regalo para ti';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Recibe $amount de datos extra cada día hasta el $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Recibe tu regalo';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Regalo añadido: $amount de datos extra al día hasta el $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Tu regalo te espera';
+
+  @override
+  String get eventGiftGetIt => 'Recibirlo';
+
+  @override
+  String get eventGiftTryAgain => 'No se añadió el regalo. Inténtalo de nuevo.';
+
+  @override
+  String get eventGiftClose => 'Cerrar';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Incluye un regalo diario de $amount';
+  }
 }

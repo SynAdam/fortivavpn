@@ -3241,4 +3241,37 @@ class SRu extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN продолжает работать. Через его значок можно открыть приложение, отключиться или выйти.';
+
+  @override
+  String get eventGiftTitle => 'Подарок для вас';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Получайте дополнительно $amount каждый день до $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Получить подарок';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Подарок добавлен: дополнительно $amount в день до $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Ваш подарок ждёт вас';
+
+  @override
+  String get eventGiftGetIt => 'Получить';
+
+  @override
+  String get eventGiftTryAgain => 'Подарок не добавлен. Попробуйте снова.';
+
+  @override
+  String get eventGiftClose => 'Закрыть';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Включая ежедневный подарок $amount';
+  }
 }

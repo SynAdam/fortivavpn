@@ -785,5 +785,14 @@
   "vpnPermissionTryAgain": "دوباره تلاش کنید",
   "trayOpen": "باز کردن Fortiva VPN",
   "trayQuit": "خروج از Fortiva VPN",
-  "trayStillRunning": "Fortiva VPN هنوز در حال اجراست. با آیکون آن می‌توانید برنامه را باز کنید، اتصال را قطع کنید یا از آن خارج شوید."
+  "trayStillRunning": "Fortiva VPN هنوز در حال اجراست. با آیکون آن می‌توانید برنامه را باز کنید، اتصال را قطع کنید یا از آن خارج شوید.",
+  "eventGiftTitle": "یک هدیه برای شما",
+  "eventGiftBody": "تا {date} هر روز {amount} حجم اضافه بگیرید.",
+  "eventGiftButton": "هدیه‌تان را بگیرید",
+  "eventGiftAdded": "هدیه اضافه شد: هر روز {amount} حجم اضافه تا {date}.",
+  "eventGiftWaiting": "هدیهٔ شما منتظر است",
+  "eventGiftGetIt": "دریافت",
+  "eventGiftTryAgain": "هدیه اضافه نشد. دوباره تلاش کنید.",
+  "eventGiftClose": "بستن",
+  "eventGiftQuotaPart": "شامل {amount} هدیهٔ روزانه"
 }

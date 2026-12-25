@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "Thử lại",
   "trayOpen": "Mở Fortiva VPN",
   "trayQuit": "Thoát Fortiva VPN",
-  "trayStillRunning": "Fortiva VPN vẫn đang chạy. Dùng biểu tượng của ứng dụng để mở, ngắt kết nối hoặc thoát."
+  "trayStillRunning": "Fortiva VPN vẫn đang chạy. Dùng biểu tượng của ứng dụng để mở, ngắt kết nối hoặc thoát.",
+  "eventGiftTitle": "Một món quà dành cho bạn",
+  "eventGiftBody": "Nhận thêm {amount} dữ liệu mỗi ngày đến {date}.",
+  "eventGiftButton": "Nhận quà",
+  "eventGiftAdded": "Đã thêm quà: thêm {amount} dữ liệu mỗi ngày đến {date}.",
+  "eventGiftWaiting": "Quà của bạn đang chờ",
+  "eventGiftGetIt": "Nhận",
+  "eventGiftTryAgain": "Chưa thêm được quà. Hãy thử lại.",
+  "eventGiftClose": "Đóng",
+  "eventGiftQuotaPart": "Gồm quà {amount} mỗi ngày"
 }

@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { cityName, LANGUAGES, t } from '../src/i18n.js';
+import { cityName, LANGUAGES, formatDate, isRtl, t } from '../src/i18n.js';
 import {
-  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf, headlineKey,
-  isSnapshot, labelParts, leftShare, placeName, shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine,
+  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, countryName, faceOf, flagOf,
+  giftAmount, giftEnd, giftPart, giftView, giftWords, headlineKey, isSnapshot, labelParts, leftShare, placeName,
+  shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine,
 } from '../src/view.js';
+import { giftArt } from '../src/gift_art.js';
+import { GIFT_PICTURES, giftOf } from '../src/core.js';
 
 const snap = (o) => ({ status: 'off', wanted: false, error: '', ...o });
 
@@ -424,4 +427,122 @@ test('the Terms open in the popup\'s language, as the app opens them', () => {
   const html = readFileSync(new URL('../src/popup.html', import.meta.url), 'utf8');
   assert.match(html, /<p id="terms" class="terms" hidden>/);
   assert.match(html, /<a id="termsLink" href="https:\/\/fortivavpn\.com\/terms" target="_blank" rel="noopener">/);
+});
+
+// --- an event's gift ---------------------------------------------------------------
+
+// A gift as the snapshot has it (giftFor in core.js): 3 GB a day until the
+// evening of 20 January 2027.
+const GIFT = { ...giftOf({ id: 7, picture: 'tree', ends_at: '2027-01-20T20:30:00Z', bytes_per_day: 3 * 2 ** 30 }), closed: false };
+const LRI = '\u2068';
+const PDI = '\u2069';
+// The end as this computer's clock reads it, as giftEnd must write it.
+const localTime = (when) => {
+  const d = new Date(when);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+test('the gift takes one place: the card, the waiting line once closed, or the added line once taken', () => {
+  assert.equal(giftView(null), 'none');
+  assert.equal(giftView(GIFT), 'card');
+  assert.equal(giftView({ ...GIFT, closed: true }), 'waiting');
+  assert.equal(giftView({ ...GIFT, claimed: true }), 'added');
+  assert.equal(giftView({ ...GIFT, claimed: true, closed: true }), 'added');
+});
+
+test('the gift reads as an allowance is written, in the language\'s digits', () => {
+  assert.equal(giftAmount(3 * 2 ** 30, 'en'), '3 GB');
+  assert.equal(giftAmount(3 * 2 ** 30, 'fa'), '۳ GB');
+  assert.equal(giftAmount(1.5 * 2 ** 30, 'en'), '1.5 GB');
+  assert.equal(giftAmount(1.5 * 2 ** 30, 'fa'), '۱٫۵ GB');
+  assert.equal(giftAmount(500 * 2 ** 20, 'en'), '500 MB');
+  assert.equal(giftAmount(500 * 2 ** 20, 'bn'), '৫০০ MB');
+});
+
+test('the event\'s end reads as a date and a time on this computer\'s clock', () => {
+  const ends = '2027-01-20T20:30:00Z';
+  assert.equal(giftEnd(ends, 'en'), `${formatDate(ends, 'en')} ${localTime(ends)}`);
+  const fa = giftEnd(ends, 'fa');
+  assert.doesNotMatch(fa, /[0-9]/);
+  assert.ok(fa.startsWith(formatDate(ends, 'fa')));
+  assert.equal(giftEnd('soon', 'en'), '');
+});
+
+test('without the team\'s words, the card has the app\'s words in the popup\'s language and direction', () => {
+  const en = giftWords(GIFT, 'en');
+  const date = giftEnd(GIFT.endsAt, 'en');
+  assert.deepEqual(en.title, { text: 'A gift for you', dir: 'ltr' });
+  assert.deepEqual(en.body, { text: `Get 3 GB of extra data every day until ${date}.`, dir: 'ltr' });
+  assert.deepEqual(en.button, { text: 'Get your gift', dir: 'ltr' });
+  assert.deepEqual(en.added, { text: `Gift added: 3 GB of extra data a day until ${date}.`, dir: 'ltr' });
+  // Right to left, each value kept whole.
+  for (const lang of ['fa', 'ar', 'ur']) {
+    const words = giftWords(GIFT, lang);
+    for (const part of Object.values(words)) assert.equal(part.dir, 'rtl', lang);
+    assert.ok(words.body.text.includes(`${LRI}${giftAmount(GIFT.bytesPerDay, lang)}${PDI}`), lang);
+    assert.ok(words.body.text.includes(`${LRI}${giftEnd(GIFT.endsAt, lang)}${PDI}`), lang);
+    assert.equal(words.title.text, t(lang, 'eventGiftTitle'));
+  }
+});
+
+test('the team\'s words come first when they are in the popup\'s language, and an empty part is the app\'s', () => {
+  const text = { language: 'fa', title: 'هدیه یلدا', body: '{amount} هر روز تا {date}', button: '', added: '' };
+  const words = giftWords({ ...GIFT, text }, 'fa');
+  assert.deepEqual(words.title, { text: 'هدیه یلدا', dir: 'rtl' });
+  const amount = `${LRI}${giftAmount(GIFT.bytesPerDay, 'fa')}${PDI}`;
+  assert.deepEqual(words.body, { text: `${amount} هر روز تا ${LRI}${giftEnd(GIFT.endsAt, 'fa')}${PDI}`, dir: 'rtl' });
+  // The parts the team left empty are the popup's own.
+  assert.deepEqual(words.button, { text: t('fa', 'eventGiftButton'), dir: 'rtl' });
+  assert.equal(words.added.text, giftWords(GIFT, 'fa').added.text);
+  // English words, sent to a Firefox that named no language, are left out
+  // of a Persian popup, and the app's Persian words take their place.
+  const en = { language: 'en', title: 'Happy New Year', body: 'Take {amount}', button: 'Take it', added: 'Taken' };
+  assert.deepEqual(giftWords({ ...GIFT, text: en }, 'fa'), giftWords(GIFT, 'fa'));
+  assert.deepEqual(giftWords({ ...GIFT, text: en }, 'en').title, { text: 'Happy New Year', dir: 'ltr' });
+  assert.deepEqual(giftWords({ ...GIFT, text: en }, 'en').body, { text: 'Take 3 GB', dir: 'ltr' });
+});
+
+test('every language has the card\'s words, filled, with no word for "refill"', () => {
+  for (const lang of LANGUAGES) {
+    const words = giftWords(GIFT, lang);
+    for (const [part, { text, dir }] of Object.entries(words)) {
+      assert.ok(text.trim(), `${lang} ${part}`);
+      assert.doesNotMatch(text, /\{\w+\}/, `${lang} ${part}`);
+      assert.equal(dir, isRtl(lang) ? 'rtl' : 'ltr');
+    }
+    for (const key of ['eventGiftWaiting', 'eventGiftGetIt', 'eventGiftTryAgain', 'eventGiftClose']) assert.ok(t(lang, key).trim(), `${lang} ${key}`);
+    assert.ok(giftPart({ unlimited: false, event_gift_bytes: 2 ** 30 }, lang).trim(), lang);
+  }
+  for (const key of ['eventGiftBody', 'eventGiftAdded', 'eventGiftQuotaPart', 'eventGiftWaiting']) assert.doesNotMatch(t('en', key), /refill/i);
+});
+
+test('the allowance names the gift in it apart, only while it holds one', () => {
+  assert.equal(giftPart({ unlimited: false, limit_bytes: 4 * 2 ** 30, event_gift_bytes: 3 * 2 ** 30 }, 'en'), 'Includes a 3 GB daily gift');
+  assert.ok(giftPart({ unlimited: false, event_gift_bytes: 3 * 2 ** 30 }, 'fa').includes(`${LRI}۳ GB${PDI}`));
+  for (const quota of [null, { unlimited: false }, { unlimited: false, event_gift_bytes: 0 }, { unlimited: false, event_gift_bytes: '3' },
+    { unlimited: true, event_gift_bytes: 3 * 2 ** 30 }]) {
+    assert.equal(giftPart(quota, 'en'), '', JSON.stringify(quota));
+  }
+});
+
+test('each picture is drawn in the app\'s colours on its grid, and an unknown one as the gift', () => {
+  const palette = new Set(['#f0be67', '#f26b4a', '#ff9478', '#6cd5b3', '#9ae6cc', '#2e9c7c', '#95c4e7', '#edf0f3', '#cdd1d6', '#8a9197', '#232930', 'none']);
+  const drawn = new Set();
+  for (const name of GIFT_PICTURES) {
+    const shapes = giftArt(name);
+    // The disc behind it first, as in the app.
+    assert.deepEqual(shapes[0], ['circle', { cx: 50, cy: 50, r: 48, fill: '#232930' }]);
+    assert.ok(shapes.length > 3, name);
+    for (const [tag, attrs] of shapes) {
+      assert.ok(['circle', 'ellipse', 'rect', 'line', 'path'].includes(tag), `${name} ${tag}`);
+      for (const key of ['fill', 'stroke']) if (key in attrs) assert.ok(palette.has(attrs[key]), `${name} ${attrs[key]}`);
+      for (const key of ['cx', 'cy', 'x', 'y', 'x1', 'y1', 'x2', 'y2']) {
+        if (key in attrs) assert.ok(attrs[key] >= 0 && attrs[key] <= 100, `${name} ${key} ${attrs[key]}`);
+      }
+      if (tag === 'path') assert.match(attrs.d, /^M[\d. LQZ-]+$/);
+    }
+    drawn.add(JSON.stringify(shapes));
+  }
+  assert.equal(drawn.size, GIFT_PICTURES.length, 'six pictures, each its own');
+  for (const name of ['comet', '', undefined, 'constructor', '__proto__']) assert.deepEqual(giftArt(name), giftArt('gift'), String(name));
 });

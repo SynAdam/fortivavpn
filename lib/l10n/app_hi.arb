@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "फिर से कोशिश करें",
   "trayOpen": "Fortiva VPN खोलें",
   "trayQuit": "Fortiva VPN बंद करें",
-  "trayStillRunning": "Fortiva VPN अभी भी चल रहा है। इसे खोलने, डिस्कनेक्ट करने या बंद करने के लिए इसके आइकन का उपयोग करें।"
+  "trayStillRunning": "Fortiva VPN अभी भी चल रहा है। इसे खोलने, डिस्कनेक्ट करने या बंद करने के लिए इसके आइकन का उपयोग करें।",
+  "eventGiftTitle": "आपके लिए एक तोहफ़ा",
+  "eventGiftBody": "{date} तक हर दिन {amount} अतिरिक्त डेटा पाएँ।",
+  "eventGiftButton": "अपना तोहफ़ा लें",
+  "eventGiftAdded": "तोहफ़ा जोड़ दिया गया: {date} तक हर दिन {amount} अतिरिक्त डेटा।",
+  "eventGiftWaiting": "आपका तोहफ़ा इंतज़ार कर रहा है",
+  "eventGiftGetIt": "लें",
+  "eventGiftTryAgain": "तोहफ़ा नहीं जुड़ा। फिर से कोशिश करें।",
+  "eventGiftClose": "बंद करें",
+  "eventGiftQuotaPart": "{amount} का दैनिक तोहफ़ा शामिल है"
 }

@@ -71,6 +71,11 @@ class QuotaCard extends StatelessWidget {
   static String localizedBytes(int bytes, BuildContext context) =>
       NumberLocalizer.localizeAmount(formatBytes(bytes), context);
 
+  /// An event's gift for one day ([QuotaStatus.eventGiftBytes]) as
+  /// [formatAllowance] writes it, in the language's own digits.
+  static String giftAmountOf(int bytes, BuildContext context) =>
+      NumberLocalizer.localizeAmount(formatAllowance(bytes), context);
+
   /// An allowance as people say it: "20 GB", not "20.0 GB".
   static String formatAllowance(int bytes) {
     if (bytes >= 1 << 30 && bytes % (1 << 30) == 0) return '${bytes >> 30} GB';
@@ -221,6 +226,19 @@ class QuotaCard extends StatelessWidget {
             const SizedBox(height: AppDesign.space4),
             Text(
               l10n.quotaBonusIncluded(amount(quota.bonusBytes)),
+              style: text.bodySmall?.copyWith(color: AppDesign.protected),
+            ),
+          ],
+          // An event's gift, apart from the allowance it adds to, as people
+          // say an allowance ("3 GB").
+          if (quota.hasEventGift) ...[
+            const SizedBox(height: AppDesign.space4),
+            Text(
+              l10n.eventGiftQuotaPart(
+                rtl
+                    ? '\u2068${giftAmountOf(quota.eventGiftBytes, context)}\u2069'
+                    : giftAmountOf(quota.eventGiftBytes, context),
+              ),
               style: text.bodySmall?.copyWith(color: AppDesign.protected),
             ),
           ],

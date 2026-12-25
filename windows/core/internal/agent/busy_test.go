@@ -142,6 +142,7 @@ func TestTheSavedAnswerKeepsEveryFieldTheFileHolds(t *testing.T) {
 		Quota:     Quota{LimitBytes: 1 << 30, RemainingBytes: 1 << 20, ResetsAt: &at},
 		Locations: locations{{ServerID: 2, Label: "Fortiva Place 2"}},
 		Pick:      pickLater,
+		Gift:      &GiftEvent{ID: 1, Picture: "gift", EndsAt: at, BytesPerDay: 1 << 30},
 		held:      true,
 		FetchedAt: at,
 	}

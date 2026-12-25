@@ -90,6 +90,10 @@ type Options struct {
 	// RefusedWait is how long a program the backend refused (Refusal) waits
 	// before it asks again.
 	RefusedWait time.Duration
+	// GiftEndWait is how long the router waits, after the event of a gift
+	// it took ends, before it asks for the doors again (watchGiftEnd): a
+	// random part of GiftEndSpread unless a test sets it.
+	GiftEndWait func() time.Duration
 }
 
 func (o *Options) defaults() {
@@ -133,6 +137,9 @@ func (o *Options) defaults() {
 	set(&o.LivenessEvery, time.Minute)
 	if o.LivenessMisses <= 0 {
 		o.LivenessMisses = 3
+	}
+	if o.GiftEndWait == nil {
+		o.GiftEndWait = randomGiftEndWait
 	}
 }
 
@@ -187,6 +194,10 @@ type Status struct {
 	// an answer came, and after a call that failed.
 	BuyOnWebsite bool       `json:"buy_on_website,omitempty"`
 	PremiumUntil *time.Time `json:"premium_until,omitempty"`
+	// Gift is the event's gift of the last answer, with the backend's keys,
+	// while its event lasts. Claimed is true once the router took it
+	// ("fortiva gift").
+	Gift *GiftEvent `json:"gift_event,omitempty"`
 }
 
 // Agent keeps the router connected.
@@ -223,6 +234,18 @@ type Agent struct {
 	// refused is the backend's refusal of this program, until the wait
 	// after it ends (waitRefused), or nil.
 	refused *Refusal
+	// giftClaimed holds the events whose gift this run took, and
+	// giftRefused those the backend refused for a reason that can pass
+	// (gifts off, not for this router), each with the number of door calls
+	// sent by then (fetches). An answer to a later call has the backend's
+	// word (hearGift). giftGone holds the events that ended (ClaimGift).
+	giftClaimed, giftRefused map[int]int
+	giftGone                 map[int]bool
+	// giftEnd asks for the doors again after the event of a gift taken
+	// ended (watchGiftEnd), or is nil.
+	giftEnd *time.Timer
+	// fetches counts the calls for the doors this run sent.
+	fetches int
 
 	// fetching holds one token while the doors are asked for. The calls go
 	// one at a time, so an answer asked for before a choice never replaces
@@ -268,8 +291,15 @@ func (a *Agent) Status() Status {
 	st.Tunnel = a.o.Tunnel.Status()
 	st.Network = a.o.Network()
 	st.Route = a.o.API.Route()
+	now := time.Now()
 	if a.configs != nil {
 		q := a.configs.Quota
+		// Once the gift's event ended, the allowance no longer names it, as
+		// in the app (DedicatedState.quota): the backend stops adding it
+		// then, and its next answer says so.
+		if g := a.configs.Gift; g != nil && !g.EndsAt.After(now) {
+			q.EventGiftBytes = 0
+		}
 		st.Quota = &q
 		if at := a.configs.FetchedAt; !at.IsZero() {
 			st.ConfigsAt = &at
@@ -278,6 +308,7 @@ func (a *Agent) Status() Status {
 	}
 	st.BuyOnWebsite = a.billing.buyOnWebsite()
 	st.PremiumUntil = a.billing.until()
+	st.Gift = a.configs.giftAt(now, a.giftGone, a.giftRefused, a.giftClaimed)
 	var inUse Location
 	if st.Door = a.inUse(); st.Door != nil {
 		inUse = Location{ServerID: st.Door.ServerID, Label: st.Door.Place()}
@@ -560,8 +591,10 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.memory = a.o.Store.LoadMemory()
 	if c, err := a.o.Store.LoadConfigs(); err == nil {
 		a.configs, a.doors = c, c
+		a.watchGiftEnd()
 	}
 	a.mu.Unlock()
+	defer a.stopGiftEnd()
 	if len(a.memory.Relays) > 0 {
 		a.o.API.SetRelays(a.memory.Relays)
 	}
@@ -745,6 +778,10 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 	}
 	a.mu.Lock()
 	picked := a.memory.Picked
+	// Counted before the call leaves, so no call sent after a claim is
+	// ever taken for one sent before it (hearGift).
+	a.fetches++
+	sent := a.fetches
 	a.mu.Unlock()
 	var c Configs
 	body := map[string]any{
@@ -752,6 +789,10 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 		"via_tunnel": !aroundTunnel && a.o.Tunnel.Status().State == engine.Connected,
 		// This build reads spare, locations and pick.
 		"offers": true,
+		// It shows an event's gift card (gift_event), in English: the LuCI
+		// page is English only.
+		"event_gifts": true,
+		"lang":        "en",
 	}
 	if picked > 0 {
 		body["picked_server_id"] = picked
@@ -813,6 +854,8 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 	}
 	a.configs = &c
 	a.refused = nil
+	a.hearGift(c.Gift, sent)
+	a.watchGiftEnd()
 	a.mu.Unlock()
 	a.saveMemory()
 	if err := a.o.Store.SaveConfigs(&c); err != nil {

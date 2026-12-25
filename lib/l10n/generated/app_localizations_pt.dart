@@ -3135,4 +3135,38 @@ class SPt extends S {
   @override
   String get trayStillRunning =>
       'O Fortiva VPN continua em execução. Use o ícone dele para abri-lo, desconectar ou sair.';
+
+  @override
+  String get eventGiftTitle => 'Um presente para você';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Ganhe $amount de dados extras todos os dias até $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Receber seu presente';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Presente adicionado: $amount de dados extras por dia até $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Seu presente está esperando';
+
+  @override
+  String get eventGiftGetIt => 'Receber';
+
+  @override
+  String get eventGiftTryAgain =>
+      'O presente não foi adicionado. Tente de novo.';
+
+  @override
+  String get eventGiftClose => 'Fechar';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Inclui um presente diário de $amount';
+  }
 }

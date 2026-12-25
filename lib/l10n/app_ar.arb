@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "أعد المحاولة",
   "trayOpen": "فتح Fortiva VPN",
   "trayQuit": "إنهاء Fortiva VPN",
-  "trayStillRunning": "لا يزال Fortiva VPN يعمل. استخدم أيقونته لفتحه أو قطع الاتصال أو إنهائه."
+  "trayStillRunning": "لا يزال Fortiva VPN يعمل. استخدم أيقونته لفتحه أو قطع الاتصال أو إنهائه.",
+  "eventGiftTitle": "هدية لك",
+  "eventGiftBody": "احصل على {amount} من البيانات الإضافية كل يوم حتى {date}.",
+  "eventGiftButton": "احصل على هديتك",
+  "eventGiftAdded": "تمت إضافة الهدية: {amount} من البيانات الإضافية يوميًا حتى {date}.",
+  "eventGiftWaiting": "هديتك بانتظارك",
+  "eventGiftGetIt": "احصل عليها",
+  "eventGiftTryAgain": "لم تُضف الهدية. أعد المحاولة.",
+  "eventGiftClose": "إغلاق",
+  "eventGiftQuotaPart": "تشمل هدية يومية بقيمة {amount}"
 }

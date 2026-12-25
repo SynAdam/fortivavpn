@@ -18,6 +18,8 @@ const ext = globalThis.browser ?? globalThis.chrome;
 const firefox = typeof globalThis.browser !== 'undefined' && typeof browser.runtime.getBrowserInfo === 'function';
 const manifest = ext.runtime.getManifest();
 const TICK = 'fortiva-tick';
+// A tick at the time core.js asks for (wakeAt), after a gift's end.
+const GIFT_END = 'fortiva-gift-end';
 
 const store = {
   get: (keys) => ext.storage.local.get(keys),
@@ -311,6 +313,7 @@ const controller = new Controller({
     language: () => language,
     shareTechnical,
   },
+  wakeAt: (when) => ext.alarms.create(GIFT_END, { when }),
 });
 
 // --- the toolbar icon -----------------------------------------------------
@@ -340,7 +343,7 @@ function startChecks() {
 }
 
 ext.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === TICK) controller.tick();
+  if (alarm.name === TICK || alarm.name === GIFT_END) controller.tick();
 });
 
 ext.runtime.onInstalled.addListener((details) => {
@@ -370,6 +373,11 @@ ext.runtime.onMessage.addListener((msg, sender, respond) => {
     billing: () => controller.billing(),
     language: () => controller.setLanguage(msg.code || '').then(() => controller.snapshot()),
     location: () => controller.setLocation(typeof msg.label === 'string' ? msg.label : ''),
+    // An event's gift card: take the gift, close the card, and the card
+    // was on screen.
+    claimGift: () => controller.claimGift(msg.eventId),
+    closeGift: () => controller.closeGift(msg.eventId),
+    giftShown: () => controller.giftShown(msg.eventId).then(() => ({})),
   }[msg && msg.type];
   if (!work) return false;
   work().then(respond, (e) => respond({ error: String((e && e.message) || e) }));

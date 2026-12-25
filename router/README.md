@@ -58,6 +58,7 @@ fortiva location        # the locations, as JSON, and the one chosen
 fortiva location ID     # choose one by its number in that list
 fortiva location auto   # no choice: the first one that works
 fortiva redeem CODE     # a Premium key or a gift code
+fortiva gift            # take the gift of the event the backend offers
 fortiva uninstall       # take Fortiva off the router
 ```
 
@@ -80,6 +81,49 @@ allowance counts as used up when the backend blocked it or nothing of a
 limited allowance is left (`Quota.OutOfData`). When the backend sends no
 door while data is left, `fortiva status` says `no_doors`, not
 `out_of_data`, and the page says "Not connected. Trying again shortly."
+
+During an event, the backend's answer can carry the event's gift, and
+the page then shows the app's gift card above the status table: the
+event's picture, "A gift for you", what the gift adds each day and until
+when, "Get your gift", and a close button. The words are the app's English
+ones (`eventGift*` in `lib/l10n/app_en.arb`), or the team's for the event
+when they came in English, because the page is English only and the
+router asks for them in English (`"lang": "en"`, with `"event_gifts":
+true`, on every call for the doors). The amount is the backend's, written
+as the app writes an allowance ("3 GB"), and the end is the day and the
+time on the computer's clock. The six pictures (`gift`, `tree`, `snow`,
+`fireworks`, `flowers`, `lantern`) are drawn as SVG from shapes in
+`status.js`, the same as the browser extension's
+(`browser/src/gift_art.js`); a name the page does not know is drawn as
+the gift. The card has no link.
+
+The button runs `fortiva gift`, which takes the gift of the event in the
+router's last answer (`POST /devices/{id}/event-gift/claim`) and prints
+`{"ok": true, "until": "..."}`, also with `"already": true` when the
+router took it before, or `{"error": "<reason>"}`. Then the program
+fetches the doors again, so the allowance holds the gift. While the router
+is turned off, it asks the backend nothing, so the allowance shows the
+gift after the next `fortiva connect`. While the call
+runs, the button spins and does nothing more. Taken: the card turns into
+the line "Gift added: 3 GB of extra data a day until <date>", and the
+status table gets a Gift row, "Includes a 3 GB daily gift", from the
+backend's `event_gift_bytes`. Once the event ends, the Gift row goes,
+also before the next answer. Then the program asks for the doors again,
+once, after a random wait of 0 to 5 minutes, as the app does, so the
+limit and the data left drop the gift and the routers that took it do
+not all call at once (`watchGiftEnd`). For `ended` and `no_gift` the card goes,
+and the program leaves the gift out of `fortiva status` until it starts
+again. For `not_eligible` and `off` the card goes until an answer to a
+later call for the doors names the event again, for example once gifts
+are back on. An answer to a later call that names a gift taken as not
+taken has the backend's word, and the card comes back. Any other error,
+such as no answer, keeps the card and says "The gift was not added. Try
+again."
+Close hides the card for that event in this browser (`localStorage`, the
+newest 20 events), and leaves the line "Your gift is waiting" with "Get
+it", which takes the gift. `fortiva status` has the gift in `gift_event`,
+with the backend's keys, while its event lasts. The router sends no
+report that the card was seen (see "Not done yet").
 
 Its Premium part takes a key. While the backend sells Premium and takes
 keys, it also shows "Buy on the website", a link to
@@ -332,7 +376,10 @@ saved doors when the backend is out of reach, a used-up allowance, no
 doors while data is left, pausing, a Premium code, choosing a location,
 and the billing state: what the status says for each answer and for a
 call that fails, the ask after a Premium code, and a call that hangs while
-the router connects.
+the router connects. They also check an event's gift: the call for the
+doors asks for it in English, a gift that cannot be one costs no doors,
+`fortiva status` shows it while its event lasts, and `fortiva gift` takes
+it, fetches the doors again, and says why when it was not added.
 
 `node --test router/test/status_page.test.mjs` runs the LuCI page's script
 with a stand-in for LuCI, and checks the list of locations: what it shows,
@@ -343,7 +390,12 @@ none once the saved reset time has passed, none for `no_doors`, and that
 it offers no Premium. It also checks that "Buy on the website" shows only
 with `buy_on_website`, the line with the day Premium ends, the Terms line
 under the status rows, and the Terms, support and privacy links, against
-the app's English words.
+the app's English words. For an event's gift it checks the card above the
+status with the app's English words and the browser extension's
+pictures, the team's words only in English, one claim per press, the
+added line, try again after a failure, the card gone after a refusal,
+close with the waiting line kept in the browser, the Gift row, and the
+ACL entry for `fortiva gift`.
 It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend
@@ -436,6 +488,10 @@ them.
   send one after a restart in the middle of a connect. Before its first
   config, the app holds the trace of a connect and sends it only if that
   config turns the trace on.
+- Reporting that an event's gift card was seen (`event-gift/seen`), for
+  the team's count of who saw it, as the apps and the browser extension
+  do. They send it only while the person allows their reports, and the
+  LuCI page has no such setting.
 - Updating itself. A router keeps its version until `install.sh` runs again.
 - The program is about 30 MB, because the core's configuration loader
   links in every protocol. Building the configuration without it would

@@ -3117,4 +3117,37 @@ class SHi extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN अभी भी चल रहा है। इसे खोलने, डिस्कनेक्ट करने या बंद करने के लिए इसके आइकन का उपयोग करें।';
+
+  @override
+  String get eventGiftTitle => 'आपके लिए एक तोहफ़ा';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$date तक हर दिन $amount अतिरिक्त डेटा पाएँ।';
+  }
+
+  @override
+  String get eventGiftButton => 'अपना तोहफ़ा लें';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'तोहफ़ा जोड़ दिया गया: $date तक हर दिन $amount अतिरिक्त डेटा।';
+  }
+
+  @override
+  String get eventGiftWaiting => 'आपका तोहफ़ा इंतज़ार कर रहा है';
+
+  @override
+  String get eventGiftGetIt => 'लें';
+
+  @override
+  String get eventGiftTryAgain => 'तोहफ़ा नहीं जुड़ा। फिर से कोशिश करें।';
+
+  @override
+  String get eventGiftClose => 'बंद करें';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '$amount का दैनिक तोहफ़ा शामिल है';
+  }
 }

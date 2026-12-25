@@ -243,6 +243,62 @@ func TestTheLocationCall(t *testing.T) {
 	}
 }
 
+// The control call "gift" ("fortiva gift") takes the gift of the event in
+// the last answer and says so in JSON, or says why not.
+func TestTheGiftCall(t *testing.T) {
+	const door = `{"server_id":1,"inbound_id":1,"door":"tcp-reality","uri":"vless://made-up-id@192.0.2.1:443?type=tcp#Fortiva%20DE%20Nuremberg"}`
+	var claims []string
+	refuse := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if strings.HasSuffix(r.URL.Path, "/event-gift/claim") {
+			claims = append(claims, string(body))
+			if refuse != "" {
+				http.Error(w, `{"detail":{"reason":"`+refuse+`"}}`, http.StatusUnprocessableEntity)
+				return
+			}
+			_, _ = io.WriteString(w, `{"claimed":true,"event_id":7,"until":"2027-01-20T20:30:00Z","quota":{"unlimited":false}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"paths":[`+door+`],"quota":{"unlimited":false,"limit_bytes":4,"remaining_bytes":4},"gift_event":{"id":7,"picture":"tree","ends_at":"2099-01-20T20:30:00Z","bytes_per_day":5,"claimed":false}}`)
+	}))
+	defer srv.Close()
+	store, err := agent.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(agent.Options{Store: store, API: &agent.API{Base: srv.URL, Platform: "router"}, Tunnel: engine.New(engine.Options{})})
+	gift := func() string {
+		t.Helper()
+		out, err := handler(nil, ag, nil)(context.Background(), "gift", nil)
+		if err != nil {
+			t.Fatalf("gift: %v", err)
+		}
+		data, _ := json.Marshal(out)
+		return string(data)
+	}
+	if got := gift(); got != `{"error":"no_gift"}` {
+		t.Fatalf("before the first answer: %s", got)
+	}
+	// Choosing a location fetches the doors, and the answer has the gift.
+	if _, err := handler(nil, ag, nil)(context.Background(), "location", json.RawMessage(`{"server_id":9}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := gift(); got != `{"ok":true,"until":"2027-01-20T20:30:00Z"}` {
+		t.Fatalf("the gift taken: %s", got)
+	}
+	if len(claims) != 1 || claims[0] != `{"event_id":7}` {
+		t.Fatalf("the backend got the claims %q", claims)
+	}
+	refuse = "not_eligible"
+	if got := gift(); got != `{"error":"not_eligible"}` {
+		t.Fatalf("refused: %s", got)
+	}
+	if got := gift(); got != `{"error":"no_gift"}` {
+		t.Fatalf("after a refusal: %s", got)
+	}
+}
+
 // The program keeps the trace a crash left in its folder in memory as the
 // last crash and says so; a start after a clean run says nothing.
 func TestTheRouterKeepsALastCrash(t *testing.T) {

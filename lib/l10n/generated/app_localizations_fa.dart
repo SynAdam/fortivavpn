@@ -3038,4 +3038,37 @@ class SFa extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN هنوز در حال اجراست. با آیکون آن می‌توانید برنامه را باز کنید، اتصال را قطع کنید یا از آن خارج شوید.';
+
+  @override
+  String get eventGiftTitle => 'یک هدیه برای شما';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'تا $date هر روز $amount حجم اضافه بگیرید.';
+  }
+
+  @override
+  String get eventGiftButton => 'هدیه‌تان را بگیرید';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'هدیه اضافه شد: هر روز $amount حجم اضافه تا $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'هدیهٔ شما منتظر است';
+
+  @override
+  String get eventGiftGetIt => 'دریافت';
+
+  @override
+  String get eventGiftTryAgain => 'هدیه اضافه نشد. دوباره تلاش کنید.';
+
+  @override
+  String get eventGiftClose => 'بستن';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'شامل $amount هدیهٔ روزانه';
+  }
 }

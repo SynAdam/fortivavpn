@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,7 @@ import '../../api/config_service.dart';
 import '../../api/device_service.dart';
 import '../../api/server_clock.dart';
 import '../../data/models/door_outbound.dart';
+import '../../data/models/gift_event.dart';
 import '../../data/models/psiphon_settings.dart';
 import '../../data/models/server.dart';
 import '../../data/models/server_location.dart';
@@ -48,12 +50,14 @@ class DedicatedState extends ChangeNotifier {
     provision,
     @visibleForTesting DeviceService? deviceService,
     @visibleForTesting Duration registerWait = DedicatedState.registerWait,
+    @visibleForTesting Duration Function()? giftEndWait,
   }) : _prefs = prefs ?? SharedPreferences.getInstance,
        _now = now ?? DateTime.now,
        _fetch = fetch,
        _provision = provision,
        _deviceService = deviceService ?? DeviceService(),
-       _registerWait = registerWait;
+       _registerWait = registerWait,
+       _giftEndWait = giftEndWait ?? _randomGiftEndWait;
 
   /// How long a new install's first server list call waits for its
   /// register (DeviceService.registerFirst). After that the call goes out
@@ -63,6 +67,15 @@ class DedicatedState extends ChangeNotifier {
   /// their list later than when the two calls went out together.
   static const registerWait = Duration(seconds: 2);
   final Duration _registerWait;
+
+  /// The longest wait, after a taken gift's event ends, before the servers
+  /// are asked for again (_watchGiftEnd). Each phone waits a random part
+  /// of it, so the phones that took the gift do not all call at once.
+  static const giftEndSpread = Duration(minutes: 5);
+  final Duration Function() _giftEndWait;
+
+  static Duration _randomGiftEndWait() =>
+      Duration(seconds: Random().nextInt(giftEndSpread.inSeconds + 1));
 
   final DeviceService _deviceService;
   final PingService _pingService = PingService();
@@ -132,6 +145,7 @@ class DedicatedState extends ChangeNotifier {
   List<VariantTest> _variantTests = const [];
   VariantTestParams? _variantTestParams;
   bool? _psiphon;
+  GiftEvent? _giftEvent;
 
   final Map<String, int> _pingResults = {};
   final Set<String> _pinging = {};
@@ -226,8 +240,15 @@ class DedicatedState extends ChangeNotifier {
   /// A spent allowance that has refilled by its reset time while the
   /// backend could not be asked reads as refilled: nothing used, nothing
   /// blocked (see [_refilled]).
+  ///
+  /// Once the taken gift's event has ended, the allowance no longer names
+  /// the gift: the backend stops adding it then, and the next answer says
+  /// so (see [_watchGiftEnd]).
   QuotaStatus? get quota {
-    final quota = _quota;
+    var quota = _quota;
+    if (quota != null && quota.eventGiftBytes > 0 && _giftEnded) {
+      quota = quota.withoutEventGiftPart;
+    }
     if (quota == null || !_refilled) return quota;
     return QuotaStatus(
       unlimited: quota.unlimited,
@@ -236,8 +257,44 @@ class DedicatedState extends ChangeNotifier {
       remainingBytes: quota.limitBytes,
       blocked: false,
       bonusBytes: quota.bonusBytes,
+      eventGiftBytes: quota.eventGiftBytes,
     );
   }
+
+  /// An event's gift for this device (Home's gift card), from the last
+  /// answer that came, fresh or kept from an earlier run. Null once its
+  /// end has passed on the backend's clock (ServerClock), so a kept answer
+  /// never shows a gift that has ended, and null while there is none.
+  GiftEvent? get giftEvent => _giftEnded ? null : _giftEvent;
+
+  /// Whether the gift of the last answer has ended on the backend's clock.
+  bool get _giftEnded {
+    final gift = _giftEvent;
+    return gift != null && !gift.endsAt.isAfter(ServerClock.notBefore(_now()));
+  }
+
+  /// How many calls for this device's servers this run has sent. With
+  /// [giftFrom] it tells an answer to a call sent after a change on the
+  /// backend, such as a gift taken (EventGiftState), from an answer made
+  /// before it.
+  int get fetchesSent => _fetchesSent;
+  int _fetchesSent = 0;
+
+  /// Which call brought [giftEvent]: its number in [fetchesSent], or 0 for
+  /// an answer kept from an earlier run.
+  int get giftFrom => _giftFrom;
+  int _giftFrom = 0;
+
+  /// [fetchesSent] when [adoptQuota] last took an allowance. The answer to
+  /// a call sent before then may have been made before that allowance, so
+  /// it does not replace it.
+  int _quotaAdoptedAt = 0;
+
+  /// How many times this run has started a new account ([reset]). Unlike
+  /// [generation], a deletion that failed ([keepAccount]) leaves it as it
+  /// was.
+  int get accounts => _accounts;
+  int _accounts = 0;
 
   /// Set when the backend says this phone is a test point.
   TestPointConfig? get testPoint => _testPoint;
@@ -397,6 +454,25 @@ class DedicatedState extends ChangeNotifier {
 
   Future<void>? _refreshing;
 
+  /// [refresh] once any call on its way has ended, for a change the
+  /// backend has just made, such as a gift taken: a call on its way may
+  /// bring an answer made before the change. Never throws.
+  Future<void> refreshAfter() async {
+    final running = _refreshing;
+    if (running != null) {
+      try {
+        await running;
+      } catch (_) {
+        // That call's failure is not this one's.
+      }
+    }
+    try {
+      await refresh();
+    } catch (e) {
+      debugPrint('DedicatedState: refresh after a change failed ($e)');
+    }
+  }
+
   Future<void> _refresh(bool? viaTunnel) async {
     _named = null;
     // While an account deletion runs, no request goes out: one for the old
@@ -428,6 +504,9 @@ class DedicatedState extends ChangeNotifier {
       final asked = _named = _pickedId;
       // The tile of a place that did not load says it is being asked for.
       if (asked != null && _byId(asked) == null) notifyListeners();
+      // Counted before the call leaves, so no call sent after a change on
+      // the backend is ever taken for one sent before it.
+      final sent = ++_fetchesSent;
       final answer = fetch != null
           ? await fetch(viaTunnel: viaTunnel)
           : await _fetchProvisioning(
@@ -442,7 +521,15 @@ class DedicatedState extends ChangeNotifier {
       final wanted = _asking == null ? null : _pickedId;
       _hearPick(answer, asked);
       final result = _keepingPicked(answer, asked, wanted);
-      _quota = result.quota;
+      // An allowance taken from a newer answer meanwhile (adoptQuota)
+      // stays: this one may have been made before it. It is kept on the
+      // phone with this answer (_save), so a launch before the next answer
+      // does not show the allowance from before a claim or a purchase.
+      final adopted = sent > _quotaAdoptedAt ? null : _quota;
+      if (adopted == null) _quota = result.quota;
+      _giftEvent = result.giftEvent;
+      _giftFrom = sent;
+      _watchGiftEnd();
       _testPoint = result.testPoint;
       _variantTests = result.variantTests;
       _variantTestParams = result.variantTestParams;
@@ -472,7 +559,7 @@ class DedicatedState extends ChangeNotifier {
       _lastRefreshErred = false;
       _quotaFresh = true;
       _watchRefill();
-      unawaited(_save(result, generation, psiphon: _psiphon));
+      unawaited(_save(result, generation, psiphon: _psiphon, quota: adopted));
     } on ApiException catch (e) {
       _quotaFresh = false;
       _errorMessage = e.message;
@@ -543,6 +630,9 @@ class DedicatedState extends ChangeNotifier {
       if (_servers.isNotEmpty || _quota != null) return;
       if (generation != _generation) return;
       _quota = saved.quota;
+      _giftEvent = saved.giftEvent;
+      _giftFrom = 0;
+      _watchGiftEnd();
       await _adoptConfigs(saved.configs, saved.paths);
       if (generation != _generation) return;
       _adoptPaths(saved.paths, kept: true);
@@ -557,11 +647,14 @@ class DedicatedState extends ChangeNotifier {
 
   /// Keep [result] for a launch that cannot reach the backend, with
   /// [psiphon], the backup network's answer as this phone holds it, in
-  /// place of the one the answer carried ([_refresh]).
+  /// place of the one the answer carried ([_refresh]), and with [quota],
+  /// when given, in place of the answer's allowance: one taken from a
+  /// newer answer ([adoptQuota]).
   Future<void> _save(
     DedicatedConfigs result,
     int generation, {
     bool? psiphon,
+    QuotaStatus? quota,
   }) async {
     final raw = result.raw;
     if (raw == null) return;
@@ -577,6 +670,7 @@ class DedicatedState extends ChangeNotifier {
       ..remove('variant_test_params')
       ..remove('google');
     if (psiphon != null) body['psiphon'] = psiphon;
+    if (quota != null) body['quota'] = quota.toJson();
     try {
       final prefs = await _prefs();
       // The account was deleted while this was on its way.
@@ -1103,10 +1197,40 @@ class DedicatedState extends ChangeNotifier {
   /// a confirmed purchase, so the quota card shows it at once instead of
   /// after the next refresh. Callers refresh as well, because a device
   /// whose allowance was spent has no servers until the next fetch.
+  ///
+  /// An answer to a call sent before this one leaves it in place. Callers
+  /// that need the servers use [refreshAfter], so a call goes out after it.
+  ///
+  /// The answer kept on the phone gets it at once ([_keepQuota]), so a
+  /// launch before the next answer does not show the allowance from before.
   void adoptQuota(QuotaStatus quota) {
     _quota = quota;
+    _quotaAdoptedAt = _fetchesSent;
     _watchRefill();
     notifyListeners();
+    unawaited(_keepQuota(quota, _generation));
+  }
+
+  /// Put [quota] in the answer kept on the phone ([_save]) in place of its
+  /// own allowance. The rest of that answer stays as it was, its time
+  /// included, because its servers are no newer. Nothing is written when
+  /// no answer is kept, or when the account was deleted meanwhile.
+  Future<void> _keepQuota(QuotaStatus quota, int generation) async {
+    try {
+      final prefs = await _prefs();
+      // The account was deleted while this was on its way.
+      if (generation != _generation || _forgetting) return;
+      final raw = prefs.getString(prefSaved);
+      if (raw == null) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final body = decoded['body'];
+      if (body is! Map) return;
+      body['quota'] = quota.toJson();
+      await prefs.setString(prefSaved, jsonEncode(decoded));
+    } catch (e) {
+      debugPrint('DedicatedState: could not keep the allowance ($e)');
+    }
   }
 
   /// Wake the screens at the reset time of a spent allowance, so the button
@@ -1126,6 +1250,30 @@ class DedicatedState extends ChangeNotifier {
       _refillTimer = null;
       notifyListeners();
       unawaited(refresh());
+    });
+  }
+
+  /// Wakes the screens when the gift's event ends, so its card and its
+  /// line go away then without waiting for something else to change. When
+  /// the allowance holds the gift, the servers are asked for again a random
+  /// part of [giftEndSpread] later, for the allowance without it.
+  Timer? _giftEndTimer;
+
+  void _watchGiftEnd() {
+    _giftEndTimer?.cancel();
+    _giftEndTimer = null;
+    final gift = _giftEvent;
+    if (gift == null) return;
+    final wait = gift.endsAt.difference(ServerClock.notBefore(_now()));
+    if (wait.isNegative) return;
+    _giftEndTimer = Timer(wait + const Duration(seconds: 1), () {
+      _giftEndTimer = null;
+      notifyListeners();
+      if (!(_quota?.hasEventGift ?? false)) return;
+      _giftEndTimer = Timer(_giftEndWait(), () {
+        _giftEndTimer = null;
+        unawaited(refresh());
+      });
     });
   }
 
@@ -1153,6 +1301,7 @@ class DedicatedState extends ChangeNotifier {
   @override
   void dispose() {
     _refillTimer?.cancel();
+    _giftEndTimer?.cancel();
     super.dispose();
   }
 
@@ -1167,6 +1316,7 @@ class DedicatedState extends ChangeNotifier {
   /// that a single test can assert none was forgotten.
   void reset() {
     _generation++;
+    _accounts++;
     _forgetting = false;
     _quotaFresh = false;
     // The next id is new to the backend.
@@ -1199,6 +1349,10 @@ class DedicatedState extends ChangeNotifier {
     _locations = const [];
     _offered = false;
     _quota = null;
+    _giftEvent = null;
+    _giftFrom = 0;
+    _giftEndTimer?.cancel();
+    _giftEndTimer = null;
     _doorPair = null;
     _variantTests = const [];
     _variantTestParams = null;

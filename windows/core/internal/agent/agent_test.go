@@ -492,6 +492,12 @@ type backend struct {
 	forbid  atomic.Pointer[string]
 	codes   []string
 	refused int
+	// claims is the body of each event gift claim, and claimStatus and
+	// claimBody the answer they get: a 200 with the quota when claimStatus
+	// is 0.
+	claims      []map[string]any
+	claimStatus int
+	claimBody   string
 }
 
 // redeemedUntil is the day the fake backend's Premium ends after a code.
@@ -580,6 +586,13 @@ func (b *backend) handler(t *testing.T) http.Handler {
 				b.events = append(b.events, e.(map[string]any))
 			}
 			_, _ = io.WriteString(w, `{"accepted":1}`)
+		case strings.HasSuffix(r.URL.Path, "/event-gift/claim"):
+			b.claims = append(b.claims, body)
+			if b.claimStatus != 0 {
+				http.Error(w, b.claimBody, b.claimStatus)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"claimed": true, "event_id": body["event_id"], "until": "2027-01-20T20:30:00Z", "quota": b.quota})
 		case strings.HasSuffix(r.URL.Path, "/billing/redeem"):
 			b.redeemed = append(b.redeemed, body["code"].(string))
 			b.quota = Quota{Unlimited: true}

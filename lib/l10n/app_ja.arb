@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "再試行",
   "trayOpen": "Fortiva VPN を開く",
   "trayQuit": "Fortiva VPN を終了",
-  "trayStillRunning": "Fortiva VPN は動作中です。アイコンから開く、切断する、終了することができます。"
+  "trayStillRunning": "Fortiva VPN は動作中です。アイコンから開く、切断する、終了することができます。",
+  "eventGiftTitle": "あなたへのギフト",
+  "eventGiftBody": "{date}まで、毎日{amount}の追加データを受け取れます。",
+  "eventGiftButton": "ギフトを受け取る",
+  "eventGiftAdded": "ギフトを追加しました。{date}まで毎日{amount}の追加データです。",
+  "eventGiftWaiting": "ギフトが届いています",
+  "eventGiftGetIt": "受け取る",
+  "eventGiftTryAgain": "ギフトを追加できませんでした。もう一度お試しください。",
+  "eventGiftClose": "閉じる",
+  "eventGiftQuotaPart": "1日{amount}のギフトを含む"
 }

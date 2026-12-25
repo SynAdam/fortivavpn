@@ -141,7 +141,13 @@ const backend = {
   billing: { enabled: true, premium: { active: false, until: null }, rails: { google_play: true, codes: false } },
   // Whether the browser has Premium: no limit on its allowance.
   premium: false,
+  // An event's gift it offers (gift_event), or null, and the part of the
+  // allowance the gift adds once taken (event_gift_bytes).
+  gift: null,
+  giftBytes: 0,
 };
+// The bodies of the gift claims and seen reports it took, with their route.
+const giftCalls = [];
 // The session events it took.
 const events = [];
 const api = http.createServer((req, res) => {
@@ -162,6 +168,14 @@ const api = http.createServer((req, res) => {
     if (req.method === 'GET' && /^\/api\/v1\/devices\/[0-9a-f-]{36}\/billing$/.test(req.url)) {
       return send(backend.billing);
     }
+    const giftRoute = /^\/api\/v1\/devices\/[0-9a-f-]{36}\/event-gift\/(claim|seen)$/.exec(req.url);
+    if (giftRoute) {
+      giftCalls.push({ route: giftRoute[1], ...data });
+      if (giftRoute[1] === 'seen') return send({ accepted: true });
+      backend.gift = { ...backend.gift, claimed: true };
+      backend.giftBytes = backend.gift.bytes_per_day;
+      return send({ claimed: true, event_id: data.event_id, until: backend.gift.ends_at, quota: { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false, event_gift_bytes: backend.giftBytes } });
+    }
     if (req.url === `/api/v1/devices/${DEVICE}/events`) {
       events.push(...data.events);
       return send({ accepted: data.events.length });
@@ -170,19 +184,23 @@ const api = http.createServer((req, res) => {
       const wait = backend.delay;
       backend.delay = 0;
       if (wait) await new Promise((r) => setTimeout(r, wait));
+      const gift = backend.gift ? { gift_event: backend.gift } : {};
+      const giftBytes = backend.giftBytes ? { event_gift_bytes: backend.giftBytes } : {};
       if (backend.outOfData) {
         return send({
           proxies: [],
-          quota: { unlimited: false, limit_bytes: GB20, used_bytes: GB20, remaining_bytes: 0, blocked: true, resets_at: new Date(Date.now() + 5 * 3600e3).toISOString() },
+          quota: { unlimited: false, limit_bytes: GB20, used_bytes: GB20, remaining_bytes: 0, blocked: true, resets_at: new Date(Date.now() + 5 * 3600e3).toISOString(), ...giftBytes },
           refresh_after_s: 3600,
+          ...gift,
         });
       }
       return send({
         proxies: backend.proxies(),
         quota: backend.premium
           ? { unlimited: true, limit_bytes: 0, used_bytes: 0, remaining_bytes: 0, blocked: false }
-          : { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false },
+          : { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false, ...giftBytes },
         refresh_after_s: 3600,
+        ...gift,
         ...(backend.sessionEvents && { session_events: true }),
         ...backend.more(data),
       });
@@ -540,6 +558,118 @@ await worker.evaluate(() => chrome.storage.local.remove('billingAt'));
 }
 backend.outOfData = false;
 delete backend.billing.upsell;
+
+// An event's gift: the card above the allowance, with the app's words, its
+// picture, and a button the keyboard reaches from the shield. The card
+// shown is reported once, because Chrome asks no leave. One key press takes
+// the gift: the card turns into the added line, the allowance names the
+// gift in it, and the focus goes back to the shield.
+const GB3 = 3 * 2 ** 30;
+const giftEnds = new Date(Date.now() + 2 * 86400e3).toISOString();
+backend.gift = { id: 7, picture: 'tree', ends_at: giftEnds, bytes_per_day: GB3, claimed: false };
+async function giftPopup(when) {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto(`chrome-extension://${id}/popup.html`);
+  try {
+    await page.waitForSelector('#gift:not([hidden])', { timeout: 15000 });
+  } catch {
+    fail(`${when}: the popup never showed the gift card: ${JSON.stringify((await stored()).giftEvent)}`);
+  }
+  return page;
+}
+const giftText = (page, sel) => page.evaluate((s) => document.querySelector(s).textContent.trim(), sel);
+const popupHeights = {};
+{
+  const gp = await giftPopup('a new event');
+  const words = [await giftText(gp, '#giftTitle'), await giftText(gp, '#giftBody'), await giftText(gp, '#giftButtonText')];
+  if (words[0] !== 'A gift for you') fail(`the card's title is ${words[0]}`);
+  if (!/^Get 3 GB of extra data every day until [A-Z][a-z]{2} \d{1,2}, \d{4} \d\d:\d\d\.$/.test(words[1])) fail(`the card's body is ${words[1]}`);
+  if (words[2] !== 'Get your gift') fail(`the card's button is ${words[2]}`);
+  if ((await gp.evaluate(() => document.querySelector('#giftPicture').children.length)) < 4) fail('the card has no picture');
+  if ((await gp.getAttribute('#giftClose', 'aria-label')) !== 'Close') fail('the close button has no name for screen readers');
+  if (!(await gp.evaluate(() => document.querySelector('#gift').compareDocumentPosition(document.querySelector('#quota')) & Node.DOCUMENT_POSITION_FOLLOWING))) fail('the card is not above the allowance');
+  popupHeights.offEn = await gp.evaluate(() => document.documentElement.scrollHeight);
+  await gp.focus('#power');
+  let reached = false;
+  for (let i = 0; i < 10 && !reached; i++) {
+    await gp.keyboard.press('Tab');
+    reached = await gp.evaluate(() => document.activeElement && document.activeElement.id === 'giftButton');
+  }
+  if (!reached) fail('the keyboard never reached the gift button from the shield');
+  if (shots) await gp.screenshot({ path: join(shots, 'popup-gift-en.png'), fullPage: true });
+  await gp.keyboard.press('Enter');
+  try {
+    await gp.waitForSelector('#giftLine:not([hidden])', { timeout: 15000 });
+  } catch {
+    fail(`the gift was taken, and the popup did not say so: claims ${JSON.stringify(giftCalls)}`);
+  }
+  if (!(await gp.isHidden('#gift'))) fail('the card stayed after the gift was taken');
+  const added = await giftText(gp, '#giftLineText');
+  if (!/^Gift added: 3 GB of extra data a day until .+\.$/.test(added)) fail(`the added line says ${added}`);
+  try {
+    await gp.waitForFunction(() => document.querySelector('#quotaGift').textContent === 'Includes a 3 GB daily gift', null, { timeout: 10000 });
+  } catch {
+    fail(`the allowance does not name the gift in it: ${await giftText(gp, '#quotaGift')}`);
+  }
+  if (!(await gp.evaluate(() => document.activeElement && document.activeElement.id === 'power'))) fail('after the card went, the focus did not go back to the shield');
+  const claims = giftCalls.filter((c) => c.route === 'claim');
+  if (claims.length !== 1 || claims[0].event_id !== 7) fail(`the claims were ${JSON.stringify(claims)}`);
+  const seen = giftCalls.filter((c) => c.route === 'seen');
+  if (seen.length !== 1 || seen[0].event_id !== 7) fail(`the card was reported seen ${JSON.stringify(seen)}`);
+  if (shots) await gp.screenshot({ path: join(shots, 'popup-gift-added-en.png'), fullPage: true });
+  await gp.close();
+}
+// Closed, the card leaves a line that says the gift waits, with a button
+// that takes it, and it stays closed when the popup opens again.
+backend.gift = { id: 8, picture: 'lantern', ends_at: giftEnds, bytes_per_day: GB3, claimed: false };
+backend.giftBytes = 0;
+{
+  const gp = await giftPopup('a second event');
+  await gp.click('#giftClose');
+  await gp.waitForSelector('#giftLine:not([hidden])', { timeout: 5000 });
+  if (!(await gp.isHidden('#gift'))) fail('the card stayed after it was closed');
+  if ((await giftText(gp, '#giftLineText')) !== 'Your gift is waiting') fail(`closed, the line says ${await giftText(gp, '#giftLineText')}`);
+  if ((await giftText(gp, '#giftGetIt')) !== 'Get it') fail(`closed, the line's button says ${await giftText(gp, '#giftGetIt')}`);
+  await gp.reload();
+  await gp.waitForFunction(() => !document.querySelector('#giftLine').hidden, null, { timeout: 10000 });
+  await new Promise((r) => setTimeout(r, 1000));
+  if (!(await gp.isHidden('#gift'))) fail('a closed card came back when the popup opened again');
+  await gp.click('#giftGetIt');
+  try {
+    await gp.waitForFunction(() => /^Gift added/.test(document.querySelector('#giftLineText').textContent), null, { timeout: 15000 });
+  } catch {
+    fail(`Get it did not take the gift: ${await giftText(gp, '#giftLineText')}`);
+  }
+  const claims = giftCalls.filter((c) => c.route === 'claim');
+  if (claims.length !== 2 || claims[1].event_id !== 8) fail(`the claims were ${JSON.stringify(claims)}`);
+  await gp.close();
+}
+// The card on a used-up day, when it helps most, in English, in Russian,
+// the tallest language, and in Persian, right to left. The popup may then
+// scroll, but the card and the allowance are within its first 600 pixels.
+backend.outOfData = true;
+backend.giftBytes = 0;
+for (const [n, lang] of ['en', 'ru', 'fa'].entries()) {
+  backend.gift = { id: 9 + n, picture: 'gift', ends_at: giftEnds, bytes_per_day: GB3, claimed: false };
+  await worker.evaluate((l) => chrome.storage.local.set({ language: l }), lang);
+  const gp = await giftPopup(`a used-up day in ${lang}`);
+  await new Promise((r) => setTimeout(r, 500));
+  popupHeights[`usedUp-${lang}`] = await gp.evaluate(() => document.documentElement.scrollHeight);
+  const bottom = await gp.evaluate(() => document.querySelector('#quota').getBoundingClientRect().bottom);
+  if (bottom > 600) fail(`${lang}: on a used-up day with the gift card, the allowance ends ${bottom} pixels down`);
+  if (lang === 'fa') {
+    const dirs = await gp.evaluate(() => ['#giftTitle', '#giftBody', '#giftButtonText'].map((s) => document.querySelector(s).dir));
+    if (dirs.join() !== 'rtl,rtl,rtl') fail(`the Persian card's words run ${dirs}`);
+  }
+  if (shots) await gp.screenshot({ path: join(shots, `popup-gift-used-up-${lang}.png`), fullPage: true });
+  await gp.close();
+}
+console.log(`popup heights with the gift card: ${JSON.stringify(popupHeights)}`);
+await worker.evaluate(() => chrome.storage.local.remove('language'));
+backend.outOfData = false;
+backend.gift = null;
+backend.giftBytes = 0;
 
 // A browser with Premium: the allowance names the day it ends, as the app's
 // Premium card does.

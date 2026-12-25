@@ -2926,4 +2926,37 @@ class SJa extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN は動作中です。アイコンから開く、切断する、終了することができます。';
+
+  @override
+  String get eventGiftTitle => 'あなたへのギフト';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$dateまで、毎日$amountの追加データを受け取れます。';
+  }
+
+  @override
+  String get eventGiftButton => 'ギフトを受け取る';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'ギフトを追加しました。$dateまで毎日$amountの追加データです。';
+  }
+
+  @override
+  String get eventGiftWaiting => 'ギフトが届いています';
+
+  @override
+  String get eventGiftGetIt => '受け取る';
+
+  @override
+  String get eventGiftTryAgain => 'ギフトを追加できませんでした。もう一度お試しください。';
+
+  @override
+  String get eventGiftClose => '閉じる';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '1日$amountのギフトを含む';
+  }
 }

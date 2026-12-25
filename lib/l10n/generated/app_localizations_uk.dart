@@ -3238,4 +3238,37 @@ class SUk extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN і далі працює. Через його значок можна відкрити застосунок, відключитися або вийти.';
+
+  @override
+  String get eventGiftTitle => 'Подарунок для вас';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Отримуйте додатково $amount щодня до $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Отримати подарунок';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Подарунок додано: додатково $amount на день до $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Ваш подарунок чекає на вас';
+
+  @override
+  String get eventGiftGetIt => 'Отримати';
+
+  @override
+  String get eventGiftTryAgain => 'Подарунок не додано. Спробуйте ще раз.';
+
+  @override
+  String get eventGiftClose => 'Закрити';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Включно зі щоденним подарунком $amount';
+  }
 }

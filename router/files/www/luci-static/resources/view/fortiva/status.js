@@ -7,8 +7,8 @@
 'require poll';
 
 // The Fortiva VPN page under Services: what the router's tunnel is doing,
-// turning it on and off, a Premium code, links to the website, and the
-// settings in /etc/config/fortiva. Everything it shows comes from "fortiva
+// turning it on and off, an event's gift, a Premium code, links to the
+// website, and the settings in /etc/config/fortiva. Everything it shows comes from "fortiva
 // status", the service's own answer, so the page and the command line always
 // agree.
 
@@ -440,6 +440,188 @@ function limitNotice(box, st) {
 	box.style.display = '';
 }
 
+// --- an event's gift --------------------------------------------------------
+
+// The app's English words for an event's gift card (eventGift* in
+// lib/l10n/app_en.arb). The page is in English only, so the team's words
+// are used only when they are in English.
+var GIFT_TITLE = _('A gift for you');
+var GIFT_BODY = _('Get %s of extra data every day until %s.');
+var GIFT_BUTTON = _('Get your gift');
+var GIFT_ADDED = _('Gift added: %s of extra data a day until %s.');
+var GIFT_WAITING = _('Your gift is waiting');
+var GIFT_GET_IT = _('Get it');
+var GIFT_TRY_AGAIN = _('The gift was not added. Try again.');
+var GIFT_CLOSE = _('Close');
+var GIFT_PART = _('Includes a %s daily gift');
+
+// What "fortiva gift" says when the gift cannot be had: the card goes
+// (ClaimGift in windows/core/internal/agent/gift.go). For the first two it
+// stays gone while the page is open. For the last two the page follows the
+// status: the agent leaves the gift out of it until a later answer offers
+// it again. Any other error leaves the card for another try.
+var GIFT_GONE = [ 'no_gift', 'ended' ];
+var GIFT_REFUSED = [ 'not_eligible', 'off' ];
+
+// Where the browser keeps the events whose card was closed, the newest 20.
+var GIFT_CLOSED_KEY = 'fortiva-gift-closed';
+
+function closedGifts() {
+	try {
+		var ids = JSON.parse(localStorage.getItem(GIFT_CLOSED_KEY) || '[]');
+		return Array.isArray(ids) ? ids.filter(function(id) { return typeof id === 'number'; }) : [];
+	} catch (e) {
+		return [];
+	}
+}
+
+function closeGiftFor(id) {
+	var ids = closedGifts().filter(function(x) { return x !== id; });
+	ids.push(id);
+	try {
+		localStorage.setItem(GIFT_CLOSED_KEY, JSON.stringify(ids.slice(-20)));
+	} catch (e) {
+		// Without storage the card stays closed until the page opens again.
+	}
+}
+
+// The gift for one day as an allowance is written ("3 GB", not "3.0 GB"),
+// as the app writes it (QuotaCard.giftAmountOf).
+function giftAmount(n) {
+	if (n >= 1073741824 && n % 1073741824 === 0)
+		return (n / 1073741824) + ' GB';
+	return bytes(n);
+}
+
+// When the event ends, on this computer's clock: the day as the page
+// writes days, then the time on the 24 hour clock.
+function giftEnd(iso) {
+	var d = new Date(iso || '');
+	if (isNaN(d))
+		return '';
+	var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+	return day(iso) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+// The card's words: the team's when they came in English, part by part,
+// and otherwise the app's. {amount} and {date} are filled from the
+// backend's numbers.
+function giftWords(g) {
+	var text = g.text && g.text.language === 'en' ? g.text : {};
+	var amount = giftAmount(g.bytes_per_day), end = giftEnd(g.ends_at);
+	var fill = function(s) { return s.replace(/\{amount\}/g, amount).replace(/\{date\}/g, end); };
+	return {
+		title: text.title ? fill(text.title) : GIFT_TITLE,
+		body: text.body ? fill(text.body) : GIFT_BODY.format(amount, end),
+		button: text.button ? fill(text.button) : GIFT_BUTTON,
+		added: text.added ? fill(text.added) : GIFT_ADDED.format(amount, end)
+	};
+}
+
+// The pictures of the gift card, as the app draws them (EventPicturePainter
+// in lib/widgets/event_picture.dart) and the browser extension does
+// (browser/src/gift_art.js): flat shapes in the app's colours on a 100 by
+// 100 grid, with a soft disc behind each. A name the page does not know is
+// drawn as the gift.
+var GOLD = '#f0be67', EMBER = '#f26b4a', AMBER_LIGHT = '#ff9478', GREEN = '#6cd5b3', GREEN_BRIGHT = '#9ae6cc',
+	GREEN_DEEP = '#2e9c7c', SKY = '#95c4e7', SNOW = '#edf0f3', STEEL_LIGHT = '#cdd1d6', STEEL_MID = '#8a9197', DISC = '#232930';
+
+function giftShapes(name) {
+	var PI = Math.PI, cos = Math.cos, sin = Math.sin, out = [];
+	var round = function(n) { return Math.round(n * 100) / 100; };
+	var fill = function(color) { return { fill: color }; };
+	var line = function(color, width) { return { fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round' }; };
+	var add = function(tag, attrs, paint) {
+		for (var k in paint)
+			attrs[k] = paint[k];
+		out.push([ tag, attrs ]);
+	};
+	var circle = function(cx, cy, r, paint) { add('circle', { cx: round(cx), cy: round(cy), r: r }, paint); };
+	var ellipse = function(l, t, r, b, paint) { add('ellipse', { cx: (l + r) / 2, cy: (t + b) / 2, rx: (r - l) / 2, ry: (b - t) / 2 }, paint); };
+	var rect = function(l, t, r, b, radius, paint) {
+		var attrs = { x: l, y: t, width: r - l, height: b - t };
+		if (radius)
+			attrs.rx = radius;
+		add('rect', attrs, paint);
+	};
+	var segment = function(x1, y1, x2, y2, paint) { add('line', { x1: round(x1), y1: round(y1), x2: round(x2), y2: round(y2) }, paint); };
+	var path = function(d, paint) { add('path', { d: d }, paint); };
+	var i, a;
+
+	circle(50, 50, 48, fill(DISC));
+	switch (name) {
+	case 'tree':
+		rect(45, 72, 55, 84, 0, fill(STEEL_MID));
+		[ [ 44, 74, 28, GREEN_DEEP ], [ 30, 58, 22, GREEN ], [ 18, 42, 15, GREEN_BRIGHT ] ].forEach(function(t) {
+			path('M50 ' + t[0] + ' L' + (50 + t[2]) + ' ' + t[1] + ' L' + (50 - t[2]) + ' ' + t[1] + ' Z', fill(t[3]));
+		});
+		[ [ 40, 64 ], [ 60, 52 ], [ 46, 40 ] ].forEach(function(p) { circle(p[0], p[1], 3.2, fill(EMBER)); });
+		var points = [];
+		for (i = 0; i < 10; i++) {
+			a = i * PI / 5 - PI / 2;
+			var reach = i % 2 === 0 ? 8 : 8 * 0.45;
+			points.push(round(50 + reach * cos(a)) + ' ' + round(16 + reach * sin(a)));
+		}
+		path('M' + points.join(' L') + ' Z', fill(GOLD));
+		break;
+	case 'snow':
+		for (i = 0; i < 6; i++) {
+			a = i * PI / 3 - PI / 2;
+			segment(50, 50, 50 + 32 * cos(a), 50 + 32 * sin(a), line(SNOW, 4));
+			var mx = 50 + 20 * cos(a), my = 50 + 20 * sin(a);
+			[ -0.7, 0.7 ].forEach(function(turn) {
+				segment(mx, my, mx + 10 * cos(a + turn), my + 10 * sin(a + turn), line(SKY, 3.5));
+			});
+		}
+		circle(50, 50, 5, fill(SKY));
+		break;
+	case 'fireworks':
+		[ [ 42, 42, 20, GOLD, 10 ], [ 68, 60, 13, EMBER, 8 ], [ 30, 70, 9, SKY, 7 ] ].forEach(function(b) {
+			for (var j = 0; j < b[4]; j++) {
+				var at = j * 2 * PI / b[4];
+				segment(b[0] + b[2] * 0.35 * cos(at), b[1] + b[2] * 0.35 * sin(at), b[0] + b[2] * cos(at), b[1] + b[2] * sin(at), line(b[3], 3.5));
+				circle(b[0] + (b[2] + 4) * cos(at), b[1] + (b[2] + 4) * sin(at), 2, fill(b[3]));
+			}
+		});
+		break;
+	case 'flowers':
+		segment(50, 56, 50, 86, line(GREEN, 4));
+		path('M50 76 Q64 64 70 72 Q62 82 50 76 Z', fill(GREEN_DEEP));
+		for (i = 0; i < 5; i++) {
+			a = i * 2 * PI / 5 - PI / 2;
+			circle(50 + 14 * cos(a), 40 + 14 * sin(a), 10, fill(EMBER));
+		}
+		circle(50, 40, 8, fill(GOLD));
+		break;
+	case 'lantern':
+		segment(50, 6, 50, 22, line(STEEL_LIGHT, 2.5));
+		circle(50, 52, 30, { fill: GOLD, 'fill-opacity': 0.18 });
+		ellipse(28, 26, 72, 78, fill(EMBER));
+		ellipse(40, 26, 60, 78, line(AMBER_LIGHT, 2.5));
+		segment(50, 26, 50, 78, line(AMBER_LIGHT, 2.5));
+		rect(38, 20, 62, 28, 3, fill(GOLD));
+		rect(38, 76, 62, 84, 3, fill(GOLD));
+		segment(50, 84, 50, 94, line(GOLD, 3));
+		break;
+	default:
+		rect(24, 46, 76, 80, 4, fill(EMBER));
+		rect(20, 36, 80, 48, 4, fill(AMBER_LIGHT));
+		rect(46, 36, 54, 80, 0, fill(GOLD));
+		ellipse(31, 22, 50, 37, line(GOLD, 5));
+		ellipse(50, 22, 69, 37, line(GOLD, 5));
+		circle(50, 35, 5, fill(GOLD));
+	}
+	return out;
+}
+
+// The picture as SVG markup, for E(), which reads markup into nodes.
+function giftSvg(name) {
+	return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="48" height="48" aria-hidden="true" style="flex:none">' +
+		giftShapes(name).map(function(shape) {
+			return '<' + shape[0] + Object.keys(shape[1]).map(function(k) { return ' ' + k + '="' + shape[1][k] + '"'; }).join('') + '/>';
+		}).join('') + '</svg>';
+}
+
 function statusRows(st) {
 	if (!st)
 		return [ row(_('Status'), _('The Fortiva service is not running.')) ];
@@ -455,6 +637,9 @@ function statusRows(st) {
 			rows.push(row(_('Data'), until ? _('Unlimited data until %s').format(until) : _('Unlimited (Premium)')));
 		} else {
 			rows.push(row(_('Data left today'), bytes(q.remaining_bytes) + ' / ' + bytes(q.limit_bytes)));
+			// The event's gift in the allowance, apart from the daily one.
+			if (q.event_gift_bytes > 0)
+				rows.push(row(_('Gift'), GIFT_PART.format(giftAmount(q.event_gift_bytes))));
 			if (q.resets_at)
 				rows.push(row(_('Data resets'), when(q.resets_at)));
 		}
@@ -508,12 +693,101 @@ return view.extend({
 		}).then(L.bind(this.refresh, this));
 	},
 
+	// "fortiva gift" takes the gift of the event in the last answer. While
+	// it runs, the button shows that and does nothing more.
+	takeGift: function(id) {
+		var self = this;
+		if (this.giftClaiming)
+			return Promise.resolve();
+		this.giftClaiming = id;
+		this.giftFailed = 0;
+		this.paintGift(this.shown);
+		return fs.exec_direct('/usr/bin/fortiva', [ 'gift' ], 'json').then(function(res) {
+			if (res && res.ok)
+				self.giftTaken[id] = true;
+			else if (res && GIFT_GONE.indexOf(res.error) >= 0)
+				self.giftGone[id] = true;
+			else if (!res || GIFT_REFUSED.indexOf(res.error) < 0)
+				self.giftFailed = id;
+		}).catch(function() {
+			self.giftFailed = id;
+		}).then(function() {
+			self.giftClaiming = 0;
+			return self.refresh();
+		});
+	},
+
+	closeGift: function(id) {
+		closeGiftFor(id);
+		this.paintGift(this.shown);
+		return Promise.resolve();
+	},
+
+	// The gift of the status, in the place the app gives it: the card until
+	// it is taken or closed, then a line that says it waits, with "Get it",
+	// or that it was added, until the event ends. Drawn again only when that
+	// changed, so a button in use stays as it is.
+	paintGift: function(st) {
+		var self = this, box = document.getElementById('fortiva-gift');
+		if (!box)
+			return;
+		var g = st && st.gift_event;
+		if (!g || !(g.id > 0) || this.giftGone[g.id]) {
+			box.dataset.drawn = '';
+			box.style.display = 'none';
+			return;
+		}
+		var claimed = g.claimed === true || !!this.giftTaken[g.id];
+		var view = claimed ? 'added' : closedGifts().indexOf(g.id) >= 0 ? 'waiting' : 'card';
+		var claiming = this.giftClaiming === g.id, failed = !claiming && this.giftFailed === g.id;
+		var drawn = JSON.stringify([ g, view, claiming, failed ]);
+		box.style.display = '';
+		if (box.dataset.drawn === drawn)
+			return;
+		box.dataset.drawn = drawn;
+		while (box.firstChild)
+			box.removeChild(box.firstChild);
+		var words = giftWords(g);
+		var take = function(id, label) {
+			return E('button', {
+				'id': id,
+				'class': 'btn cbi-button cbi-button-positive' + (claiming ? ' spinning' : ''),
+				'disabled': claiming ? 'disabled' : null,
+				'click': ui.createHandlerFn(self, function() { return self.takeGift(g.id); })
+			}, [ label ]);
+		};
+		if (view === 'card') {
+			box.appendChild(E('div', { 'class': 'alert-message success', 'style': 'display:flex;gap:12px;align-items:flex-start' }, [
+				E(giftSvg(g.picture)),
+				E('div', { 'style': 'flex:1' }, [
+					E('p', {}, [ E('strong', {}, [ words.title ]) ]),
+					E('p', {}, [ words.body ]),
+					failed ? E('p', { 'role': 'status' }, [ GIFT_TRY_AGAIN ]) : '',
+					E('p', {}, [ take('fortiva-gift-take', words.button) ])
+				]),
+				E('button', {
+					'id': 'fortiva-gift-close',
+					'class': 'btn cbi-button',
+					'title': GIFT_CLOSE,
+					'aria-label': GIFT_CLOSE,
+					'click': ui.createHandlerFn(self, function() { return self.closeGift(g.id); })
+				}, [ '\u00d7' ])
+			]));
+		} else if (view === 'waiting') {
+			box.appendChild(E('p', { 'role': failed ? 'status' : null }, [ failed ? GIFT_TRY_AGAIN : GIFT_WAITING, ' ', take('fortiva-gift-get-it', GIFT_GET_IT) ]));
+		} else {
+			box.appendChild(E('p', {}, [ E('strong', {}, [ words.added ]) ]));
+		}
+	},
+
 	refresh: function() {
 		var self = this;
 		return readStatus().then(function(st) { self.paint(st); });
 	},
 
 	paint: function(st) {
+		this.shown = st;
+		this.paintGift(st);
 		var limit = document.getElementById('fortiva-limit');
 		if (limit)
 			limitNotice(limit, st);
@@ -576,6 +850,12 @@ return view.extend({
 
 	render: function(data) {
 		var self = this, st = data[0];
+		// The gifts this page took, the ones refused to it, and the one being
+		// taken or whose last try failed.
+		this.giftTaken = {};
+		this.giftGone = {};
+		this.giftClaiming = 0;
+		this.giftFailed = 0;
 
 		var toggle = E('button', {
 			'id': 'fortiva-toggle',
@@ -611,6 +891,8 @@ return view.extend({
 
 		var status = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, [ _('Status') ]),
+			// An event's gift, above the status (paintGift).
+			E('div', { 'id': 'fortiva-gift', 'style': 'display:none' }),
 			// LuCI's red notice, the one its own errors use.
 			E('div', { 'id': 'fortiva-limit', 'class': 'alert-message error', 'role': 'status', 'style': 'display:none' }),
 			E('table', { 'class': 'table', 'id': 'fortiva-status' }),

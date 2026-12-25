@@ -4702,6 +4702,60 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Fortiva VPN is still running. Use its icon to open it, disconnect or quit.'**
   String get trayStillRunning;
+
+  /// Title of Home's gift card, shown during an event the team runs. The gift is extra data for each day of the event, added only when the user taps the card's button (eventGiftButton). Used when the backend sent no title in this language. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'A gift for you'**
+  String get eventGiftTitle;
+
+  /// Body of Home's gift card, under eventGiftTitle. Nothing is added before the tap. Used when the backend sent no body in this language. Never say the data refills; daily data resets.
+  ///
+  /// In en, this message translates to:
+  /// **'Get {amount} of extra data every day until {date}.'**
+  String eventGiftBody(String amount, String date);
+
+  /// The gift card's one button. A tap adds the gift for every day left in the event. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Get your gift'**
+  String get eventGiftButton;
+
+  /// Line on Home after the gift was added, until the event ends. Used when the backend sent no such line in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift added: {amount} of extra data a day until {date}.'**
+  String eventGiftAdded(String amount, String date);
+
+  /// One-line row on Home after the user closed the gift card without taking the gift. Its action (eventGiftGetIt) adds the gift. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Your gift is waiting'**
+  String get eventGiftWaiting;
+
+  /// Action at the end of the eventGiftWaiting row. Adds the gift. One or two words.
+  ///
+  /// In en, this message translates to:
+  /// **'Get it'**
+  String get eventGiftGetIt;
+
+  /// Shown on the gift card when the tap could not reach us or failed. The button stays, and another tap tries again.
+  ///
+  /// In en, this message translates to:
+  /// **'The gift was not added. Try again.'**
+  String get eventGiftTryAgain;
+
+  /// Label of the gift card's close button, read by screen readers. Closing keeps a row on Home to take the gift later.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get eventGiftClose;
+
+  /// Line under the daily data on Home and on the data card, while an event's gift adds to each day's data. Says how much of the day's data is the gift.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes a {amount} daily gift'**
+  String eventGiftQuotaPart(String amount);
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

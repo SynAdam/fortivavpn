@@ -290,6 +290,7 @@ void main() {
           'device_id': 'DEV-1',
           'door_pairs': true,
           'offers': true,
+          'event_gifts': true,
         });
       },
     );
@@ -306,6 +307,7 @@ void main() {
         'door_pairs': true,
         'offers': true,
         'picked_server_id': _helsinki,
+        'event_gifts': true,
       });
     });
 

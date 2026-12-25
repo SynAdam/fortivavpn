@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "Спробувати ще раз",
   "trayOpen": "Відкрити Fortiva VPN",
   "trayQuit": "Вийти з Fortiva VPN",
-  "trayStillRunning": "Fortiva VPN і далі працює. Через його значок можна відкрити застосунок, відключитися або вийти."
+  "trayStillRunning": "Fortiva VPN і далі працює. Через його значок можна відкрити застосунок, відключитися або вийти.",
+  "eventGiftTitle": "Подарунок для вас",
+  "eventGiftBody": "Отримуйте додатково {amount} щодня до {date}.",
+  "eventGiftButton": "Отримати подарунок",
+  "eventGiftAdded": "Подарунок додано: додатково {amount} на день до {date}.",
+  "eventGiftWaiting": "Ваш подарунок чекає на вас",
+  "eventGiftGetIt": "Отримати",
+  "eventGiftTryAgain": "Подарунок не додано. Спробуйте ще раз.",
+  "eventGiftClose": "Закрити",
+  "eventGiftQuotaPart": "Включно зі щоденним подарунком {amount}"
 }

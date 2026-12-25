@@ -13,6 +13,7 @@
 //	fortiva-router disconnect      turn the tunnel off (it stays off across restarts)
 //	fortiva-router location [ID]   list the locations, or go through one ("auto" for automatic)
 //	fortiva-router redeem CODE     apply a Premium code to this router
+//	fortiva-router gift            take the gift of the event in the last answer
 //	fortiva-router version         what it was built from
 //	fortiva-router call M [JSON]   send any control call and print the answer
 package main
@@ -78,13 +79,15 @@ func main() {
 		if params, err = locationParams(os.Args[2:]); err == nil {
 			err = call([]string{"location", params})
 		}
+	case "gift":
+		err = call([]string{"gift"})
 	case "version":
 		out, _ := json.MarshalIndent(hello(), "", "  ")
 		fmt.Println(string(out))
 	case "call":
 		err = call(os.Args[2:])
 	default:
-		fmt.Fprintln(os.Stderr, "usage: fortiva-router run [flags] | status | connect | disconnect | location [ID|auto] | redeem CODE | version | call METHOD [JSON]")
+		fmt.Fprintln(os.Stderr, "usage: fortiva-router run [flags] | status | connect | disconnect | location [ID|auto] | redeem CODE | gift | version | call METHOD [JSON]")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -274,6 +277,12 @@ func handler(eng *engine.Engine, ag *agent.Agent, logs *engine.LogSink) control.
 				return nil, control.Errorf(control.CodeTimeout, "%v", err)
 			}
 			return map[string]any{"ok": true, "result": out}, nil
+		case "gift":
+			// {"ok": true, "until": ...} or {"error": reason}, and the doors
+			// are fetched again (agent.ClaimGift).
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return ag.ClaimGift(ctx), nil
 		case "tunnelStats":
 			return eng.TunnelStats(), nil
 		case "logs":

@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "Coba lagi",
   "trayOpen": "Buka Fortiva VPN",
   "trayQuit": "Keluar dari Fortiva VPN",
-  "trayStillRunning": "Fortiva VPN masih berjalan. Gunakan ikonnya untuk membukanya, memutuskan koneksi, atau keluar."
+  "trayStillRunning": "Fortiva VPN masih berjalan. Gunakan ikonnya untuk membukanya, memutuskan koneksi, atau keluar.",
+  "eventGiftTitle": "Hadiah untuk Anda",
+  "eventGiftBody": "Dapatkan data tambahan {amount} setiap hari sampai {date}.",
+  "eventGiftButton": "Ambil hadiah Anda",
+  "eventGiftAdded": "Hadiah ditambahkan: data tambahan {amount} per hari sampai {date}.",
+  "eventGiftWaiting": "Hadiah Anda menunggu",
+  "eventGiftGetIt": "Ambil",
+  "eventGiftTryAgain": "Hadiah tidak ditambahkan. Coba lagi.",
+  "eventGiftClose": "Tutup",
+  "eventGiftQuotaPart": "Termasuk hadiah harian {amount}"
 }

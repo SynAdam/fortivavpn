@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "Tentar de novo",
   "trayOpen": "Abrir o Fortiva VPN",
   "trayQuit": "Sair do Fortiva VPN",
-  "trayStillRunning": "O Fortiva VPN continua em execução. Use o ícone dele para abri-lo, desconectar ou sair."
+  "trayStillRunning": "O Fortiva VPN continua em execução. Use o ícone dele para abri-lo, desconectar ou sair.",
+  "eventGiftTitle": "Um presente para você",
+  "eventGiftBody": "Ganhe {amount} de dados extras todos os dias até {date}.",
+  "eventGiftButton": "Receber seu presente",
+  "eventGiftAdded": "Presente adicionado: {amount} de dados extras por dia até {date}.",
+  "eventGiftWaiting": "Seu presente está esperando",
+  "eventGiftGetIt": "Receber",
+  "eventGiftTryAgain": "O presente não foi adicionado. Tente de novo.",
+  "eventGiftClose": "Fechar",
+  "eventGiftQuotaPart": "Inclui um presente diário de {amount}"
 }

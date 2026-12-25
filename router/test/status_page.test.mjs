@@ -1,14 +1,17 @@
 // Runs the LuCI page (status.js) with a small stand-in for LuCI and the
 // document, and checks the list of locations: what it offers, how it names
 // them, and what it does when someone chooses one. Then the notice of a
-// used-up allowance, the Premium part, the links to the website, and the
-// line under the status that going on agrees to the Terms.
+// used-up allowance, the Premium part, the links to the website, the line
+// under the status that going on agrees to the Terms, and an event's gift
+// card.
 //
 //   node --test router/test/status_page.test.mjs
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+
+import { giftArt } from '../../browser/src/gift_art.js';
 
 const source = readFileSync(new URL('../files/www/luci-static/resources/view/fortiva/status.js', import.meta.url), 'utf8');
 // The app's English words, which the page uses too.
@@ -76,10 +79,17 @@ class Node {
   set value(v) { this.own = v; }
 }
 
+// The browser's localStorage, kept for as long as the test wants.
+class Storage {
+  constructor() { this.items = new Map(); }
+  getItem(k) { return this.items.has(k) ? this.items.get(k) : null; }
+  setItem(k, v) { this.items.set(k, String(v)); }
+}
+
 // The page showing status, and what it asked the program to do.
-async function page(status, answer = { ok: true }) {
+async function page(status, answer = { ok: true }, storage = new Storage()) {
   const root = new Node('body');
-  const p = { status, answer, asked: [], said: [] };
+  const p = { status, answer, asked: [], said: [], storage };
   const option = { value() {} };
   const section = { option: () => option };
   class FormMap {
@@ -107,6 +117,7 @@ async function page(status, answer = { ok: true }) {
     _: (s) => s,
     document: { getElementById: (id) => root.find(id) },
     Date: BrowserDate,
+    localStorage: storage,
   };
   const view = new Function(...Object.keys(globals), source)(...Object.values(globals));
   root.appendChild(await view.render(await view.load()));
@@ -125,6 +136,7 @@ async function page(status, answer = { ok: true }) {
   p.data = () => p.table.children.map((r) => r.textContent).find((t) => t.startsWith('Data'));
   p.options = () => p.select.children.map((o) => `${o.value} ${o.textContent}`);
   p.terms = root.find('fortiva-terms');
+  p.gift = root.find('fortiva-gift');
   // The nodes next to each other under the page's status part.
   p.statusPart = root.all('div').find((d) => d.children.includes(p.table));
   p.choose = (value) => {
@@ -387,4 +399,154 @@ test('under the status, the page says that going on agrees to the Terms, in the 
     assert.ok(p.statusPart.children[at + 2].find('fortiva-toggle'));
     assert.equal(p.terms.style.display, '');
   }
+});
+
+// --- an event's gift ------------------------------------------------------------
+
+const GB3 = 3 * 2 ** 30;
+const ENDS = '2027-01-20T20:30:00Z';
+const giftEvent = (o = {}) => ({ id: 7, picture: 'tree', ends_at: ENDS, bytes_per_day: GB3, claimed: false, ...o });
+// The event's end as the page writes it: the day in English, then the
+// time on this computer's 24 hour clock.
+const END = (() => {
+  const d = new Date(ENDS);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' })} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+})();
+const fill = (key) => APP[key].replace('{amount}', '3 GB').replace('{date}', END);
+// The shapes of an SVG picture's markup, each [tag, attributes], with the
+// attributes as strings.
+const shapesOf = (markup) => [...markup.matchAll(/<(\w+)((?: [\w-]+="[^"]*")*)\/>/g)].map(([, tag, attrs]) => [tag, Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]))]);
+const asStrings = (shapes) => shapes.map(([tag, attrs]) => [tag, Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, String(v)]))]);
+
+test('without a gift the page shows no card', async () => {
+  for (const status of [null, CONNECTED, { ...CONNECTED, gift_event: { picture: 'tree' } }, { ...CONNECTED, gift_event: giftEvent({ id: 0 }) }]) {
+    const p = await page(status);
+    assert.equal(p.gift.style.display, 'none', JSON.stringify(status));
+  }
+});
+
+test('the card is above the status, with the picture and the app\'s English words', async () => {
+  const p = await page({ ...NO_DATA, gift_event: giftEvent() });
+  assert.equal(p.gift.style.display, '');
+  // Above the notice of a used-up allowance, which stays right above the table.
+  const at = p.statusPart.children.indexOf(p.gift);
+  assert.equal(p.statusPart.children[at + 1], p.limit);
+  assert.equal(p.statusPart.children[at + 2], p.table);
+  const card = p.gift.children[0];
+  const [picture, words, close] = card.children;
+  assert.match(picture.tag, /^<svg /);
+  assert.deepEqual(shapesOf(picture.tag), asStrings(giftArt('tree')));
+  assert.deepEqual(words.children.map((c) => (c instanceof Node ? c.textContent : c)), [APP.eventGiftTitle, fill('eventGiftBody'), '', APP.eventGiftButton]);
+  assert.equal(close['aria-label'], APP.eventGiftClose);
+  // The card never links anywhere.
+  assert.deepEqual(p.gift.all('a'), []);
+  // Every picture is the browser extension's, and an unknown name the gift.
+  for (const name of ['gift', 'tree', 'snow', 'fireworks', 'flowers', 'lantern', 'comet', undefined]) {
+    const q = await page({ ...CONNECTED, gift_event: giftEvent({ picture: name }) });
+    assert.deepEqual(shapesOf(q.gift.children[0].children[0].tag), asStrings(giftArt(name)), String(name));
+  }
+});
+
+test('the team\'s words show when they are in English, and the app\'s fill what they leave empty', async () => {
+  const text = { language: 'en', title: 'A New Year gift', body: '{amount} a day until {date}', button: '', added: '' };
+  let p = await page({ ...CONNECTED, gift_event: giftEvent({ text }) });
+  assert.deepEqual(p.gift.children[0].children[1].children.map((c) => (c instanceof Node ? c.textContent : c)), ['A New Year gift', `3 GB a day until ${END}`, '', APP.eventGiftButton]);
+  // The page is English only: words in another language are left out.
+  p = await page({ ...CONNECTED, gift_event: giftEvent({ text: { ...text, language: 'fa', title: 'هدیه' } }) });
+  assert.equal(p.gift.children[0].children[1].children[0].textContent, APP.eventGiftTitle);
+});
+
+test('the button takes the gift once, and the card turns into the added line', async () => {
+  const p = await page({ ...CONNECTED, gift_event: giftEvent() }, { ok: true, until: ENDS });
+  const button = p.gift.find('fortiva-gift-take');
+  let checked = false;
+  p.during = async () => {
+    // While the call runs, the button shows that and a press does nothing.
+    const busy = p.gift.find('fortiva-gift-take');
+    assert.equal(busy.disabled, 'disabled');
+    assert.match(busy.class, / spinning$/);
+    await busy.on.click();
+    checked = true;
+  };
+  await button.on.click();
+  assert.ok(checked, 'the button was not checked while the call ran');
+  assert.deepEqual(p.asked, ['gift']);
+  assert.equal(p.gift.find('fortiva-gift-take'), null);
+  assert.equal(p.gift.textContent, fill('eventGiftAdded'));
+  // The status says so next, and the line stays.
+  p.status = { ...CONNECTED, gift_event: giftEvent({ claimed: true }) };
+  await p.poll();
+  assert.equal(p.gift.textContent, fill('eventGiftAdded'));
+});
+
+test('a gift that failed keeps the button and says to try again, one that ended goes, and one refused for a reason that can pass follows the status', async () => {
+  for (const answer of [{ error: 'failed' }, new Error('no answer'), {}]) {
+    const p = await page({ ...CONNECTED, gift_event: giftEvent() }, answer);
+    await p.gift.find('fortiva-gift-take').on.click();
+    assert.ok(p.gift.find('fortiva-gift-take'), JSON.stringify(answer));
+    assert.ok(p.gift.textContent.includes(APP.eventGiftTryAgain));
+    // The next try takes it.
+    p.answer = { ok: true };
+    await p.gift.find('fortiva-gift-take').on.click();
+    assert.equal(p.gift.textContent, fill('eventGiftAdded'));
+  }
+  // Ended, or no gift: gone while the page is open, also when a status
+  // still names it.
+  for (const error of ['ended', 'no_gift']) {
+    const p = await page({ ...CONNECTED, gift_event: giftEvent() }, { error });
+    await p.gift.find('fortiva-gift-take').on.click();
+    assert.equal(p.gift.style.display, 'none', error);
+    await p.poll();
+    assert.equal(p.gift.style.display, 'none', error);
+  }
+  // Refused for a reason that can pass: the agent leaves the gift out of
+  // its status until a later answer offers it again, and the page follows.
+  for (const error of ['not_eligible', 'off']) {
+    const p = await page({ ...CONNECTED, gift_event: giftEvent() }, { error });
+    p.during = async () => {
+      p.status = { ...CONNECTED };
+    };
+    await p.gift.find('fortiva-gift-take').on.click();
+    assert.equal(p.gift.style.display, 'none', error);
+    assert.equal(p.gift.textContent.includes(APP.eventGiftTryAgain), false, error);
+    p.status = { ...CONNECTED, gift_event: giftEvent() };
+    await p.poll();
+    assert.equal(p.gift.style.display, '', error);
+    assert.ok(p.gift.find('fortiva-gift-take'), error);
+    assert.equal(p.gift.textContent.includes(APP.eventGiftTryAgain), false, error);
+  }
+});
+
+test('closed, the card leaves a line with a way to take the gift, and stays closed in this browser', async () => {
+  const storage = new Storage();
+  const status = { ...CONNECTED, gift_event: giftEvent() };
+  let p = await page(status, { ok: true }, storage);
+  await p.gift.find('fortiva-gift-close').on.click();
+  assert.equal(p.gift.find('fortiva-gift-take'), null);
+  assert.equal(p.gift.find('fortiva-gift-get-it').textContent, APP.eventGiftGetIt);
+  assert.ok(p.gift.textContent.startsWith(APP.eventGiftWaiting));
+  assert.deepEqual(p.asked, []);
+  assert.equal(storage.getItem('fortiva-gift-closed'), '[7]');
+  // Opened again in this browser: still closed. Another event's card shows.
+  p = await page(status, { ok: true }, storage);
+  assert.ok(p.gift.find('fortiva-gift-get-it'));
+  assert.ok((await page({ ...CONNECTED, gift_event: giftEvent({ id: 8 }) }, { ok: true }, storage)).gift.find('fortiva-gift-take'));
+  await p.gift.find('fortiva-gift-get-it').on.click();
+  assert.deepEqual(p.asked, ['gift']);
+  assert.equal(p.gift.textContent, fill('eventGiftAdded'));
+  // A browser that keeps nothing still closes it for the page.
+  const none = await page(status, { ok: true }, { getItem() { throw new Error('no storage'); }, setItem() { throw new Error('no storage'); } });
+  await none.gift.find('fortiva-gift-close').on.click();
+  assert.ok(none.gift.find('fortiva-gift-take'), 'without storage the card cannot stay closed');
+});
+
+test('the allowance names the gift in it apart, and the program may run the gift command', async () => {
+  const p = await page({ ...CONNECTED, quota: { unlimited: false, remaining_bytes: 4 * 2 ** 30, limit_bytes: 4 * 2 ** 30, event_gift_bytes: GB3 } });
+  assert.ok(p.table.children.some((r) => r.textContent === 'Gift' + APP.eventGiftQuotaPart.replace('{amount}', '3 GB')), p.table.textContent);
+  const none = await page({ ...CONNECTED, quota: { unlimited: false, remaining_bytes: 1 << 30, limit_bytes: 1 << 30 } });
+  assert.ok(!none.table.children.some((r) => r.textContent.startsWith('Gift')));
+  const acl = JSON.parse(readFileSync(new URL('../files/usr/share/rpcd/acl.d/luci-app-fortiva.json', import.meta.url), 'utf8'));
+  assert.deepEqual(acl['luci-app-fortiva'].write.file['/usr/bin/fortiva gift'], ['exec']);
+  assert.equal(acl['luci-app-fortiva'].read.file['/usr/bin/fortiva gift'], undefined);
 });

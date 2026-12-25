@@ -3070,4 +3070,37 @@ class SVi extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN vẫn đang chạy. Dùng biểu tượng của ứng dụng để mở, ngắt kết nối hoặc thoát.';
+
+  @override
+  String get eventGiftTitle => 'Một món quà dành cho bạn';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Nhận thêm $amount dữ liệu mỗi ngày đến $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Nhận quà';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Đã thêm quà: thêm $amount dữ liệu mỗi ngày đến $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Quà của bạn đang chờ';
+
+  @override
+  String get eventGiftGetIt => 'Nhận';
+
+  @override
+  String get eventGiftTryAgain => 'Chưa thêm được quà. Hãy thử lại.';
+
+  @override
+  String get eventGiftClose => 'Đóng';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Gồm quà $amount mỗi ngày';
+  }
 }

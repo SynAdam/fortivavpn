@@ -3166,4 +3166,37 @@ class SFr extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN fonctionne toujours. Utilisez son icône pour l\'ouvrir, vous déconnecter ou le quitter.';
+
+  @override
+  String get eventGiftTitle => 'Un cadeau pour vous';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Recevez $amount de données en plus chaque jour jusqu\'au $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Recevoir votre cadeau';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Cadeau ajouté : $amount de données en plus par jour jusqu\'au $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Votre cadeau vous attend';
+
+  @override
+  String get eventGiftGetIt => 'Le recevoir';
+
+  @override
+  String get eventGiftTryAgain => 'Le cadeau n\'a pas été ajouté. Réessayez.';
+
+  @override
+  String get eventGiftClose => 'Fermer';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Inclut un cadeau quotidien de $amount';
+  }
 }

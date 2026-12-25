@@ -4,6 +4,7 @@ import 'api_client.dart';
 import 'device_identity.dart';
 import '../core/store_rules.dart';
 import '../data/models/door_outbound.dart';
+import '../data/models/gift_event.dart';
 import '../data/models/probe_candidate.dart';
 import '../data/models/server.dart';
 import '../data/models/server_location.dart';
@@ -28,21 +29,45 @@ abstract interface class CandidateSource {
 class ConfigService implements ServerConfigSource, CandidateSource {
   static final ConfigService _instance = ConfigService._internal();
   factory ConfigService() => _instance;
-  ConfigService._internal() : _client = ApiClient(), _deviceId = _knownDeviceId;
+  ConfigService._internal()
+    : _client = ApiClient(),
+      _deviceId = _knownDeviceId,
+      _language = (() => _cleanLanguage(language));
 
   /// A service on [client] whose device id comes from [deviceId], for
-  /// tests that have no network and no secure storage.
+  /// tests that have no network and no secure storage. [language] is the
+  /// app's language, or null for none.
   @visibleForTesting
   ConfigService.forTest({
     required ApiClient client,
     required String? Function() deviceId,
+    String? Function()? language,
   }) : _client = client,
-       _deviceId = deviceId;
+       _deviceId = deviceId,
+       _language = (() => _cleanLanguage(language));
 
   static String? _knownDeviceId() => DeviceIdentity.instance.known;
 
+  /// The language the app shows, as a code such as "fa". Set at launch
+  /// (main.dart). The call for this device's servers sends it, so the gift
+  /// card's words come in it. Null leaves it out, and the backend then
+  /// uses the language the device registered with.
+  static String? Function()? language;
+
+  /// The code [source] gives, or null for none. Never throws.
+  static String? _cleanLanguage(String? Function()? source) {
+    try {
+      final code = source?.call()?.trim();
+      return code == null || code.isEmpty ? null : code;
+    } catch (e) {
+      debugPrint('ConfigService: could not read the language ($e)');
+      return null;
+    }
+  }
+
   final ApiClient _client;
   final String? Function() _deviceId;
+  final String? Function() _language;
 
   /// The header that names this device on the two shared lists below. The
   /// backend reads it to order a phone's community list, and to add links
@@ -163,6 +188,11 @@ class QuotaStatus {
   /// referral code first, which would mint one for every device.
   final int bonusBytes;
 
+  /// How much of [limitBytes] an event's gift adds each day, while the gift
+  /// the user took runs (EventGiftState). 0 when there is none, and from a
+  /// backend that does not send it.
+  final int eventGiftBytes;
+
   const QuotaStatus({
     required this.unlimited,
     required this.limitBytes,
@@ -171,6 +201,7 @@ class QuotaStatus {
     required this.blocked,
     this.resetsAt,
     this.bonusBytes = 0,
+    this.eventGiftBytes = 0,
   });
 
   factory QuotaStatus.fromJson(Map<String, dynamic> json) {
@@ -183,14 +214,52 @@ class QuotaStatus {
       blocked: json['blocked'] as bool? ?? false,
       resetsAt: resets == null ? null : DateTime.tryParse(resets),
       bonusBytes: json['bonus_bytes'] as int? ?? 0,
+      eventGiftBytes: _bytes(json['event_gift_bytes']),
     );
   }
+
+  /// [value] as a count of bytes: 0 for anything that is not a positive
+  /// number, so a malformed field costs only itself.
+  static int _bytes(Object? value) =>
+      value is num && value.isFinite && value > 0 ? value.toInt() : 0;
+
+  /// This allowance with the backend's keys, as [QuotaStatus.fromJson]
+  /// reads them, for an answer kept on the phone (DedicatedState._save and
+  /// DedicatedState.adoptQuota).
+  Map<String, dynamic> toJson() => {
+    'unlimited': unlimited,
+    'limit_bytes': limitBytes,
+    'used_bytes': usedBytes,
+    'remaining_bytes': remainingBytes,
+    'blocked': blocked,
+    if (resetsAt != null) 'resets_at': resetsAt!.toIso8601String(),
+    'bonus_bytes': bonusBytes,
+    'event_gift_bytes': eventGiftBytes,
+  };
 
   double get usedFraction =>
       (unlimited || limitBytes == 0) ? 0 : (usedBytes / limitBytes).clamp(0, 1);
 
   /// Whether any of this allowance came from invites.
   bool get hasReferralBonus => !unlimited && bonusBytes > 0;
+
+  /// Whether an event's gift adds to this allowance now.
+  bool get hasEventGift => !unlimited && eventGiftBytes > 0;
+
+  /// This allowance without the line that names an event's gift in it, for
+  /// a gift whose event has ended (DedicatedState.quota). The numbers stay
+  /// the backend's until its next answer.
+  QuotaStatus get withoutEventGiftPart => eventGiftBytes == 0
+      ? this
+      : QuotaStatus(
+          unlimited: unlimited,
+          limitBytes: limitBytes,
+          usedBytes: usedBytes,
+          remainingBytes: remainingBytes,
+          blocked: blocked,
+          resetsAt: resetsAt,
+          bonusBytes: bonusBytes,
+        );
 }
 
 /// One way into one server: a door, with the link that goes through it.
@@ -451,6 +520,10 @@ class DedicatedConfigs {
   /// it says nothing.
   final PickAnswer? pick;
 
+  /// An event's gift for this device ([GiftEvent]). Null while there is
+  /// none, and from a backend that sends none.
+  final GiftEvent? giftEvent;
+
   /// The backend's answer as it came, so the phone can keep it for a launch
   /// that cannot reach the backend. Null when built in code.
   final Map<String, dynamic>? raw;
@@ -466,6 +539,7 @@ class DedicatedConfigs {
     this.variantTestParams,
     this.locations = const [],
     this.pick,
+    this.giftEvent,
     this.raw,
   });
 
@@ -497,6 +571,7 @@ class DedicatedConfigs {
       ),
       locations: ServerLocation.listFromJson(json['locations']),
       pick: PickAnswer.fromJson(json['pick']),
+      giftEvent: GiftEvent.fromJson(json['gift_event']),
     );
   }
 
@@ -566,6 +641,7 @@ class DedicatedConfigs {
     variantTestParams: variantTestParams,
     locations: locations ?? this.locations,
     pick: pick,
+    giftEvent: giftEvent,
     raw: raw == null ? null : {...?raw, ...changed},
   );
 }
@@ -596,12 +672,16 @@ extension DedicatedConfigApi on ConfigService {
       // door_pairs: this build runs paired door checks (DoorPairRunner).
       // offers: it reads a path's spare mark, locations and pick, and dials
       // the servers Your servers does not list.
+      // event_gifts: it shows an event's gift card on Home, in the
+      // language lang names (GiftEvent).
       body: {
         'device_id': deviceId,
         'via_tunnel': ?viaTunnel,
         'door_pairs': true,
         'offers': true,
         'picked_server_id': ?Server.backendId(pickedServerId),
+        'event_gifts': true,
+        'lang': ?_language(),
       },
     );
 

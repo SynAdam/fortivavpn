@@ -7,6 +7,7 @@
 #   fortiva disconnect       turn the tunnel off
 #   fortiva location [ID]    list the locations, or go through one ("auto" for automatic)
 #   fortiva redeem CODE      apply a Premium code to this router
+#   fortiva gift             take the gift of the event in the last answer
 #   fortiva version          what it was built from
 #   fortiva uninstall        take Fortiva off the router (--purge: its id too)
 

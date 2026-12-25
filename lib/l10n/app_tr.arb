@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "Yeniden dene",
   "trayOpen": "Fortiva VPN'i aç",
   "trayQuit": "Fortiva VPN'den çık",
-  "trayStillRunning": "Fortiva VPN çalışmaya devam ediyor. Açmak, bağlantıyı kesmek veya çıkmak için simgesini kullanın."
+  "trayStillRunning": "Fortiva VPN çalışmaya devam ediyor. Açmak, bağlantıyı kesmek veya çıkmak için simgesini kullanın.",
+  "eventGiftTitle": "Size bir hediye",
+  "eventGiftBody": "{date} tarihine kadar her gün {amount} ek veri alın.",
+  "eventGiftButton": "Hediyenizi alın",
+  "eventGiftAdded": "Hediye eklendi: {date} tarihine kadar her gün {amount} ek veri.",
+  "eventGiftWaiting": "Hediyeniz sizi bekliyor",
+  "eventGiftGetIt": "Al",
+  "eventGiftTryAgain": "Hediye eklenmedi. Yeniden deneyin.",
+  "eventGiftClose": "Kapat",
+  "eventGiftQuotaPart": "{amount} günlük hediye dahil"
 }

@@ -1,6 +1,7 @@
 // The popup: the shield that connects, what the extension is doing, the
-// location, the allowance, a Premium code, the website that sells one, the
-// language, and the Terms line under the shield until it is first pressed.
+// location, an event's gift card, the allowance, a Premium code, the
+// website that sells one, the language, and the Terms line under the
+// shield until it is first pressed.
 // Everything it shows comes from the background (core.js snapshot), and
 // every number from the backend.
 
@@ -8,9 +9,11 @@ import { onThisComputer } from './api.js';
 import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from './i18n.js';
 import { outOfData } from './core.js';
 import {
-  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, headlineKey,
-  isSnapshot, labelParts, leftShare, placeName, shownQuota, sitePage, spentWords, termsLine, unlimitedLine,
+  AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeReady, faceOf, flagOf, giftPart, giftView,
+  giftWords, headlineKey, isSnapshot, labelParts, leftShare, placeName, shownQuota, sitePage, spentWords, termsLine,
+  unlimitedLine,
 } from './view.js';
+import { giftArt } from './gift_art.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
 const firefox = typeof globalThis.browser !== 'undefined' && typeof browser.runtime.getBrowserInfo === 'function';
@@ -43,6 +46,12 @@ let shownFace = null;
 // until storage was read, so the line never flashes for someone who
 // pressed it.
 let termsDue = false;
+// The event whose gift is being taken, and the event whose last try
+// failed (0 for none). The card says to try again until the next try.
+let giftClaiming = 0;
+let giftFailedFor = 0;
+// The events whose card this popup told the background it showed.
+const giftReported = new Set();
 
 // The background's answer to a message, or {} when none came, also after
 // sending it again (answerOf in view.js). A code is sent once, because a
@@ -223,6 +232,7 @@ function render(snap) {
   renderTerms();
   renderPlaces(snap, face);
   renderQuota(quota, snap.billing);
+  renderGift(snap.gift || null, quota);
   renderBuy(snap.billing);
 
   $('codeRowTitle').textContent = t(lang, 'redeemTitle');
@@ -308,6 +318,73 @@ function renderQuota(q, billing) {
   }
   bar.hidden = !(q.limit_bytes > 0);
   $('barFill').style.width = `${spent ? 0 : leftShare(q)}%`;
+}
+
+// words is one part of a gift card's words (giftWords in view.js), laid
+// out in the direction of its own language.
+function words(node, part) {
+  node.textContent = part.text;
+  node.dir = part.dir;
+}
+
+// The picture of a gift card, drawn from its shapes (gift_art.js), once
+// for each picture.
+function drawPicture(svg, name) {
+  if (svg.dataset.picture === name) return;
+  svg.dataset.picture = name;
+  svg.replaceChildren(...giftArt(name).map(([tag, attrs]) => {
+    const shape = document.createElementNS(SVG, tag);
+    for (const [key, value] of Object.entries(attrs)) shape.setAttribute(key, String(value));
+    return shape;
+  }));
+}
+
+// An event's gift, in the place giftView gives it: the card above the
+// allowance, or the line under it that says the gift waits or was added.
+// The allowance names the gift in it apart (giftPart). The first time a
+// card shows for an event, the background is told (giftShown), and it
+// tells the backend only with the person's leave.
+function renderGift(gift, quota) {
+  const part = giftPart(quota, lang);
+  $('quotaGift').textContent = part;
+  $('quotaGift').hidden = !part;
+  const view = giftView(gift);
+  $('gift').hidden = view !== 'card';
+  $('giftLine').hidden = view !== 'waiting' && view !== 'added';
+  if (view === 'none') return;
+  const shown = giftWords(gift, lang);
+  const claiming = giftClaiming === gift.id;
+  const failed = !claiming && giftFailedFor === gift.id;
+  if (view === 'card') {
+    drawPicture($('giftPicture'), gift.picture);
+    words($('giftTitle'), shown.title);
+    words($('giftBody'), shown.body);
+    words($('giftButtonText'), shown.button);
+    const button = $('giftButton');
+    button.classList.toggle('busy', claiming);
+    button.setAttribute('aria-busy', String(claiming));
+    $('giftFailed').textContent = failed ? t(lang, 'eventGiftTryAgain') : '';
+    $('giftClose').setAttribute('aria-label', t(lang, 'eventGiftClose'));
+    $('giftClose').title = t(lang, 'eventGiftClose');
+    if (!giftReported.has(gift.id)) {
+      giftReported.add(gift.id);
+      send('giftShown', { eventId: gift.id });
+    }
+    return;
+  }
+  const line = $('giftLine');
+  const getIt = $('giftGetIt');
+  getIt.hidden = view !== 'waiting';
+  if (view === 'waiting') {
+    line.dataset.tone = failed ? 'error' : 'waiting';
+    words($('giftLineText'), { text: t(lang, failed ? 'eventGiftTryAgain' : 'eventGiftWaiting'), dir: isRtl(lang) ? 'rtl' : 'ltr' });
+    getIt.textContent = t(lang, 'eventGiftGetIt');
+    getIt.classList.toggle('busy', claiming);
+    getIt.setAttribute('aria-busy', String(claiming));
+  } else {
+    line.dataset.tone = 'added';
+    words($('giftLineText'), shown.added);
+  }
 }
 
 // "By continuing you agree to the Terms" under the shield, with the linked
@@ -605,6 +682,43 @@ $('termsLink').addEventListener('click', (ev) => {
   openSite('/terms');
 });
 
+// --- an event's gift -----------------------------------------------------------------
+
+// Takes the gift of the event the popup shows, from the card's button or
+// the line's "Get it". A press while a claim runs does nothing. When the
+// card goes, the keyboard's focus goes to the shield, as the remote's does
+// in the app.
+async function claimGift() {
+  const gift = last && last.gift;
+  if (!gift || giftClaiming) return;
+  giftClaiming = gift.id;
+  giftFailedFor = 0;
+  // Read now: a change in storage can hide the button before the answer.
+  const pressed = document.activeElement;
+  render(last);
+  const res = await send('claimGift', { eventId: gift.id });
+  giftClaiming = 0;
+  if (!res.status || res.giftOutcome === 'failed') giftFailedFor = gift.id;
+  if (res.status) show(res);
+  else render(last);
+  const lost = document.activeElement === pressed ? !!pressed.closest('[hidden]') : document.activeElement === document.body;
+  if ((pressed === $('giftButton') || pressed === $('giftGetIt')) && lost) $('power').focus();
+}
+
+$('giftButton').addEventListener('click', claimGift);
+$('giftGetIt').addEventListener('click', claimGift);
+
+// Close hides the card for this event; the line under the allowance keeps
+// a way to take the gift.
+$('giftClose').addEventListener('click', async () => {
+  const gift = last && last.gift;
+  if (!gift) return;
+  render({ ...last, gift: { ...gift, closed: true } });
+  $('power').focus();
+  const res = await send('closeGift', { eventId: gift.id });
+  if (res.status) show(res);
+});
+
 // --- the rest -----------------------------------------------------------------------
 
 $('private').addEventListener('click', async () => {
@@ -623,7 +737,8 @@ $('languageSelect').addEventListener('change', async (ev) => {
 // The background can change the state while the popup is open, after a
 // check or when the allowance runs out.
 ext.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && ('status' in changes || 'quota' in changes || 'proxies' in changes || 'billing' in changes)) send('state').then(show);
+  const watched = ['status', 'quota', 'proxies', 'billing', 'giftEvent', 'giftClaimed', 'giftClosed', 'giftGone', 'giftRefused'];
+  if (area === 'local' && watched.some((key) => key in changes)) send('state').then(show);
 });
 
 // A browser makes a popup as tall as what it holds, up to 600 pixels, and

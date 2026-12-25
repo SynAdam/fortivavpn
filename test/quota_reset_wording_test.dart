@@ -15,6 +15,10 @@ const _keys = [
   'quotaResetsInMinutes',
   'myServersBlockedWait',
   'premiumLimitWait',
+  // The gift card's words, which sit next to the daily data.
+  'eventGiftBody',
+  'eventGiftAdded',
+  'eventGiftQuotaPart',
 ];
 
 final _fillWords = <String, RegExp>{

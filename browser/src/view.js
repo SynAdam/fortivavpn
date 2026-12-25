@@ -1,9 +1,10 @@
 // What the popup shows, worked out from the background's snapshot, apart
 // from any page, so it is tested in Node: the shield's face, the names of
-// the locations, the code field's rules, Premium, and the Terms line.
+// the locations, the code field's rules, Premium, the Terms line, and an
+// event's gift card.
 
 import { outOfData } from './core.js';
-import { cityName, formatDate, resetText, t } from './i18n.js';
+import { cityName, formatBytes, formatDate, isRtl, localizeDigits, resetText, t } from './i18n.js';
 import { COUNTRIES } from './countries.gen.js';
 import { SITE } from './strings.gen.js';
 
@@ -251,4 +252,77 @@ export function leftShare(quota) {
   if (!quota || quota.unlimited || !(quota.limit_bytes > 0)) return 0;
   const left = Math.max(0, quota.remaining_bytes || 0);
   return Math.min(100, (left / quota.limit_bytes) * 100);
+}
+
+// --- an event's gift ---------------------------------------------------------
+
+// giftView is which place the gift of the snapshot (gift, giftFor in
+// core.js) takes, as on the app's home: the card until it is taken or
+// closed ("card"), the line under the allowance with a button that takes
+// it once the card was closed ("waiting"), the "gift added" line once it is
+// taken ("added"), until the event ends, and none without a gift.
+export function giftView(gift) {
+  if (!gift) return 'none';
+  if (gift.claimed) return 'added';
+  return gift.closed ? 'waiting' : 'card';
+}
+
+// isolated keeps a value whole in a right to left line: without the
+// isolate, the number and "GB" can land on either side of the words.
+const isolated = (text, rtl) => (rtl ? `\u2068${text}\u2069` : text);
+
+// giftAmount is the gift for one day as an allowance is written ("3 GB",
+// not "3.0 GB"), in lang's digits, as the app writes it
+// (QuotaCard.giftAmountOf).
+export function giftAmount(bytes, lang) {
+  const n = Number(bytes) || 0;
+  if (n >= 2 ** 30 && n % 2 ** 30 === 0) return localizeDigits(`${n / 2 ** 30} GB`, lang, true);
+  return formatBytes(n, lang);
+}
+
+// giftEnd is when an event ends, on this computer's clock: the date as the
+// popup writes dates (formatDate, the Iranian calendar in Persian), then
+// the time on the 24 hour clock, in lang's digits, as the app writes it
+// (giftEndText in lib/widgets/event_gift_card.dart). '' for no time.
+export function giftEnd(endsAt, lang) {
+  const at = Date.parse(endsAt);
+  if (!Number.isFinite(at)) return '';
+  const d = new Date(at);
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${formatDate(endsAt, lang)} ${localizeDigits(time, lang)}`;
+}
+
+// giftWords are a card's words, each with the direction it is laid out in
+// ('rtl' or 'ltr'), as the app's (GiftWords). The team's words come first,
+// when the backend sent them in the popup's language. A part the team left
+// empty, or an event with no words in that language, uses the app's own
+// words, so nobody gets English in place of their language. Firefox
+// without the leave for technical data names no language (fetchConfigs in
+// core.js), and the backend then sends the event's English words, which a
+// popup in another language leaves out. {amount} and {date} are filled
+// from the backend's numbers, each kept whole in a right to left line.
+export function giftWords(gift, lang) {
+  const text = gift.text && gift.text.language === lang ? gift.text : null;
+  const rtl = isRtl(lang);
+  const dir = rtl ? 'rtl' : 'ltr';
+  const amount = isolated(giftAmount(gift.bytesPerDay, lang), rtl);
+  const date = isolated(giftEnd(gift.endsAt, lang), rtl);
+  const pick = (words, own) => ({ text: words ? words.replaceAll('{amount}', amount).replaceAll('{date}', date) : own, dir });
+  const params = { amount, date };
+  return {
+    title: pick(text && text.title, t(lang, 'eventGiftTitle')),
+    body: pick(text && text.body, t(lang, 'eventGiftBody', params)),
+    button: pick(text && text.button, t(lang, 'eventGiftButton')),
+    added: pick(text && text.added, t(lang, 'eventGiftAdded', params)),
+  };
+}
+
+// giftPart is the line in the allowance that names the event's gift in it
+// apart from the daily allowance ("Includes a 3 GB daily gift"), as the
+// app's data card has it, or '' when the allowance holds no gift
+// (event_gift_bytes) or has no limit.
+export function giftPart(quota, lang) {
+  const bytes = quota && quota.event_gift_bytes;
+  if (!quota || quota.unlimited || !Number.isFinite(bytes) || bytes <= 0) return '';
+  return t(lang, 'eventGiftQuotaPart', { amount: isolated(giftAmount(bytes, lang), isRtl(lang)) });
 }

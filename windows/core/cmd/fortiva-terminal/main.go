@@ -17,6 +17,7 @@
 //	fortiva-terminal disconnect      turn the tunnel off (it stays off across restarts)
 //	fortiva-terminal location [ID]   list the locations, or go through one ("auto" for automatic)
 //	fortiva-terminal redeem CODE     apply a Premium code to this computer
+//	fortiva-terminal gift            take the gift of the event in the last answer
 //	fortiva-terminal version         what it was built from
 //	fortiva-terminal call M [JSON]   send any control call and print the answer
 package main
@@ -87,7 +88,7 @@ const (
 	codeName   = "preview-code"
 )
 
-const usage = "usage: fortiva-terminal run [flags] | env | status | connect | disconnect | location [ID|auto] | redeem CODE | version | call METHOD [JSON]"
+const usage = "usage: fortiva-terminal run [flags] | env | status | connect | disconnect | location [ID|auto] | redeem CODE | gift | version | call METHOD [JSON]"
 
 func main() {
 	cmd := "help"
@@ -118,6 +119,8 @@ func main() {
 		if params, err = locationParams(os.Args[2:]); err == nil {
 			err = call([]string{"location", params})
 		}
+	case "gift":
+		err = call([]string{"gift"})
 	case "version":
 		out, _ := json.MarshalIndent(hello(), "", "  ")
 		fmt.Println(string(out))
@@ -467,6 +470,12 @@ func handler(eng *engine.Engine, ag *agent.Agent, logs *engine.LogSink, port pro
 				return nil, control.Errorf(control.CodeTimeout, "%v", err)
 			}
 			return map[string]any{"ok": true, "result": out}, nil
+		case "gift":
+			// {"ok": true, "until": ...} or {"error": reason}, and the doors
+			// are fetched again (agent.ClaimGift), as on the router.
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return ag.ClaimGift(ctx), nil
 		case "tunnelStats":
 			return eng.TunnelStats(), nil
 		case "logs":

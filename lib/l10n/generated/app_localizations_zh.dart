@@ -2896,4 +2896,37 @@ class SZh extends S {
 
   @override
   String get trayStillRunning => 'Fortiva VPN 仍在运行。可通过它的图标打开、断开连接或退出。';
+
+  @override
+  String get eventGiftTitle => '送你一份礼物';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '在 $date 前，每天额外获得 $amount 流量。';
+  }
+
+  @override
+  String get eventGiftButton => '领取礼物';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return '礼物已添加。在 $date 前每天额外获得 $amount 流量。';
+  }
+
+  @override
+  String get eventGiftWaiting => '你的礼物等你领取';
+
+  @override
+  String get eventGiftGetIt => '领取';
+
+  @override
+  String get eventGiftTryAgain => '礼物未能添加。请重试。';
+
+  @override
+  String get eventGiftClose => '关闭';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '含每日 $amount 礼物';
+  }
 }

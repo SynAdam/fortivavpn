@@ -340,6 +340,57 @@ back, and it is not sent anywhere. As in the app, only new installs see
 the line: an update from a version without it counts as pressed
 (`installed` in `src/core.js`).
 
+During an event, the backend's answer can carry the event's gift
+(`gift_event`), and the popup then shows the app's gift card above the
+allowance, as the app's home does under its power button: the event's
+picture, its title, what the gift adds each day and until when, one button
+that takes the gift, and a close button. The extension asks for the card
+with every call for its proxies (`event_gifts`), with the popup's
+language (`lang`), so the team's words for the event come in that
+language. Firefox names the language only with the person's leave for
+technical data, as it names it at registration. The card shows the team's
+words only when they are in the popup's language. Without them, or for a
+part the team left empty, the card has the app's own words (`eventGift*`,
+read from the app's `.arb` files), in the popup's language, so a Firefox
+without the leave never shows the event's English words in another
+language. Persian, Arabic and Urdu run right to left (`giftWords` in
+`src/view.js`). The amount is the backend's
+(`bytes_per_day`), written as the app writes an allowance ("3 GB"), and
+the end is the date and the time on this computer's clock
+(`giftAmount` and `giftEnd`). The six pictures (`gift`, `tree`, `snow`,
+`fireworks`, `flowers`, `lantern`) are the app's, drawn as SVG shapes from
+`src/gift_art.js`; a name this version does not know is drawn as the gift.
+The card has no link. It never moves and never takes the focus by itself;
+the keyboard reaches its button and its close button from the shield.
+
+The button takes the gift (`POST /devices/{id}/event-gift/claim`,
+`claimGift` in `src/core.js`). While the call runs, the button shows a
+spinner and a second click does nothing. Taken, or taken before: the card
+turns into a line under the allowance that says the gift was added and
+until when, and the allowance is fetched again. Until it comes, the
+allowance is the one in the claim's answer. A browser out of data that the
+gift brings back connects again, as after a code. The allowance then
+names the gift in it apart from the daily allowance ("Includes a 3 GB
+daily gift", `giftPart`), from the backend's `event_gift_bytes`, until
+the event ends (`quotaShown`). Then the browser asks for the allowance
+again, once, after a random wait of 0 to 5 minutes, as the app does, so
+the browsers that took the gift do not all call at once (`giftEndAt`): a
+tick comes at that time (`wakeAt`, an alarm), and the regular ticks make
+the call when the browser dropped that alarm. The call goes through the
+proxies while on, and direct otherwise. When the event has ended, the card goes and
+stays gone. When this browser cannot have the gift, or gifts are off, the
+card goes until an answer names the event again, for example once gifts
+are back on. An answer that names a gift taken as not taken has the
+backend's word, and the card comes back. Any other failure, such as no
+answer, keeps the card and says "The gift was not added. Try again." The
+close button hides
+the card for that event, and a line under the allowance says "Your gift is
+waiting", with "Get it", which takes the gift. When the focused button
+goes with its card, the focus goes to the shield, as the remote's does on
+the app's TV home. Storage keeps the events taken, closed, ended and
+refused, the newest 20 of each. A card whose event has ended is not
+shown, also from an answer kept while the backend cannot be reached.
+
 A browser makes a popup as tall as what it holds, up to 600 pixels, and
 the rest has to be scrolled to. When the popup would be taller, it draws
 the shield smaller by what is over, down to 72 pixels from 120, so the
@@ -357,6 +408,14 @@ Terms line. The layout test fails on a popup taller than 600 pixels.
 Until 2026-12-24 the shield kept its size, and in Russian, while another
 extension held the proxy setting and private windows were not allowed,
 the popup was 10 pixels too tall and scrolled.
+
+The heights above are without the gift card, which adds about 106 pixels
+while it shows. With the card, the popup scrolls in some states: in
+English while off with the location row it is 609 pixels, and on a
+used-up day it fits in English, Persian is 603 pixels and Russian 636.
+The shield, the card and the allowance are always in the first 600
+pixels, which `test/e2e/chrome.mjs` checks. Once the gift is taken or the
+card closed, a line of one or two rows takes its place.
 
 ## Chrome and Firefox
 
@@ -425,6 +484,13 @@ To Fortiva's backend:
   longer knows it (`register` in `src/core.js`), so a time zone that
   changes reaches the backend with the next version.
 - A Premium key or gift code, when the person types one.
+- With every call for the proxies: that this version shows an event's gift
+  card (`event_gifts`) and the popup's language (`lang`), so the card's
+  words come in it. When the person takes a gift: the event's id
+  (`event-gift/claim`). The first time a card is in the popup: the
+  event's id (`event-gift/seen`), for the team's count of who saw it.
+  Firefox sends the language and the seen report only with the person's
+  leave (below).
 - Nothing new when the popup asks about Premium (`devices/{id}/billing`):
   the call carries only the device id and the headers every call carries.
   "Buy on the website" sends nothing either: it opens the website's page in
@@ -444,9 +510,10 @@ Firefox shows a list of what an extension collects at install
 (`browser_specific_settings.gecko.data_collection_permissions` in
 `build.mjs`). This one declares `browsingActivity`, `websiteContent` and
 `locationInfo` as required, and `technicalAndInteraction` as optional: the
-browser, its version, the system and the language at registration, and the
-session events, which Firefox sends only with the person's leave
-(`shareTechnical` in `src/background.js`).
+browser, its version, the system and the language at registration, the
+language with each call for the proxies, the session events, and the
+report that a gift card was seen, which Firefox sends only with the
+person's leave (`shareTechnical` in `src/background.js`).
 
 The time zone is under `locationInfo`. Mozilla's examples for it start
 with "region", and the time zone is sent to tell the backend the country,
@@ -515,6 +582,7 @@ browser/
                          tool/dates.mjs (kept in the repository)
   src/popup.*            the popup
   src/view.js            what the popup shows, apart from any page (tested in Node)
+  src/gift_art.js        the pictures of an event's gift card, as SVG shapes
   messages/<lang>.json   the extension's own strings
   icons/                 toolbar icons, drawn by tool/icons.py from the app icon
                          (the popup's shield is ../assets/hero, copied at build)
@@ -582,7 +650,17 @@ a fake website's Premium page, in English and in Persian (`/fa/premium`).
 Then a popup opened on a used-up day while the backend's answer about
 Premium has an offer block: the allowance card must offer nothing, the code
 sheet must keep "Buy on the website", and the popup must stay within 600
-pixels.
+pixels. Then an event's gift: the card must be above the allowance with
+the app's words and a picture, the keyboard must reach its button from the
+shield, and the card must be reported seen once. A key press must take the
+gift with one claim, turn the card into the "gift added" line, name the
+gift in the allowance and put the focus back on the shield. A second
+event's card, closed, must leave "Your gift is waiting" with "Get it",
+stay closed when the popup opens again, and "Get it" must take the gift.
+On a used-up day in English, Russian and Persian, the allowance must end
+within the first 600 pixels with the card above it, and the Persian card's
+words must run right to left. The test prints the popup's heights with the
+card.
 With Premium, the allowance must say "Unlimited data until" the day it
 ends. The Terms line must show under the shield of a new install and go
 for good with the first press; on the new install at the end, its link

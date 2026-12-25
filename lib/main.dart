@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import 'core/design_system.dart';
 import 'core/desktop_core.dart';
 import 'core/form_factor.dart';
@@ -21,6 +22,7 @@ import 'core/state/connect_flow.dart';
 import 'core/state/dedicated_state.dart';
 import 'core/state/desktop_tray.dart';
 import 'core/state/dial_server.dart';
+import 'core/state/event_gift_state.dart';
 import 'core/state/invite_events.dart';
 import 'core/state/invite_prompt.dart';
 import 'core/state/invite_tree_intro.dart';
@@ -37,6 +39,7 @@ import 'core/update_gate.dart';
 import 'api/api_client.dart';
 import 'api/api_routes.dart';
 import 'api/bootstrap.dart';
+import 'api/config_service.dart';
 import 'api/size_cut.dart';
 import 'services/app_keeper_beat.dart';
 import 'services/app_notice_check.dart';
@@ -88,6 +91,9 @@ void main() async {
   // Load persisted locale before app renders
   final localeState = LocaleState();
   await localeState.loadLocale();
+  // The call for this device's servers names the app's language, so an
+  // event's gift card comes in it.
+  ConfigService.language = () => MessageState.appLanguage(localeState.locale);
 
   // Before the first request, so every call to the backend says which
   // build sent it. A quick platform call that never throws.
@@ -189,6 +195,12 @@ class FortivaVpnApp extends StatelessWidget {
         // phone until the config turns the guide on.
         ChangeNotifierProvider(create: (_) => ApnGuide()),
         ChangeNotifierProvider(create: (_) => DedicatedState()),
+        // Home's gift card during an event. It reads the event from the
+        // device's servers answer, and takes the gift on a tap.
+        ChangeNotifierProvider(
+          create: (ctx) =>
+              EventGiftState(dedicated: ctx.read<DedicatedState>()),
+        ),
         // The shared invite link opens the invite page in the app's language.
         ChangeNotifierProvider(
           create: (_) => ReferralState(
@@ -685,6 +697,10 @@ class _AppBootstrapState extends State<_AppBootstrap> {
       // first launch is what starts it. A later change fetches the
       // messages again in the new language.
       _localeState = context.read<LocaleState>()..addListener(_refreshMessages);
+      // An event's gift card comes in the app's language: a change asks
+      // for it again in the new one.
+      _localeState!.addListener(_giftLanguage);
+      _giftLanguage();
 
       // After the first frame and not awaited, so the chat's entry points
       // can never hold up launch or the connect button.
@@ -795,6 +811,20 @@ class _AppBootstrapState extends State<_AppBootstrap> {
 
   /// Check for messages from the Fortiva team. Not awaited and never
   /// throws, so nothing it does can hold up launch or a connect.
+  /// Tell the gift card's state the app's language (languageChanged).
+  /// Never throws.
+  void _giftLanguage() {
+    try {
+      if (!mounted) return;
+      final locale = _localeState?.locale;
+      context.read<EventGiftState>().languageChanged(
+        MessageState.appLanguage(locale),
+      );
+    } catch (e) {
+      debugPrint('App: could not pass the language to the gift card ($e)');
+    }
+  }
+
   void _refreshMessages({bool force = false}) {
     try {
       if (!mounted) return;
@@ -865,6 +895,7 @@ class _AppBootstrapState extends State<_AppBootstrap> {
     _variantTests?.dispose();
     _vpnService?.removeListener(_onVpnStatusChange);
     _localeState?.removeListener(_refreshMessages);
+    _localeState?.removeListener(_giftLanguage);
     super.dispose();
   }
 

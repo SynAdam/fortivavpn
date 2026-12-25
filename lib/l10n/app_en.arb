@@ -2999,5 +2999,72 @@
   "trayStillRunning": "Fortiva VPN is still running. Use its icon to open it, disconnect or quit.",
   "@trayStillRunning": {
     "description": "Windows and macOS only: the text of a notification shown once, the first time the person closes the app's window. The app keeps running in the notification area (Windows) or the menu bar (Mac), and its icon there opens the window again, takes the VPN connection down, or ends the app. Fortiva VPN is the app's name: keep it exactly so, in Latin letters."
+  },
+  "eventGiftTitle": "A gift for you",
+  "@eventGiftTitle": {
+    "description": "Title of Home's gift card, shown during an event the team runs. The gift is extra data for each day of the event, added only when the user taps the card's button (eventGiftButton). Used when the backend sent no title in this language. Short."
+  },
+  "eventGiftBody": "Get {amount} of extra data every day until {date}.",
+  "@eventGiftBody": {
+    "description": "Body of Home's gift card, under eventGiftTitle. Nothing is added before the tap. Used when the backend sent no body in this language. Never say the data refills; daily data resets.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "3 GB",
+        "description": "The gift's extra data for one day, from the backend, in the app's byte format."
+      },
+      "date": {
+        "type": "String",
+        "example": "Jan 2, 2027 20:30",
+        "description": "When the event and its gift end: date and time on the user's own clock, in the app's language."
+      }
+    }
+  },
+  "eventGiftButton": "Get your gift",
+  "@eventGiftButton": {
+    "description": "The gift card's one button. A tap adds the gift for every day left in the event. Short."
+  },
+  "eventGiftAdded": "Gift added: {amount} of extra data a day until {date}.",
+  "@eventGiftAdded": {
+    "description": "Line on Home after the gift was added, until the event ends. Used when the backend sent no such line in this language.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "3 GB",
+        "description": "The gift's extra data for one day, from the backend, in the app's byte format."
+      },
+      "date": {
+        "type": "String",
+        "example": "Jan 2, 2027 20:30",
+        "description": "When the event and its gift end: date and time on the user's own clock, in the app's language."
+      }
+    }
+  },
+  "eventGiftWaiting": "Your gift is waiting",
+  "@eventGiftWaiting": {
+    "description": "One-line row on Home after the user closed the gift card without taking the gift. Its action (eventGiftGetIt) adds the gift. Short."
+  },
+  "eventGiftGetIt": "Get it",
+  "@eventGiftGetIt": {
+    "description": "Action at the end of the eventGiftWaiting row. Adds the gift. One or two words."
+  },
+  "eventGiftTryAgain": "The gift was not added. Try again.",
+  "@eventGiftTryAgain": {
+    "description": "Shown on the gift card when the tap could not reach us or failed. The button stays, and another tap tries again."
+  },
+  "eventGiftClose": "Close",
+  "@eventGiftClose": {
+    "description": "Label of the gift card's close button, read by screen readers. Closing keeps a row on Home to take the gift later."
+  },
+  "eventGiftQuotaPart": "Includes a {amount} daily gift",
+  "@eventGiftQuotaPart": {
+    "description": "Line under the daily data on Home and on the data card, while an event's gift adds to each day's data. Says how much of the day's data is the gift.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "3 GB",
+        "description": "The gift's extra data for one day, from the backend, in the app's byte format."
+      }
+    }
   }
 }

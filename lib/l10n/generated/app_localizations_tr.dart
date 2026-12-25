@@ -3068,4 +3068,37 @@ class STr extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN çalışmaya devam ediyor. Açmak, bağlantıyı kesmek veya çıkmak için simgesini kullanın.';
+
+  @override
+  String get eventGiftTitle => 'Size bir hediye';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$date tarihine kadar her gün $amount ek veri alın.';
+  }
+
+  @override
+  String get eventGiftButton => 'Hediyenizi alın';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Hediye eklendi: $date tarihine kadar her gün $amount ek veri.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Hediyeniz sizi bekliyor';
+
+  @override
+  String get eventGiftGetIt => 'Al';
+
+  @override
+  String get eventGiftTryAgain => 'Hediye eklenmedi. Yeniden deneyin.';
+
+  @override
+  String get eventGiftClose => 'Kapat';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '$amount günlük hediye dahil';
+  }
 }

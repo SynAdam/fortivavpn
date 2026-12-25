@@ -3117,4 +3117,37 @@ class SEn extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN is still running. Use its icon to open it, disconnect or quit.';
+
+  @override
+  String get eventGiftTitle => 'A gift for you';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'Get $amount of extra data every day until $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'Get your gift';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Gift added: $amount of extra data a day until $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Your gift is waiting';
+
+  @override
+  String get eventGiftGetIt => 'Get it';
+
+  @override
+  String get eventGiftTryAgain => 'The gift was not added. Try again.';
+
+  @override
+  String get eventGiftClose => 'Close';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'Includes a $amount daily gift';
+  }
 }

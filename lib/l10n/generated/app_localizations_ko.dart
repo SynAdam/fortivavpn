@@ -2928,4 +2928,37 @@ class SKo extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN이 계속 실행 중입니다. 아이콘에서 열기, 연결 해제, 종료를 할 수 있습니다.';
+
+  @override
+  String get eventGiftTitle => '당신을 위한 선물';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$date까지 매일 $amount의 추가 데이터를 받으세요.';
+  }
+
+  @override
+  String get eventGiftButton => '선물 받기';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return '선물이 추가되었습니다. $date까지 매일 $amount의 추가 데이터를 받습니다.';
+  }
+
+  @override
+  String get eventGiftWaiting => '선물이 기다리고 있어요';
+
+  @override
+  String get eventGiftGetIt => '받기';
+
+  @override
+  String get eventGiftTryAgain => '선물이 추가되지 않았습니다. 다시 시도하세요.';
+
+  @override
+  String get eventGiftClose => '닫기';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '매일 $amount 선물 포함';
+  }
 }

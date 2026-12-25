@@ -3208,4 +3208,37 @@ class SAr extends S {
   @override
   String get trayStillRunning =>
       'لا يزال Fortiva VPN يعمل. استخدم أيقونته لفتحه أو قطع الاتصال أو إنهائه.';
+
+  @override
+  String get eventGiftTitle => 'هدية لك';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return 'احصل على $amount من البيانات الإضافية كل يوم حتى $date.';
+  }
+
+  @override
+  String get eventGiftButton => 'احصل على هديتك';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'تمت إضافة الهدية: $amount من البيانات الإضافية يوميًا حتى $date.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'هديتك بانتظارك';
+
+  @override
+  String get eventGiftGetIt => 'احصل عليها';
+
+  @override
+  String get eventGiftTryAgain => 'لم تُضف الهدية. أعد المحاولة.';
+
+  @override
+  String get eventGiftClose => 'إغلاق';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return 'تشمل هدية يومية بقيمة $amount';
+  }
 }

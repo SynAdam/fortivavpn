@@ -94,6 +94,7 @@ fortiva-terminal location        # the locations, as JSON, and the one chosen
 fortiva-terminal location ID     # choose one by its number in that list
 fortiva-terminal location auto   # no choice: the first one that works
 fortiva-terminal redeem CODE     # a Premium key or a gift code
+fortiva-terminal gift            # take the gift of the event the backend offers
 fortiva-terminal version         # what it was built from
 ```
 
@@ -105,6 +106,14 @@ Support is at https://fortivavpn.com/support.
 `status` says `refused` with the reason when the preview is closed or the
 code is not valid. The program then asks again an hour later, or at once
 after `fortiva-terminal connect`.
+
+During an event, `status` can show the event's gift in `gift_event`, as
+the router's does (`router/README.md`). `fortiva-terminal gift` takes it
+and prints `{"ok": true, "until": "..."}`, or `{"error": "<reason>"}`
+when it was not added. Then the program asks for its doors again, so the
+allowance in `status` holds the gift. While it is turned off
+(`fortiva-terminal disconnect`), it asks the backend nothing, so `status`
+shows the gift after the next `connect`.
 
 The options of `run`:
 
@@ -126,10 +135,11 @@ code and saved connection data in. By default it is
 folder to start as a new device.
 
 Every command needs the same `FORTIVA_TERMINAL_DIR` as `run`, because
-`env`, `status`, `connect`, `disconnect`, `location` and `redeem` find the
-running program through that folder. Without it they say the program is
-not running. The `eval` line `run` prints sets it for `env`. For the other
-commands, export it in each terminal, or in `~/.bashrc` or `~/.zshrc`:
+`env`, `status`, `connect`, `disconnect`, `location`, `redeem` and `gift`
+find the running program through that folder. Without it they say the
+program is not running. The `eval` line `run` prints sets it for `env`.
+For the other commands, export it in each terminal, or in `~/.bashrc` or
+`~/.zshrc`:
 
 ```sh
 export FORTIVA_TERMINAL_DIR="$HOME/fortiva-state"   # the folder run had

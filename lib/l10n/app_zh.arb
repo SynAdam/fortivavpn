@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "重试",
   "trayOpen": "打开 Fortiva VPN",
   "trayQuit": "退出 Fortiva VPN",
-  "trayStillRunning": "Fortiva VPN 仍在运行。可通过它的图标打开、断开连接或退出。"
+  "trayStillRunning": "Fortiva VPN 仍在运行。可通过它的图标打开、断开连接或退出。",
+  "eventGiftTitle": "送你一份礼物",
+  "eventGiftBody": "在 {date} 前，每天额外获得 {amount} 流量。",
+  "eventGiftButton": "领取礼物",
+  "eventGiftAdded": "礼物已添加。在 {date} 前每天额外获得 {amount} 流量。",
+  "eventGiftWaiting": "你的礼物等你领取",
+  "eventGiftGetIt": "领取",
+  "eventGiftTryAgain": "礼物未能添加。请重试。",
+  "eventGiftClose": "关闭",
+  "eventGiftQuotaPart": "含每日 {amount} 礼物"
 }

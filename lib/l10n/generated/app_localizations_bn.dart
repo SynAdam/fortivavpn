@@ -3137,4 +3137,37 @@ class SBn extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN এখনও চলছে। এটি খুলতে, সংযোগ বিচ্ছিন্ন করতে বা বন্ধ করতে এর আইকন ব্যবহার করুন।';
+
+  @override
+  String get eventGiftTitle => 'আপনার জন্য একটি উপহার';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$date পর্যন্ত প্রতিদিন $amount অতিরিক্ত ডেটা পান।';
+  }
+
+  @override
+  String get eventGiftButton => 'আপনার উপহার নিন';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'উপহার যোগ হয়েছে: $date পর্যন্ত প্রতিদিন $amount অতিরিক্ত ডেটা।';
+  }
+
+  @override
+  String get eventGiftWaiting => 'আপনার উপহার অপেক্ষা করছে';
+
+  @override
+  String get eventGiftGetIt => 'নিন';
+
+  @override
+  String get eventGiftTryAgain => 'উপহারটি যোগ হয়নি। আবার চেষ্টা করুন।';
+
+  @override
+  String get eventGiftClose => 'বন্ধ করুন';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '$amount দৈনিক উপহারসহ';
+  }
 }

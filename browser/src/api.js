@@ -115,18 +115,35 @@ export class Api {
 
   // The proxies this browser may use, its credentials and its allowance.
   // offers says that this version reads spare, locations and pick
-  // (core.js). pickedServerId is the server of the location the person
-  // chose, left out while there is none.
-  async browserConfigs(deviceId, pickedServerId = 0) {
+  // (core.js), and event_gifts that it shows an event's gift card
+  // (gift_event). pickedServerId is the server of the location the person
+  // chose, left out while there is none. lang is the popup's language, so
+  // the card's words come in it; left out when there is none.
+  async browserConfigs(deviceId, pickedServerId = 0, lang = '') {
     const data = await this.post('/api/v1/configs/browser', {
       device_id: deviceId,
       offers: true,
+      event_gifts: true,
       ...(pickedServerId > 0 && { picked_server_id: pickedServerId }),
+      ...(typeof lang === 'string' && lang !== '' && { lang }),
     });
     if (!data || !Array.isArray(data.proxies) || typeof data.quota !== 'object' || data.quota === null) {
       throw new ApiError(0, 'format', 'the backend sent an answer without proxies or quota');
     }
     return data;
+  }
+
+  // Takes the gift of an event for this browser: extra data every day
+  // until the event ends. The answer holds the allowance with the gift in
+  // it (quota). A refusal says why in its reason (giftOutcome in core.js).
+  claimGift(deviceId, eventId) {
+    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/event-gift/claim`, { event_id: eventId });
+  }
+
+  // That the event's card was in the popup, once an event, for the team's
+  // count. Only with the leave for technical data (core.js, giftShown).
+  giftSeen(deviceId, eventId) {
+    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/event-gift/seen`, { event_id: eventId });
   }
 
   redeem(deviceId, code) {

@@ -223,6 +223,12 @@ class AccountService {
     // Premium, so a new account starts as a first launch does.
     'limit_sheet_shown_for',
     'premium_prompt_state',
+    // An event's gift card: the events whose card was closed, whose gift
+    // this device took, and whose card was reported as seen. They name
+    // this device's claims, so they go with the account.
+    'event_gift_closed',
+    'event_gift_claimed',
+    'event_gift_seen',
     // The invite card: its good days, the last failure, how often and when
     // it showed, and whether a share ended it. About this account's use,
     // so a new account starts as a first launch does, seeded again from

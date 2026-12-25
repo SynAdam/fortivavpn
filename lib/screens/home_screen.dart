@@ -23,6 +23,7 @@ import '../core/state/billing_state.dart';
 import '../core/state/connect_flow.dart';
 import '../core/state/dedicated_state.dart';
 import '../core/state/dial_server.dart';
+import '../core/state/event_gift_state.dart';
 import '../core/state/message_state.dart';
 import '../core/state/notice_permission_prompt.dart';
 import '../core/state/premium_prompt.dart';
@@ -45,6 +46,7 @@ import '../utils/countries.dart';
 import '../utils/number_localizer.dart';
 import '../widgets/apn_guide_card.dart';
 import '../widgets/elapsed_time.dart';
+import '../widgets/event_gift_card.dart';
 import '../widgets/gives_way.dart';
 import '../widgets/power_button.dart';
 import '../widgets/power_face.dart';
@@ -196,6 +198,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// The power button's focus. On a TV the remote starts on the button.
   final _powerFocus = FocusNode(debugLabel: 'power button');
+
+  /// The gift card's button, or the button of the gift's row. On a TV the
+  /// remote goes back to the power button when the button it is on goes
+  /// away, rather than to the first control of the screen.
+  final _giftFocus = FocusNode(debugLabel: 'gift button');
 
   /// The line under the power button, which the invite card must leave in
   /// view (see _HomeInviteCard).
@@ -487,6 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _lifecycle.dispose();
     _powerFocus.dispose();
+    _giftFocus.dispose();
     _popupTimer?.cancel();
     _messages?.removeListener(_checkPopup);
     _popupVpn?.removeListener(_checkPopup);
@@ -1971,6 +1979,24 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Take the gift (EventGiftState.claim). On a TV, once the gift is taken
+  /// or refused, the button the remote was on is gone with the card or the
+  /// row, and the remote goes back to the power button.
+  Future<void> _claimGift(EventGiftState gifts) async {
+    await gifts.claim();
+    if (!mounted || !FormFactor.isTv) return;
+    if (_giftFocus.hasFocus && !gifts.showsCard && !gifts.showsWaiting) {
+      _powerFocus.requestFocus();
+    }
+  }
+
+  /// Close the gift card. On a TV the remote was on its close button, which
+  /// goes away with it, and goes back to the power button.
+  void _closeGift(EventGiftState gifts) {
+    gifts.close();
+    if (FormFactor.isTv) _powerFocus.requestFocus();
+  }
+
   /// Whether a connect that lands now gets the power button's success
   /// moment: only one the user started, in front of them. Not on the first
   /// frame after the app opened or came back, and not for a connection
@@ -2013,6 +2039,9 @@ class _HomeScreenState extends State<HomeScreen> {
     // Null in tests of the screen built without it.
     final bootstrap = context.watch<Bootstrap?>();
     final apnGuide = context.watch<ApnGuide?>();
+    // Null in tests of the screen built without it.
+    final gifts = context.watch<EventGiftState?>();
+    final gift = gifts?.event;
 
     if (active != null) _autoPingOnce(active);
 
@@ -2117,6 +2146,24 @@ class _HomeScreenState extends State<HomeScreen> {
         : null;
 
     final notices = <Widget>[
+      // An event's gift, until the user takes it or closes the card. First
+      // among the notices, so the power button stays the first thing on
+      // screen. Nothing is added before the tap (EventGiftState). Also on a
+      // spent day, when the gift helps most, and on a TV, where the remote
+      // reaches its buttons from the power button.
+      if (gifts != null && gift != null && gifts.showsCard)
+        EventGiftCard(
+          key: ValueKey('event gift ${gift.id}'),
+          event: gift,
+          claiming: gifts.claiming,
+          failed: gifts.failed,
+          buttonFocus: _giftFocus,
+          onClaim: () => unawaited(_claimGift(gifts)),
+          onClose: () => _closeGift(gifts),
+          onShown: () => unawaited(gifts.shown(gift.id)),
+          margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        ),
+
       // Not while the search runs: a later route, or a later stage, may
       // still connect, and the bar would name a failure the app has moved
       // on from. On 2026-10-23 it offered Nuremberg 30 seconds into a tap
@@ -2292,6 +2339,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 )
               : null,
+        ),
+      // The gift, apart from the allowance it adds to: the row that takes
+      // it after the card was closed, the "gift added" line while it runs,
+      // or else what the gift adds to today. On a spent day the data card
+      // in the server card's place says that last part itself.
+      if (gifts != null && gift != null && gifts.showsWaiting)
+        EventGiftLine(
+          kind: EventGiftLineKind.waiting,
+          event: gift,
+          claiming: gifts.claiming,
+          failed: gifts.failed,
+          focusNode: _giftFocus,
+          onClaim: () => unawaited(_claimGift(gifts)),
+        )
+      else if (gifts != null && gift != null && gifts.showsAdded)
+        EventGiftLine(kind: EventGiftLineKind.added, event: gift)
+      else if (quota != null && quota.hasEventGift && !dedicated.isBlocked)
+        EventGiftLine(
+          kind: EventGiftLineKind.part,
+          bytes: quota.eventGiftBytes,
         ),
       RenewalCard(key: const ValueKey('renewal'), calm: offerCalm),
       // Premium, always in sight for anyone who can buy, and its status

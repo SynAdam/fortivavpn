@@ -761,5 +761,14 @@
   "vpnPermissionTryAgain": "Qayta urinish",
   "trayOpen": "Fortiva VPN'ni ochish",
   "trayQuit": "Fortiva VPN'dan chiqish",
-  "trayStillRunning": "Fortiva VPN ishlashda davom etmoqda. Uni ochish, uzish yoki undan chiqish uchun belgisidan foydalaning."
+  "trayStillRunning": "Fortiva VPN ishlashda davom etmoqda. Uni ochish, uzish yoki undan chiqish uchun belgisidan foydalaning.",
+  "eventGiftTitle": "Siz uchun sovgʻa",
+  "eventGiftBody": "{date} gacha har kuni {amount} qoʻshimcha trafik oling.",
+  "eventGiftButton": "Sovgʻangizni oling",
+  "eventGiftAdded": "Sovgʻa qoʻshildi: {date} gacha har kuni {amount} qoʻshimcha trafik.",
+  "eventGiftWaiting": "Sovgʻangiz sizni kutmoqda",
+  "eventGiftGetIt": "Olish",
+  "eventGiftTryAgain": "Sovgʻa qoʻshilmadi. Qayta urinib koʻring.",
+  "eventGiftClose": "Yopish",
+  "eventGiftQuotaPart": "{amount} kunlik sovgʻa bilan"
 }

@@ -13,6 +13,7 @@
 				"/usr/bin/fortiva disconnect": [ "exec" ],
 				"/usr/bin/fortiva location *": [ "exec" ],
 				"/usr/bin/fortiva redeem *": [ "exec" ],
+				"/usr/bin/fortiva gift": [ "exec" ],
 				"/etc/init.d/fortiva restart": [ "exec" ]
 			},
 			"uci": [ "fortiva" ]

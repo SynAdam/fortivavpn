@@ -50,6 +50,9 @@ export const FROM_APP = [
   'premiumBuyOnWebsite', 'premiumBuyOnWebsiteHint', 'premiumActiveUntil',
   'firstRunDataTerms', 'firstRunDataTermsLink',
   'quotaLimitReached',
+  'eventGiftTitle', 'eventGiftBody', 'eventGiftButton', 'eventGiftAdded',
+  'eventGiftWaiting', 'eventGiftGetIt', 'eventGiftTryAgain', 'eventGiftClose',
+  'eventGiftQuotaPart',
 ];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');

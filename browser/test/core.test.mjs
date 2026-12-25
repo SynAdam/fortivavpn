@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { ApiError } from '../src/api.js';
-import { Controller, Status, arrange, billingOf, locationsOf, namesOf, rotate, spread } from '../src/core.js';
+import { Controller, GIFT_END_SPREAD_S, GIFT_PICTURES, Status, arrange, billingOf, giftEndAt, giftFor, giftOf, giftOutcome, locationsOf, namesOf, quotaShown, rotate, spread } from '../src/core.js';
 
 const PASSWORD = '11111111-2222-3333-4444-555555555555';
 const PROXY = { server_id: 7, host: 'p.example.com', port: 8443, label: 'Germany', username: 'fortiva', password: PASSWORD };
@@ -49,6 +49,14 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     // The answer to the Premium call: data, an error to throw, or a
     // function that gives either.
     billingAnswer: null,
+    // The language each configs call named.
+    langs: [],
+    // The event ids of each gift claim and seen report, and the answers
+    // they get: data, an error to throw, or a function that gives either.
+    claims: [],
+    claimAnswer: null,
+    seen: [],
+    seenAnswer: null,
   };
   w.env = {
     now: () => w.clock,
@@ -80,9 +88,10 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     info: { version: '2.3.0', model: 'Chrome 131', os: 'Windows', language: () => 'fa' },
     api: {
       async register(body) { w.calls.push('register'); w.via.push(w.route.mode); w.registered.push(body); },
-      async browserConfigs(id, picked = 0) {
+      async browserConfigs(id, picked = 0, lang = '') {
         w.calls.push('configs');
         w.picks.push(picked);
+        w.langs.push(lang);
         w.via.push(w.route.mode);
         w.configCalls++;
         const a = w.answer();
@@ -99,6 +108,20 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
         w.calls.push('billing');
         const a = typeof w.billingAnswer === 'function' ? await w.billingAnswer() : w.billingAnswer;
         if (a instanceof Error) throw a;
+        return a;
+      },
+      async claimGift(id, eventId) {
+        w.calls.push('claimGift');
+        w.claims.push(eventId);
+        const a = typeof w.claimAnswer === 'function' ? await w.claimAnswer() : w.claimAnswer;
+        if (a instanceof Error) throw a;
+        return a;
+      },
+      async giftSeen(id, eventId) {
+        w.calls.push('giftSeen');
+        const a = typeof w.seenAnswer === 'function' ? await w.seenAnswer() : w.seenAnswer;
+        if (a instanceof Error) throw a;
+        w.seen.push(eventId);
         return a;
       },
       async redeem(id, code) {
@@ -1921,4 +1944,390 @@ test('a key applied shows the day Premium ends at once, with no other call', asy
   assert.deepEqual(w.data.billing, { enabled: true, codes: true, premium: { active: true, until: '2027-02-01T12:00:00Z' } });
   assert.doesNotMatch(JSON.stringify(w.data.billing), /AAAA/);
   assert.equal(asked(w), 1);
+});
+
+// --- event gifts ---------------------------------------------------------------------
+
+// An event's gift as the backend sends it (gift_event), ending after the
+// world's clock.
+const GIFT = {
+  id: 7,
+  picture: 'tree',
+  ends_at: '2027-01-20T20:30:00Z',
+  bytes_per_day: 3 * 2 ** 30,
+  claimed: false,
+};
+const GIFT_QUOTA = { ...QUOTA, limit_bytes: 23 * 2 ** 30, remaining_bytes: 22 * 2 ** 30, event_gift_bytes: 3 * 2 ** 30 };
+
+// A world whose configs answer carries an event's gift, and the answer of
+// a claim that took it.
+function giftWorld(gift = GIFT, o = {}) {
+  const w = world(o);
+  const plain = w.answer;
+  w.answer = () => ({ ...plain(), gift_event: gift });
+  w.claimAnswer = { claimed: true, event_id: GIFT.id, bytes_per_day: GIFT.bytes_per_day, until: GIFT.ends_at, quota: GIFT_QUOTA };
+  return w;
+}
+
+test('the call for proxies names the popup\'s language, and the answer\'s gift is in the snapshot', async () => {
+  const w = giftWorld({ ...GIFT, text: { language: 'FA ', title: ' هدیه ', body: 7, button: '', added: 'افزوده شد' } });
+  const snap = await w.controller.refreshQuota();
+  assert.deepEqual(w.langs, ['fa']);
+  assert.deepEqual(snap.gift, {
+    id: 7,
+    endsAt: '2027-01-20T20:30:00.000Z',
+    bytesPerDay: 3 * 2 ** 30,
+    picture: 'tree',
+    claimed: false,
+    closed: false,
+    text: { language: 'fa', title: 'هدیه', body: '', button: '', added: 'افزوده شد' },
+  });
+  // The next answer has no gift: the card goes.
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600 });
+  assert.equal((await w.controller.refreshQuota()).gift, null);
+  // A browser with no language to name sends none, and Firefox sends it
+  // only with the person's leave, as the language at registration.
+  const plain = giftWorld();
+  delete plain.env.info.language;
+  await plain.controller.refreshQuota();
+  assert.deepEqual(plain.langs, ['']);
+  for (const [leave, sent] of [[true, 'fa'], [false, ''], [null, '']]) {
+    const v = giftWorld();
+    v.env.info.shareTechnical = async () => leave;
+    await v.controller.refreshQuota();
+    assert.deepEqual(v.langs, [sent], String(leave));
+  }
+});
+
+test('a gift that cannot be one is no gift, and the rest of the answer is kept', async () => {
+  for (const bad of [null, 7, 'gift', [], { ...GIFT, id: 0 }, { ...GIFT, id: '7' }, { ...GIFT, id: 1.5 }, { ...GIFT, bytes_per_day: 0 },
+    { ...GIFT, bytes_per_day: '3' }, { ...GIFT, bytes_per_day: 0.5 }, { ...GIFT, ends_at: 'soon' }, { ...GIFT, ends_at: 1800000000 }]) {
+    const w = giftWorld(bad);
+    const snap = await w.controller.refreshQuota();
+    assert.equal(snap.gift, null, JSON.stringify(bad));
+    assert.equal(w.data.giftEvent, null);
+    assert.equal(snap.quota.remaining_bytes, QUOTA.remaining_bytes);
+    assert.deepEqual(snap.locations, ['Germany']);
+  }
+  // A picture this version does not know is drawn as the gift, and words
+  // without a language are none.
+  assert.equal(giftOf({ ...GIFT, picture: 'comet' }).picture, 'gift');
+  assert.equal(giftOf({ ...GIFT, picture: 7 }).picture, 'gift');
+  assert.equal(giftOf({ ...GIFT, text: { title: 'A gift' } }).text, null);
+  assert.equal(giftOf({ ...GIFT, text: { language: ' ', title: 'A gift' } }).text, null);
+  assert.deepEqual(GIFT_PICTURES, ['gift', 'tree', 'snow', 'fireworks', 'flowers', 'lantern']);
+  for (const name of GIFT_PICTURES) assert.equal(giftOf({ ...GIFT, picture: name }).picture, name);
+});
+
+test('a kept gift shows only until its event ends', async () => {
+  const w = giftWorld();
+  assert.equal((await w.controller.refreshQuota()).gift.id, 7);
+  // The backend cannot be reached, and the event ended meanwhile.
+  w.answer = () => new ApiError(0, 'network');
+  w.clock = Date.parse('2027-01-20T20:29:59Z');
+  assert.equal((await w.controller.refreshQuota()).gift.id, 7);
+  w.clock = Date.parse('2027-01-20T20:30:00Z');
+  assert.equal((await w.controller.refreshQuota()).gift, null);
+  assert.equal(giftFor({ giftEvent: GIFT }, Date.parse(GIFT.ends_at) + 1), null);
+});
+
+test('taking the gift keeps the answer\'s allowance, fetches the proxies again, and turns the card into the added line', async () => {
+  const w = giftWorld();
+  await w.controller.refreshQuota();
+  w.calls = [];
+  const plain = w.answer;
+  w.answer = () => ({ ...plain(), quota: GIFT_QUOTA, gift_event: { ...GIFT, claimed: true } });
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.giftOutcome, 'added');
+  assert.deepEqual(w.claims, [7]);
+  assert.deepEqual(w.calls, ['claimGift', 'configs']);
+  assert.equal(snap.gift.claimed, true);
+  assert.equal(snap.quota.event_gift_bytes, 3 * 2 ** 30);
+  assert.deepEqual(w.data.giftClaimed, [7]);
+  // The fetch after it gets no answer: the claim's allowance stays, and
+  // the card stays turned into the line.
+  const v = giftWorld();
+  await v.controller.refreshQuota();
+  v.answer = () => new ApiError(0, 'network');
+  const kept = await v.controller.claimGift(7);
+  assert.equal(kept.giftOutcome, 'added');
+  assert.equal(kept.quota.limit_bytes, GIFT_QUOTA.limit_bytes);
+  assert.equal(kept.gift.claimed, true);
+});
+
+test('a gift taken while the browser is on is fetched through the proxies in use', async () => {
+  const w = giftWorld();
+  await w.controller.connect();
+  w.via = [];
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.status, Status.ON);
+  assert.equal(snap.giftOutcome, 'added');
+  assert.deepEqual(w.via, ['full']);
+  assert.deepEqual(w.applied, [PROXY]);
+});
+
+test('a gift taken on a used-up day connects again a browser that wants to be on', async () => {
+  const used = { ...QUOTA, remaining_bytes: 0, blocked: true, resets_at: '2027-01-15T20:30:00Z' };
+  const w = giftWorld();
+  await w.controller.connect();
+  w.answer = () => ({ proxies: [], quota: used, refresh_after_s: 3600, gift_event: GIFT });
+  await w.controller.refreshQuota();
+  assert.equal((await w.controller.snapshot()).status, Status.NO_DATA);
+  assert.equal((await w.controller.snapshot()).gift.claimed, false);
+  w.answer = () => ({ proxies: [PROXY], quota: GIFT_QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, claimed: true } });
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.giftOutcome, 'added');
+  assert.equal(snap.status, Status.CONNECTING, 'the popup shows the connect at once');
+  await w.controller.busy;
+  assert.equal((await w.controller.snapshot()).status, Status.ON);
+});
+
+test('a gift taken before shows as added, and the allowance is fetched again', async () => {
+  const w = giftWorld();
+  await w.controller.refreshQuota();
+  w.calls = [];
+  w.claimAnswer = new ApiError(409, 'already_claimed');
+  // The backend names the gift as taken in its next answer.
+  w.answer = () => ({ proxies: [PROXY], quota: GIFT_QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, claimed: true } });
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.giftOutcome, 'already');
+  assert.equal(snap.gift.claimed, true);
+  assert.deepEqual(w.calls, ['claimGift', 'configs']);
+});
+
+test('a gift that ended leaves the popup for good, one refused for a reason that can pass comes back with an answer that names it, and one that failed stays for another try', async () => {
+  const cases = [
+    [new ApiError(422, 'ended'), 'ended'],
+    [new ApiError(422, 'not_eligible'), 'not_eligible'],
+    [new ApiError(404, 'off'), 'off'],
+    [new ApiError(404, ''), 'off'],
+    [new ApiError(422, ''), 'not_eligible'],
+    [new ApiError(409, ''), 'already'],
+    [new ApiError(0, 'network'), 'failed'],
+    [new ApiError(429, ''), 'failed'],
+    [new ApiError(500, ''), 'failed'],
+    [new ApiError(400, 'something_new'), 'failed'],
+    [new Error('not an answer'), 'failed'],
+  ];
+  for (const [error, outcome] of cases) assert.equal(giftOutcome(error), outcome, `${error.status} ${error.reason}`);
+  for (const [error, outcome] of cases.slice(0, 3)) {
+    const w = giftWorld();
+    await w.controller.refreshQuota();
+    w.calls = [];
+    w.claimAnswer = error;
+    const snap = await w.controller.claimGift(7);
+    assert.equal(snap.giftOutcome, outcome);
+    assert.equal(snap.gift, null);
+    assert.deepEqual(w.calls, ['claimGift'], 'nothing to fetch again');
+    // An ended event stays gone, also when an answer still names it. A
+    // refusal that can pass (gifts off for a while, a browser on Premium
+    // for a while, a lost registration) lasts until an answer names the
+    // event again.
+    const ended = outcome === 'ended';
+    assert.deepEqual(w.data.giftGone || [], ended ? [7] : [], outcome);
+    assert.deepEqual(w.data.giftRefused || [], ended ? [] : [7], outcome);
+    w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600 });
+    assert.equal((await w.controller.refreshQuota()).gift, null, outcome);
+    w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600, gift_event: GIFT });
+    const again = (await w.controller.refreshQuota()).gift;
+    assert.equal(again === null ? null : again.id, ended ? null : 7, outcome);
+    assert.deepEqual(w.data.giftRefused || [], [], outcome);
+  }
+  const w = giftWorld();
+  await w.controller.refreshQuota();
+  w.claimAnswer = new ApiError(0, 'network');
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.giftOutcome, 'failed');
+  assert.equal(snap.gift.claimed, false);
+  assert.equal(snap.gift.closed, false);
+  // The next try takes it.
+  w.claimAnswer = { claimed: true, quota: GIFT_QUOTA };
+  assert.equal((await w.controller.claimGift(7)).giftOutcome, 'added');
+  // An id that cannot be an event's sends nothing.
+  w.calls = [];
+  for (const id of [0, -1, 1.5, '7', undefined]) assert.equal((await w.controller.claimGift(id)).giftOutcome, 'failed');
+  assert.deepEqual(w.calls, []);
+});
+
+test('a gift taken: an answer that names it as not taken has the backend\'s word, as after the team cleared its test devices\' claims', async () => {
+  const w = giftWorld();
+  await w.controller.refreshQuota();
+  w.answer = () => ({ proxies: [PROXY], quota: GIFT_QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, claimed: true } });
+  assert.equal((await w.controller.claimGift(7)).gift.claimed, true);
+  assert.deepEqual(w.data.giftClaimed, [7]);
+  // Another event's answer leaves the mark as it is.
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, id: 8 } });
+  await w.controller.refreshQuota();
+  assert.deepEqual(w.data.giftClaimed, [7]);
+  // The team cleared the claim: the card comes back, and it can be taken again.
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600, gift_event: GIFT });
+  const snap = await w.controller.refreshQuota();
+  assert.equal(snap.gift.claimed, false);
+  assert.deepEqual(w.data.giftClaimed, []);
+  assert.equal((await w.controller.claimGift(7)).giftOutcome, 'added');
+  assert.deepEqual(w.claims, [7, 7]);
+});
+
+test('once the event of a gift taken ends, the allowance no longer names the gift', async () => {
+  const w = giftWorld();
+  w.answer = () => ({ proxies: [PROXY], quota: GIFT_QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, claimed: true } });
+  assert.equal((await w.controller.refreshQuota()).quota.event_gift_bytes, 3 * 2 ** 30);
+  // The backend cannot be reached when the event ends.
+  w.answer = () => new ApiError(0, 'network');
+  w.clock = Date.parse('2027-01-20T20:29:59Z');
+  assert.equal((await w.controller.snapshot()).quota.event_gift_bytes, 3 * 2 ** 30);
+  w.clock = Date.parse('2027-01-20T20:30:00Z');
+  const snap = await w.controller.snapshot();
+  assert.equal(snap.quota.event_gift_bytes, 0);
+  // The numbers stay the backend's until its next answer.
+  assert.equal(snap.quota.limit_bytes, GIFT_QUOTA.limit_bytes);
+  assert.equal(w.data.quota.event_gift_bytes, 3 * 2 ** 30, 'storage keeps the answer');
+  // Without a gift, or with no allowance, there is nothing to change.
+  assert.equal(quotaShown({ quota: GIFT_QUOTA }, w.clock), GIFT_QUOTA);
+  assert.equal(quotaShown({ giftEvent: GIFT }, w.clock), null);
+});
+
+// A world holding a gift taken, whose event ends at GIFT.ends_at, and
+// whose wait after the end is half the spread. It records the ticks asked
+// for (wakeAt).
+function takenWorld() {
+  const w = giftWorld();
+  w.wakes = [];
+  w.env.random = () => 0.5;
+  w.env.wakeAt = (at) => w.wakes.push(at);
+  w.answer = () => ({ proxies: [PROXY], quota: GIFT_QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, claimed: true } });
+  return w;
+}
+const GIFT_ENDS = Date.parse(GIFT.ends_at);
+const GIFT_WAIT_MS = Math.floor(0.5 * (GIFT_END_SPREAD_S + 1)) * 1000;
+const TICK_MS = 2 * 60 * 1000;
+
+test('once the event of a gift taken ends, a browser that is off asks for the allowance again after its random wait, once, as the app does', async () => {
+  const w = takenWorld();
+  w.clock = GIFT_ENDS - 60 * 60 * 1000;
+  await w.controller.refreshQuota();
+  assert.deepEqual(w.wakes, [GIFT_ENDS + GIFT_WAIT_MS]);
+  const before = w.configCalls;
+  // The backend's answer after the end has the allowance without the gift.
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600 });
+  w.clock = GIFT_ENDS + GIFT_WAIT_MS - 1000;
+  await w.controller.tick();
+  assert.equal(w.configCalls, before, 'not before the wait');
+  assert.equal((await w.controller.snapshot()).quota.limit_bytes, GIFT_QUOTA.limit_bytes);
+  w.clock = GIFT_ENDS + GIFT_WAIT_MS;
+  await w.controller.tick();
+  assert.equal(w.configCalls, before + 1);
+  const snap = await w.controller.snapshot();
+  assert.equal(snap.quota.limit_bytes, QUOTA.limit_bytes);
+  assert.equal(snap.status, Status.OFF);
+  assert.equal(w.route.mode, 'off', 'asked direct');
+  w.clock += TICK_MS;
+  await w.controller.tick();
+  assert.equal(w.configCalls, before + 1, 'once');
+});
+
+test('once the event of a gift taken ends, a browser that is on asks through its proxies after its random wait', async () => {
+  const w = takenWorld();
+  w.clock = GIFT_ENDS - 10 * 60 * 1000;
+  await w.controller.connect();
+  assert.equal(w.data.status, Status.ON);
+  const before = w.configCalls;
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600 });
+  w.clock = GIFT_ENDS + GIFT_WAIT_MS;
+  await w.controller.tick();
+  assert.equal(w.configCalls, before + 1);
+  assert.equal(w.via.at(-1), 'full', 'through the proxies');
+  assert.equal(w.data.quota.limit_bytes, QUOTA.limit_bytes);
+  assert.equal(w.data.status, Status.ON);
+  w.clock += TICK_MS;
+  await w.controller.tick();
+  assert.equal(w.configCalls, before + 1);
+});
+
+test('the call after a gift\'s end is made once also when it fails, and only for an allowance that names the gift', async () => {
+  const w = takenWorld();
+  w.clock = GIFT_ENDS - 60 * 60 * 1000;
+  await w.controller.refreshQuota();
+  const before = w.configCalls;
+  w.answer = () => new ApiError(0, 'network');
+  w.clock = GIFT_ENDS + GIFT_WAIT_MS;
+  await w.controller.tick();
+  w.clock += TICK_MS;
+  await w.controller.tick();
+  assert.equal(w.configCalls, before + 1);
+  // The popup shows the allowance without the gift's line meanwhile.
+  assert.equal((await w.controller.snapshot()).quota.event_gift_bytes, 0);
+
+  const s = { giftEvent: GIFT, quota: GIFT_QUOTA, fetchedAt: GIFT_ENDS - 1, giftEndWaitS: 0 };
+  assert.equal(giftEndAt(s), GIFT_ENDS);
+  assert.equal(giftEndAt({ ...s, giftEndWaitS: 10_000 }), GIFT_ENDS + GIFT_END_SPREAD_S * 1000);
+  assert.equal(giftEndAt({ ...s, giftEndWaitS: undefined }), GIFT_ENDS + GIFT_END_SPREAD_S * 1000);
+  // An allowance without the gift, one fetched after the end, or no gift.
+  assert.equal(giftEndAt({ ...s, quota: QUOTA }), 0);
+  assert.equal(giftEndAt({ ...s, quota: { ...GIFT_QUOTA, unlimited: true } }), 0);
+  assert.equal(giftEndAt({ ...s, fetchedAt: GIFT_ENDS }), 0);
+  assert.equal(giftEndAt({ ...s, giftEvent: null }), 0);
+  // A gift not taken asks nothing: the allowance does not name it.
+  const v = giftWorld();
+  v.env.wakeAt = () => assert.fail('no tick for a gift not taken');
+  v.clock = GIFT_ENDS - 60 * 1000;
+  await v.controller.refreshQuota();
+  const calls = v.configCalls;
+  v.clock = GIFT_ENDS + GIFT_END_SPREAD_S * 1000;
+  await v.controller.tick();
+  assert.equal(v.configCalls, calls);
+});
+
+test('closing the card keeps it closed for that event only, and the gift can still be taken', async () => {
+  const w = giftWorld();
+  await w.controller.refreshQuota();
+  const closed = await w.controller.closeGift(7);
+  assert.equal(closed.gift.closed, true);
+  assert.equal(closed.gift.claimed, false);
+  assert.deepEqual(w.calls.filter((c) => c === 'claimGift'), []);
+  // Another event's card is not closed.
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, id: 8 } });
+  assert.equal((await w.controller.refreshQuota()).gift.closed, false);
+  w.answer = () => ({ proxies: [PROXY], quota: QUOTA, refresh_after_s: 3600, gift_event: GIFT });
+  assert.equal((await w.controller.refreshQuota()).gift.closed, true);
+  w.answer = () => ({ proxies: [PROXY], quota: GIFT_QUOTA, refresh_after_s: 3600, gift_event: { ...GIFT, claimed: true } });
+  const taken = await w.controller.claimGift(7);
+  assert.equal(taken.gift.claimed, true);
+});
+
+test('the lists of events keep the newest 20', async () => {
+  const w = giftWorld();
+  for (let id = 1; id <= 25; id++) await w.controller.closeGift(id);
+  await w.controller.closeGift(10);
+  assert.equal(w.data.giftClosed.length, 20);
+  assert.deepEqual(w.data.giftClosed.slice(-2), [25, 10]);
+  assert.equal(w.data.giftClosed.includes(5), false);
+});
+
+test('the card shown is reported once, and only with the person\'s leave', async () => {
+  const w = giftWorld();
+  await w.controller.refreshQuota();
+  // Chrome asks nothing: it is sent.
+  await Promise.all([w.controller.giftShown(7), w.controller.giftShown(7)]);
+  await w.controller.giftShown(7);
+  assert.deepEqual(w.seen, [7]);
+  // A call that failed is tried again the next time the card shows.
+  w.seenAnswer = new ApiError(0, 'network');
+  await w.controller.giftShown(8);
+  w.seenAnswer = null;
+  await w.controller.giftShown(8);
+  assert.deepEqual(w.seen, [7, 8]);
+  // Firefox without the leave, or a leave that could not be read: nothing.
+  for (const leave of [false, null]) {
+    const v = giftWorld();
+    await v.controller.refreshQuota();
+    v.env.info = { ...v.env.info, shareTechnical: async () => leave };
+    await v.controller.giftShown(7);
+    assert.deepEqual(v.seen, [], String(leave));
+    assert.equal(v.calls.includes('giftSeen'), false);
+  }
+  // No device yet: nothing to report.
+  const fresh = giftWorld();
+  await fresh.controller.giftShown(7);
+  assert.deepEqual(fresh.calls, []);
 });

@@ -3109,4 +3109,37 @@ class SUz extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN ishlashda davom etmoqda. Uni ochish, uzish yoki undan chiqish uchun belgisidan foydalaning.';
+
+  @override
+  String get eventGiftTitle => 'Siz uchun sovgʻa';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$date gacha har kuni $amount qoʻshimcha trafik oling.';
+  }
+
+  @override
+  String get eventGiftButton => 'Sovgʻangizni oling';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'Sovgʻa qoʻshildi: $date gacha har kuni $amount qoʻshimcha trafik.';
+  }
+
+  @override
+  String get eventGiftWaiting => 'Sovgʻangiz sizni kutmoqda';
+
+  @override
+  String get eventGiftGetIt => 'Olish';
+
+  @override
+  String get eventGiftTryAgain => 'Sovgʻa qoʻshilmadi. Qayta urinib koʻring.';
+
+  @override
+  String get eventGiftClose => 'Yopish';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '$amount kunlik sovgʻa bilan';
+  }
 }

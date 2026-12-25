@@ -241,12 +241,143 @@ function waitsForReset(quota, now) {
   return outOfData(quota) && !!reset && reset > now;
 }
 
+// --- event gifts ----------------------------------------------------------------
+
+// The pictures an event's card can have (event_gifts.PICTURES in the
+// backend). A name this version does not know is drawn as the gift.
+export const GIFT_PICTURES = Object.freeze(['gift', 'tree', 'snow', 'fireworks', 'flowers', 'lantern']);
+
+// How many event ids each list in storage keeps: the gifts taken
+// (giftClaimed), the cards closed (giftClosed), the events that ended
+// (giftGone), the events the backend refused for a reason that can pass
+// (giftRefused) and the cards reported as seen (giftSeen).
+const GIFT_IDS_KEPT = 20;
+
+// giftTextOf is the team's words for a card, in the language they came in,
+// or null when the answer has none. An empty part means the popup's own
+// words for it.
+function giftTextOf(t) {
+  if (!t || typeof t !== 'object' || typeof t.language !== 'string' || !t.language.trim()) return null;
+  const part = (key) => (typeof t[key] === 'string' ? t[key].trim() : '');
+  return { language: t.language.trim().toLowerCase(), title: part('title'), body: part('body'), button: part('button'), added: part('added') };
+}
+
+// giftOf is an event's gift from the backend's answer (gift_event), as the
+// app reads it (GiftEvent.fromJson in lib/data/models/gift_event.dart): its
+// id, its end, the data it adds each day, its picture, whether this browser
+// took it, and the team's words. null for a missing key and for anything
+// that cannot be a gift: no positive whole id, no amount of a byte or more,
+// or no end time.
+export function giftOf(g) {
+  if (!g || typeof g !== 'object') return null;
+  const { id, bytes_per_day: bytes, ends_at: ends } = g;
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 1) return null;
+  if (typeof ends !== 'string' || !Number.isFinite(Date.parse(ends))) return null;
+  return {
+    id,
+    endsAt: new Date(Date.parse(ends)).toISOString(),
+    bytesPerDay: Math.floor(bytes),
+    picture: GIFT_PICTURES.includes(g.picture) ? g.picture : 'gift',
+    claimed: g.claimed === true,
+    text: giftTextOf(g.text),
+  };
+}
+
+function idsOf(v) {
+  return Array.isArray(v) ? v.filter((x) => Number.isSafeInteger(x) && x > 0) : [];
+}
+
+// withId is the list v with id last, and only the newest GIFT_IDS_KEPT.
+function withId(v, id) {
+  return [...idsOf(v).filter((x) => x !== id), id].slice(-GIFT_IDS_KEPT);
+}
+
+// giftFor is the gift the popup shows, from storage (s) at now: null when
+// the last answer had none, when it has ended, or when the backend refused
+// it to this browser. claimed is also true once this browser took it,
+// before an answer says so, and closed once the person closed its card.
+export function giftFor(s, now) {
+  const gift = giftOf(s && s.giftEvent);
+  if (!gift || Date.parse(gift.endsAt) <= now) return null;
+  if (idsOf(s.giftGone).includes(gift.id) || idsOf(s.giftRefused).includes(gift.id)) return null;
+  return {
+    ...gift,
+    claimed: gift.claimed || idsOf(s.giftClaimed).includes(gift.id),
+    closed: idsOf(s.giftClosed).includes(gift.id),
+  };
+}
+
+// quotaShown is the allowance of storage (s) as the popup shows it at now.
+// Once the event of the last answer's gift has ended, it no longer names
+// the gift (event_gift_bytes), as the app's DedicatedState.quota: the
+// backend stops adding the gift then, and its next answer says so. The
+// numbers stay the backend's until that answer.
+export function quotaShown(s, now) {
+  const quota = (s && s.quota) || null;
+  const gift = giftOf(s && s.giftEvent);
+  if (!quota || !gift || Date.parse(gift.endsAt) > now || !(quota.event_gift_bytes > 0)) return quota;
+  return { ...quota, event_gift_bytes: 0 };
+}
+
+// The longest wait, after the event of a gift taken ends, before the
+// allowance is asked for again (giftEndAt). Each browser waits a random
+// part of it (giftEndWaitS), so the browsers that took the gift do not all
+// call at once, as the app waits (DedicatedState.giftEndSpread).
+export const GIFT_END_SPREAD_S = 300;
+
+// giftEndKey names the end of an event's gift, for giftEndAsked.
+function giftEndKey(gift) {
+  return `${gift.id}@${gift.endsAt}`;
+}
+
+// giftEndAt is when the allowance of storage (s) is to be asked for again
+// because the event of the gift in it ended, in ms, or 0 for no such call.
+// The backend stops adding the gift at the end, and its next answer says
+// so, as the app asks (DedicatedState._watchGiftEnd). The call is due
+// once: the allowance names the gift, it came before the end, and no call
+// for that end was made yet (giftEndAsked).
+export function giftEndAt(s) {
+  const gift = giftOf(s && s.giftEvent);
+  const quota = s && s.quota;
+  if (!gift || !quota || quota.unlimited || !(quota.event_gift_bytes > 0)) return 0;
+  const ends = Date.parse(gift.endsAt);
+  if (!((s.fetchedAt || 0) < ends) || s.giftEndAsked === giftEndKey(gift)) return 0;
+  const w = s.giftEndWaitS;
+  const wait = Number.isInteger(w) && w >= 0 ? Math.min(w, GIFT_END_SPREAD_S) : GIFT_END_SPREAD_S;
+  return ends + wait * 1000;
+}
+
+// giftEndDue says whether the call of giftEndAt is due at now.
+export function giftEndDue(s, now) {
+  const at = giftEndAt(s);
+  return at > 0 && now >= at;
+}
+
+// giftOutcome is what a refused claim means, as the app reads it
+// (EventGiftService.refusal in lib/api/event_gift_service.dart): the
+// backend's reason first, then the status alone for a plain refusal. A
+// lost device (404) hides the card, and the answer after the next
+// registration brings it back (fetchConfigs). "failed" is everything that
+// can go well on another try: no answer, too many tries, a backend error.
+export function giftOutcome(e) {
+  const reason = e instanceof ApiError ? e.reason : '';
+  const status = e instanceof ApiError ? e.status : 0;
+  const read = { already_claimed: 'already', ended: 'ended', not_eligible: 'not_eligible', off: 'off' }[reason];
+  if (read) return read;
+  if (status === 409) return 'already';
+  if (status === 404) return 'off';
+  if (status === 422) return 'not_eligible';
+  return 'failed';
+}
+
 export class Controller {
   // env: {store: {get(keys), set(obj)}, proxy: {full(proxies),
   // probe(proxy), clear(), controlledByOther()}, api: Api,
   // health(signal): Promise<boolean> (false once signal aborts),
   // info: {version, model, os, language(),
-  // shareTechnical(): Promise<boolean or null>}, now(): ms}
+  // shareTechnical(): Promise<boolean or null>}, now(): ms,
+  // random(): a number from 0 up to 1, wakeAt(ms): a tick at that time}
   constructor(env) {
     this.env = env;
     this.now = env.now || Date.now;
@@ -262,6 +393,8 @@ export class Controller {
     this.queueLock = Promise.resolve();
     // The ask for Premium under way (billing).
     this.asking = null;
+    // The events whose card is being reported as seen (giftShown).
+    this.seeing = new Set();
   }
 
   get stopping() {
@@ -288,7 +421,8 @@ export class Controller {
       'deviceId', 'wanted', 'status', 'error', 'proxies', 'route', 'quota', 'fetchedAt',
       'refreshAfterS', 'registeredVersion', 'misses', 'lastTryAt', 'language',
       'chosenLocation', 'ordered', 'pickedServerId', 'pickWaits', 'pickAsking', 'otherPlaces',
-      'billing',
+      'billing', 'giftEvent', 'giftClaimed', 'giftClosed', 'giftGone', 'giftRefused',
+      'giftEndWaitS', 'giftEndAsked',
     ]);
   }
 
@@ -338,7 +472,7 @@ export class Controller {
       status: s.status || Status.OFF,
       wanted: s.wanted === true,
       error: s.error || '',
-      quota: s.quota || null,
+      quota: quotaShown(s, this.now()),
       // When that quota came from the backend (ms, 0 for never), so the
       // popup can tell an answer from before its reset time (shownQuota in
       // view.js).
@@ -357,6 +491,8 @@ export class Controller {
       pickWaits: waits,
       // The last answer about Premium (billingOf), or null.
       billing: s.billing || null,
+      // The event's gift the popup shows (giftFor), or null.
+      gift: giftFor(s, this.now()),
     };
   }
 
@@ -501,11 +637,14 @@ export class Controller {
 
   // tick runs on the alarm: it keeps a working connection fresh, turns off
   // one that stopped carrying traffic, and tries again after a failure.
+  // When the event of a gift taken has ended, it asks for the allowance
+  // again (giftEndDue): through the proxies while on (checkOn), with the
+  // connect when one starts, and direct otherwise (afterGiftEnd).
   tick() {
     return this.serial(async () => {
       const s = await this.read();
-      if (!s.wanted) return;
       const now = this.now();
+      if (!s.wanted) return this.afterGiftEnd(s, now);
 
       if (s.status === Status.ON) {
         await this.checkOn(s);
@@ -515,14 +654,28 @@ export class Controller {
       if (s.status === Status.NO_DATA) {
         // It waits for the reset, unless the quota fetched since says there
         // is data again.
-        if (waitsForReset(s.quota, now)) return;
+        if (waitsForReset(s.quota, now)) return this.afterGiftEnd(s, now);
       } else if (s.status === Status.CONNECTING) {
         if (now - (s.lastTryAt || 0) < STUCK_MS) return;
       } else if (now - (s.lastTryAt || 0) < retryWait(s)) {
-        return;
+        return this.afterGiftEnd(s, now);
       }
       await this.connectNow();
     });
+  }
+
+  // afterGiftEnd asks the backend, direct, for the allowance once the
+  // event of a gift taken has ended and this browser's wait has passed
+  // (giftEndDue). It asks once for that end, as the app does: a call that
+  // fails leaves it to the next fetch.
+  async afterGiftEnd(s, now) {
+    if (!giftEndDue(s, now) || !s.deviceId) return;
+    await this.env.store.set({ giftEndAsked: giftEndKey(giftOf(s.giftEvent)) });
+    try {
+      await this.fetchConfigs(s.deviceId);
+    } catch {
+      // The allowance updates with the next fetch.
+    }
   }
 
   // verify checks a working connection at once, out of turn: background.js
@@ -557,7 +710,9 @@ export class Controller {
       await this.lostControl();
       return;
     }
-    if (this.now() - (s.fetchedAt || 0) > (s.refreshAfterS || 3600) * 1000) {
+    const giftEnded = giftEndDue(s, this.now());
+    if (giftEnded) await this.env.store.set({ giftEndAsked: giftEndKey(giftOf(s.giftEvent)) });
+    if (giftEnded || this.now() - (s.fetchedAt || 0) > (s.refreshAfterS || 3600) * 1000) {
       if (await this.refreshWhileOn(s.deviceId)) return;
     }
     if (await this.env.health()) {
@@ -709,8 +864,15 @@ export class Controller {
   // When it says "later" instead, those of the last answer stay: they still
   // work, and the browser may be on them. It returns the answer with the
   // proxies this browser has after it.
+  //
+  // An answer that names an event's gift has the backend's word on it.
+  // The calls go one at a time (serial), so it was made after any claim
+  // this browser sent. A refusal that can pass (giftRefused) no longer
+  // holds: the event is offered again. A gift taken (giftClaimed) that the
+  // answer names as not taken is no longer marked: the team cleared the
+  // claims of its test devices.
   async fetchConfigs(id) {
-    const s = await this.env.store.get(['chosenLocation', 'pickedServerId', 'proxies', 'lastProxies']);
+    const s = await this.env.store.get(['chosenLocation', 'pickedServerId', 'proxies', 'lastProxies', 'giftClaimed', 'giftRefused']);
     const pick = pickOf(s);
     if (pick && !pick.serverId) {
       // A choice kept by a version that stored the label alone: its server
@@ -720,20 +882,26 @@ export class Controller {
       if (s.pickedServerId) await this.env.store.set({ pickedServerId: s.pickedServerId });
     }
     const picked = pick ? serverId(s.pickedServerId) : 0;
+    // The popup's language, so an event's card comes in it. Firefox sends
+    // it only with the person's leave, as the language at registration.
+    const lang = this.env.info.language && (await this.sharing()) ? this.env.info.language() : '';
     let cfg;
     try {
-      cfg = await this.env.api.browserConfigs(id, picked);
+      cfg = await this.env.api.browserConfigs(id, picked, lang);
     } catch (e) {
       // An unknown device: the registration was lost or never made. Make
       // it now and ask once more.
       if (!(e instanceof ApiError) || e.status !== 404) throw e;
       await this.env.store.set({ registeredVersion: '' });
       await this.register(id);
-      cfg = await this.env.api.browserConfigs(id, picked);
+      cfg = await this.env.api.browserConfigs(id, picked, lang);
     }
     const fresh = cfg.proxies.filter(validProxy);
     const last = usable(s.lastProxies);
     const proxies = cfg.pick === 'later' ? withServer(fresh, last.length ? last : usable(s.proxies), picked) : fresh;
+    const gift = giftOf(cfg.gift_event);
+    const refused = idsOf(s.giftRefused);
+    const claimed = idsOf(s.giftClaimed);
     await this.env.store.set({
       proxies,
       ...(proxies.length && { lastProxies: proxies }),
@@ -746,8 +914,29 @@ export class Controller {
       // The switch for the session events: off unless the answer turns
       // them on, as no backend did when this was written (sessions).
       sessionEvents: cfg.session_events === true,
+      // An event's gift (giftOf), or null when the answer has none, and
+      // this browser's wait after its end (giftEndAt).
+      giftEvent: gift ? cfg.gift_event : null,
+      ...(gift && { giftEndWaitS: Math.floor((this.env.random || Math.random)() * (GIFT_END_SPREAD_S + 1)) }),
+      ...(gift && refused.includes(gift.id) && { giftRefused: refused.filter((x) => x !== gift.id) }),
+      ...(gift && !gift.claimed && claimed.includes(gift.id) && { giftClaimed: claimed.filter((x) => x !== gift.id) }),
     });
+    await this.wakeForGiftEnd();
     return { ...cfg, proxies };
+  }
+
+  // wakeForGiftEnd asks the browser for a tick at the time of giftEndAt,
+  // so the call after a gift's end waits for no regular tick. The regular
+  // ticks make it all the same when the browser dropped that alarm.
+  async wakeForGiftEnd() {
+    if (!this.env.wakeAt) return;
+    const at = giftEndAt(await this.env.store.get(['quota', 'giftEvent', 'fetchedAt', 'giftEndWaitS', 'giftEndAsked']));
+    if (!(at > 0)) return;
+    try {
+      await this.env.wakeAt(at);
+    } catch {
+      // The regular ticks make the call.
+    }
   }
 
   // The allowance and the locations for the popup, fresh from the backend
@@ -895,6 +1084,87 @@ export class Controller {
       // No answer: the popup offers nothing and shows no end day.
     }
     await this.env.store.set({ billing });
+  }
+
+  // claimGift takes the gift of the event whose card the popup shows, as
+  // the app's card does (EventGiftState.claim in
+  // lib/core/state/event_gift_state.dart). Taken, or taken before
+  // ("already"): the card turns into the "gift added" line, and the
+  // proxies and the allowance are fetched again, so the allowance shows the
+  // gift. A browser out of data that the gift brings back connects again
+  // (resumeIfData). Refused because the event ended: the card goes for
+  // good (giftGone). Refused because this browser cannot have it or gifts
+  // are off: the card goes until an answer names the event again
+  // (giftRefused, fetchConfigs). Any other failure leaves the card for
+  // another try. It returns the snapshot after it, with the outcome in
+  // giftOutcome.
+  claimGift(eventId) {
+    return this.serial(async () => {
+      if (!Number.isSafeInteger(eventId) || eventId <= 0) return { ...(await this.snapshot()), giftOutcome: 'failed' };
+      const id = await this.deviceId();
+      await this.register(id);
+      let res = null;
+      let outcome = 'added';
+      try {
+        res = await this.env.api.claimGift(id, eventId);
+      } catch (e) {
+        outcome = giftOutcome(e);
+      }
+      const s = await this.env.store.get(['giftClaimed', 'giftGone', 'giftRefused', 'status']);
+      if (outcome === 'added' || outcome === 'already') {
+        const quota = res && typeof res.quota === 'object' && res.quota !== null ? res.quota : null;
+        await this.env.store.set({
+          giftClaimed: withId(s.giftClaimed, eventId),
+          // The allowance with the gift in it, from the claim's answer, in
+          // case the fetch below gets no answer.
+          ...(quota && { quota, fetchedAt: this.now() }),
+        });
+        try {
+          if (s.status === Status.ON) await this.refreshWhileOn(id);
+          else await this.fetchConfigs(id);
+        } catch {
+          // The allowance updates on the next check.
+        }
+        await this.resumeIfData();
+      } else if (outcome === 'ended') {
+        await this.env.store.set({ giftGone: withId(s.giftGone, eventId) });
+      } else if (outcome !== 'failed') {
+        await this.env.store.set({ giftRefused: withId(s.giftRefused, eventId) });
+      }
+      return { ...(await this.snapshot()), giftOutcome: outcome };
+    });
+  }
+
+  // closeGift hides the card of an event. Until the gift is taken, a line
+  // under the allowance says it waits, with a button that takes it. It
+  // does not wait its turn behind a connect: it changes only that list.
+  async closeGift(eventId) {
+    if (Number.isSafeInteger(eventId) && eventId > 0) {
+      const { giftClosed } = await this.env.store.get(['giftClosed']);
+      await this.env.store.set({ giftClosed: withId(giftClosed, eventId) });
+    }
+    return this.snapshot();
+  }
+
+  // giftShown tells the backend once that an event's card was in the
+  // popup, for the team's count, as the app does (EventGiftState.shown):
+  // only with the person's leave where the browser asks for it (sharing),
+  // and again the next time the card shows when the call failed.
+  async giftShown(eventId) {
+    if (!Number.isSafeInteger(eventId) || eventId <= 0 || this.seeing.has(eventId)) return;
+    this.seeing.add(eventId);
+    try {
+      const { deviceId, giftSeen } = await this.env.store.get(['deviceId', 'giftSeen']);
+      if (typeof deviceId !== 'string' || !UUID_RE.test(deviceId)) return;
+      if (idsOf(giftSeen).includes(eventId) || !(await this.sharing())) return;
+      await this.env.api.giftSeen(deviceId, eventId);
+      const { giftSeen: now } = await this.env.store.get(['giftSeen']);
+      await this.env.store.set({ giftSeen: withId(now, eventId) });
+    } catch {
+      // Not counted this time.
+    } finally {
+      this.seeing.delete(eventId);
+    }
   }
 
   async setLanguage(code) {

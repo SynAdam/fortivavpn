@@ -62,6 +62,23 @@
          works stays on, and the button asks again. -->
     <p id="placeWaits" class="waits" role="status" hidden><span id="placeWaitsText"></span><button id="placeRetry" type="button"></button></p>
 
+    <!-- An event's gift (giftView in view.js): the picture, the team's
+         words or the app's, one button that takes the gift, and a close
+         button. It has no link, so no copy of the extension can be sent
+         from it to another way to pay. -->
+    <section id="gift" class="card gift" aria-labelledby="giftTitle" hidden>
+      <svg id="giftPicture" class="pic" viewBox="0 0 100 100" aria-hidden="true"></svg>
+      <div class="words">
+        <h2 id="giftTitle"></h2>
+        <p id="giftBody"></p>
+        <p id="giftFailed" class="failed" role="status"></p>
+        <button id="giftButton" class="btn gift-btn" type="button"><span id="giftButtonText"></span></button>
+      </div>
+      <button id="giftClose" class="x" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </section>
+
     <section class="card quota" id="quota" hidden>
       <div class="line">
         <span id="quotaLine"></span>
@@ -71,7 +88,17 @@
       <!-- What is left, under the bar, on a used-up day, as the app's spent
            data card has it ("0 B of 1.0 GB left"). -->
       <p id="quotaLeft" class="left" hidden></p>
+      <!-- The event's gift in the allowance, apart from the daily one. -->
+      <p id="quotaGift" class="giftpart" hidden></p>
     </section>
+
+    <!-- After the card is closed: the gift waits, with a button that takes
+         it. Once taken: the gift is added, until the event ends. -->
+    <p id="giftLine" class="giftline" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="1.5"/><path d="M3 7.5h18V10H3zM12 7.5V20M12 7.5c-1.5-3.5-5.5-3.5-5.5-1.2 0 1.2 2.5 1.2 5.5 1.2zM12 7.5c1.5-3.5 5.5-3.5 5.5-1.2 0 1.2-2.5 1.2-5.5 1.2z"/></svg>
+      <span id="giftLineText"></span>
+      <button id="giftGetIt" type="button" hidden></button>
+    </p>
 
     <button id="codeRow" class="row" type="button" aria-haspopup="dialog">
       <span class="icon">

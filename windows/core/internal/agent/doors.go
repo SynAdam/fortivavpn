@@ -14,13 +14,16 @@ import (
 
 // Quota is QuotaStatus in the backend's configs answer.
 type Quota struct {
-	Unlimited      bool       `json:"unlimited"`
-	LimitBytes     int64      `json:"limit_bytes"`
-	UsedBytes      int64      `json:"used_bytes"`
-	RemainingBytes int64      `json:"remaining_bytes"`
-	Blocked        bool       `json:"blocked"`
-	BonusBytes     int64      `json:"bonus_bytes,omitempty"`
-	PromoBytes     int64      `json:"promo_bytes,omitempty"`
+	Unlimited      bool  `json:"unlimited"`
+	LimitBytes     int64 `json:"limit_bytes"`
+	UsedBytes      int64 `json:"used_bytes"`
+	RemainingBytes int64 `json:"remaining_bytes"`
+	Blocked        bool  `json:"blocked"`
+	BonusBytes     int64 `json:"bonus_bytes,omitempty"`
+	PromoBytes     int64 `json:"promo_bytes,omitempty"`
+	// EventGiftBytes is the part of LimitBytes an event's gift adds, once
+	// the router took it (GiftEvent).
+	EventGiftBytes int64      `json:"event_gift_bytes,omitempty"`
 	ResetsAt       *time.Time `json:"resets_at,omitempty"`
 }
 
@@ -143,6 +146,8 @@ type Configs struct {
 	// Pick says why the chosen server is not in Paths. It is read once, when
 	// the answer comes, and not saved.
 	Pick word `json:"pick,omitempty"`
+	// Gift is an event's gift the backend offers the router, or nil.
+	Gift *GiftEvent `json:"gift_event,omitempty"`
 	// held is true when the answer lacked the chosen server and its doors
 	// here are those of an earlier answer (keep).
 	held bool
@@ -234,7 +239,7 @@ func (c *Configs) keep(old *Configs, server int) bool {
 // saves the answer after it has put it in use, and Refresh can change
 // FetchedAt of that answer at the same time.
 func (c *Configs) unmarked() *Configs {
-	out := &Configs{Configs: c.Configs, Paths: slices.Clone(c.Paths), Quota: c.Quota, Locations: c.Locations, Pick: c.Pick}
+	out := &Configs{Configs: c.Configs, Paths: slices.Clone(c.Paths), Quota: c.Quota, Locations: c.Locations, Pick: c.Pick, Gift: c.Gift}
 	for i := range out.Paths {
 		out.Paths[i].Busy, out.Paths[i].Drain = false, false
 	}

@@ -3072,4 +3072,37 @@ class SUr extends S {
   @override
   String get trayStillRunning =>
       'Fortiva VPN اب بھی چل رہا ہے۔ اسے کھولنے، منقطع کرنے یا بند کرنے کے لیے اس کا آئیکن استعمال کریں۔';
+
+  @override
+  String get eventGiftTitle => 'آپ کے لیے ایک تحفہ';
+
+  @override
+  String eventGiftBody(String amount, String date) {
+    return '$date تک ہر روز $amount اضافی ڈیٹا حاصل کریں۔';
+  }
+
+  @override
+  String get eventGiftButton => 'اپنا تحفہ حاصل کریں';
+
+  @override
+  String eventGiftAdded(String amount, String date) {
+    return 'تحفہ شامل ہو گیا: $date تک ہر روز $amount اضافی ڈیٹا۔';
+  }
+
+  @override
+  String get eventGiftWaiting => 'آپ کا تحفہ انتظار کر رہا ہے';
+
+  @override
+  String get eventGiftGetIt => 'حاصل کریں';
+
+  @override
+  String get eventGiftTryAgain => 'تحفہ شامل نہیں ہوا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get eventGiftClose => 'بند کریں';
+
+  @override
+  String eventGiftQuotaPart(String amount) {
+    return '$amount روزانہ تحفہ شامل ہے';
+  }
 }
