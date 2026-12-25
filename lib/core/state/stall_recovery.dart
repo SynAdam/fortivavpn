@@ -53,6 +53,13 @@ import 'connect_flow.dart';
 /// tunnel moves, as a dead one does, with that door dialled first. When
 /// its door is not shown open, it is left as a dead one is, and the search
 /// runs in full, as builds up to 2.2.0 do.
+///
+/// The checks the watch runs at once after a failed throughput sample
+/// (StallWatch.triggerSample) end here too, with one difference: the
+/// tunnel is left only for a door a check finds faster, never because its
+/// own door is not shown open. When the counters read as those checks end
+/// show a dead tunnel, the watch calls it dead instead, and [recover] runs
+/// as for any dead tunnel.
 class StallRecovery with WidgetsBindingObserver {
   StallRecovery({
     required VpnService vpn,
@@ -98,6 +105,12 @@ class StallRecovery with WidgetsBindingObserver {
   /// all closed to a new connection stays on a tunnel that opens nothing
   /// new while its old connections keep it above the dead tunnel's line.
   ///
+  /// After a failed throughput sample (StallWatch.triggerSample) the tunnel
+  /// is left only for a door the check finds faster. When its door is not
+  /// shown open and no other door is, it stays, because the search that
+  /// leaving runs takes the tunnel down when nothing opens ([recover]),
+  /// and a tunnel that stalls large downloads may still carry messages.
+  ///
   /// A tunnel the watch found dead while the doors were checked is
   /// recovered here: [recover] returned at once then, because this held
   /// it, and the watch tells once per tunnel.
@@ -126,6 +139,13 @@ class StallRecovery with WidgetsBindingObserver {
     if (check.step == ThrottleStep.stay ||
         !usable() ||
         _vpn.activeDoorKey != dialled) {
+      return;
+    }
+    // After a failed throughput sample, only a door found faster is worth
+    // leaving for: with none, the search would end by taking down a tunnel
+    // that may still carry messages.
+    if (finding.trigger == StallWatch.triggerSample &&
+        check.step != ThrottleStep.move) {
       return;
     }
     _vpn.leaveThrottled(finding);

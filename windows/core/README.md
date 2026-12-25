@@ -270,7 +270,8 @@ channel's `checksAroundTunnel` from it), and while the service says
   (`lib/core/state/stall_recovery.dart`). Its download check is the app's
   own download, which the tunnel carries (`DesktopTunnel.downloadSample`).
   It answers as Android's does: the page's status when the page refuses,
-  so the older check decides, and the bytes timed from the headers;
+  so the older check decides, the bytes timed from the headers, and no
+  answer for a body that stops, with no byte for its time limit;
 - a door sweep and the checks beside a dial count as the computer's network
   while connected (`lib/services/door_sweep.dart`);
 - the control fetch and the check of a site inside the country go to

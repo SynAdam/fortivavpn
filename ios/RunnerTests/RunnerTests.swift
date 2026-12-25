@@ -4300,6 +4300,33 @@ final class ThroughputSampleTests: XCTestCase {
         XCTAssertEqual(refused?["status"] as? Int, 403)
         XCTAssertEqual(refused?["ms"] as? Int, 1, "never 0 ms, which Dart reads as no reading")
     }
+
+    /// A 200 body that stopped, with no byte for capMs, answers nil, as
+    /// Android's read timeout does, so the stall watch checks the tunnel on
+    /// both (clients #781). Until then iOS answered with the bytes that had
+    /// come. A page that refused still says so.
+    func testABodyThatStoppedAnswersNil() {
+        let headers = Date(timeIntervalSince1970: 100)
+        let stopped = ThroughputSample.result(status: 200, bytes: 16_384, headersAt: headers,
+                                              now: headers.addingTimeInterval(3.5), stalled: true)
+        XCTAssertNil(stopped)
+        let slow = ThroughputSample.result(status: 200, bytes: 20_480, headersAt: headers,
+                                           now: headers.addingTimeInterval(2), stalled: false)
+        XCTAssertEqual(slow?["bytes"] as? Int, 20_480)
+        let refused = ThroughputSample.result(status: 503, bytes: 1_000, headersAt: headers,
+                                              now: headers.addingTimeInterval(4), stalled: true)
+        XCTAssertEqual(refused?["status"] as? Int, 503)
+    }
+
+    /// Only the session's idle limit is a stall. A connection lost part way
+    /// answers with the bytes that came, as Android's read loop ends at the
+    /// end of the stream.
+    func testOnlyTheIdleLimitIsAStall() {
+        XCTAssertTrue(ThroughputSample.stalled(by: URLError(.timedOut)))
+        XCTAssertFalse(ThroughputSample.stalled(by: URLError(.networkConnectionLost)))
+        XCTAssertFalse(ThroughputSample.stalled(by: URLError(.cancelled)))
+        XCTAssertFalse(ThroughputSample.stalled(by: nil))
+    }
 }
 
 final class NetworkFactTests: XCTestCase {

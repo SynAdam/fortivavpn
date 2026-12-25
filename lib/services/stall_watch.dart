@@ -24,8 +24,8 @@ class StallFinding {
   });
 
   /// What started the checks: [StallWatch.triggerCounters],
-  /// [StallWatch.triggerThrottle], [StallWatch.triggerResume] or
-  /// [StallWatch.triggerQuiet].
+  /// [StallWatch.triggerThrottle], [StallWatch.triggerResume],
+  /// [StallWatch.triggerQuiet] or [StallWatch.triggerSample].
   final String trigger;
 
   /// How many checks through the tunnel failed in a row.
@@ -35,7 +35,11 @@ class StallFinding {
   /// watch saw.
   final Duration quietFor;
 
-  /// The bytes of the reading that started the checks, when one did.
+  /// The bytes of the reading that started the checks, when one did. For
+  /// [StallWatch.triggerSample], the readings taken before the checks and
+  /// when every check failed, added up, when the second gave a reading. A
+  /// tick's up also holds the bytes sent that the sample's checks carried
+  /// into it, if any (see [StallWatch]).
   final int? up;
   final int? down;
 
@@ -97,6 +101,55 @@ class StallFinding {
 /// or when a check does not find its door open (StallRecovery). The watch
 /// keeps watching, and the throttle trigger rests for its cooldown, as
 /// after a check that passed.
+///
+/// [sampleFailed] runs the same checks at once when the throughput sample,
+/// 30 s after the connect (VpnService.throughputDelay), got no rate
+/// through one of this device's own doors. Without it the counters are
+/// first read a minute after the connect, so a dead tunnel is found about
+/// 80 s in at the earliest, and about 95 s in when each check waits out
+/// its 5 s limit. A tunnel that answers small pages but stalls larger
+/// downloads brings back enough to keep the counters trigger off, and the
+/// throttle trigger judges it only once half its window of readings is
+/// known. Users often leave before then. The sample alone decides nothing,
+/// because the sample page can fail on its own: the checks decide.
+///
+/// The counters are read before the first of those checks, and again at
+/// once when every one of them fails, because the checks can cover the
+/// watch's first reading, which then never runs. The two readings are
+/// judged together, as the one reading they replace. A reading that sent
+/// something and got almost nothing back is a dead tunnel, as for the
+/// counters trigger, and goes to [onStall]. When the sample and each check
+/// wait out their limits, that is about 75 s after the connect. When the
+/// app came to the front during the checks, [resumed] makes no look of its
+/// own, and a reading with almost nothing back is enough, as for its look.
+/// Any other finding goes where a throttle finding goes ([onThrottle]) and
+/// never ends the session by itself, and the trigger shares the throttle
+/// trigger's rest.
+///
+/// Those reads take the counters, as every reading does. When they do not
+/// call the tunnel dead and the checks got almost nothing back, the bytes
+/// sent go into the next tick's reading: those sent during the checks,
+/// and those sent before them when that time got almost nothing back too.
+/// Without this, that tick would cover a shorter time than with no
+/// sample, and a phone that sends slowly on a dead tunnel would need one
+/// more tick to send enough to be checked. The bytes sent during the
+/// checks hold the checks' own requests, and those before them the
+/// sample's. When the checks got data back, nothing is carried: on a
+/// phone that sends nothing else, those requests alone would start the
+/// next tick's check, and a tunnel that answers small requests and cuts
+/// each download after some KB would fail it and be called dead. When
+/// only the sample's own download came back, before the checks, the
+/// bytes sent during the checks are still carried. The bytes back are
+/// never carried. Added to the next tick's, they could make a dead tunnel
+/// look live.
+///
+/// When one of those checks passes, the counters are read at once too, and
+/// that reading is dropped, with the one taken before the checks. The check
+/// can end after the watch's first reading, which then never runs, and its
+/// own download comes back through the tunnel's counters. Without this, the
+/// next reading would hold that download and could not show a tunnel that
+/// died just after the check, which would be found about a minute later
+/// than with no sample at all.
 ///
 /// Every number comes from the app config's `stall_watch` block
 /// (StallWatchSettings), with the numbers the app was built with when there
@@ -204,6 +257,10 @@ class StallWatch {
   /// keeperQuietEvery means the same on every platform.
   static const keeperRun = Duration(minutes: 5);
 
+  /// The throughput sample got no rate through one of this device's own
+  /// doors ([sampleFailed]).
+  static const triggerSample = 'sample';
+
   /// The counters since the last read, or null when there is no reading.
   final Future<TunnelCounts?> Function() read;
 
@@ -214,8 +271,10 @@ class StallWatch {
   final void Function(StallFinding finding) onStall;
 
   /// Told that the throttle trigger's checks all failed on a tunnel that
-  /// still brings data back. Null calls [onStall] instead, as builds up to
-  /// 2.2.0 do.
+  /// still brings data back, or that the checks after a failed throughput
+  /// sample all failed ([triggerSample]) and the reading taken then did
+  /// not show a dead tunnel. Null calls [onStall] instead for the throttle
+  /// trigger, as builds up to 2.2.0 do, and nothing for a failed sample.
   /// Unlike [onStall], the watch goes on: it can be told again, once each
   /// throttle cooldown at most, and still finds a tunnel that dies.
   final void Function(StallFinding finding)? onThrottle;
@@ -256,6 +315,13 @@ class StallWatch {
   /// report nothing.
   int _session = 0;
   bool _checking = false;
+
+  /// What started the check that runs now.
+  String? _checkingFor;
+
+  /// Whether [resumed] came while the checks after a failed sample ran.
+  /// The reading taken as they end is then judged as its look would be.
+  bool _resumedDuringSample = false;
   bool _fired = false;
   DateTime? _lastData;
   DateTime? _lastResumeLook;
@@ -264,8 +330,14 @@ class StallWatch {
   /// first, for the throttle trigger's normal.
   final List<int> _downs = [];
 
-  /// Until when the throttle trigger rests after one of its checks passed.
+  /// Until when the throttle trigger and [sampleFailed] rest after one of
+  /// their checks passed, or after their finding was told.
   DateTime? _throttleRest;
+
+  /// Bytes sent before and during a failed sample's checks that did not
+  /// call the tunnel dead, added to the next tick's reading
+  /// ([_sentToCarry]).
+  int _carriedUp = 0;
 
   /// Failed checks in the check that runs now.
   int _failedNow = 0;
@@ -298,6 +370,7 @@ class StallWatch {
     _session++;
     _fired = false;
     _checking = false;
+    _resumedDuringSample = false;
     _failedNow = 0;
     _lastData = _now();
     _lastResumeLook = null;
@@ -305,6 +378,7 @@ class StallWatch {
     _downs.clear();
     _throttleRest = null;
     _quietReadings = 0;
+    _carriedUp = 0;
     _timer = Timer.periodic(interval, (_) => unawaited(_tick()));
   }
 
@@ -320,11 +394,23 @@ class StallWatch {
   void dispose() => stop();
 
   /// The app came to the front.
+  ///
+  /// While a check runs this makes no look of its own. The checks after a
+  /// failed sample read the counters when they all fail, and that reading
+  /// is then judged as this look would judge its own ([sampleFailed]).
+  /// The same holds when those checks start while this look reads.
   Future<void> resumed() async {
-    if (!active || _checking || _fired) return;
+    if (!active || _fired) return;
     final last = _lastResumeLook;
     final now = _now();
     if (last != null && now.difference(last) < resumeGap) return;
+    if (_checking) {
+      if (_checkingFor == triggerSample) {
+        _lastResumeLook = now;
+        _resumedDuringSample = true;
+      }
+      return;
+    }
     _lastResumeLook = now;
     await _asBusy(() async {
       final session = _session;
@@ -335,8 +421,36 @@ class StallWatch {
         _lastData = _now();
         return;
       }
+      // The checks after a failed sample started while this read, and a
+      // check of its own would not run. Their reading is judged as this
+      // look would judge its own.
+      if (_checking && _checkingFor == triggerSample) {
+        _resumedDuringSample = true;
+        return;
+      }
       await _check(triggerResume, counts, session);
     });
+  }
+
+  /// The throughput sample got no rate through one of this device's own
+  /// doors (VpnService.sampleThroughput): check the tunnel now.
+  ///
+  /// Nothing while no tunnel is watched, while a check runs, once the
+  /// tunnel was called dead, or while the throttle trigger rests. The
+  /// counters are read before the first check. A check that passes starts
+  /// that rest, and the counters are read and both readings dropped, so the
+  /// next reading starts after the check and leaves out its download. When
+  /// every check fails, the counters are read again, and the two readings
+  /// are judged together: a reading that sent something and got almost
+  /// nothing back goes to [onStall], as the counters trigger's would, and
+  /// so does one with almost nothing back when the app came to the front
+  /// during the checks, as [resumed]'s look would. Otherwise [onThrottle]
+  /// is told, the rest starts, and the watch goes on.
+  Future<void> sampleFailed() async {
+    if (!active || _checking || _fired) return;
+    final rest = _throttleRest;
+    if (rest != null && _now().isBefore(rest)) return;
+    await _check(triggerSample, null, _session);
   }
 
   @visibleForTesting
@@ -390,8 +504,11 @@ class StallWatch {
   Future<void> _tickNow() async {
     if (_checking || _fired) return;
     final session = _session;
-    final counts = await _read();
-    if (session != _session || counts == null) return;
+    final read = await _read();
+    if (session != _session || read == null) return;
+    final carried = _carriedUp;
+    _carriedUp = 0;
+    final counts = (up: read.up + carried, down: read.down);
     final settings = _settings;
     if (counts.down >= settings.minDown) {
       _quietReadings = 0;
@@ -500,9 +617,24 @@ class StallWatch {
   Future<void> _check(String trigger, TunnelCounts? counts, int session) async {
     if (_checking) return;
     _checking = true;
+    _checkingFor = trigger;
     _failedNow = 0;
     final tries = checks;
+    // A tunnel that may still carry something: these rest after a check,
+    // and their finding goes to onThrottle.
+    final rests = trigger == triggerThrottle || trigger == triggerSample;
     try {
+      // The sample's checks: the counters are read before the first one,
+      // so the reading as they end holds only the time of the checks. The
+      // sample's own download is in this one.
+      TunnelCounts? beforeChecks;
+      if (trigger == triggerSample) {
+        beforeChecks = await _read();
+        if (session != _session) return;
+        if (beforeChecks != null && beforeChecks.down >= _settings.minDown) {
+          _lastData = _now();
+        }
+      }
       for (var i = 0; i < tries; i++) {
         if (i > 0) await Future<void>.delayed(checkGap);
         if (session != _session) return;
@@ -515,9 +647,15 @@ class StallWatch {
         if (session != _session) return;
         if (flows) {
           _lastData = _now();
-          if (trigger == triggerThrottle) {
-            _throttleRest = _now().add(_settings.throttleCooldown);
-          }
+          if (rests) _throttleRest = _now().add(_settings.throttleCooldown);
+          // The sample's checks can cover the watch's next reading, which
+          // then never runs, and a check that passed brought its own
+          // download through the tunnel's counters. So the counters are
+          // read now and the reading is dropped, as is the one taken
+          // before the checks: the next reading covers only the time after
+          // the check. VpnService still carries their bytes into the next
+          // heartbeat.
+          if (trigger == triggerSample) await _read();
           return;
         }
         _failedNow++;
@@ -546,19 +684,67 @@ class StallWatch {
         }
         probes++;
       }
+      var reading = counts;
+      TunnelCounts? duringChecks;
+      // The sample's checks can cover the watch's next reading, which then
+      // never runs: _tick reads nothing while a check runs. So the
+      // counters are read now, and with the reading taken before the
+      // checks they are judged as that reading would have been.
+      if (trigger == triggerSample) {
+        duringChecks = await _read();
+        if (session != _session) return;
+        reading = duringChecks == null
+            ? null
+            : (
+                up: (beforeChecks?.up ?? 0) + duringChecks.up,
+                down: (beforeChecks?.down ?? 0) + duringChecks.down,
+              );
+      }
       final since = _lastData;
       final finding = StallFinding(
         trigger: trigger,
         probes: probes,
         quietFor: since == null ? Duration.zero : _now().difference(since),
-        up: counts?.up,
-        down: counts?.down,
+        up: reading?.up,
+        down: reading?.down,
         online: reached,
       );
+      if (trigger == triggerSample) {
+        final settings = _settings;
+        if (_deadAfterSample(reading, settings)) {
+          _fired = true;
+          onStall(finding);
+          return;
+        }
+        if (reading != null && reading.down >= settings.minDown) {
+          _remember(reading, settings);
+        }
+        if (duringChecks != null && duringChecks.down >= settings.minDown) {
+          _lastData = _now();
+        }
+        // These reads set the counters to 0, so the next tick judges the
+        // bytes sent here too ([_sentToCarry]), but only when the checks
+        // got almost nothing back. The bytes sent during the checks hold
+        // the checks' own requests, and those before them the sample's.
+        // When the checks got data back, on a phone that sends nothing
+        // else, those requests alone would start the next tick's check,
+        // which fails on a tunnel that answers small requests and cuts
+        // each download after some KB, and the drop would be filed. The
+        // bytes back are never carried, because they could make that
+        // tick look live.
+        _carriedUp = _sentToCarry(beforeChecks, duringChecks, settings);
+      }
       final throttled = onThrottle;
-      if (trigger == triggerThrottle && throttled != null) {
+      if (rests && throttled != null) {
         _throttleRest = _now().add(_settings.throttleCooldown);
         throttled(finding);
+        return;
+      }
+      // With no one to tell, a sample finding that did not show a dead
+      // tunnel ends nothing: the counters trigger still finds one that
+      // dies.
+      if (trigger == triggerSample) {
+        _throttleRest = _now().add(_settings.throttleCooldown);
         return;
       }
       _fired = true;
@@ -567,10 +753,44 @@ class StallWatch {
       final wasDoubting = _failedNow > 0;
       if (session == _session) {
         _checking = false;
+        _checkingFor = null;
+        _resumedDuringSample = false;
         _failedNow = 0;
         if (wasDoubting) _changed();
       }
     }
+  }
+
+  /// Whether the reading taken when every check after a failed sample
+  /// failed shows a dead tunnel: almost nothing came back, and the phone
+  /// sent something, as the counters trigger asks, or the app came to the
+  /// front during the checks, as [resumed] asks. With no reading, only
+  /// that look's own rule calls it dead.
+  bool _deadAfterSample(TunnelCounts? reading, StallWatchSettings settings) {
+    final looked = _resumedDuringSample;
+    if (reading == null) return looked;
+    if (reading.down >= settings.minDown) return false;
+    return looked || reading.up >= settings.minUp;
+  }
+
+  /// The bytes sent that go into the next tick's reading after the
+  /// sample's checks all failed and their reading did not call the tunnel
+  /// dead: those sent during the checks when the checks got almost nothing
+  /// back, and with them those sent before the checks when that time got
+  /// almost nothing back too. Nothing when the checks got data back, or
+  /// when the read as they ended gave no reading.
+  static int _sentToCarry(
+    TunnelCounts? beforeChecks,
+    TunnelCounts? duringChecks,
+    StallWatchSettings settings,
+  ) {
+    if (duringChecks == null || duringChecks.down >= settings.minDown) {
+      return 0;
+    }
+    if (beforeChecks == null || beforeChecks.down >= settings.minDown) {
+      return duringChecks.up;
+    }
+    return beforeChecks.up + duringChecks.up;
   }
 
   void _changed() {

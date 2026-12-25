@@ -276,7 +276,18 @@ struct ScopedInterfaces: Equatable {
 /// - The connection and the page's answer get capMs each, so the headers
 ///   must come within twice capMs.
 /// - The bytes get capMs from the moment the headers came, and `ms` counts
-///   from then, so the rate is the download's and not the setup's.
+///   from then, so the rate is the download's and not the setup's. After
+///   capMs the next byte ends the download, as Android's read loop ends at
+///   the first read that returns after capMs.
+/// - A 200 body that stops, with no byte for capMs, answers nil. The
+///   session's idle limit (timeoutIntervalForRequest) is capMs, as
+///   Android's read timeout (soTimeout) is, and Android answers null when
+///   it fires. Before clients #781 this answered with the bytes that had
+///   come, so a path that stopped each download after a few KB gave a low
+///   rate on iOS and no rate on Android, and only Android's stall watch
+///   checked the tunnel at once (StallWatch.sampleFailed).
+/// - A body cut short by a closed connection answers with the bytes that
+///   came, as Android's read loop ends at the end of the stream.
 /// - The answer carries the page's `status`.
 /// - No answer at all is nil.
 final class ThroughputSample: NSObject, URLSessionDataDelegate {
@@ -287,6 +298,8 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
     private var read = 0
     private var status: Int?
     private var headersAt: Date?
+    /// capMs have passed since the headers: the next byte ends the download.
+    private var capped = false
     private var finished = false
     private var session: URLSession?
 
@@ -314,14 +327,24 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
         }
     }
 
-    /// The shape of the answer: nil without headers; otherwise the status,
-    /// the bytes read and the milliseconds since the headers came.
-    static func result(status: Int?, bytes: Int, headersAt: Date?, now: Date) -> [String: Any]? {
+    /// The shape of the answer: nil without headers, and nil for a 200 body
+    /// that stopped (`stalled`: no byte came for capMs), as Android answers
+    /// when its read times out; otherwise the status, the bytes read and the
+    /// milliseconds since the headers came.
+    static func result(status: Int?, bytes: Int, headersAt: Date?, now: Date,
+                       stalled: Bool = false) -> [String: Any]? {
         guard let headersAt = headersAt else { return nil }
+        if stalled && (status ?? 200) == 200 { return nil }
         let ms = max(1, Int(now.timeIntervalSince(headersAt) * 1000))
         var sample: [String: Any] = ["bytes": bytes, "ms": ms]
         if let status = status { sample["status"] = status }
         return sample
+    }
+
+    /// Whether the download ended because no byte came for capMs: the
+    /// session's idle limit. A lost or cancelled connection is not a stall.
+    static func stalled(by error: Error?) -> Bool {
+        (error as? URLError)?.code == .timedOut
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
@@ -330,9 +353,15 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
         status = (response as? HTTPURLResponse)?.statusCode
         headersAt = Date()
         lock.unlock()
-        // The bytes: capMs from now.
+        // The bytes: capMs from now, and then until the next one. A body
+        // that stopped ends at the idle limit, capMs after its last byte,
+        // and at the latest capMs after the cap, where Android's last read
+        // has timed out too.
         DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(capMs)) { [weak self] in
-            self?.finish(cancel: true)
+            self?.reachCap()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(capMs * 2)) { [weak self] in
+            self?.finish(cancel: true, stalled: true)
         }
         completionHandler(.allow)
     }
@@ -340,13 +369,19 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         lock.lock()
         read += data.count
-        let enough = read >= want
+        let over = read >= want || capped
         lock.unlock()
-        if enough { finish(cancel: true) }
+        if over { finish(cancel: true) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        finish(cancel: false)
+        finish(cancel: false, stalled: Self.stalled(by: error))
+    }
+
+    private func reachCap() {
+        lock.lock()
+        capped = true
+        lock.unlock()
     }
 
     private func giveUpWithoutHeaders() {
@@ -356,14 +391,15 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
         if waiting { finish(cancel: true) }
     }
 
-    private func finish(cancel: Bool) {
+    private func finish(cancel: Bool, stalled: Bool = false) {
         lock.lock()
         guard !finished else {
             lock.unlock()
             return
         }
         finished = true
-        let answer = Self.result(status: status, bytes: read, headersAt: headersAt, now: Date())
+        let answer = Self.result(status: status, bytes: read, headersAt: headersAt, now: Date(),
+                                 stalled: stalled)
         lock.unlock()
         if cancel { session?.invalidateAndCancel() } else { session?.finishTasksAndInvalidate() }
         session = nil

@@ -31,6 +31,9 @@ void main() {
 
   // The page's bytes in [count] pieces, [gap] apart.
   Future<void> send(HttpResponse response, int count, Duration gap) async {
+    // Unbuffered, so each piece leaves when it is flushed and the gaps are
+    // the ones a test asks for.
+    response.bufferOutput = false;
     response.contentLength = want;
     for (var i = 0; i < count; i++) {
       if (i > 0) await Future<void>.delayed(gap);
@@ -87,22 +90,49 @@ void main() {
     expect(sample?['ms'], lessThan(400));
   });
 
-  test('a body that stops coming ends at capMs with what it brought', () async {
-    answer = (response) async {
-      response.contentLength = want;
-      response.add(List<int>.filled(want ~/ 4, 0));
-      await response.flush();
-      await release.future;
-      try {
-        await response.close();
-      } catch (_) {}
-    };
+  // Android's read times out with no byte for capMs and answers null, and
+  // iOS answers nil. Before clients #781 the desktop answered with the
+  // bytes that had come, so a path that stopped each download after some
+  // KB gave a rate here, and the stall watch did not check the tunnel at
+  // once (StallWatch.sampleFailed).
+  test(
+    'a body that stops coming is no sample, as on Android and iOS',
+    () async {
+      answer = (response) async {
+        response.contentLength = want;
+        response.add(List<int>.filled(want ~/ 4, 0));
+        await response.flush();
+        await release.future;
+        try {
+          await response.close();
+        } catch (_) {}
+      };
+      final took = Stopwatch()..start();
+      final sample = await DesktopTunnel.downloadSample(
+        url(),
+        500,
+      ).timeout(const Duration(seconds: 3));
+      expect(sample, isNull);
+      expect(took.elapsedMilliseconds, greaterThanOrEqualTo(500));
+      expect(StallWatch.downloadPassed(sample, want), isFalse);
+    },
+  );
+
+  test('a body that still comes after capMs ends at its next byte, with '
+      'what it brought', () async {
+    // A piece every 300 ms, past the 1 s limit: the download ends at the
+    // first piece after it, with the bytes that came.
+    answer = (response) =>
+        send(response, 16, const Duration(milliseconds: 300));
     final sample = await DesktopTunnel.downloadSample(
       url(),
-      500,
-    ).timeout(const Duration(seconds: 3));
-    expect(sample?['bytes'], want ~/ 4);
-    expect(sample?['ms'], greaterThanOrEqualTo(500));
+      1000,
+    ).timeout(const Duration(seconds: 4));
+    expect(sample, isNotNull);
+    expect(sample?['bytes'], greaterThan(0));
+    expect(sample?['bytes'], lessThan(want));
+    expect(sample?['ms'], greaterThanOrEqualTo(1000));
+    expect(sample?.containsKey('status'), isFalse);
     expect(StallWatch.downloadPassed(sample, want), isFalse);
   });
 

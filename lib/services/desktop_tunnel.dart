@@ -586,6 +586,15 @@ class DesktopTunnel {
   /// - {bytes, ms} for a 200 that brought bytes. The bytes get [capMs] from
   ///   the moment the headers came, and ms counts from then, so a slow
   ///   first round trip through the tunnel does not count against them.
+  ///   After capMs the next byte ends the download, as Android's read loop
+  ///   ends at the first read that returns after capMs.
+  /// - null for a 200 body that stops, with no byte for [capMs]. Android's
+  ///   read times out then (its soTimeout is capMs) and answers null, and
+  ///   iOS answers nil (ThroughputSample in ios/Runner/NetworkFacts.swift).
+  ///   Before clients #781 this answered with the bytes that had come, so
+  ///   a path that stopped each download after some KB gave a rate here,
+  ///   and the stall watch did not check the tunnel at once
+  ///   (StallWatch.sampleFailed), as it does on a phone.
   /// - {bytes: 0, ms, status} for any other status, with ms the wait for
   ///   the headers. The page refusing says nothing about the tunnel, so the
   ///   stall watch falls back to its older check.
@@ -610,15 +619,34 @@ class DesktopTunnel {
       // The headers are in. From here on, only the bytes.
       final watch = Stopwatch()..start();
       var read = 0;
+      var stalled = false;
       final done = Completer<void>();
       void stop() {
         if (!done.isCompleted) done.complete();
       }
 
+      // No byte for capMs, from the headers or from the last byte: the
+      // body stopped, and there is no sample. A body that keeps coming
+      // ends at its first byte after capMs, so at the latest twice capMs
+      // after the headers.
+      Timer? idle;
+      void waitForBytes() {
+        idle?.cancel();
+        idle = Timer(timeout, () {
+          if (done.isCompleted) return;
+          stalled = true;
+          stop();
+        });
+      }
+
       final body = response.listen(
         (chunk) {
           read += chunk.length;
-          if (watch.elapsedMilliseconds >= capMs) stop();
+          if (watch.elapsedMilliseconds >= capMs) {
+            stop();
+          } else {
+            waitForBytes();
+          }
         },
         onDone: stop,
         onError: (Object e) {
@@ -626,15 +654,14 @@ class DesktopTunnel {
         },
         cancelOnError: true,
       );
-      // A body that stops coming ends at capMs too, with what it brought.
-      final timer = Timer(timeout, stop);
+      waitForBytes();
       try {
         await done.future;
       } finally {
-        timer.cancel();
+        idle?.cancel();
         unawaited(body.cancel());
       }
-      if (read <= 0) return null;
+      if (stalled || read <= 0) return null;
       // A body that was already in with the headers takes no time on a
       // millisecond clock. It still counts as one.
       return {'bytes': read, 'ms': max(1, watch.elapsedMilliseconds)};

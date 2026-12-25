@@ -1939,10 +1939,12 @@ class VpnService extends ChangeNotifier {
   void Function()? onStall;
 
   /// Told when the stall watch found the tunnel throttled
-  /// (StallWatch.triggerThrottle), after the finding is reported. The
-  /// tunnel stays up. Set by the app once, for StallRecovery, which checks
-  /// the doors and leaves this one ([leaveThrottled]) only for a faster
-  /// door, or when its door is not shown open.
+  /// (StallWatch.triggerThrottle), or every check after a failed
+  /// throughput sample failed (StallWatch.triggerSample) on a tunnel the
+  /// reading taken then did not show dead, after the finding is reported. The tunnel stays up. Set by the app once, for
+  /// StallRecovery, which checks the doors and leaves this one
+  /// ([leaveThrottled]) only for a faster door, or, for the throttle
+  /// trigger, when its door is not shown open.
   void Function(StallFinding finding)? onThrottle;
 
   /// Runs the watch exactly while a verified tunnel is up and has not been
@@ -2381,6 +2383,12 @@ class VpnService extends ChangeNotifier {
   /// here: the tunnel is left alone unless [onThrottle] leaves it
   /// ([leaveThrottled]).
   ///
+  /// The checks that follow a failed throughput sample end here the same
+  /// way when they all fail, with stall_trigger "sample"
+  /// ([sampleThroughput], StallWatch.sampleFailed), unless the reading
+  /// taken then sent something and got almost nothing back. That tunnel
+  /// is dead, and the watch calls it dead ([_stalled]).
+  ///
   /// On iOS [onThrottle] is told only once the app's door checks go around
   /// the tunnel (DoorSweep.checksAroundTunnel). Before that,
   /// ConnectFlow.checkThrottled would leave every throttled tunnel, which
@@ -2556,6 +2564,12 @@ class VpnService extends ChangeNotifier {
   /// Reported on a heartbeat rather than an event of its own, because the
   /// backend's event type is a fixed set and a beat already means "still
   /// connected, and this is what it carried".
+  ///
+  /// A sample through one of this device's own doors that got no rate
+  /// starts the stall watch's checks at once (StallWatch.sampleFailed).
+  /// Not through a shared or community link or the backup network, not
+  /// when the page answered with another status than 200, which says
+  /// nothing about the tunnel, and not where the platform has no sampler.
   @visibleForTesting
   Future<void> sampleThroughput() => _sampleThroughput();
 
@@ -2590,6 +2604,12 @@ class VpnService extends ChangeNotifier {
     if (!isConnected) return;
     if (onDoor != null && tells && !onPsiphon) {
       _tellSampled(onDoor, carried: kbps != null);
+      // No rate through one of this device's own doors: the stall watch
+      // checks the tunnel now rather than a minute or more from now, and
+      // its checks decide (StallWatch.sampleFailed).
+      if (kbps == null && onDoor.isDedicated && onDoor.door != null) {
+        unawaited(_stallWatch.sampleFailed());
+      }
     }
     if (kbps == null) return;
     // Not when a read meanwhile found the core on another door: what that

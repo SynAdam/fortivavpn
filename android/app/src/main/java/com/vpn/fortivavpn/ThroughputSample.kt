@@ -25,6 +25,11 @@ internal object ThroughputSample {
      * status} for any other status, where ms is the wait for the headers,
      * and null for a 200 that brought nothing. [now] is a clock in
      * milliseconds.
+     *
+     * A body that stops, with no byte for capMs, makes a read throw at the
+     * socket's timeout, which the caller sets to capMs, and the caller
+     * answers null. The iOS sampler answers such a body with nil too
+     * (ios/Runner/NetworkFacts.swift, ThroughputSample).
      */
     fun take(
         capMs: Int,

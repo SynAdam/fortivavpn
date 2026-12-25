@@ -50,6 +50,13 @@ const throttle = StallFinding(
   down: 20000,
 );
 
+/// Every check after a failed throughput sample failed (clients #590).
+const sampled = StallFinding(
+  trigger: StallWatch.triggerSample,
+  probes: 3,
+  quietFor: Duration(seconds: 50),
+);
+
 const _open = DoorOutcome(ms: 300, tcpMs: 40, phase: 'ok');
 const _closed = DoorOutcome(ms: -1, error: 'tcp timeout', phase: 'tcp');
 
@@ -644,6 +651,124 @@ void main() {
 
       r.dispose();
       expect(vpn.onThrottle, isNull);
+    });
+
+    // After a failed throughput sample the tunnel is left only for a door
+    // found faster (clients #590). Leaving runs the search, and the search
+    // takes the tunnel down when nothing opens, while a tunnel that stalls
+    // large downloads may still carry messages.
+    group('after a failed throughput sample', () {
+      // No other door opens: the search finds nothing, and a tunnel left
+      // for it is taken down (StallRecovery.recover).
+      StallRecovery noneOpens(ConnectFlow flow) => StallRecovery(
+        vpn: vpn,
+        flow: flow,
+        watchApp: false,
+        redial: () async {
+          redials++;
+        },
+      );
+
+      Future<void> stays(ConnectFlow flow) async {
+        await noneOpens(flow).moveIfFaster(sampled);
+        await pumpEventQueue();
+
+        expect(vpn.drops, 0);
+        expect(vpn.left, isEmpty);
+        expect(redials, 0);
+        expect(vpn.isConnected, isTrue);
+        expect(vpn.stalled, isFalse);
+        expect(vpn.active, hel1);
+        expect(await memory.failedToday('wifi:home'), isEmpty);
+      }
+
+      test('the only door, closed to a new connection: the only tunnel '
+          'stays up', () async {
+        final flow = await connected(doors: [hel1]);
+
+        await stays(flow);
+        expect(checked.single, [hel1.pathKey]);
+      });
+
+      test('where a throttle finding takes that tunnel down', () async {
+        final flow = await connected(doors: [hel1]);
+
+        await noneOpens(flow).moveIfFaster(throttle);
+        await pumpEventQueue();
+
+        expect(vpn.left, [throttle]);
+        expect(redials, 1);
+        expect(vpn.drops, 1);
+        expect(vpn.isConnected, isFalse);
+      });
+
+      test('every door closed: the tunnel stays up', () async {
+        final flow = await connected();
+
+        await stays(flow);
+        expect(checked.single, [hel1.pathKey, hel2.pathKey, fsn.pathKey]);
+      });
+
+      test('its door open and none faster: the tunnel stays up', () async {
+        final flow = await connected();
+        checks = {hel1.pathKey: _open};
+
+        await stays(flow);
+      });
+
+      test('where the doors cannot be checked: the tunnel stays up', () async {
+        bypasses = false;
+        final flow = await connected();
+        checks = {fsn.pathKey: const DoorOutcome(ms: 100, phase: 'ok')};
+
+        await stays(flow);
+        expect(checked.single, isEmpty);
+      });
+
+      test('a tunnel this flow did not connect: it stays up', () async {
+        final flow = build();
+        checked.add([]);
+        await vpn.connect(hel1);
+
+        await stays(flow);
+        expect(checked.single, isEmpty);
+      });
+
+      test('a check that fails: the tunnel stays up', () async {
+        await stays(await connected(sweep: _BrokenSweep(throws: true)));
+      });
+
+      test('a door at most half as slow is faster: the tunnel moves '
+          'there', () async {
+        final flow = await connected();
+        checks = {
+          hel1.pathKey: const DoorOutcome(ms: 900, phase: 'ok'),
+          fsn.pathKey: const DoorOutcome(ms: 300, phase: 'ok'),
+        };
+
+        await recovery(flow).moveIfFaster(sampled);
+        await pumpEventQueue();
+
+        expect(vpn.left, [sampled]);
+        expect(redials, 1);
+        expect(vpn.active, fsn);
+        expect(await memory.recall('wifi:home'), fsn.pathKey);
+        expect(vpn.drops, 0);
+      });
+
+      test('a door open while the one in use is closed: the tunnel moves '
+          'there', () async {
+        final flow = await connected();
+        checks = {hel2.pathKey: const DoorOutcome(ms: 2500, phase: 'ok')};
+
+        await recovery(flow).moveIfFaster(sampled);
+        await pumpEventQueue();
+
+        expect(vpn.left, [sampled]);
+        expect(redials, 1);
+        expect(vpn.active, hel2);
+        expect(vpn.drops, 0);
+      });
     });
 
     // A door in use that is not shown open is left, as builds up to 2.2.0
