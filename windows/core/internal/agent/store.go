@@ -80,6 +80,23 @@ type Memory struct {
 	PickMissed bool `json:"pick_missed,omitempty"`
 	// Relays is the backend's list from /app/config.
 	Relays []Relay `json:"relays,omitempty"`
+	// BusyLeft is when a connect last left the door that last worked aside
+	// because the backend marked its server busy (leavesBusy). It is written
+	// with the next save of the memory, as after the connect, so a search
+	// that finds no door open writes nothing to the flash.
+	BusyLeft time.Time `json:"busy_left,omitzero"`
+}
+
+// leftBusyLately says whether a connect left a door aside for a busy server
+// less than busyLeaveEvery before now. A time after now, as after the clock
+// went back, does not count, so it never holds the next leave off for longer
+// than that.
+func (m Memory) leftBusyLately(now time.Time) bool {
+	if m.BusyLeft.IsZero() {
+		return false
+	}
+	ago := now.Sub(m.BusyLeft)
+	return ago >= 0 && ago < busyLeaveEvery
 }
 
 // at says whether the door leaves from the chosen location: from the chosen
@@ -123,11 +140,12 @@ func (s *Store) LoadConfigs() (*Configs, error) {
 	return &c, nil
 }
 
-// SaveConfigs keeps c for the next start.
+// SaveConfigs keeps c for the next start, without the busy and drain marks
+// (Configs.unmarked).
 func (s *Store) SaveConfigs(c *Configs) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.write(configsFile, c)
+	return s.write(configsFile, c.unmarked())
 }
 
 func (s *Store) read(name string, v any) error {

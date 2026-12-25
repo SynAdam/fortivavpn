@@ -808,7 +808,15 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 		a.asked = false
 	}
 	picks, m := a.picks, a.memory
-	ordered := Order(cfg.Usable(), m, a.failed, time.Now(), a.o.ForgetFailed)
+	now, paths := time.Now(), cfg.Usable()
+	order := m
+	if leavesBusy(paths, m, a.failed, now, a.o.ForgetFailed) {
+		// The door that last worked keeps its place in the backend's order.
+		order.LastDoor = nil
+		a.memory.BusyLeft = now
+		a.o.Logf("[agent] the server of the door that last worked is marked busy; the search starts where the backend's order starts")
+	}
+	ordered := Order(paths, order, a.failed, now, a.o.ForgetFailed)
 	a.mu.Unlock()
 	attempt := newAttemptID()
 

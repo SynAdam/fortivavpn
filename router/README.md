@@ -161,6 +161,17 @@ It holds two parts.
   while the backend is out of reach still connects. Calls to the backend go
   direct first, then through the API relays, as the app's calls do.
 
+  The door that last carried a tunnel goes first at the next connect, as
+  on a phone. The backend can mark a server `busy` or `drain` on its doors.
+  When the door that last worked is on a marked server and the backend's
+  order starts on another server it does not mark, the connect checks the
+  doors in the backend's order, with that door in its place
+  (`leavesBusy` in `internal/agent/doors.go`), as the app does on a tap.
+  For `busy` this happens at most once a day, and for `drain` at every
+  connect. A marked door is still used when no door before it opens.
+  Nothing is left while a location is chosen. The marks are never saved, so
+  the saved doors after a restart have none.
+
   The agent reads its billing state from the backend
   (`GET /devices/{id}/billing`, the call the app's Premium screen makes)
   after it registers, after each fetch of the doors at most once a minute,
@@ -425,12 +436,6 @@ them.
   send one after a restart in the middle of a connect. Before its first
   config, the app holds the trace of a connect and sends it only if that
   config turns the trace on.
-- Leaving the door that last worked when the backend marks its server
-  `busy` or `drain`, as the app on a phone does (`_leavesBusy` in
-  `lib/core/state/connect_flow.dart`): the phone then connects where the
-  backend's order starts, once a day for `busy` and on every connect for
-  `drain`. The router reads neither mark and always tries the door that last
-  worked first (`Order` in `internal/agent/doors.go`).
 - Updating itself. A router keeps its version until `install.sh` runs again.
 - The program is about 30 MB, because the core's configuration loader
   links in every protocol. Building the configuration without it would

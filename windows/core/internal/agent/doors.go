@@ -42,10 +42,20 @@ type Path struct {
 	// Spare marks a door of a server the list of locations leaves out. The
 	// router dials it in the backend's order like any other door.
 	Spare flag `json:"spare,omitempty"`
+	// Busy says the backend marks the door's server busy, and Drain that it
+	// marks the server to be emptied. A door marked Drain is busy too
+	// (busy). They decide only whether the door that last worked goes first
+	// (leavesBusy), and are never saved (unmarked).
+	Busy  flag `json:"busy,omitempty"`
+	Drain flag `json:"drain,omitempty"`
 }
 
 // Key names the door for the memory of what worked and what failed.
 func (p Path) Key() DoorKey { return DoorKey{ServerID: p.ServerID, InboundID: p.InboundID} }
+
+// busy says whether the backend marks the door's server busy or to be
+// emptied, as the app reads DedicatedPath.busy.
+func (p Path) busy() bool { return bool(p.Busy || p.Drain) }
 
 // Host is the address the door dials, for the reports' server_host.
 func (p Path) Host() string {
@@ -205,10 +215,30 @@ func (c *Configs) keep(old *Configs, server int) bool {
 	if now := c.Usable(); len(now) == 0 || now[0].ServerID <= 0 {
 		return false
 	}
+	// The marks say which server was busy when the old answer came.
+	for i := range doors {
+		doors[i].Busy, doors[i].Drain = false, false
+	}
 	at := slices.IndexFunc(old.Paths, func(p Path) bool { return p.ServerID == server })
 	c.Paths = slices.Insert(c.Paths, min(at, len(c.Paths)), doors...)
 	c.held = true
 	return true
+}
+
+// unmarked is c with no door marked Busy or Drain, for the flash. The marks
+// say which server was busy when the answer came, so an answer read after a
+// restart has none, as the app adopts a kept answer with no door busy. A
+// change of the marks alone then writes nothing.
+//
+// It copies only the fields the file holds, those with a json name. A fetch
+// saves the answer after it has put it in use, and Refresh can change
+// FetchedAt of that answer at the same time.
+func (c *Configs) unmarked() *Configs {
+	out := &Configs{Configs: c.Configs, Paths: slices.Clone(c.Paths), Quota: c.Quota, Locations: c.Locations, Pick: c.Pick}
+	for i := range out.Paths {
+		out.Paths[i].Busy, out.Paths[i].Drain = false, false
+	}
+	return out
 }
 
 // inPlace is a server of the answer with doors in the place of that name,
@@ -314,13 +344,52 @@ func onePerPlace(list []Location, rank func(server int) int) []Location {
 	return out
 }
 
+// busyLeaveEvery is how long after a connect left the door that last worked
+// aside for a busy server (leavesBusy) the connects dial that door first
+// again, busy or not, as the app's PathMemory.busySkipEvery. So the router
+// is moved off a busy server at most once a day, and one whose search ended
+// on that server anyway, because the other doors did not open, keeps going
+// straight to it for that day.
+const busyLeaveEvery = 24 * time.Hour
+
+// leavesBusy says whether a connect leaves the door that last worked
+// (Memory.LastDoor) in its place in the backend's order rather than first,
+// as the app's tap does (ConnectFlow._leavesBusy in
+// lib/core/state/connect_flow.dart). All of these must hold: no location is
+// chosen, the backend marks the door's server busy, paths starts on another
+// server that it does not mark busy, and no connect left a door aside this
+// way in the last busyLeaveEvery (Memory.BusyLeft), unless the backend marks
+// the door's server to be emptied (Drain). Such a door is left on every
+// connect. The door is never dropped: when no door before it opens, the
+// search reaches it in its place and the router connects through it. A door
+// that failed lately goes last anyway (Order), so it is not left.
+func leavesBusy(paths []Path, m Memory, failed map[DoorKey]time.Time, now time.Time, forget time.Duration) bool {
+	last := m.LastDoor
+	if m.Picked > 0 || last == nil || len(paths) == 0 {
+		return false
+	}
+	if at, ok := failed[*last]; ok && now.Sub(at) < forget {
+		return false
+	}
+	at := slices.IndexFunc(paths, func(p Path) bool { return p.Key() == *last })
+	if at < 0 || !paths[at].busy() {
+		return false
+	}
+	if start := paths[0]; start.busy() || start.ServerID == last.ServerID {
+		return false
+	}
+	return bool(paths[at].Drain) || !m.leftBusyLately(now)
+}
+
 // Order puts the doors of the server the person picked first, then the door
 // that last worked, then the others in the backend's order, and the doors
 // that failed lately last, in the order they failed. Once a connect had to
 // go through another server than the picked one (PickMissed), the door that
 // last worked goes before the picked ones, so a location that is down does
 // not slow every connect. The backend orders the doors for the network the
-// request came from, so its order is kept wherever memory says nothing.
+// request came from, so its order is kept wherever memory says nothing. A
+// connect that leaves the door that last worked aside (leavesBusy) passes m
+// without it.
 func Order(paths []Path, m Memory, failed map[DoorKey]time.Time, now time.Time, forget time.Duration) []Path {
 	// before is whether the door that last worked goes ahead of the picked
 	// server's doors. One of that server's own does in any case.
