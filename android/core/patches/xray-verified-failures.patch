@@ -1,0 +1,4582 @@
+Xray-core: find out which door failed before leaving it, and leave a frozen one sooner
+
+The autoselect outbound (xray-autoselect.patch) moved phones away from
+doors that worked, and stayed for up to a minute on doors that had frozen.
+In one day about a third of all failovers left a door on which at least
+three of four recent connections went through, and half of the phones that
+moved came back to the same door within five minutes. Each move may change
+the address the user's traffic leaves from.
+
+1. A site that answers nobody is not the door's fault.
+   A connection that got no answer was counted as a failure of every door
+   it was tried on. It now counts against a door only once another door got
+   the same site to answer, and only if the phone had a network meanwhile.
+   The same goes for a connection that ended with an error while no other
+   door was seen working. Until then the door is probed, and new
+   connections start on another door while that probe is out. The last door
+   tried keeps the connection, so a slow site gets its time. A door is
+   blamed only for the time since the client sent something, because
+   browsers open connections ahead of use. What the client sent while the
+   door was still connecting counts from the start, so a door that takes
+   long to connect gets no extra time. A door that breaks off a connection
+   whose data must not be sent twice is blamed at once, because no other
+   door will tell. A door that left a connection unanswered is tried after
+   the doors that were not tried yet, so a site that blocks some servers is
+   reached through another.
+
+2. A few lost connections on a busy door are not a verdict.
+   Two failures within 30 seconds made a door suspect whatever else it
+   carried, so on a lossy line a busy door was left for one that looked
+   calm because it carried nothing. A failure on a door that answered other
+   connections meanwhile counts towards that only when at least half of its
+   recent connections fail. An answer that came late counts as half a
+   failure there, so a door that is being throttled is left. A failure from
+   before the last answered connection no longer adds to the next one,
+   unless at least half of them fail. Two failures in a row have the door
+   asked before it is left. A connection that lost the race against a
+   second door is watched a little longer to learn whether the first door
+   would have answered. The failed connection itself is still retried on
+   another door. If no other door is known to work, the first one keeps
+   trying beside the next, and the first to answer wins.
+
+3. A door that froze is found by its silence.
+   An open connection cannot be moved, and when it is the only thing in use
+   no new one notices that its door is gone. So each connection is watched:
+   a request without an answer for 3 seconds, or a download that stopped,
+   has the door probed. A probe that is late asks the fallback address
+   beside the first one, because single connections hang on some networks.
+   When both are late, the other doors are probed, and the first door once
+   more when one of them answers. If the first still returned nothing for 8
+   seconds, it is dead: the selection moves and the hanging connections are
+   cut, so that apps reconnect. That takes 8 to 14 seconds, because a door
+   is probed at most every 10 seconds. It took 30 to 70. A connection whose
+   app is slow to read is never cut. While something is open on a door in
+   use that failed, all doors are probed on schedule, even when nothing new
+   is opened, so the first one that comes back is found.
+
+4. A phone without a network, or with a bad or full line, keeps its door.
+   When the door in use fails, it may be the phone or the line. So the
+   door keeps its place, all doors are asked, and new connections start on
+   the first other one that answers. The door is left when it fails once
+   more after another one worked, or stays silent for longer than that one
+   took. A door whose own probe is late is not the one to move to, because
+   the doors of one server stop together. A door that answers its probes
+   while most connections on it fail is left too. After a change of
+   network, or when the process was stopped for a while, what was asked
+   before no longer counts. Connections that hung through an outage of
+   about 12 seconds or more are cut 3 seconds after the door works again,
+   unless they go on by themselves: TCP may wait as long as the outage
+   lasted before it tries again.
+
+   An upload that fills the line makes every door slow, and probes fail.
+   So when a probe through a door was slow, connections get more time on
+   it for a minute, unless another door answers as fast as usual. While an
+   upload goes on, the other doors are asked 5 seconds later than usual,
+   because more probes would slow it down. A probe that ran out of time
+   does not decide while the other door needed more than half of that time
+   itself. An upload that makes progress keeps its door for up to 24
+   seconds, and its connection is cut only after 24 seconds without
+   progress, because cutting it loses all of it. Calls over UDP are no
+   uploads.
+
+5. Connections through the group are no longer spliced.
+   For VLESS Vision on Linux and Android the kernel copied the data from
+   socket to socket. Those bytes reached the traffic counters only when the
+   connection ended, so a running download looked like one that hangs.
+   They are now copied in user space, as for every other kind of door. Each
+   connection tried on a door has its own outbound entry, so no proxy can
+   turn splicing on again for the whole group. That also ends a fault with
+   doors dialled through the fragment outbound (dialerProxy), where
+   splicing could start in the middle of the stream and mix up its bytes.
+   Splicing also set the idle limit of a connection to 24 hours. That stays
+   (proxy/proxy.go), so that quiet push connections are not closed after
+   five minutes.
+
+What this does not do:
+
+- An open connection that hangs alone on a door that works is not cut.
+- A request of less than 100 bytes, as HTTP/2 sends them, and a download
+  that stopped within its first 512 KB do not start the watch of point 3.
+  The scheduled probes find such a door, as before.
+- A connection that a browser opened ahead of use, and that went to the
+  door before it froze, is only given up by the browser.
+- A site that blocks only the server in use costs each new connection
+  about 0.7 seconds, the head start of the first door.
+- A door through which no probe address answers is left, even when pages
+  load through it.
+- On a SOCKS or HTTP proxy door the proxy's own reply counts as an answer.
+- A connection that sent 16 KB or more within 3 seconds counts as an upload.
+  After a short outage it waits until TCP tries again, as before.
+- During a long upload that slows the line so much that probes run out of
+  time, the door is still left sometimes.
+- A door that resets every connection but answers its probes is left after
+  17 to 32 seconds, because the probes speak for it. Each of its connections
+  is retried on another door meanwhile. Before, this took 3 to 10 seconds.
+
+No setting changes.
+
+Base:    github.com/xtls/xray-core v1.260327.1-0.20260728075948-5ca6f4b7d4dc
+         with xray-autoselect.patch, xray-failover-calm.patch and
+         xray-stability-penalty.patch applied first.
+Licence: MPL-2.0, the same as Xray-core.
+
+  proxy/autoselect/conn.go       points 1, 2 and 5
+  proxy/autoselect/group.go      the verdicts, the plan and the hold of point 4
+  proxy/autoselect/silence.go    points 3 and 4
+  proxy/autoselect/member.go, monitor.go, settings.go
+  proxy/autoselect/*_test.go
+  proxy/proxy.go                 the idle limit of point 5
+
+Apply with: patch -p1 < xray-verified-failures.patch   (stage-xray.sh does this)
+
+diff -ruN xray-base/proxy/autoselect/conn.go xray-patched/proxy/autoselect/conn.go
+--- xray-base/proxy/autoselect/conn.go
++++ xray-patched/proxy/autoselect/conn.go
+@@ -9,6 +9,7 @@
+ 	"sync/atomic"
+ 	"time"
+ 
++	"github.com/gorilla/websocket"
+ 	"github.com/xtls/xray-core/common"
+ 	"github.com/xtls/xray-core/common/buf"
+ 	"github.com/xtls/xray-core/common/errors"
+@@ -31,7 +32,10 @@
+ 	lp linkProcessor
+ }
+ 
+-var errNoResponse = errors.New("no response in time")
++var (
++	errNoResponse = errors.New("no response in time")
++	errWentSilent = errors.New("stopped returning data")
++)
+ 
+ // payloadKind classifies the first bytes a client sent, which decides whether they may be sent
+ // again through another member.
+@@ -88,13 +92,8 @@
+ 
+ // conn is one client connection being forwarded through the group.
+ type conn struct {
+-	g   *Group
+-	ctx context.Context
+-	// The group's own outbound metadata. Its CanSpliceCopy gates kernel splicing for every
+-	// attempt: a spliced response goes from socket to socket and never passes the attempt's writer,
+-	// so the connection would never count as answered and would be abandoned at its budget while
+-	// data flowed. Splicing is held back until an attempt has won, then allowed.
+-	group  *session.Outbound
++	g      *Group
++	ctx    context.Context
+ 	src    buf.Reader
+ 	srcT   buf.TimeoutReader
+ 	dst    buf.Writer
+@@ -108,9 +107,13 @@
+ 	readMu sync.Mutex
+ 
+ 	mu           sync.Mutex
++	began        time.Time
+ 	history      buf.MultiBuffer // everything the client sent before an attempt won; owned here
++	chunks       int             // how many entries it ever had
+ 	historyBytes int32
+ 	head         []byte
++	sentAt       time.Time // when the client sent its first bytes
++	pulled       bool      // the client was read before
+ 	kind         payloadKind
+ 	overflow     bool
+ 	srcErr       error
+@@ -125,16 +128,41 @@
+ 	index   int
+ 	ctx     context.Context
+ 	cancel  context.CancelFunc
++	detach  func() bool // a no longer ends together with the client's connection
+ 	started time.Time
+ 	budget  *time.Timer
++	// Touched by forward alone: its budget is used up, but it runs on beside the next one, and it is in
++	// the list of those that left the client waiting.
++	overdue, listed bool
+ 
+ 	pos     int  // history entries already handed over (guarded by c.mu)
+ 	drained bool // winner only, touched by its reading goroutine alone
+ 
++	ready    atomic.Bool // the member asked for the client's data
+ 	consumed atomic.Bool
+ 	aborted  atomic.Bool
+ 	lastDown atomic.Int64
+ 
++	// What passed through the attempt. See silence.go.
++	sent       atomic.Int64 // bytes of the client that the member took
++	got        atomic.Int64 // bytes the member returned
++	answeredAt atomic.Int64 // sent, at the moment the member last returned something
++	delivering atomic.Bool  // the client is still taking what the member returned
++
++	// What the group last saw of that, guarded by Group.mu.
++	seenSent, seenGot int64
++	settled           int64         // of sent, the part that needs no answer any more
++	checkedGot        int64         // got, when a probe last told that the member was fine
++	waiting           time.Time     // since when an answer is due, zero when none is
++	patience          time.Duration // how long it may take, when the site turned out to be slow
++	slow              bool          // it waits for an answer, not for the rest of a download
++	checked           bool          // the member is being probed because this one waits
++	backAt            time.Time     // when the member came back from an outage while this one waited
++	backSent          int64         // sent, then
++	windowAt          time.Time     // since when windowSent counts
++	windowSent        int64         // sent, then
++	uploadedAt        time.Time     // when an upload was last seen to go on
++
+ 	won      chan struct{}
+ 	done     chan struct{}
+ 	late     chan struct{}
+@@ -142,6 +170,34 @@
+ 	err      error
+ }
+ 
++// silence is an attempt that ended without an answer. It counts against its member only once another
++// member got the site to answer: a site that answers nobody says nothing about the members, and
++// neither does a phone without a network.
++type silence struct {
++	m      *member
++	kind   outcome
++	err    error
++	asked  time.Time
++	waited time.Duration // how long it was given
++	closed bool          // it ended by itself rather than running out of time
++	online bool          // the phone had a network meanwhile: another member returned something
++}
++
++// asked returns since when a owes the client an answer, and whether it owes one at all. Browsers open
++// connections ahead of time and send nothing on them for seconds. A member that is ready for what
++// the client sends is not at fault then, and one that never got that far is.
++func (a *attempt) asked() (time.Time, bool) {
++	if !a.ready.Load() {
++		return a.started, true
++	}
++	a.c.mu.Lock()
++	defer a.c.mu.Unlock()
++	if a.c.sentAt.After(a.started) {
++		return a.c.sentAt, true
++	}
++	return a.started, !a.c.sentAt.IsZero()
++}
++
+ func (c *conn) send(ev event) {
+ 	select {
+ 	case c.events <- ev:
+@@ -154,24 +210,25 @@
+ // forward sends one connection through plan, moving it to the next member when that is both
+ // needed and safe.
+ func (g *Group) forward(ctx context.Context, link *transport.Link, ob *session.Outbound, plan []step) error {
++	pristine := *ob
++	pristine.CanSpliceCopy = 0
++	// Never splice. A spliced connection goes from socket to socket in the kernel: it passes neither
++	// the attempt's writer nor, until it ends, the member's counter. So a download that runs would
++	// look like one that hangs.
++	ob.CanSpliceCopy = 3
+ 	srcT, canTime := link.Reader.(buf.TimeoutReader)
+ 	if !g.cfg.retry || !canTime || len(plan) < 2 {
+-		return g.single(ctx, link, plan[0])
++		return g.single(withHop(ctx, pristine), link, plan[0])
+ 	}
+-	pristine := *ob
+-	pristine.CanSpliceCopy = 0
+-	// 2 = "not yet, but maybe later": CopyRawConnIfExist re-reads it on every round, where 3 would
+-	// rule splicing out for the whole connection.
+-	ob.CanSpliceCopy = 2
+ 	c := &conn{
+ 		g:      g,
+ 		ctx:    ctx,
+-		group:  ob,
+ 		src:    link.Reader,
+ 		srcT:   srcT,
+ 		dst:    link.Writer,
+ 		target: ob.Target,
+ 		events: make(chan event, 4*len(plan)+4),
++		began:  time.Now(),
+ 	}
+ 	defer c.release()
+ 
+@@ -179,18 +236,15 @@
+ 		live    []*attempt
+ 		next    int
+ 		lastErr error
++		silent  []silence
+ 	)
+ 	launch := func() *attempt {
+ 		st := plan[next]
+ 		a := c.begin(st, pristine, next)
+ 		next++
+ 		live = append(live, a)
+-		if next < len(plan) {
+-			// The last member gets no budget: there is nowhere left to move the connection to,
+-			// so it may take as long as it takes.
+-			budget, _ := g.timings(st.m)
+-			a.budget = time.AfterFunc(budget, func() { c.send(event{evBudget, a}) })
+-		}
++		budget, _ := g.timings(st.m)
++		a.budget = time.AfterFunc(budget, func() { c.send(event{evBudget, a}) })
+ 		return a
+ 	}
+ 	drop := func(a *attempt) {
+@@ -213,6 +267,15 @@
+ 		return false
+ 	}
+ 
++	inTime := func() bool { // reports whether one of live still has some of its budget
++		for _, x := range live {
++			if !x.overdue {
++				return true
++			}
++		}
++		return false
++	}
++
+ 	defer func() {
+ 		for _, a := range live {
+ 			c.abort(a)
+@@ -229,30 +292,45 @@
+ 		select {
+ 		case ev = <-c.events:
+ 		case <-ctx.Done():
+-			for _, a := range live {
+-				c.abort(a)
++			select {
++			case ev = <-c.events: // a short exchange may be over before its win was looked at
++			default:
++				for _, a := range live {
++					c.abort(a)
++				}
++				return ctx.Err()
+ 			}
+-			return ctx.Err()
+ 		}
+ 		a := ev.a
+ 		switch ev.kind {
+ 		case evWon:
+ 			hedge.Stop()
++			asked, _ := a.asked()
+ 			for _, other := range append([]*attempt(nil), live...) {
+ 				if other == a {
+ 					continue
+ 				}
+ 				drop(other)
+-				if other.index == 0 {
++				if other.index == 0 && !other.overdue {
+ 					// The first member lost a race it was given a head start in. Whether it was
+-					// merely slow or dead is worth knowing, and costs nothing but a short wait.
+-					go g.shadow(other)
++					// merely slow or dead is worth knowing, and costs nothing but a short wait. The
++					// client may be done sooner than that.
++					other.detach()
++					go g.shadow(other, a.started)
+ 				} else {
+ 					c.abort(other)
+ 				}
+ 			}
+ 			drop(a)
+-			g.recordOutcome(a.m, outcomeSuccess, nil)
++			// The site answers, so the members that left it unanswered are at fault, unless they
++			// were given less time than the site took, or the phone was offline then.
++			took := time.Since(asked)
++			for _, s := range silent {
++				if s.m != a.m && s.online && (s.closed || s.waited >= took) {
++					g.recordAttempt(s.m, s.kind, s.err, s.asked)
++				}
++			}
++			g.recordAttempt(a.m, outcomeSuccess, nil, asked)
+ 			g.track(a)
+ 			<-a.done
+ 			g.untrack(a)
+@@ -270,18 +348,33 @@
+ 				}
+ 				return a.err
+ 			}
+-			if a.err == nil || isBenign(a.err) {
++			if a.listed {
++				if a.err == nil || isBenign(a.err) {
++					a.err = errNoResponse
++				}
++			} else if a.err == nil || isBenign(a.err) {
+ 				if !c.expectsResponse() {
+ 					// Finished cleanly without answering, and nothing about the traffic says it
+ 					// should have: a legitimate end, not a failure.
+-					if len(live) == 0 {
+-						return a.err
++					if len(live) == 0 || c.isOwner(a) {
++						return a.err // nobody else may have what it took
+ 					}
+ 					continue
+ 				}
+ 				a.err = errNoResponse
++				asked, _ := a.asked()
++				silent = append(silent, silence{m: a.m, kind: failureKind(a), err: a.err, asked: asked, closed: true,
++					online: true}) // closing it was an answer of the member itself
++				g.doubt(a.m, asked)
++			} else if c.isOwner(a) || g.othersHeardSince(a.m, a.started) {
++				// The first case: it broke off with data that nobody else may have, so no other one will tell.
++				g.recordAttempt(a.m, failureKind(a), a.err, a.started)
++			} else {
++				// Without a network every dial fails, on every member. The next one tells.
++				silent = append(silent, silence{m: a.m, kind: failureKind(a), err: a.err, asked: a.started, closed: true,
++					online: true})
++				g.doubt(a.m, a.started)
+ 			}
+-			g.recordOutcome(a.m, failureKind(a), a.err)
+ 			lastErr = a.err
+ 			if c.isOwner(a) {
+ 				// It consumed data that must not reach a second server; nobody else can take over.
+@@ -290,29 +383,56 @@
+ 				}
+ 				return lastErr
+ 			}
+-			if len(live) > 0 {
++			if inTime() {
+ 				continue
+ 			}
+ 			if next >= len(plan) || !c.retryable(a) {
++				if len(live) > 0 {
++					continue
++				}
+ 				return lastErr
+ 			}
+ 			errors.LogInfo(ctx, "autoselect: ", a.m.tag, " failed (", shortError(a.err), "), moving the connection to ", plan[next].m.tag)
+ 			launch()
+ 
+ 		case evBudget:
+-			if !isLive(a) || c.winner.Load() == a || !c.abortable(a) {
++			if !isLive(a) || c.winner.Load() == a || c.clientGone() {
+ 				continue
+ 			}
+-			c.abort(a)
+-			drop(a)
+-			g.recordOutcome(a.m, outcomeStall, errNoResponse)
+-			lastErr = errNoResponse
+-			if len(live) > 0 {
++			asked, given := a.asked()
++			if given {
++				budget, _ := g.timings(a.m)
++				if left := budget - time.Since(asked); left > 0 {
++					// The client took its time, so the member still has some.
++					a.budget.Reset(left)
++					continue
++				}
++				g.doubt(a.m, asked)
++			}
++			if !c.abortable(a) {
+ 				continue
+ 			}
+-			if next >= len(plan) {
+-				return lastErr
++			if a.index == len(plan)-1 || len(live) == 1 && next >= len(plan) {
++				// The last member keeps the connection: there is nowhere left to move it to, so it
++				// may take as long as it takes.
++				continue
+ 			}
++			if next >= len(plan) || len(live) == 1 && !g.usable(plan[next].m) {
++				// Nobody is known to do better: the rest of the plan is already in the race or seems
++				// broken. On a full line the member that works is slow too, so it stays.
++				a.overdue, a.listed = true, given
++			} else {
++				c.abort(a)
++				drop(a)
++			}
++			if given {
++				silent = append(silent, silence{m: a.m, kind: outcomeStall, err: errNoResponse, asked: asked, waited: time.Since(asked),
++					online: g.othersHeardSince(a.m, asked)})
++			}
++			lastErr = errNoResponse
++			if inTime() || next >= len(plan) {
++				continue
++			}
+ 			errors.LogInfo(ctx, "autoselect: ", a.m.tag, " did not answer in time, moving the connection to ", plan[next].m.tag)
+ 			launch()
+ 
+@@ -347,10 +467,12 @@
+ 	return err
+ }
+ 
+-// shadow keeps a losing first attempt alive for the rest of its budget to learn why it lost.
+-func (g *Group) shadow(a *attempt) {
++// shadow keeps a losing first attempt alive for the rest of its budget to learn why it lost. The one
++// it lost to began at the time rival.
++func (g *Group) shadow(a *attempt, rival time.Time) {
+ 	budget, _ := g.timings(a.m)
+-	left := budget - time.Since(a.started)
++	asked, _ := a.asked()
++	left := budget - time.Since(asked)
+ 	if left < 0 {
+ 		left = 0
+ 	}
+@@ -358,29 +480,37 @@
+ 	defer t.Stop()
+ 	select {
+ 	case <-a.late:
+-		g.recordOutcome(a.m, outcomeSlow, nil)
++		if asked.Before(rival) { // else the client sent its first bytes to both at once
++			g.recordAttempt(a.m, outcomeSlow, nil, asked)
++		}
+ 	case <-a.done:
+ 		if a.err != nil && !isBenign(a.err) {
+-			g.recordOutcome(a.m, failureKind(a), a.err)
++			g.recordAttempt(a.m, failureKind(a), a.err, a.started)
++		} else {
++			// It ended without an answer. A member that closes what it is given looks like this,
++			// and so does a healthy one that was told it lost. A probe tells them apart.
++			g.check(a.m, asked)
+ 		}
+ 	case <-t.C:
+-		g.recordOutcome(a.m, outcomeStall, errNoResponse)
++		g.recordAttempt(a.m, outcomeStall, errNoResponse, asked)
+ 	case <-g.ctx.Done():
+ 	}
+ 	a.c.abort(a)
+ }
+ 
+-func (c *conn) begin(st step, pristine session.Outbound, index int) *attempt {
+-	// Each attempt runs as a further hop after the group, with its own copy of the metadata as it
+-	// was before anyone touched it: proxies write to their outbound (Name, Conn, CanSpliceCopy), an
+-	// earlier attempt may still be unwinding, and the group's entry must stay the group's so it can
+-	// gate splicing (see conn.group).
+-	outbounds := session.OutboundsFromContext(c.ctx)
++// withHop returns ctx with a further hop after the group. Each attempt gets its own copy of the
++// metadata as it was before anyone touched it: proxies write to their outbound (Name, Conn,
++// CanSpliceCopy), an earlier attempt may still be unwinding, and the group's entry must stay as
++// forward set it.
++func withHop(ctx context.Context, pristine session.Outbound) context.Context {
++	outbounds := session.OutboundsFromContext(ctx)
+ 	hops := make([]*session.Outbound, len(outbounds), len(outbounds)+1)
+ 	copy(hops, outbounds)
+-	cp := pristine
+-	ctx := session.ContextWithOutbounds(c.ctx, append(hops, &cp))
+-	ctx, cancel := context.WithCancel(ctx)
++	return session.ContextWithOutbounds(ctx, append(hops, &pristine))
++}
++
++func (c *conn) begin(st step, pristine session.Outbound, index int) *attempt {
++	ctx, cancel := context.WithCancel(withHop(context.WithoutCancel(c.ctx), pristine))
+ 	a := &attempt{
+ 		c:       c,
+ 		m:       st.m,
+@@ -392,8 +522,14 @@
+ 		done:    make(chan struct{}),
+ 		late:    make(chan struct{}),
+ 	}
++	a.detach = context.AfterFunc(c.ctx, func() {
++		if !a.mayStillAnswer() {
++			cancel()
++		}
++	})
+ 	go func() {
+ 		defer func() {
++			a.detach()
+ 			cancel()
+ 			close(a.done)
+ 			c.send(event{evDone, a})
+@@ -422,9 +558,6 @@
+ 		return false
+ 	}
+ 	c.winner.Store(a)
+-	// From here on nothing will be retried, so the winner may splice. This runs on the attempt's
+-	// downlink goroutine, which is also the one that decides whether to splice.
+-	c.group.CanSpliceCopy = 1
+ 	close(a.won)
+ 	c.send(event{evWon, a})
+ 	return true
+@@ -530,6 +663,7 @@
+ 	if pending {
+ 		return
+ 	}
++	began := time.Now()
+ 	mb, err := c.srcT.ReadMultiBufferTimeout(wait)
+ 	c.mu.Lock()
+ 	defer c.mu.Unlock()
+@@ -537,6 +671,12 @@
+ 		buf.ReleaseMulti(mb)
+ 		return
+ 	}
++	if !c.pulled && !mb.IsEmpty() && time.Since(began) < 10*time.Millisecond {
++		// It was there already, while the member was still connecting. A member that takes long to
++		// connect must not get that time for free.
++		c.sentAt = c.began
++	}
++	c.pulled = true
+ 	if !mb.IsEmpty() {
+ 		c.recordLocked(mb, a)
+ 	}
+@@ -562,7 +702,11 @@
+ 			c.kind = classifyPayload(c.target, c.head)
+ 		}
+ 	}
++	if c.sentAt.IsZero() {
++		c.sentAt = time.Now()
++	}
+ 	c.history = append(c.history, mb...)
++	c.chunks += len(mb)
+ 	c.historyBytes += mb.Len()
+ 	if c.historyBytes > c.g.cfg.maxReplayBytes && !c.overflow {
+ 		// Too much to keep for a replay. The attempt reading right now is the only one this
+@@ -591,16 +735,23 @@
+ 
+ func (a *attempt) read(timeout time.Duration) (buf.MultiBuffer, error) {
+ 	c := a.c
++	a.ready.Store(true)
+ 	if c.winner.Load() == a {
+ 		if !a.drained {
+ 			if mb := a.drain(); !mb.IsEmpty() {
++				a.sent.Add(int64(mb.Len()))
+ 				return mb, nil
+ 			}
+ 		}
++		var mb buf.MultiBuffer
++		var err error
+ 		if timeout < 0 {
+-			return c.src.ReadMultiBuffer()
++			mb, err = c.src.ReadMultiBuffer()
++		} else {
++			mb, err = c.srcT.ReadMultiBufferTimeout(timeout)
+ 		}
+-		return c.srcT.ReadMultiBufferTimeout(timeout)
++		a.sent.Add(int64(mb.Len()))
++		return mb, err
+ 	}
+ 	var deadline time.Time
+ 	if timeout >= 0 {
+@@ -608,6 +759,11 @@
+ 	}
+ 	for {
+ 		if a.aborted.Load() {
++			return nil, io.ErrClosedPipe
++		}
++		if a.mayStillAnswer() {
++			// An end of the client's data would end it, and nobody would learn whether it answers.
++			<-a.ctx.Done()
+ 			return nil, io.ErrClosedPipe
+ 		}
+ 		mb, err, ok, blocked := a.fromHistory()
+@@ -665,6 +821,7 @@
+ 		mb = copyMulti(c.history[a.pos:])
+ 		a.pos = len(c.history)
+ 		a.consumed.Store(true)
++		a.sent.Add(int64(mb.Len())) // it may be read just before a wins and handed over just after
+ 		return mb, nil, true, false
+ 	}
+ 	if c.srcErr != nil {
+@@ -676,6 +833,18 @@
+ 	return nil, nil, false, false
+ }
+ 
++// mayStillAnswer reports whether a, the first attempt, lost the race with everything in hand that the
++// winner needed for its answer. See shadow.
++func (a *attempt) mayStillAnswer() bool {
++	c := a.c
++	if w := c.winner.Load(); w == nil || w == a || a.index != 0 {
++		return false
++	}
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	return a.pos > 0 && a.pos == c.chunks
++}
++
+ // mayConsume reports whether a may read new client data: always, unless another attempt already
+ // holds data that must not be sent twice.
+ func (a *attempt) mayConsume() bool {
+@@ -740,8 +909,7 @@
+ 	a := w.a
+ 	c := a.c
+ 	if c.winner.Load() == a {
+-		a.lastDown.Store(time.Now().UnixNano())
+-		return c.dst.WriteMultiBuffer(mb)
++		return a.deliver(mb)
+ 	}
+ 	if mb.IsEmpty() {
+ 		return nil
+@@ -751,8 +919,20 @@
+ 		a.lateOnce.Do(func() { close(a.late) })
+ 		return io.ErrClosedPipe
+ 	}
++	return a.deliver(mb)
++}
++
++// deliver hands the client what the member returned. That can take long: a player that has buffered
++// enough stops reading.
++func (a *attempt) deliver(mb buf.MultiBuffer) error {
++	a.got.Add(int64(mb.Len()))
++	a.answeredAt.Store(a.sent.Load())
+ 	a.lastDown.Store(time.Now().UnixNano())
+-	return c.dst.WriteMultiBuffer(mb)
++	a.delivering.Store(true)
++	err := a.c.dst.WriteMultiBuffer(mb)
++	a.lastDown.Store(time.Now().UnixNano())
++	a.delivering.Store(false)
++	return err
+ }
+ 
+ // Close and Interrupt reach the client only from the winner; a losing attempt ending is not the
+@@ -810,5 +990,8 @@
+ 
+ func isBenign(err error) bool {
+ 	cause := errors.Cause(err)
++	if closed := (*websocket.CloseError)(nil); goerrors.As(cause, &closed) {
++		return true // what io.EOF is for the other transports
++	}
+ 	return goerrors.Is(cause, io.EOF) || goerrors.Is(cause, io.ErrClosedPipe) || goerrors.Is(cause, context.Canceled)
+ }
+diff -ruN xray-base/proxy/autoselect/group.go xray-patched/proxy/autoselect/group.go
+--- xray-base/proxy/autoselect/group.go
++++ xray-patched/proxy/autoselect/group.go
+@@ -54,6 +54,8 @@
+ 	hedgeTokens       float64
+ 	hedgeRefill       time.Time
+ 
++	lastTick    time.Time
++	freshAt     time.Time    // the last change of network or wake-up: what was asked before says nothing
+ 	lastTraffic atomic.Int64 // unix nanos of the last connection
+ 	idle        atomic.Bool
+ 
+@@ -185,11 +187,21 @@
+ 		lp, _ := m.handler.(linkProcessor)
+ 		out = append(out, step{m: m, lp: lp})
+ 	}
+-	add(sel)
+-	for _, m := range g.alternativesLocked(now, sel) {
+-		if len(out) >= g.cfg.maxAttempts {
+-			break
++	order := append([]*member{sel}, g.alternativesLocked(now, sel)...)
++	if len(order) > 1 && (sel.state == stateDead || sel.awaitingVerdict(now) || !sel.heldAt.IsZero()) &&
++		order[1].state == stateAlive && !order[1].doubted(now) {
++		// The selection just left a connection unanswered, or failed and is held, and it is not settled
++		// yet whether it works. New connections start elsewhere until it is, which takes seconds. The
++		// selection itself stays, so a healthy one gets them back at once.
++		if n := g.cfg.maxAttempts; len(order) > n && order[n].state == stateAlive && !order[n].passedOver(now) {
++			order = order[1:] // there are enough others to try
++		} else {
++			last := min(len(order), n) - 1
++			copy(order, order[1:last+1])
++			order[last] = sel
+ 		}
++	}
++	for _, m := range order[:min(len(order), g.cfg.maxAttempts)] {
+ 		add(m)
+ 	}
+ 	return out
+@@ -274,14 +286,25 @@
+ 			pick = g.firstUsableLocked(nil)
+ 		}
+ 		g.setSelectedLocked(pick, reasonStartup, now)
++	case g.holdsLocked(cur, now):
++		cur.stranded = cur.stranded || cur.state == stateDead && best == nil
+ 	case cur.state == stateDead || cur.state == stateSuspect:
++		reason := reasonFailover
++		if cur.stranded {
++			reason = reasonRecovered
++		}
+ 		if to := g.failoverTargetLocked(cur, now); to != nil {
+-			g.setSelectedLocked(to, reasonFailover, now)
++			g.setSelectedLocked(to, reason, now)
+ 		} else if cur.state == stateDead {
+ 			// Nothing measured alive: move to a member not known dead, if there is one. When
+ 			// every member is dead the selection stays put rather than rotating among them.
+ 			if alt := g.firstUsableLocked(cur); alt != nil && alt.state != stateDead {
+-				g.setSelectedLocked(alt, reasonFailover, now)
++				g.setSelectedLocked(alt, reason, now)
++			} else if !cur.lastSuccessAt.IsZero() {
++				cur.stranded = true
++				if cur.heldAt.IsZero() {
++					cur.heldAt = now
++				}
+ 			}
+ 		}
+ 	case best != nil && best != cur && g.shouldPreferLocked(cur, best, now):
+@@ -297,6 +320,42 @@
+ 	return g.selected
+ }
+ 
++// holdLocked is called when m failed at something it was asked at the time since. When m is the
++// selection and worked before, it may be the phone that is offline or a line that is bad, and another
++// member that worked a moment ago says little about now. So m keeps its place and all of them are
++// asked. New connections start on the others meanwhile.
++func (g *Group) holdLocked(m *member, since, now time.Time) {
++	if m != g.selected || m.lastSuccessAt.IsZero() || since.IsZero() || m.beaten {
++		return
++	}
++	if m.heldAt.IsZero() {
++		m.heldAt = now
++	}
++	m.doubtAt = now // new connections start on the others, see plan
++	g.compareLocked(m, now)
++}
++
++// holdsLocked reports whether cur, though suspect or dead, keeps its place for now. The first member to
++// answer is only the first: cur gets to answer too before the exit changes. Meanwhile plan starts new
++// connections on the one that works. The hold ends when cur works, when it stays silent for longer
++// than the others take (outlivedLocked), or when a probe begun after another member worked fails too
++// (recordProbeLocked).
++func (g *Group) holdsLocked(cur *member, now time.Time) bool {
++	if cur.state != stateSuspect && cur.state != stateDead || cur.beaten {
++		return false
++	}
++	if cur.heldAt.IsZero() && (cur.state == stateDead || cur.comparedAt.IsZero()) {
++		return false
++	}
++	if !cur.heldAt.IsZero() && cur.heldRival.IsZero() {
++		if _, ok := g.rivalLocked(cur, cur.heldAt); ok {
++			cur.heldRival = now
++			g.askAgainLocked(cur, now)
++		}
++	}
++	return !g.outlivedLocked(cur, now)
++}
++
+ // shouldPreferLocked is the hysteresis: a working selection is only replaced by a member that is
+ // faster by a real margin, and not more often than min_dwell — otherwise two similar servers would
+ // trade places on every probe and the exit address would keep changing under the user.
+@@ -318,6 +377,16 @@
+ 	if len(best.delays) < 2 && !grace {
+ 		return false
+ 	}
++	if cur.failStreak > 0 {
++		if _, ok := g.rivalLocked(cur, cur.lastFailAt); !ok {
++			return false // nothing worked since it failed, so it may be the phone
++		}
++	}
++	if cur.failuresSince(now.Add(-outcomeLifetime)) < 3 {
++		// One lost connection costs a member a quarter of its standing when it carried little, which is
++		// enough to lose here. Now and then that happens on any line, and only to members that are used.
++		curScore -= failureCost * cur.failRatio(now)
++	}
+ 	if bestScore > curScore*(1-g.cfg.switchRatio) {
+ 		return false
+ 	}
+@@ -331,17 +400,29 @@
+ }
+ 
+ // failoverTargetLocked picks the member a failing selection moves to, or nil when there is none.
+-// It is the best measured alive member, with two exceptions. A suspect selection is only left for
+-// a member that is calmer than it (see failoverCalm); a dead one takes any. And a member with the
+-// exit of the one being left wins over a faster one with another exit, unless that one is faster by
+-// the margin that replaces a healthy selection: each change of exit changes the address the user's
+-// traffic leaves from.
++// It is the best measured alive member, with three exceptions. A suspect selection is only left for
++// a member that is calmer than it (see failoverCalm); a dead one takes any. A member with the exit
++// of the one being left wins over a faster one with another exit, unless that one is faster by the
++// margin that replaces a healthy selection: each change of exit changes the address the user's
++// traffic leaves from. And a member whose probe is late is only taken when all of them are: it may
++// have stopped together with cur, as the doors of one server do.
+ func (g *Group) failoverTargetLocked(cur *member, now time.Time) *member {
++	late := func(m *member) bool {
++		_, usual := g.timingsLocked(m)
++		return m.probing && now.Sub(m.probeStarted) >= usual
++	}
++	if to := g.bestOtherLocked(cur, now, late); to != nil {
++		return to
++	}
++	return g.bestOtherLocked(cur, now, nil)
++}
++
++func (g *Group) bestOtherLocked(cur *member, now time.Time, except func(*member) bool) *member {
+ 	exit := g.cfg.exits[cur.tag]
+ 	var best, same *member
+ 	bestScore, sameScore := math.Inf(1), math.Inf(1)
+ 	for _, m := range g.members {
+-		if m == cur || m.state != stateAlive {
++		if m == cur || m.state != stateAlive || except != nil && except(m) {
+ 			continue
+ 		}
+ 		s, ok := m.score(now)
+@@ -419,8 +500,8 @@
+ }
+ 
+ // alternativesLocked orders the members a failing connection falls back to: measured alive ones by
+-// score, then never measured ones in configured order, then suspects. Dead members are only
+-// offered when nothing else is left.
++// score, then never measured ones in configured order, then those that left a connection unanswered
++// and carried none since, then suspects. Dead members are only offered when nothing else is left.
+ func (g *Group) alternativesLocked(now time.Time, sel *member) []*member {
+ 	type ranked struct {
+ 		m     *member
+@@ -434,18 +515,20 @@
+ 		}
+ 		s, ok := m.score(now)
+ 		switch {
++		case m.state == stateAlive && ok && m.passedOver(now):
++			list = append(list, ranked{m, 2, s})
+ 		case m.state == stateAlive && ok:
+ 			list = append(list, ranked{m, 0, s})
+ 		case m.state == stateAlive || m.state == stateUnknown:
+ 			list = append(list, ranked{m, 1, float64(m.order)})
+ 		case m.state == stateSuspect:
+-			list = append(list, ranked{m, 2, s})
++			list = append(list, ranked{m, 3, s})
+ 		}
+ 	}
+ 	if len(list) == 0 {
+ 		for _, m := range g.members {
+ 			if m != sel {
+-				list = append(list, ranked{m, 3, -float64(m.lastSuccessAt.UnixNano())})
++				list = append(list, ranked{m, 4, -float64(m.lastSuccessAt.UnixNano())})
+ 			}
+ 		}
+ 	}
+@@ -482,8 +565,9 @@
+ 		return
+ 	}
+ 	from := ""
+-	if g.selected != nil {
+-		from = g.selected.tag
++	if cur := g.selected; cur != nil {
++		from = cur.tag
++		cur.heldAt, cur.heldRival, cur.stranded = time.Time{}, time.Time{}, false
+ 	}
+ 	if reason == reasonFailover && from == "" {
+ 		reason = reasonStartup
+@@ -502,23 +586,42 @@
+ 
+ // recordOutcome feeds what a real connection taught about a member back into the selection.
+ func (g *Group) recordOutcome(m *member, o outcome, err error) {
++	g.recordAttempt(m, o, err, time.Time{})
++}
++
++// recordAttempt is recordOutcome for a connection that m was given to answer at the time asked.
++func (g *Group) recordAttempt(m *member, o outcome, err error, asked time.Time) {
+ 	g.mu.Lock()
+ 	defer g.mu.Unlock()
+ 	now := g.now()
++	if o != outcomeSuccess && g.outdatedLocked(asked) {
++		return
++	}
+ 	switch o {
+ 	case outcomeSuccess:
+ 		m.pushOutcome(now, 0)
+ 		m.lastSuccessAt, m.lastPassiveOK = now, now
++		m.lastTook = 0
++		if !asked.IsZero() {
++			m.lastTook = now.Sub(asked)
++			g.noteSpeedLocked(m, now)
++			_, usual := g.timingsLocked(m)
++			m.outcomes[len(m.outcomes)-1].late = m.lastTook >= usual
++		}
++		m.answered(now)
+ 		m.failStreak = 0
++		if m.shareFailing(now) < failingShare {
++			m.recentFailures = m.recentFailures[:0] // as for a probe, see recordProbeLocked
++		}
+ 		if m.state != stateAlive {
+ 			// Real traffic just went through, which outranks any probe verdict. It carries no
+ 			// delay sample, though, so measure it again soon.
+ 			wasDown := m.state == stateDead
+-			m.state = stateAlive
++			m.works()
+ 			m.probeFailStreak = 0
+ 			m.nextProbeAt = now
+-			if wasDown && g.selected != nil && g.selected.state == stateDead {
+-				g.setSelectedLocked(m, reasonRecovered, now)
++			if wasDown {
++				g.recoveredLocked(m, now)
+ 			}
+ 			g.poke()
+ 		}
+@@ -529,60 +632,181 @@
+ 		return
+ 	}
+ 	m.pushOutcome(now, 1)
+-	m.failStreak++
+ 	m.lastFailAt = now
+ 	if err != nil {
+ 		m.lastError = shortError(err)
+ 	}
++	if m.answeredSince(asked) && m.shareFailing(now) < failingShare {
++		// It answered others while this one waited, and most of what it carries goes through. On
++		// a lossy line a busy member loses a connection now and then, and leaving it for a member
++		// that only looks calm because it carries nothing would change the exit for no gain.
++		return
++	}
++	m.failStreak++
+ 	recent := m.noteHardFailure(now)
+ 	switch m.state {
+ 	case stateAlive, stateUnknown:
+ 		if recent >= 2 {
+ 			m.state = stateSuspect
+ 			m.nextProbeAt = now
+-		} else if now.Before(m.nextProbeAt) {
++			if m.lastProbeOKAt.After(m.recentFailures[0]) {
++				// It was asked after the first of these failures and answered, so the phone had a network.
++				// At least half of its connections fail all the same, or that answer had cleared the list.
++				m.beaten = true
++			}
++			g.holdLocked(m, asked, now)
++			g.poke()
++		} else {
+ 			// One failure is not a verdict, but it is a reason not to wait for the schedule.
+-			m.nextProbeAt = now
++			g.confirmLocked(m, now)
+ 		}
+-		g.poke()
+ 	case stateSuspect:
+-		if recent >= 3 {
++		if recent >= 3 && !(m == g.selected && g.holdsLocked(m, now)) {
+ 			g.markDeadLocked(m, now)
+ 		}
+ 	}
+ 	g.selectLocked(now)
+ }
+ 
++// usable reports whether m is worth moving a connection to, as far as anyone knows.
++func (g *Group) usable(m *member) bool {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	return m.state == stateAlive || m.state == stateUnknown
++}
++
++// doubt notes that m left a connection unanswered that it was given at the time asked. Silence alone
++// does not say whose fault it is: a site that does not answer looks the same through every member. So
++// m keeps its place, a probe settles whether m works, and until then new connections start on the
++// other members.
++func (g *Group) doubt(m *member, asked time.Time) {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	if m.answeredSince(asked) || g.outdatedLocked(asked) {
++		return
++	}
++	now := g.now()
++	m.doubtAt = now
++	if m.askedAt.IsZero() && !m.heardAt.After(asked) {
++		m.askedAt = asked
++	}
++	g.confirmLocked(m, now)
++}
++
++// othersHeardSince reports whether another member returned anything since t. If none did, the phone
++// may have been offline, and what m left unanswered meanwhile says nothing about m.
++func (g *Group) othersHeardSince(m *member, t time.Time) bool {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	for _, o := range g.members {
++		// Bytes are noticed up to a tick after they came.
++		if o != m && (o.lastBytesAt.After(t.Add(monitorTick)) || o.lastSuccessAt.After(t)) {
++			return true
++		}
++	}
++	return false
++}
++
++// check has m probed, unless it answered another connection since asked.
++func (g *Group) check(m *member, asked time.Time) {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	if !m.answeredSince(asked) && !g.outdatedLocked(asked) {
++		g.confirmLocked(m, g.now())
++	}
++}
++
++// outdatedLocked reports whether what was asked at the time asked went over a network that is gone.
++func (g *Group) outdatedLocked(asked time.Time) bool {
++	return !asked.IsZero() && asked.Before(g.freshAt)
++}
++
++// confirmLocked has m probed now, unless that was done a moment ago, and reports whether it will be.
++// A suspect is re-probed soon anyway, and a dead member has its own schedule.
++func (g *Group) confirmLocked(m *member, now time.Time) bool {
++	if m.state == stateSuspect || m.state == stateDead || now.Sub(m.confirmedAt) < confirmEvery {
++		return false
++	}
++	g.probeNowLocked(m, now)
++	return true
++}
++
++// probeNowLocked has m probed now, even if it is the selection and carries traffic.
++func (g *Group) probeNowLocked(m *member, now time.Time) {
++	m.confirm = true
++	m.confirmedAt = now
++	m.nextProbeAt = minTime(m.nextProbeAt, now)
++	g.poke()
++}
++
+ // recordProbe folds one probe result into the member.
+ func (g *Group) recordProbe(m *member, d time.Duration, err error) {
+ 	g.mu.Lock()
+ 	defer g.mu.Unlock()
++	g.recordProbeLocked(m, d, err)
++}
++
++// finish records the result of r, unless r was dropped meanwhile. Then it says nothing any more.
++func (g *Group) finish(r *probeRun, d time.Duration, err error) {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	if r.m.run == r {
++		g.recordProbeLocked(r.m, d, err)
++	}
++}
++
++func (g *Group) recordProbeLocked(m *member, d time.Duration, err error) {
+ 	now := g.now()
+-	m.probing = false
++	asked := m.run != nil && m.run.asked
++	m.probing, m.run = false, nil
++	m.confirm = false // whoever asked for a probe meanwhile has the answer
+ 	m.lastProbeAt = now
+ 	if err == nil {
+-		m.addDelay(d)
++		if !asked || len(m.delays) == 0 {
++			// A probe that was asked for tells whether m works, and not how fast it is: it runs when
++			// the line has a problem, so it would make m look worse than members measured in calm.
++			m.addDelay(d)
++		}
+ 		m.lastProbeOKAt, m.lastSuccessAt = now, now
++		m.lastTook, m.lastProbeTook = d, d
++		if !g.noteSpeedLocked(m, now) && asked && m == g.selected {
++			// Either m is slow or the line is, and another member tells which.
++			if alt := g.alternativesLocked(now, m); len(alt) > 0 && alt[0].state == stateAlive {
++				g.probeNowLocked(alt[0], now)
++			}
++		}
++		m.answered(now)
+ 		m.failStreak, m.probeFailStreak = 0, 0
+-		m.recentFailures = m.recentFailures[:0]
++		if m.shareFailing(now) < failingShare {
++			// Else it only answers its probes, and most of what it is used for fails.
++			m.recentFailures = m.recentFailures[:0]
++		}
+ 		m.lastError = ""
+ 		wasDown := m.state == stateDead
+-		m.state = stateAlive
+-		if wasDown && g.selected != nil && g.selected.state == stateDead {
+-			g.setSelectedLocked(m, reasonRecovered, now)
++		m.works()
++		if wasDown {
++			g.recoveredLocked(m, now)
+ 		}
+ 	} else {
+ 		m.probeFailStreak++
+ 		m.failStreak++
+ 		m.lastFailAt = now
+ 		m.lastError = shortError(err)
++		if !m.heldRival.IsZero() && !m.probeStarted.Before(m.heldRival) && g.hadTimeLocked(m, now) {
++			// It was asked once more after another member had worked, and failed again.
++			m.heldAt, m.heldRival = time.Time{}, time.Time{}
++		} else {
++			g.holdLocked(m, m.probeStarted, now)
++		}
+ 		switch m.state {
+ 		case stateAlive:
+ 			m.state = stateSuspect
+ 		case stateSuspect, stateUnknown:
+ 			// Real traffic that went through moments ago says the probe host is the problem, not
+-			// the member, so stop short of declaring it dead.
+-			if !m.lastPassiveOK.IsZero() && now.Sub(m.lastPassiveOK) < g.cfg.activeInterval {
++			// the member, so stop short of declaring it dead. But then at least the member itself
++			// answers, so two probes in a row that brought back nothing at all do settle it.
++			mute := m.downCounter != nil && !m.checkedAt.IsZero() && m.checkedAt.Before(m.probeStarted)
++			if !mute && !m.lastPassiveOK.IsZero() && now.Sub(m.lastPassiveOK) < g.cfg.activeInterval {
+ 				m.state = stateSuspect
+ 			} else {
+ 				g.markDeadLocked(m, now)
+@@ -593,6 +817,24 @@
+ 	g.selectLocked(now)
+ }
+ 
++// hadTimeLocked reports whether the probe of m that just failed had at least twice the time in which
++// another member answered. On a full line every probe takes about as long as it may, and which member
++// passes is luck. That is believed for a minute.
++func (g *Group) hadTimeLocked(m *member, now time.Time) bool {
++	if now.Sub(m.probeStarted) < g.cfg.probeTimeout || now.Sub(m.heldAt) >= busyLifetime {
++		return true // it did not run out of time, or the line is always like this
++	}
++	took, ok := g.rivalLocked(m, m.heldAt)
++	return ok && 2*took <= g.cfg.probeTimeout
++}
++
++// recoveredLocked makes m, which just came back, the selection if the current one is still dead.
++func (g *Group) recoveredLocked(m *member, now time.Time) {
++	if g.selected != nil && g.selected.state == stateDead && !g.holdsLocked(g.selected, now) {
++		g.setSelectedLocked(m, reasonRecovered, now)
++	}
++}
++
+ func (g *Group) markDeadLocked(m *member, now time.Time) {
+ 	if m.state == stateDead {
+ 		return
+@@ -603,15 +845,24 @@
+ 		return
+ 	}
+ 	m.state = stateDead
+-	if !g.cfg.interruptStalled {
++}
++
++// cutStalledLocked cuts the connections that hang on a dead member, so their applications reconnect
++// through the new selection instead of waiting for a timeout. Connections that received something in
++// the last stalledAfter are left alone, and so are those whose application is still taking what it
++// was sent, and uploads that go on.
++//
++// This is only called once outlivedLocked says that another member works and this one does not. When
++// no member works, the phone itself is offline. Reconnecting would not help then, and the connections
++// may go on once it is back.
++func (g *Group) cutStalledLocked(m *member, now time.Time) {
++	if !g.cfg.interruptStalled || now.Sub(m.lastBytesAt) < stalledAfter {
+ 		return
+ 	}
+-	// The member has delivered nothing for stalledAfter, so every connection still open on it is
+-	// hanging — spliced ones included, since their bytes would have shown in the counter. Cut
+-	// them, so their applications reconnect through the new selection instead of waiting for a
+-	// timeout. Connections that did receive something recently are left alone.
+ 	for a := range m.active {
+-		if now.Sub(time.Unix(0, a.lastDown.Load())) >= stalledAfter {
++		if !a.delivering.Load() && !a.upload(now) &&
++			now.Sub(time.Unix(0, a.lastDown.Load())) >= stalledAfter {
++			delete(m.active, a)
+ 			a.interrupt()
+ 		}
+ 	}
+@@ -633,6 +884,7 @@
+ 		if v := m.downCounter.Value(); v != m.counterValue {
+ 			if v > 0 {
+ 				m.lastBytesAt = now
++				m.answered(now)
+ 			}
+ 			m.counterValue = v
+ 		}
+@@ -680,8 +932,40 @@
+ // after how long a second attempt is raced against it.
+ func (g *Group) timings(m *member) (budget, hedge time.Duration) {
+ 	g.mu.Lock()
++	defer g.mu.Unlock()
++	return g.timingsLocked(m)
++}
++
++func (g *Group) timingsLocked(m *member) (budget, hedge time.Duration) {
+ 	d := m.typicalDelay()
+-	g.mu.Unlock()
++	if m.lastProbeTook > d && g.now().Sub(m.lastProbeOKAt) < busyLifetime &&
++		!g.slowAloneLocked(m, m.lastProbeOKAt.Add(-m.lastProbeTook)) {
++		d = m.lastProbeTook
++	}
++	return g.timingsFor(d)
++}
++
++// noteSpeedLocked notes whether m, which just answered, did so as fast as it usually does.
++func (g *Group) noteSpeedLocked(m *member, now time.Time) (quick bool) {
++	_, usual := g.timingsFor(m.typicalDelay())
++	m.pacedAt, m.quick = now, m.lastTook < usual
++	return m.quick
++}
++
++// slowAloneLocked reports whether the last answer that another member gave after t was as fast as
++// usual. Then the line is fine, and m is slow itself, as a member that is being throttled is.
++func (g *Group) slowAloneLocked(m *member, t time.Time) bool {
++	var last *member
++	for _, o := range g.members {
++		if o != m && o.pacedAt.After(t) && (last == nil || o.pacedAt.After(last.pacedAt)) {
++			last = o
++		}
++	}
++	return last != nil && last.quick
++}
++
++// timingsFor is timings for a member whose answers take about d, or 0 when that is not known.
++func (g *Group) timingsFor(d time.Duration) (budget, hedge time.Duration) {
+ 	budget = g.cfg.attemptBudget
+ 	if budget <= 0 {
+ 		budget = defaultAttemptBudget
+@@ -735,9 +1019,18 @@
+ func (g *Group) Kick() {
+ 	g.mu.Lock()
+ 	now := g.now()
+-	g.graceStart = now
++	g.graceStart, g.freshAt = now, now
+ 	for _, m := range g.members {
++		// What hangs on the old network says nothing about the new one, a probe in flight included.
++		m.dropProbe()
++		m.back(now)
++		m.forget(now)
++		m.doubtAt = time.Time{}
+ 		m.nextProbeAt = now
++		if m == g.selected && m.state != stateAlive && !m.lastSuccessAt.IsZero() {
++			// Every member is probed now, and the selection gets to answer as well before it is left.
++			m.heldAt, m.heldRival = now, time.Time{}
++		}
+ 		if m.state == stateDead {
+ 			m.probeFailStreak = 0
+ 		}
+diff -ruN xray-base/proxy/autoselect/integration_test.go xray-patched/proxy/autoselect/integration_test.go
+--- xray-base/proxy/autoselect/integration_test.go
++++ xray-patched/proxy/autoselect/integration_test.go
+@@ -25,9 +25,11 @@
+ // fakeSocks is a SOCKS5 server whose behaviour a test can change while it runs.
+ type fakeSocks struct {
+ 	ln      gonet.Listener
+-	mode    atomic.Value // "ok", "blackhole", "drop"
++	mode    atomic.Value // "ok", "blackhole", "drop", "freeze", "probe-only"
++	probe   atomic.Int32 // the port of the probe site, set by newRig
+ 	latency atomic.Int64 // added before each handshake reply
+ 	accepts atomic.Int32
++	every   atomic.Int32 // in mode "flaky", every n-th connection is never answered
+ }
+ 
+ func newFakeSocks(t *testing.T, mode string, latency time.Duration) *fakeSocks {
+@@ -44,8 +46,7 @@
+ 			if err != nil {
+ 				return
+ 			}
+-			f.accepts.Add(1)
+-			go f.handle(c)
++			go f.handle(c, f.accepts.Add(1))
+ 		}
+ 	}()
+ 	t.Cleanup(func() { ln.Close() })
+@@ -59,9 +60,12 @@
+ 
+ func (f *fakeSocks) port() int { return f.ln.Addr().(*gonet.TCPAddr).Port }
+ 
+-func (f *fakeSocks) handle(c gonet.Conn) {
++func (f *fakeSocks) handle(c gonet.Conn, nth int32) {
+ 	defer c.Close()
+ 	mode := f.mode.Load().(string)
++	if every := f.every.Load(); mode == "flaky" && every > 0 && nth%every == 0 {
++		mode = "blackhole"
++	}
+ 	lat := time.Duration(f.latency.Load())
+ 	if mode == "blackhole" || mode == "freeze" {
+ 		io.Copy(io.Discard, c)
+@@ -105,6 +109,12 @@
+ 	if mode == "freeze" {
+ 		return
+ 	}
++	if mode == "probe-only" && int32(port) != f.probe.Load() {
++		// Takes every connection and answers none, but the probe site is reached.
++		c.Write(ok)
++		io.Copy(io.Discard, c)
++		return
++	}
+ 	if mode == "drop" {
+ 		// Takes the request and the first client bytes, then dies without answering.
+ 		c.Write(ok)
+@@ -209,6 +219,9 @@
+ 		w.WriteHeader(http.StatusNoContent)
+ 	}))
+ 	t.Cleanup(probe.Close)
++	for _, m := range members {
++		m.probe.Store(int32(probe.Listener.Addr().(*gonet.TCPAddr).Port))
++	}
+ 
+ 	var tags, outbounds []string
+ 	for i, m := range members {
+@@ -558,8 +571,8 @@
+ 	}
+ }
+ 
+-// A freedom member reached through a SOCKS inbound can splice its response straight from socket to
+-// socket, bypassing the group's writer. The group must still see the connection as answered, or it
++// A freedom member reached through a SOCKS inbound could splice its response straight from socket to
++// socket, bypassing the group's writer. The group must see the connection as answered, or it
+ // abandons a healthy stream at its budget and replays it elsewhere.
+ func TestLongStreamThroughARealInboundIsNotAbandoned(t *testing.T) {
+ 	streamer, err := gonet.Listen("tcp", "127.0.0.1:0")
+diff -ruN xray-base/proxy/autoselect/member.go xray-patched/proxy/autoselect/member.go
+--- xray-base/proxy/autoselect/member.go
++++ xray-patched/proxy/autoselect/member.go
+@@ -56,6 +56,7 @@
+ type outcomeRecord struct {
+ 	at     time.Time
+ 	weight float64 // 0 success, 1 hard failure, 0.5 slow
++	late   bool    // a success that took longer than a second attempt waits
+ }
+ 
+ // member is one outbound of the group together with everything learned about it. All fields are
+@@ -71,19 +72,41 @@
+ 	lastDelay     time.Duration
+ 	lastProbeAt   time.Time
+ 	lastProbeOKAt time.Time
++	lastProbeTook time.Duration // the last successful one, asked for or not
+ 	probeStarted  time.Time
+ 	probing       bool
++	run           *probeRun // the probe in flight
+ 	nextProbeAt   time.Time
+ 
+ 	lastSuccessAt time.Time // probe or real traffic
+ 	lastPassiveOK time.Time // real traffic only
+ 
+ 	// The member's downlink traffic counter. Bytes arriving through a member are the most direct
+-	// proof it works — including on spliced connections, which bypass the group's own writers.
++	// proof it works.
+ 	downCounter  stats.Counter
+ 	counterValue int64
+ 	lastBytesAt  time.Time
+ 
++	// What was done about the member's silence. All but the first are cleared as soon as anything
++	// comes back from it. See silence.go.
++	heardAt    time.Time     // when something last came back, or when the time before stopped counting
++	askedAt    time.Time     // since when a new connection has gone unanswered
++	checkedAt  time.Time     // the first probe begun since then
++	comparedAt time.Time     // when the other members were probed because that probe was late too
++	rivalAt    time.Time     // when another member was first seen working after that
++	rivalTook  time.Duration // how long that one took to answer
++	lastTook   time.Duration // how long this one took at its last success
++	pacedAt    time.Time     // when that was
++	quick      bool          // and whether it was as fast as usual
++
++	// It is the selection, worked before and failed. It may be the phone that is offline, or the line
++	// that is full, so the member gets to answer before it is left. See holdLocked.
++	heldAt    time.Time
++	heldRival time.Time // when another member was first seen working after that
++	stranded  bool      // it died while no other member worked
++	// It answered a probe after it had failed, and then failed again. So it is not the phone.
++	beaten bool
++
+ 	failStreak      int       // hard failures, probe or traffic, since the last success
+ 	lastFailAt      time.Time // the last hard failure, probe or traffic
+ 	probeFailStreak int
+@@ -93,6 +116,11 @@
+ 
+ 	active map[*attempt]struct{}
+ 
++	doubtAt     time.Time // the last connection left unanswered here while nothing else was answered
++	confirm     bool      // probe it now, even if traffic would excuse it
++	again       bool      // and that is the second time, see askAgainLocked
++	confirmedAt time.Time // when confirm was last set
++
+ 	// Milliseconds the backend adds to this member's score (the penalties setting). Set with the
+ 	// member list, in refreshMembersLocked.
+ 	penalty float64
+@@ -127,12 +155,123 @@
+ 	}
+ 	m.recentFailures = append(kept, now)
+ 	return len(m.recentFailures)
++}
++
++// answeredSince reports whether m answered a real connection after t. With t unset nothing is known
++// about when the connection in question began, so the answer is no.
++func (m *member) answeredSince(t time.Time) bool {
++	return !t.IsZero() && m.lastPassiveOK.After(t)
++}
++
++// doubted reports whether the last thing seen of m, a probe included, is a connection it left
++// unanswered.
++func (m *member) doubted(now time.Time) bool {
++	return m.doubtAt.After(m.lastSuccessAt) && now.Sub(m.doubtAt) < doubtLifetime
++}
++
++// awaitingVerdict reports whether m is doubted and its confirming probe has not come back yet.
++func (m *member) awaitingVerdict(now time.Time) bool {
++	return m.doubted(now) && (m.confirm || m.probing)
++}
++
++// passedOver reports whether m left a connection unanswered and no real connection went through it
++// since. Its probe may succeed all the same: some sites do not answer some servers. So retries try
++// the members that were not tried yet first, or they would only ever reach the same few.
++func (m *member) passedOver(now time.Time) bool {
++	return m.doubtAt.After(m.lastPassiveOK) && now.Sub(m.doubtAt) < outcomeLifetime
++}
++
++// failuresSince counts the recent connections that failed on m after t.
++func (m *member) failuresSince(t time.Time) (n int) {
++	for _, o := range m.outcomes {
++		if o.weight == 1 && o.at.After(t) {
++			n++
++		}
++	}
++	return n
++}
++
++// shareFailing is failRatio for the question whether most of what m carries goes through. A late
++// answer counts half.
++func (m *member) shareFailing(now time.Time) float64 {
++	return m.share(now, 0.5)
++}
++
++// answered notes that something came back from m, which ends its silence.
++func (m *member) answered(now time.Time) {
++	if !m.checkedAt.IsZero() && m.comparedAt.IsZero() {
++		// The probe came back in time, so the member was fine. The connections it was probed for have
++		// received all there was, or wait for a slow site, which is given longer from now on.
++		for a := range m.active {
++			if a.checked {
++				a.checkedGot = a.seenGot
++				if a.slow {
++					a.patience = min(2*max(a.patience, quietAfter), maxPatience)
++				}
++			}
++		}
++	}
++	m.back(now)
++	m.forget(now)
+ }
+ 
++// back marks the connections that hung on m while it was out of reach. They only go on once TCP sends
++// again, and after an outage of 45 seconds that can take as long once more. See leftBehindLocked. An
++// upload is left alone.
++func (m *member) back(now time.Time) {
++	if m.comparedAt.IsZero() || now.Sub(m.comparedAt) < stalledAfter {
++		return
++	}
++	for a := range m.active {
++		if !a.waiting.IsZero() && a.backAt.IsZero() && !a.upload(now) && a.sent.Load()-a.settled < uploadPending {
++			a.backAt, a.backSent = now, a.sent.Load()
++		}
++	}
++}
++
++// uploading reports whether an upload through m made progress in the last stalledAfter.
++func (m *member) uploading(now time.Time) bool {
++	for a := range m.active {
++		if now.Sub(a.uploadedAt) < stalledAfter {
++			return true
++		}
++	}
++	return false
++}
++
++// works notes that m answered a probe or a connection, which ends every doubt about it.
++func (m *member) works() {
++	m.state = stateAlive
++	m.heldAt, m.heldRival, m.stranded = time.Time{}, time.Time{}, false
++}
++
++// forget drops what m's silence up to now seemed to say.
++func (m *member) forget(now time.Time) {
++	for a := range m.active {
++		a.checked = false
++	}
++	m.heardAt = now
++	m.askedAt, m.checkedAt, m.comparedAt, m.rivalAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}
++	m.beaten = false
++}
++
++// dropProbe abandons the probe in flight, whose result no longer counts.
++func (m *member) dropProbe() {
++	if m.run != nil {
++		m.run.cancel()
++		m.run = nil
++	}
++	m.probing = false
++}
++
+ // failRatio is the share of recent outcomes that went wrong. It never reaches 1 on thin evidence:
+ // the denominator is at least four, so a single failed connection costs a member standing, not
+ // its place.
+ func (m *member) failRatio(now time.Time) float64 {
++	return m.share(now, 0)
++}
++
++func (m *member) share(now time.Time, late float64) float64 {
+ 	var total, bad float64
+ 	for _, o := range m.outcomes {
+ 		if now.Sub(o.at) > outcomeLifetime {
+@@ -140,6 +279,9 @@
+ 		}
+ 		total++
+ 		bad += o.weight
++		if o.late {
++			bad += late
++		}
+ 	}
+ 	if total == 0 {
+ 		return 0
+@@ -170,7 +312,7 @@
+ 	}
+ 	med := medianMs(m.delays)
+ 	s := med + 0.5*meanAbsDevMs(m.delays, med)
+-	s += 800 * m.failRatio(now)
++	s += failureCost * m.failRatio(now)
+ 	if m.state == stateSuspect {
+ 		s += 1500
+ 	}
+diff -ruN xray-base/proxy/autoselect/monitor.go xray-patched/proxy/autoselect/monitor.go
+--- xray-base/proxy/autoselect/monitor.go
++++ xray-patched/proxy/autoselect/monitor.go
+@@ -29,69 +29,127 @@
+ 	}
+ }
+ 
++// probeRun is one probe in flight.
++type probeRun struct {
++	m      *member
++	ctx    context.Context
++	cancel context.CancelFunc
++	asked  bool // because of a failure or a silence, not because it was due
++	again  bool // because another member worked while the probe before this one stayed out
++}
++
+ func (g *Group) tick() {
+-	now := g.now()
+ 	g.mu.Lock()
++	// Only this goroutine takes slots, so as many as are free now are free below.
++	due := g.dueLocked(g.now(), cap(g.sem)-len(g.sem))
++	g.mu.Unlock()
++	for _, r := range due {
++		g.sem <- struct{}{}
++		go func() {
++			defer func() { <-g.sem }()
++			defer r.cancel()
++			d, err := g.probe(r.ctx, r.m)
++			if g.ctx.Err() != nil {
++				return
++			}
++			g.finish(r, d, err)
++		}()
++	}
++}
++
++// dueLocked takes stock of the members and returns at most slots probes to start now. A member that
++// does not fit stays due and goes out on a later tick.
++func (g *Group) dueLocked(now time.Time, slots int) []*probeRun {
+ 	g.refreshMembersLocked(now)
+ 	g.sampleCountersLocked(now)
+-	if now.Sub(time.Unix(0, g.lastTraffic.Load())) >= g.cfg.idleAfter {
+-		// Nobody is using the tunnel, so nobody benefits from fresh numbers; probing would only
+-		// spend the battery and the data plan. noteTraffic brings the probes back.
++	// Nobody opens connections, so nobody benefits from fresh numbers; probing would only spend the
++	// battery and the data plan. noteTraffic brings the probes back. Connections that are still open
++	// can freeze all the same, so a probe that watchSilenceLocked asks for goes out. And while
++	// something is open on a selection that failed, the schedule goes on, because what hangs there waits
++	// for whichever member works first.
++	idle := now.Sub(time.Unix(0, g.lastTraffic.Load())) >= g.cfg.idleAfter
++	if idle {
+ 		g.idle.Store(true)
+-		g.mu.Unlock()
+-		return
+ 	}
+-	var due []*member
++	g.watchSilenceLocked(now)
++	hanging := g.selected != nil && g.selected.state != stateAlive && len(g.selected.active) > 0
++	var due []*probeRun
+ 	for _, m := range g.members {
+-		if m.probing || now.Before(m.nextProbeAt) {
++		if len(due) >= slots {
++			break
++		}
++		if m.probing || now.Before(m.nextProbeAt) || (idle && !m.confirm && !hanging) {
+ 			continue
+ 		}
+-		if m == g.selected && m.state == stateAlive &&
++		if m == g.selected && m.state == stateAlive && !m.confirm &&
+ 			(now.Sub(m.lastPassiveOK) < g.cfg.activeInterval || now.Sub(m.lastBytesAt) < g.cfg.activeInterval) {
+ 			// Real traffic already proved it works; a probe would add nothing but bytes.
+ 			m.nextProbeAt = now.Add(g.cfg.activeInterval)
+ 			continue
+ 		}
++		r := &probeRun{m: m, asked: m.confirm, again: m.again}
+ 		m.probing = true
++		m.confirm, m.again = false, false
+ 		m.probeStarted = now
+-		due = append(due, m)
+-	}
+-	g.mu.Unlock()
+-	for _, m := range due {
+-		select {
+-		case g.sem <- struct{}{}:
+-			go func(m *member) {
+-				defer func() { <-g.sem }()
+-				d, err := g.probe(m)
+-				if g.ctx.Err() != nil {
+-					return
+-				}
+-				g.recordProbe(m, d, err)
+-			}(m)
+-		default:
+-			// Too many probes in flight; it stays due and goes out on a later tick.
+-			g.mu.Lock()
+-			m.probing = false
+-			g.mu.Unlock()
++		if m.checkedAt.IsZero() {
++			m.checkedAt = now
+ 		}
++		r.ctx, r.cancel = context.WithCancel(g.ctx)
++		m.run = r
++		due = append(due, r)
+ 	}
++	return due
+ }
+ 
+-func (g *Group) probe(m *member) (time.Duration, error) {
+-	d, err := g.probeURL(m, g.cfg.probeURL)
+-	if err != nil && g.cfg.fallbackProbeURL != "" && g.ctx.Err() == nil {
+-		if d2, err2 := g.probeURL(m, g.cfg.fallbackProbeURL); err2 == nil {
+-			return d2, nil
++// probe asks the first address, and the second one beside it once the first has taken so long that a
++// connection would get a second attempt. One connection that hangs, or one address that does not
++// answer through m, says nothing about m. Together they get as long as one after the other.
++func (g *Group) probe(ctx context.Context, m *member) (time.Duration, error) {
++	ctx, cancel := context.WithCancel(ctx)
++	defer cancel()
++	type answer struct {
++		d   time.Duration
++		err error
++	}
++	answers := make(chan answer, 2)
++	ask := func(url string, limit time.Duration) {
++		d, err := g.probeURL(ctx, m, url, limit)
++		answers <- answer{d, err}
++	}
++	_, usual := g.timings(m)
++	late := time.NewTimer(usual)
++	defer late.Stop()
++	start := time.Now()
++	go ask(g.cfg.probeURL, g.cfg.probeTimeout)
++	next, open := g.cfg.fallbackProbeURL, 1
++	var first error
++	for {
++		select {
++		case a := <-answers:
++			if a.err == nil {
++				return a.d, nil
++			}
++			if first == nil {
++				first = a.err
++			}
++			open--
++		case <-late.C:
+ 		}
++		if next != "" && ctx.Err() == nil {
++			go ask(next, 2*g.cfg.probeTimeout-time.Since(start))
++			next, open = "", open+1
++		}
++		if open == 0 {
++			return 0, first
++		}
+ 	}
+-	return d, err
+ }
+ 
+ // probeURL measures one request through m on a fresh connection: the "real delay" a new
+ // application connection would see, handshake included. Any HTTP response counts — getting one
+ // at all proves the path through the member works.
+-func (g *Group) probeURL(m *member, url string) (time.Duration, error) {
+-	ctx, cancel := context.WithTimeout(g.ctx, g.cfg.probeTimeout)
++func (g *Group) probeURL(ctx context.Context, m *member, url string, limit time.Duration) (time.Duration, error) {
++	ctx, cancel := context.WithTimeout(ctx, limit)
+ 	defer cancel()
+ 	collector := &errorCollector{}
+ 	// The dial context is derived from ctx rather than taken from net/http, because it must carry
+@@ -107,13 +165,13 @@
+ 			}
+ 			return tagged.Dialer(dialCtx, g.dispatcher, dest, m.tag)
+ 		},
+-		TLSHandshakeTimeout:   g.cfg.probeTimeout,
+-		ResponseHeaderTimeout: g.cfg.probeTimeout,
++		TLSHandshakeTimeout:   limit,
++		ResponseHeaderTimeout: limit,
+ 	}
+ 	defer tr.CloseIdleConnections()
+ 	client := &http.Client{
+ 		Transport: tr,
+-		Timeout:   g.cfg.probeTimeout,
++		Timeout:   limit,
+ 		CheckRedirect: func(*http.Request, []*http.Request) error {
+ 			return http.ErrUseLastResponse
+ 		},
+diff -ruN xray-base/proxy/autoselect/owner_test.go xray-patched/proxy/autoselect/owner_test.go
+--- xray-base/proxy/autoselect/owner_test.go
++++ xray-patched/proxy/autoselect/owner_test.go
+@@ -0,0 +1,258 @@
++package autoselect
++
++import (
++	"context"
++	"errors"
++	"io"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/buf"
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/session"
++	"github.com/xtls/xray-core/transport"
++	"github.com/xtls/xray-core/transport/pipe"
++)
++
++type scriptedDoor func(ctx context.Context, link *transport.Link) error
++
++func (f scriptedDoor) ProcessLink(ctx context.Context, link *transport.Link) error {
++	return f(ctx, link)
++}
++
++// takes reads what the client sent and then ends with err.
++func takes(err error, ended chan<- time.Time) scriptedDoor {
++	return func(_ context.Context, link *transport.Link) error {
++		mb, readErr := link.Reader.ReadMultiBuffer()
++		buf.ReleaseMulti(mb)
++		if readErr != nil {
++			return readErr
++		}
++		ended <- time.Now()
++		return err
++	}
++}
++
++// forwardPlain sends something that must not reach two servers over doors a, b and so on.
++func forwardPlain(t *testing.T, states []memberState, doors ...scriptedDoor) *Group {
++	return forwardBytes(t, 5222, "not TLS and not a query", 0, states, doors...)
++}
++
++// testGroup is a group with a member in each of states and a step through doors a, b and so on. States
++// beyond the doors are of members that the connection does not use.
++func testGroup(t *testing.T, states []memberState, doors ...scriptedDoor) (*Group, []step) {
++	g := &Group{cfg: newSettings(&Config{MaxAttempts: 4}), now: time.Now, byTag: map[string]*member{}, wake: make(chan struct{}, 1)}
++	g.ctx, g.cancel = context.WithCancel(context.Background())
++	t.Cleanup(g.cancel)
++	g.graceStart, g.hedgeRefill, g.hedgeTokens = time.Now(), time.Now(), hedgeBurst
++	var plan []step
++	for i, state := range states {
++		m := newMember(string(rune('a'+i)), i)
++		m.state = state
++		m.delays = []time.Duration{ms(200)}
++		g.members = append(g.members, m)
++		g.byTag[m.tag] = m
++		if i < len(doors) {
++			plan = append(plan, step{m: m, lp: doors[i]})
++		}
++	}
++	return g, plan
++}
++
++// forwardBytes sends first over doors a, b and so on, once the connection has been open for idle. States
++// beyond the doors are of members that the connection does not use.
++func forwardBytes(t *testing.T, port net.Port, first string, idle time.Duration, states []memberState, doors ...scriptedDoor) *Group {
++	g, plan := testGroup(t, states, doors...)
++	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++	defer cancel()
++	ob := &session.Outbound{Target: net.TCPDestination(net.LocalHostIP, port)}
++	ctx = session.ContextWithOutbounds(ctx, []*session.Outbound{ob})
++	upR, upW := pipe.New(pipe.WithSizeLimit(64 << 10))
++	_, downW := pipe.New(pipe.WithSizeLimit(64 << 10))
++	send := func() { upW.WriteMultiBuffer(buf.MergeBytes(nil, []byte(first))) }
++	if idle == 0 {
++		send()
++	} else {
++		time.AfterFunc(idle, send)
++		time.AfterFunc(idle/2, func() { g.recordOutcome(g.members[len(g.members)-1], outcomeSuccess, nil) }) // so the phone has a network
++	}
++	g.forward(ctx, &transport.Link{Reader: upR, Writer: downW}, ob, plan)
++	return g
++}
++
++// The first door does not connect, so the next one is tried beside it. That one takes data that must not
++// reach a second server, and its server closes because it cannot reach the host. No other attempt may
++// have that data, so the client is told at once.
++func TestAConnectionEndsWithTheDoorThatTookItsData(t *testing.T) {
++	ended := make(chan time.Time, 1)
++	hangs := func(ctx context.Context, _ *transport.Link) error { <-ctx.Done(); return ctx.Err() }
++	forwardPlain(t, []memberState{stateAlive, stateSuspect}, hangs, takes(io.EOF, ended))
++	if d := time.Since(<-ended); d > time.Second {
++		t.Fatalf("the client was told %v after the door had closed", d.Round(time.Millisecond))
++	}
++}
++
++// Nobody else may have the data, so no other door will ever tell that this one is to blame.
++func TestADoorThatResetsWhatNobodyElseMayHaveIsBlamed(t *testing.T) {
++	ended := make(chan time.Time, 1)
++	reset := takes(errors.New("read: connection reset by peer"), ended)
++	g := forwardPlain(t, []memberState{stateAlive, stateAlive}, reset, reset)
++	if a, b := g.byTag["a"], g.byTag["b"]; len(a.recentFailures) != 1 || len(b.recentFailures) != 0 {
++		t.Fatalf("a has %d failures and b %d, want 1 and 0", len(a.recentFailures), len(b.recentFailures))
++	}
++}
++
++// waitFor fails the test when ch is not closed, or sent to, within 10 seconds.
++func waitFor[T any](t *testing.T, ch <-chan T, what string) T {
++	t.Helper()
++	select {
++	case v := <-ch:
++		return v
++	case <-time.After(10 * time.Second):
++		t.Fatalf("%s did not happen", what)
++		panic("not reached")
++	}
++}
++
++// An app that asks one short question, such as a name lookup, can take the answer and close the
++// connection before the answer is looked at. The answer still shows that the door works.
++func TestAnAnswerCountsWhenTheAppClosesAtOnce(t *testing.T) {
++	// Which of the two is looked at first is chosen at random, so it is tried a number of times.
++	for run := 0; run < 20; run++ {
++		answered := make(chan struct{})
++		answers := func(_ context.Context, link *transport.Link) error {
++			defer close(answered)
++			mb, err := link.Reader.ReadMultiBuffer()
++			buf.ReleaseMulti(mb)
++			if err != nil {
++				return err
++			}
++			return link.Writer.WriteMultiBuffer(buf.MergeBytes(nil, []byte("an answer")))
++		}
++		hangs := func(ctx context.Context, _ *transport.Link) error { <-ctx.Done(); return ctx.Err() }
++		g, plan := testGroup(t, []memberState{stateAlive, stateAlive}, answers, hangs)
++		ctx, cancel := context.WithCancel(context.Background())
++		ob := &session.Outbound{Target: net.TCPDestination(net.LocalHostIP, 53)}
++		ctx = session.ContextWithOutbounds(ctx, []*session.Outbound{ob})
++		upR, upW := pipe.New(pipe.WithSizeLimit(64 << 10))
++		_, downW := pipe.New(pipe.WithSizeLimit(64 << 10))
++		upW.WriteMultiBuffer(buf.MergeBytes(nil, []byte("a query")))
++		// The group's lock holds forward up right after it started the first door, so the door answers and
++		// the app closes before forward looks at either.
++		g.mu.Lock()
++		returned := make(chan struct{})
++		go func() {
++			defer close(returned)
++			g.forward(ctx, &transport.Link{Reader: upR, Writer: downW}, ob, plan)
++		}()
++		select {
++		case <-answered:
++		case <-time.After(10 * time.Second):
++			g.mu.Unlock()
++			t.Fatal("the door did not answer")
++		}
++		cancel()
++		g.mu.Unlock()
++		waitFor(t, returned, "the end of the connection")
++		g.mu.Lock()
++		counted := !g.byTag["a"].lastPassiveOK.IsZero()
++		g.mu.Unlock()
++		if !counted {
++			t.Fatalf("run %d: the door answered, and that was not counted", run)
++		}
++	}
++}
++
++// A first door that loses the race to a second one counts as slow when it was asked first. When the
++// client sent nothing until both had started, both were asked at the same moment, and losing says
++// nothing about the first.
++func TestALosingDoorIsSlowOnlyWhenItWasAskedFirst(t *testing.T) {
++	for _, tc := range []struct {
++		name  string
++		idle  time.Duration // the second door starts after 700 ms
++		slows int
++	}{
++		{"asked first", 0, 1},
++		{"asked together", ms(1500), 0},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			asked := make(chan struct{})
++			won := make(chan struct{})
++			late := make(chan error, 1)
++			ended := make(chan struct{})
++			first := func(ctx context.Context, link *transport.Link) error {
++				defer close(ended)
++				mb, err := link.Reader.ReadMultiBuffer()
++				buf.ReleaseMulti(mb)
++				if err != nil {
++					return err
++				}
++				close(asked)
++				<-won
++				late <- link.Writer.WriteMultiBuffer(buf.MergeBytes(nil, []byte("a late answer")))
++				// It stays open until the group has learned what it wanted, as a real door would.
++				<-ctx.Done()
++				return ctx.Err()
++			}
++			second := func(ctx context.Context, link *transport.Link) error {
++				defer close(won)
++				mb, err := link.Reader.ReadMultiBuffer()
++				buf.ReleaseMulti(mb)
++				if err != nil {
++					return err
++				}
++				select { // the first door has the request too
++				case <-asked:
++				case <-ctx.Done():
++					return ctx.Err()
++				}
++				return link.Writer.WriteMultiBuffer(buf.MergeBytes(nil, []byte("an answer")))
++			}
++			g := forwardBytes(t, 443, "\x16\x03\x01\x00\xc8\x01\x00\x00\x01", tc.idle, []memberState{stateAlive, stateAlive}, first, second)
++			if err := waitFor(t, late, "the first door's answer"); err == nil {
++				t.Fatal("the first door's late answer reached the client")
++			}
++			waitFor(t, ended, "the end of the first door")
++			g.mu.Lock()
++			defer g.mu.Unlock()
++			slows := 0
++			for _, o := range g.byTag["a"].outcomes {
++				if o.weight == 0.5 {
++					slows++
++				}
++			}
++			if slows != tc.slows {
++				t.Errorf("the first door counts as slow %d times, want %d", slows, tc.slows)
++			}
++		})
++	}
++}
++
++// A browser opens a connection ahead of use, and the door in use needs longer to connect than it is
++// given. The other one is tried beside it, but the first answers as soon as it is asked. It carries the
++// connection, so it is not to blame for it.
++func TestTheDoorThatCarriesAConnectionIsNotBlamedForIt(t *testing.T) {
++	answers := func(dial, takes time.Duration) scriptedDoor {
++		return func(_ context.Context, link *transport.Link) error {
++			time.Sleep(dial)
++			mb, err := link.Reader.ReadMultiBuffer()
++			buf.ReleaseMulti(mb)
++			if err == nil {
++				time.Sleep(takes)
++				err = link.Writer.WriteMultiBuffer(buf.MergeBytes(nil, []byte("an answer")))
++			}
++			return err
++		}
++	}
++	g := forwardBytes(t, 443, "\x16\x03\x01\x00\xc8\x01\x00\x00\x01", ms(3200), []memberState{stateAlive, stateAlive},
++		answers(3*time.Second, 0), answers(ms(100), time.Second))
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	a := g.byTag["a"]
++	if a.lastSuccessAt.IsZero() {
++		t.Fatal("the door did not answer, so the test shows nothing")
++	}
++	if n := a.failuresSince(time.Now().Add(-time.Minute)); n != 0 {
++		t.Errorf("the door carried the connection and is blamed %d times", n)
++	}
++}
+diff -ruN xray-base/proxy/autoselect/settings.go xray-patched/proxy/autoselect/settings.go
+--- xray-base/proxy/autoselect/settings.go
++++ xray-patched/proxy/autoselect/settings.go
+@@ -10,8 +10,9 @@
+ //     failing connection itself is moved to another member, instead of waiting for the next probe.
+ //   - A healthy selection is sticky: it is only replaced by a member that is clearly faster, so the
+ //     exit address does not flap between two similar servers.
+-//   - Switching never closes working connections. Only connections that stopped receiving data on
+-//     a member that was found dead are cut, so their applications reconnect at once.
++//   - Switching never closes working connections. Only connections that stopped receiving data are
++//     cut, so their applications reconnect at once: on a member that was found dead, or when they
++//     still hang after their member came back from an outage.
+ package autoselect
+ 
+ import "time"
+@@ -59,6 +60,55 @@
+ 	// on a lossy network moved 117 times in 35 minutes between two doors that both mostly worked.
+ 	failoverCalm     = time.Minute
+ 	failoverRatioGap = 0.25
++	// A member that answered other connections while one of them failed is working. Its failures
++	// only count towards a verdict once this share of its recent connections fail. The failed
++	// connections themselves are retried on the other members either way.
++	// An answer that took longer than a second attempt waits counts half here: a throttled member
++	// answers some connections, late, and then crawls.
++	failingShare = 0.5
++	// A member that left a connection unanswered is probed at once, even while traffic flows
++	// through it, but not more often than this.
++	confirmEvery = 10 * time.Second
++	// What it costs a member's score, in milliseconds, when all its recent connections fail.
++	failureCost = 800
++	// How long a connection left unanswered says anything about the member.
++	doubtLifetime = time.Minute
++	// How long the last probe, when it took longer than usual, sets how long connections may take. A
++	// line that is full is slow for a while.
++	busyLifetime = time.Minute
++
++	// A member in use that was sent data and returned nothing for this long is probed. Open
++	// connections can freeze without a new one being there to notice it.
++	quietAfter = 3 * time.Second
++	// What makes a connection count as waiting for an answer: this many bytes sent since the last
++	// answer. Acknowledgements and keepalives are smaller. So are many requests after the first one
++	// on an HTTP/2 connection (50 to 90 bytes), but a page or a video segment needs several.
++	requestBytes = 100
++	// Or this many bytes received since it last had its member probed. A download that stopped looks
++	// the same as one that is complete, so it costs a probe to tell. That is about 10 KB, so this
++	// keeps the cost at 2% of the traffic.
++	streamBytes = 512 << 10
++	// A connection whose site takes longer to answer than it was given, on a member that turned out
++	// to be fine, is given twice as long the next time, up to this.
++	maxPatience = 5 * time.Minute
++	// A member that went silent is only left and its connections cut once another member has been
++	// seen working for this long, or once a probe begun after that failed. When a phone gets its
++	// network back, its members answer one after the other.
++	rivalLead = 3 * time.Second
++	// A connection that took this many bytes from its client within quietAfter is an upload that
++	// goes on. It is not cut, even when its member looks dead: a line full of an upload leaves no
++	// room for probes.
++	uploadBytes = 16 << 10
++	// With this much unanswered a connection is an upload too, even if it stands still: the phone may
++	// have been offline for a while.
++	uploadPending = 64 << 10
++	// For this long an upload that goes on speaks for its member against a probe that stays out. Not longer:
++	// the socket of a frozen member takes data too, until it is full. An upload that stands still is
++	// cut after the same time.
++	uploadTrust = 24 * time.Second
++	// A longer gap than this between two ticks means the process was stopped, and nothing could
++	// have arrived meanwhile. A suspended phone is not noticed, because Go's clock stops with it.
++	maxTickGap = 6 * monitorTick
+ 	// Probe results older than this are trusted a little less than fresh ones.
+ 	staleAfter = 15 * time.Minute
+ 
+diff -ruN xray-base/proxy/autoselect/silence.go xray-patched/proxy/autoselect/silence.go
+--- xray-base/proxy/autoselect/silence.go
++++ xray-patched/proxy/autoselect/silence.go
+@@ -0,0 +1,226 @@
++package autoselect
++
++import (
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++)
++
++// watchSilenceLocked finds members that stopped returning anything while connections are open on
++// them. An open connection cannot be moved to another member, and while it hangs there may be no new
++// one to show that the member is gone: a video that froze is often the only thing in use. Waiting
++// for the next scheduled probe took 30 to 60 seconds. A new connection that goes unanswered starts
++// the same.
++//
++// Silence alone proves nothing, because a site may take its time or never answer. So it only asks
++// for a probe. When that probe is late as well, the other members are probed, and new connections
++// start on them. Only when another member works and this one still returns nothing is it called dead,
++// which moves the selection and cuts what hangs on it. When no other member works, the phone itself
++// is offline and everything is left as it is.
++func (g *Group) watchSilenceLocked(now time.Time) {
++	slept := !g.lastTick.IsZero() && now.Sub(g.lastTick) > maxTickGap
++	g.lastTick = now
++	if slept {
++		g.freshAt = now
++	}
++	for _, m := range g.members {
++		if slept {
++			m.forget(now)
++			if m.probing {
++				// What it was sent over may be gone.
++				m.dropProbe()
++				g.probeNowLocked(m, now)
++			}
++		}
++		since := m.askedAt
++		var asking []*attempt
++		for a := range m.active {
++			if g.leftBehindLocked(a, now) {
++				delete(m.active, a)
++				a.interrupt()
++				continue
++			}
++			s, due := a.waitingSince(now, m.heardAt)
++			if !s.IsZero() && (since.IsZero() || s.Before(since)) {
++				since = s
++			}
++			if due {
++				asking = append(asking, a)
++			}
++		}
++		if m.state == stateDead {
++			// Whatever is open on it hangs, whether it waits for an answer or not.
++			if m == g.selected || len(m.active) > 0 && now.Sub(m.lastBytesAt) >= stalledAfter {
++				g.compareLocked(m, now)
++				if g.outlivedLocked(m, now) {
++					g.selectLocked(now)
++					g.cutStalledLocked(m, now)
++				}
++			}
++			continue
++		}
++		if since.IsZero() || m.downCounter == nil {
++			// Nothing is due, or nothing would tell whether it came.
++			continue
++		}
++		if m.checkedAt.IsZero() {
++			if (len(asking) > 0 || !m.askedAt.IsZero()) && g.confirmLocked(m, now) {
++				for _, a := range asking {
++					a.checked = true
++				}
++			}
++			continue
++		}
++		quiet := now.Sub(since)
++		// On a line full of an upload every probe is late, and more of them would only slow it down. So the
++		// others are asked later than usual then.
++		busy := quiet < stalledAfter && m.uploading(now)
++		if _, usual := g.timingsLocked(m); m.comparedAt.IsZero() && quiet >= quietAfter && !busy && now.Sub(m.checkedAt) >= usual {
++			m.doubtAt = now
++			g.compareLocked(m, now)
++		}
++		if g.outlivedLocked(m, now) && quiet >= stalledAfter {
++			m.failStreak++
++			m.lastFailAt = now
++			m.lastError = errWentSilent.Error()
++			g.markDeadLocked(m, now)
++			g.selectLocked(now)
++			g.cutStalledLocked(m, now)
++		}
++	}
++}
++
++// leftBehindLocked reports whether a still hangs a while after its member came back from an outage. New
++// connections work at once then, so its application is better off with one.
++func (g *Group) leftBehindLocked(a *attempt, now time.Time) bool {
++	if a.backAt.IsZero() {
++		return false
++	}
++	if a.got.Load() != a.seenGot || a.delivering.Load() ||
++		a.sent.Load()-a.backSent > uploadPending/2 {
++		a.backAt = time.Time{} // it goes on
++		return false
++	}
++	return g.cfg.interruptStalled && now.Sub(a.backAt) >= rivalLead && !a.m.lastSuccessAt.Before(a.backAt)
++}
++
++// upload reports whether a is an upload that made progress in the last uploadTrust. Cutting one that was
++// about to go on loses all of it, so it gets longer than other connections.
++func (a *attempt) upload(now time.Time) bool { return now.Sub(a.uploadedAt) < uploadTrust }
++
++// waitingSince reports since when a's application has been waiting for something to come back, or
++// zero when it is not, and whether it has waited long enough to have the member probed. heard is when
++// anything last came back from the member.
++func (a *attempt) waitingSince(now, heard time.Time) (since time.Time, due bool) {
++	sent, got := a.sent.Load(), a.got.Load()
++	switch {
++	case got != a.seenGot:
++		// Something came since the last look. Only what was sent after it is still unanswered.
++		a.settled, a.waiting = a.answeredAt.Load(), time.Time{}
++	case !a.waiting.IsZero() && heard.After(a.waiting):
++		// Nothing came for a, but the member works, so what a sent before says nothing against it.
++		a.settled, a.waiting = a.seenSent, time.Time{}
++	}
++	if now.Sub(a.windowAt) >= quietAfter {
++		// A lost packet on a full line can hold an upload up for seconds, so this only looks for
++		// progress. What a frozen member takes ends as soon as its socket is full.
++		// A call over UDP sends all the time, and cutting it loses nothing.
++		if !a.windowAt.IsZero() && sent-a.windowSent >= uploadBytes && a.c.target.Network != net.Network_UDP {
++			a.uploadedAt = now
++		}
++		a.windowAt, a.windowSent = now, sent
++	}
++	a.seenSent, a.seenGot = sent, got
++	asked, streamed := sent-a.settled >= requestBytes, got-a.checkedGot >= streamBytes
++	if a.delivering.Load() || !(asked || streamed) {
++		// In the first case it is the application that is slow to take what came.
++		a.waiting = time.Time{}
++		return a.waiting, false
++	}
++	if a.waiting.IsZero() {
++		a.waiting = now
++	}
++	patience := quietAfter
++	if !streamed && a.patience > patience {
++		patience = a.patience
++	}
++	a.slow = !streamed
++	return a.waiting, now.Sub(a.waiting) >= patience
++}
++
++// compareLocked has the other members probed, so that m is judged against them. It does so once for
++// each silence, so the limit that confirmLocked keeps does not apply.
++func (g *Group) compareLocked(m *member, now time.Time) {
++	if !m.comparedAt.IsZero() {
++		return
++	}
++	m.comparedAt = now
++	for i, o := range g.alternativesLocked(now, m) {
++		if i >= g.cfg.concurrency-1 {
++			break
++		}
++		if o.state == stateAlive || o.state == stateUnknown {
++			g.probeNowLocked(o, now)
++		}
++	}
++}
++
++// outlivedLocked reports whether another member has been working for a while and m, asked over the
++// same network, still returned nothing. m is given at least twice as long as the other one took,
++// because a line that is slow or busy with an upload is slow for both.
++func (g *Group) outlivedLocked(m *member, now time.Time) bool {
++	if m.comparedAt.IsZero() {
++		return false
++	}
++	if m.rivalAt.IsZero() {
++		took, ok := g.rivalLocked(m, m.comparedAt)
++		if !ok {
++			return false
++		}
++		m.rivalAt, m.rivalTook = now, took
++		if g.askAgainLocked(m, now) {
++			m.checkedAt = time.Time{}
++		}
++	}
++	if m.checkedAt.IsZero() {
++		if !m.probing && !m.confirm {
++			// The probe that was out when the other member answered has failed. It began too early to decide.
++			g.probeNowLocked(m, now)
++		}
++		return false
++	}
++	if now.Sub(m.comparedAt) < uploadTrust && m.uploading(now) {
++		return false // its data gets through, so the line is full
++	}
++	if !m.probing && !m.checkedAt.Before(m.rivalAt) {
++		return true // asked while the network worked, and the probe failed
++	}
++	budget, _ := g.timingsLocked(m)
++	return now.Sub(m.rivalAt) >= rivalLead && now.Sub(m.checkedAt) >= max(budget, 2*m.rivalTook)
++}
++
++// askAgainLocked has m probed once more now that another member works, and reports whether it does.
++// The last probe may have begun while the phone was offline, and then it waits long before it tries
++// again. One that just began is left to finish, and so is one that was begun here: while bytes still
++// arrive through m, this is asked over and over.
++func (g *Group) askAgainLocked(m *member, now time.Time) bool {
++	_, usual := g.timingsLocked(m)
++	if m.probing && (now.Sub(m.probeStarted) < usual || m.run != nil && m.run.again) {
++		return false
++	}
++	m.again = true
++	m.dropProbe()
++	g.probeNowLocked(m, now)
++	return true
++}
++
++// rivalLocked looks for another member that answered since the time since, and reports how long the
++// quickest one took.
++func (g *Group) rivalLocked(m *member, since time.Time) (took time.Duration, ok bool) {
++	for _, o := range g.members {
++		if o != m && o.state == stateAlive && o.lastSuccessAt.After(since) && (!ok || o.lastTook < took) {
++			took, ok = o.lastTook, true
++		}
++	}
++	return took, ok
++}
+diff -ruN xray-base/proxy/autoselect/silence_test.go xray-patched/proxy/autoselect/silence_test.go
+--- xray-base/proxy/autoselect/silence_test.go
++++ xray-patched/proxy/autoselect/silence_test.go
+@@ -0,0 +1,1071 @@
++package autoselect
++
++import (
++	"errors"
++	"math/rand"
++	"sort"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/features/stats"
++)
++
++// world runs a group against doors and a phone network that fail at given times, on a fake clock.
++type world struct {
++	t     *testing.T
++	g     *Group
++	clock *fakeClock
++	start time.Time
++	doors map[string]*fakeDoor
++	conns []*fakeConn
++	rnd   *rand.Rand
++	// Nothing at all gets through while the phone is offline.
++	offline func(at time.Duration) bool
++	// What cannot get through fails after 2 seconds instead of hanging, as without a route.
++	noRoute bool
++	queue   time.Duration // added to every round trip while the line is busy
++	loss    float64       // the share of round trips that have to be repeated
++	probes  int
++}
++
++type fakeDoor struct {
++	down   stats.Counter
++	delay  time.Duration // of a probe, which takes probeRounds round trips
++	broken func(at time.Duration) bool
++	// Whether new connections get through, while the open ones go on.
++	refuses func(at time.Duration) bool
++	// How many of the next connections that probes open hang for good.
++	hangs int
++	probe *fakeProbe
++}
++
++type fakeProbe struct {
++	run   *probeRun
++	bytes []time.Duration // when something comes back
++	end   time.Duration
++	ok    bool
++}
++
++// fakeConn is an open connection, and what its application and site do every 100 ms.
++type fakeConn struct {
++	a               *attempt
++	sends, answered func(at time.Duration) bool
++	request, reply  int64
++	cut             time.Duration // when the group cut it
++}
++
++const probeRounds = 5
++
++type fakeCounter struct{ v int64 }
++
++func (c *fakeCounter) Value() int64      { return c.v }
++func (c *fakeCounter) Set(v int64) int64 { old := c.v; c.v = v; return old }
++func (c *fakeCounter) Add(d int64) int64 { c.v += d; return c.v }
++
++type fakeStats struct {
++	stats.Manager
++	counters map[string]stats.Counter
++}
++
++func (s fakeStats) GetCounter(name string) stats.Counter { return s.counters[name] }
++
++func never(time.Duration) bool  { return false }
++func always(time.Duration) bool { return true }
++func from(a time.Duration) func(time.Duration) bool {
++	return func(at time.Duration) bool { return at >= a }
++}
++func between(a, b time.Duration) func(time.Duration) bool {
++	return func(at time.Duration) bool { return at >= a && at < b }
++}
++
++// every is true for a moment, once each period.
++func every(period time.Duration) func(time.Duration) bool {
++	return func(at time.Duration) bool { return at%period == 0 }
++}
++
++func newWorld(t *testing.T, tags ...string) *world {
++	t.Helper()
++	g, clock := settledGroup(t, tags...)
++	w := &world{t: t, g: g, clock: clock, start: clock.t, doors: make(map[string]*fakeDoor), offline: never, rnd: rand.New(rand.NewSource(590))}
++	counters := make(map[string]stats.Counter)
++	for i, tag := range tags {
++		d := &fakeDoor{down: new(fakeCounter), delay: ms(200 + 10*i), broken: never, refuses: never}
++		w.doors[tag] = d
++		counters["outbound>>>"+tag+">>>traffic>>>downlink"] = d.down
++		g.byTag[tag].nextProbeAt = clock.t.Add(time.Minute)
++	}
++	g.stats = fakeStats{counters: counters}
++	g.graceStart = clock.t.Add(-time.Hour)
++	w.inUse(true)
++	return w
++}
++
++// inUse says whether apps keep opening connections. If not, the group is idle.
++func (w *world) inUse(yes bool) {
++	at := w.clock.t.Add(-time.Hour)
++	if yes {
++		at = w.clock.t.Add(100 * 365 * 24 * time.Hour)
++	}
++	w.g.lastTraffic.Store(at.UnixNano())
++}
++
++// open adds a connection on tag that was answered just now. Its application sends nothing yet.
++func (w *world) open(tag string) *fakeConn {
++	c := &fakeConn{a: &attempt{c: &conn{}, m: w.g.byTag[tag]}, sends: never, answered: always, request: 400, reply: 4000}
++	c.a.cancel = func() { c.cut = w.at() }
++	c.a.lastDown.Store(w.clock.t.UnixNano())
++	w.conns = append(w.conns, c)
++	w.g.track(c.a)
++	return c
++}
++
++func (w *world) at() time.Duration { return w.clock.t.Sub(w.start) }
++
++func (w *world) reaches(d *fakeDoor, at time.Duration) bool { return !w.offline(at) && !d.broken(at) }
++
++// probe works out how a probe that starts now goes. The first address gets 5 seconds, and the second one,
++// which is asked when the first is late, the rest of 10. What is lost is sent again: the first packet
++// after 1, 3 and 7 seconds, later ones after two round trips, then four, then eight.
++func (w *world) probe(d *fakeDoor, r *probeRun) {
++	p := &fakeProbe{run: r}
++	d.probe = p
++	if w.noRoute && (!w.reaches(d, w.at()) || d.refuses(w.at())) {
++		p.end = w.at() + 2*time.Second
++		return
++	}
++	rtt := d.delay/probeRounds + w.queue
++	_, late := w.g.timings(r.m)
++	p.end = w.at() + 10*time.Second
++	for try := 0; try < 2; try++ {
++		if d.hangs > 0 {
++			d.hangs--
++			continue
++		}
++		at, rounds, limit := w.at(), 0, w.at()+5*time.Second
++		if try == 1 {
++			at, limit = at+late, p.end
++		}
++		for rounds < probeRounds {
++			again := max(2*rtt, ms(200))
++			if rounds == 0 {
++				again = time.Second
++			}
++			for at < limit && (!w.reaches(d, at) || !w.reaches(d, at+rtt) || d.refuses(at) || w.rnd.Float64() < w.loss) {
++				at += again
++				again *= 2
++			}
++			if at += rtt; at >= limit {
++				break
++			}
++			if rounds++; rounds > 1 {
++				p.bytes = append(p.bytes, at)
++			}
++		}
++		if rounds == probeRounds {
++			p.end, p.ok = at, true
++			if at <= w.at()+late {
++				return
++			}
++		}
++	}
++	sort.Slice(p.bytes, func(i, j int) bool { return p.bytes[i] < p.bytes[j] })
++}
++
++// run lets time pass, in steps of 100 ms with a tick of the monitor every 500 ms.
++func (w *world) run(total time.Duration) {
++	for end := w.clock.t.Add(total); w.clock.t.Before(end); {
++		w.clock.advance(ms(100))
++		at := w.at()
++		for _, c := range w.conns {
++			d := w.doors[c.a.m.tag]
++			if c.cut != 0 {
++				continue
++			}
++			if c.sends(at) {
++				c.a.sent.Add(c.request)
++			}
++			if (c.sends(at) || c.request == 0) && c.answered(at) && w.reaches(d, at) {
++				d.down.Add(c.reply)
++				c.a.got.Add(c.reply)
++				c.a.answeredAt.Store(c.a.sent.Load())
++				c.a.lastDown.Store(w.clock.t.UnixNano())
++			}
++		}
++		for tag, d := range w.doors {
++			p, m := d.probe, w.g.byTag[tag]
++			if p == nil {
++				continue
++			}
++			if m.run != p.run {
++				d.probe = nil // the group dropped it
++				continue
++			}
++			for len(p.bytes) > 0 && p.bytes[0] <= at {
++				p.bytes = p.bytes[1:]
++				d.down.Add(1000)
++			}
++			if at >= p.end {
++				d.probe = nil
++				if p.ok {
++					w.g.finish(p.run, d.delay+probeRounds*w.queue, nil)
++				} else {
++					w.g.finish(p.run, 0, errors.New("i/o timeout"))
++				}
++			}
++		}
++		if at%monitorTick == 0 {
++			w.tick()
++		}
++	}
++}
++
++func (w *world) tick() {
++	w.g.mu.Lock()
++	due := w.g.dueLocked(w.clock.t, w.g.cfg.concurrency)
++	w.g.mu.Unlock()
++	for _, r := range due {
++		w.probes++
++		w.probe(w.doors[r.m.tag], r)
++	}
++}
++
++// page opens one connection on the doors of the plan, where dials that cannot get through fail at once,
++// and reports whether one took it. It does what forward does with the failures.
++func (w *world) page() bool {
++	asked, err := w.clock.t, errors.New("network is unreachable")
++	var silent []*member
++	for _, st := range w.g.plan() {
++		if d := w.doors[st.m.tag]; w.reaches(d, w.at()) && !d.refuses(w.at()) {
++			for _, m := range silent {
++				w.g.recordAttempt(m, outcomeDialFailure, err, asked)
++			}
++			w.g.recordAttempt(st.m, outcomeSuccess, nil, asked)
++			return true
++		}
++		if w.g.othersHeardSince(st.m, asked) {
++			w.g.recordAttempt(st.m, outcomeDialFailure, err, asked)
++		} else {
++			silent = append(silent, st.m)
++			w.g.doubt(st.m, asked)
++		}
++	}
++	return false
++}
++
++// browse lets time pass, with a page every so often.
++func (w *world) browse(total, every time.Duration) {
++	for end := w.at() + total; w.at() < end; w.run(every) {
++		w.page()
++	}
++}
++
++func (w *world) moves() int { return w.g.switches - 1 } // the first one is the startup pick
++
++func (w *world) wantKept(c *fakeConn) {
++	w.t.Helper()
++	if c.cut != 0 || w.moves() != 0 {
++		w.t.Fatalf("cut at %v, moves %+v, want neither", c.cut, w.g.events[1:])
++	}
++}
++
++// A video plays over one connection, and the door under it stops passing anything on. No new
++// connection is opened that could notice.
++func TestADoorThatFreezesUnderAnOpenConnectionIsLeftWithinTenSeconds(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	c := w.open("a")
++	c.sends = always
++	w.doors["a"].broken = from(20 * time.Second)
++	w.run(20 * time.Second)
++	if w.probes != 0 {
++		t.Fatalf("%d probes while the video played, want none", w.probes)
++	}
++	w.run(10 * time.Second)
++	if got := w.g.selectedTag(); got != "b" {
++		t.Fatalf("selected %q ten seconds after a froze, want b", got)
++	}
++	if c.cut < 28*time.Second || c.cut > 30*time.Second {
++		t.Fatalf("the hanging connection was cut %v after a froze, want 8 to 10 s", c.cut-20*time.Second)
++	}
++}
++
++// A download needs nothing from the app but acknowledgements, so nothing is asked when it stops.
++func TestADownloadThatStopsIsNoticedToo(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	c := w.open("a")
++	c.request, c.reply = 0, 50_000
++	w.doors["a"].broken = from(20 * time.Second)
++	w.run(30 * time.Second)
++	if c.cut == 0 || w.g.selectedTag() != "b" {
++		t.Fatalf("cut at %v, selected %q, want it cut and b", c.cut, w.g.selectedTag())
++	}
++}
++
++// The same on a door the group already left: its old connections are still on it.
++func TestConnectionsLeftOnAnotherDoorAreWatchedToo(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	c := w.open("c")
++	c.sends = always
++	w.doors["c"].broken = from(20 * time.Second)
++	w.run(30 * time.Second)
++	if c.cut == 0 {
++		t.Fatal("the connection still hangs on c ten seconds after c froze")
++	}
++	if got := w.g.selectedTag(); got != "a" || w.moves() != 0 {
++		t.Fatalf("selected %q after %d moves, want a and none", got, w.moves())
++	}
++}
++
++// With nobody opening connections the group is idle and probes nothing, but the video still plays.
++func TestAFreezeIsNoticedWhileTheGroupIsIdle(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	w.inUse(false)
++	c := w.open("a")
++	c.sends = always
++	w.doors["a"].broken = from(10 * time.Minute)
++	w.run(10 * time.Minute)
++	if w.probes != 0 {
++		t.Fatalf("%d probes while idle, want none", w.probes)
++	}
++	w.run(10 * time.Second)
++	if c.cut == 0 || w.g.selectedTag() != "b" {
++		t.Fatalf("cut at %v, selected %q, want the connection cut and b", c.cut, w.g.selectedTag())
++	}
++}
++
++// The last request and the last answer often fall between the same two looks. It is the request that
++// hangs, and the app sends nothing more.
++func TestASingleUnansweredRequestIsEnough(t *testing.T) {
++	for _, last := range []int{20_100, 20_200, 20_300, 20_400, 20_500} {
++		w := newWorld(t, "a", "b")
++		c := w.open("a")
++		c.sends = between(10*time.Second, ms(last+100))
++		w.doors["a"].broken = from(ms(last))
++		w.run(31 * time.Second)
++		if c.cut == 0 {
++			t.Errorf("the connection still hangs ten seconds after its last request at %v", ms(last))
++		}
++	}
++}
++
++// Just before a froze, a site that answers nobody had every other door probed.
++func TestAFreezeIsNoticedRightAfterTheOthersWereProbed(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	c := w.open("a")
++	c.sends = always
++	w.doors["a"].broken = from(6 * time.Second)
++	w.run(5 * time.Second)
++	w.g.doubt(w.g.byTag["b"], w.clock.t.Add(-3*time.Second))
++	w.g.doubt(w.g.byTag["c"], w.clock.t.Add(-3*time.Second))
++	w.run(11 * time.Second)
++	if c.cut == 0 {
++		t.Fatal("the connection still hangs ten seconds after a froze")
++	}
++}
++
++// What is answered costs nothing, in use or idle: pings, chats, pages. Only after each 512 KB is the
++// door asked whether that was all.
++func TestAnsweredExchangesCostNoProbes(t *testing.T) {
++	for _, use := range []bool{false, true} {
++		for _, period := range []time.Duration{5 * time.Second, 15 * time.Second, time.Minute} {
++			quiet, w := newWorld(t, "a", "b", "c"), newWorld(t, "a", "b", "c")
++			quiet.inUse(use)
++			quiet.run(time.Hour)
++			w.inUse(use)
++			c := w.open("a")
++			c.sends = every(period)
++			w.run(time.Hour)
++			if w.probes > quiet.probes+int(c.a.got.Load()/streamBytes) {
++				t.Errorf("in use %v, an exchange every %v: %d probes in an hour, %d without it", use, period, w.probes, quiet.probes)
++			}
++		}
++	}
++}
++
++// A video comes in pieces with a pause after each. Whether the last one is complete is only known by
++// asking, so the probes are few next to what the video takes.
++func TestThePausesOfAVideoCostLittle(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	w.inUse(false)
++	c := w.open("a")
++	c.request, c.reply = 0, 100_000
++	c.answered = func(at time.Duration) bool { return at%(10*time.Second) < 2*time.Second }
++	w.run(time.Hour)
++	if got := c.a.got.Load(); w.probes == 0 || int64(w.probes)*10_000 > got/50 {
++		t.Fatalf("%d probes of 10 KB for a video of %d MB, want some and at most 2%%", w.probes, got>>20)
++	}
++	if c.cut != 0 || w.moves() != 0 {
++		t.Fatalf("cut at %v, %d moves, want neither", c.cut, w.moves())
++	}
++}
++
++// An upload can go on for minutes with nothing coming back. The door answers its probe.
++func TestALongUploadIsLeftAlone(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	c := w.open("a")
++	c.sends, c.request = always, 20_000
++	c.answered = between(0, 5*time.Second)
++	w.run(5 * time.Minute)
++	w.wantKept(c)
++}
++
++// The upload fills the line, so everything takes long and some of it is lost, on every door. Nothing
++// but the probes comes back, and the door that is slowest to answer them is not dead. Moving to
++// another one would only change the exit.
++func TestAnUploadOnASlowLineIsLeftAlone(t *testing.T) {
++	const runs = 500
++	for _, line := range []struct {
++		queue time.Duration
++		loss  float64
++	}{{ms(600), 0.05}, {ms(1000), 0.02}, {ms(1000), 0.05}} {
++		cut, moved := 0, 0
++		for i := 0; i < runs; i++ {
++			w := newWorld(t, "a", "b", "c", "d", "e")
++			w.rnd = rand.New(rand.NewSource(int64(i)))
++			w.queue, w.loss = line.queue, line.loss
++			c := w.open("a")
++			c.sends, c.request, c.answered = between(0, 2*time.Second), 100_000, never
++			w.run(40 * time.Second)
++			if c.cut != 0 {
++				cut++
++			}
++			if w.moves() != 0 {
++				moved++
++			}
++		}
++		t.Logf("%v more on each round trip, %v lost: of %d uploads %d cut, %d left the door", line.queue, line.loss, runs, cut, moved)
++		if cut > runs/200 || moved > runs/25 {
++			t.Errorf("of %d uploads on a door that works %d were cut and %d left it", runs, cut, moved)
++		}
++	}
++}
++
++// Photos are backed up one after the other, and every probe is late because the line is full of them. The
++// door in use is asked now and then. The others, which are late too, are not asked each time.
++func TestUploadsThatFillTheLineCostFewProbes(t *testing.T) {
++	w := newWorld(t, "a", "b", "c", "d", "e")
++	for i := 0; i < 20; i++ {
++		w.queue = ms(100)
++		w.run(5 * time.Second)
++		w.queue = ms(500)
++		c := w.open("a")
++		c.sends, c.request, c.answered = always, 4_000, never
++		w.run(25 * time.Second)
++		if c.cut != 0 {
++			t.Errorf("upload %d was cut at %v", i, c.cut)
++		}
++		w.g.untrack(c.a)
++	}
++	if t.Logf("%d probes", w.probes); w.probes > 110 {
++		t.Errorf("%d probes in 10 minutes, want at most 11 a minute", w.probes)
++	}
++}
++
++// Some app keeps sending to a site that stopped answering it, for an hour. Each probe costs data.
++func TestASiteThatStopsAnsweringCostsFewProbes(t *testing.T) {
++	quiet, w := newWorld(t, "a", "b", "c"), newWorld(t, "a", "b", "c")
++	quiet.run(time.Hour)
++	c := w.open("a")
++	c.sends, c.answered = always, never
++	w.run(time.Hour)
++	if w.probes > quiet.probes+20 {
++		t.Fatalf("%d probes in an hour, %d without that app", w.probes, quiet.probes)
++	}
++	w.wantKept(c)
++}
++
++// The door takes no new connections, so its probes fail, but the one that is open goes on. Its app
++// reads slowly: it is still taking what came long ago.
++func TestAnAppThatReadsSlowlyKeepsItsConnection(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	c := w.open("a")
++	c.sends = between(0, 5*time.Second)
++	w.doors["a"].refuses = from(3 * time.Second)
++	w.run(5 * time.Second)
++	c.a.sent.Add(1000)
++	c.a.delivering.Store(true)
++	w.run(2 * time.Minute)
++	if c.cut != 0 {
++		t.Fatalf("cut at %v while the app was taking what it was sent", c.cut)
++	}
++}
++
++// The phone loses its network for a while, at any moment and for any time up to a minute. No door
++// is at fault, so the exit stays the same. The connection goes on when TCP sends again, which it does
++// less and less often. It is only cut when the door works again and it still hangs a while later.
++func TestLosingThePhonesNetworkKeepsTheDoor(t *testing.T) {
++	rnd := rand.New(rand.NewSource(590))
++	moved, cut := 0, 0
++	const runs = 3000
++	for i := 0; i < runs; i++ {
++		w := newWorld(t, "a", "b", "c", "d", "e")
++		typical := 200 + rnd.Intn(1000)
++		for tag, d := range w.doors {
++			d.delay = ms(typical + rnd.Intn(typical/5))
++			w.g.byTag[tag].delays = []time.Duration{d.delay, d.delay}
++		}
++		gone := 10*time.Second + ms(rnd.Intn(3000))
++		back := gone + ms(200+rnd.Intn(60_000))
++		resumes := gone
++		for rto := ms(300); resumes < back; rto *= 2 {
++			resumes += rto
++		}
++		c := w.open("a")
++		c.sends = always
++		c.answered = func(at time.Duration) bool { return at < gone || at >= resumes }
++		w.offline = between(gone, back)
++		w.run(max(back+40*time.Second, resumes+10*time.Second))
++		if c.cut != 0 {
++			cut++
++			if c.cut < back+rivalLead || c.cut > resumes {
++				t.Fatalf("run %d: cut at %v, offline from %v to %v, would go on at %v", i, c.cut, gone, back, resumes)
++			}
++		}
++		if w.moves() != 0 {
++			moved++
++			if moved < 9 {
++				e := w.g.events[1]
++				t.Logf("   at %v", time.UnixMilli(e.AtMs).Sub(w.start))
++			}
++		}
++		if s := w.g.byTag[w.g.selectedTag()].state; s != stateAlive {
++			t.Fatalf("run %d: offline from %v to %v, the selection is %v after it", i, gone, back, s)
++		}
++		if w.moves() > 1 {
++			t.Fatalf("run %d: offline from %v to %v, moves %+v", i, gone, back, w.g.events[1:])
++		}
++	}
++	t.Logf("of %d drops, %d ended on another door and %d cut the connection", runs, moved, cut)
++	if moved > runs/100 {
++		t.Errorf("%d moved, want at most %d", moved, runs/100)
++	}
++}
++
++// The network is back after 45 seconds and new pages load. The video still hangs, because TCP waits
++// as long again before it sends once more. Its player opens a new connection once this one is cut.
++func TestAVideoDoesNotHangForLongAfterAnOutage(t *testing.T) {
++	for name, kick := range map[string]bool{"the same network": false, "another network": true} {
++		w := newWorld(t, "a", "b", "c")
++		video, late, upload := w.open("a"), w.open("a"), w.open("a")
++		video.sends, late.sends, upload.sends = every(2*time.Second), every(2*time.Second), always
++		back := 55 * time.Second
++		w.offline = between(10*time.Second, back)
++		video.answered = between(0, 10*time.Second)
++		late.answered = func(at time.Duration) bool { return at < 10*time.Second || at > back+2*time.Second }
++		upload.request, upload.answered = 20_000, between(0, 10*time.Second)
++		w.run(10 * time.Second)
++		w.browse(back-10*time.Second, 5*time.Second)
++		if video.cut != 0 || w.moves() != 0 {
++			t.Fatalf("%s: cut at %v, moves %+v without a network, want neither", name, video.cut, w.g.events[1:])
++		}
++		if kick {
++			w.g.Kick()
++		}
++		w.browse(15*time.Second, 5*time.Second)
++		if video.cut == 0 || video.cut > back+10*time.Second {
++			t.Errorf("%s: the video was cut at %v, want within 10 s after the network came back at %v", name, video.cut, back)
++		}
++		if late.cut != 0 || upload.cut != 0 || w.moves() != 0 {
++			t.Errorf("%s: cut at %v and %v, moves %+v, want none: the one went on, the other is an upload", name, late.cut, upload.cut, w.g.events[1:])
++		}
++	}
++}
++
++// Without a route every dial fails at once, on every door. Pages that are opened meanwhile, and the
++// probes, say nothing about the doors, so the phone comes back on the exit it had.
++func TestDialsThatFailWithoutANetworkMoveNothing(t *testing.T) {
++	for _, every := range []time.Duration{ms(500), 2 * time.Second, 6 * time.Second} {
++		for _, out := range []time.Duration{3 * time.Second, 6 * time.Second, 10 * time.Second, 20 * time.Second, time.Minute} {
++			for _, kick := range []bool{false, true} {
++				w := newWorld(t, "a", "b", "c", "d")
++				w.noRoute = true
++				w.browse(12*time.Second, every)
++				w.offline = between(w.at(), w.at()+out)
++				w.browse(out, every)
++				if kick {
++					w.g.Kick()
++				}
++				w.browse(2*time.Minute, every)
++				if w.moves() != 0 {
++					t.Errorf("a page every %v, no network for %v, kick %v: moves %+v", every, out, kick, w.g.events[1:])
++				}
++				if s := w.g.byTag["a"].state; s != stateAlive {
++					t.Errorf("a page every %v, no network for %v, kick %v: a is %v in the end", every, out, kick, s)
++				}
++			}
++		}
++	}
++}
++
++// Only the door in use refuses connections. It is left soon, and pages load meanwhile.
++func TestADoorThatRefusesIsLeftSoon(t *testing.T) {
++	for _, every := range []time.Duration{ms(500), 2 * time.Second, 6 * time.Second} {
++		w := newWorld(t, "a", "b", "c")
++		w.noRoute = true
++		w.browse(12*time.Second, every)
++		w.doors["a"].refuses = always
++		start := w.at()
++		for w.g.selectedTag() == "a" && w.at() < start+time.Minute {
++			if !w.page() {
++				t.Fatalf("a page every %v: one failed %v after a broke", every, w.at()-start)
++			}
++			w.run(every)
++		}
++		if took := w.at() - start; took > 2*every+8*time.Second {
++			t.Errorf("a page every %v: a was left after %v", every, took)
++		}
++	}
++}
++
++// Only a video plays, and the network is gone for a while. The group is idle, so nothing settles how
++// the doors are until somebody opens a page. The door in use then gets to answer before it is left.
++func TestAnOutageWhileIdleMovesNothingLater(t *testing.T) {
++	moved := 0
++	const runs = 200
++	for i := 0; i < runs; i++ {
++		w := newWorld(t, "a", "b", "c", "d")
++		w.rnd = rand.New(rand.NewSource(int64(i)))
++		w.inUse(false)
++		c := w.open("a")
++		gone := 10*time.Second + ms(w.rnd.Intn(3000))
++		back := gone + 8*time.Second + ms(w.rnd.Intn(50_000))
++		c.sends, c.answered = always, func(at time.Duration) bool { return at < gone || at > back+time.Second }
++		w.offline = between(gone, back)
++		w.run(back + time.Minute)
++		w.inUse(true)
++		w.doors["a"].delay, w.doors["b"].delay = ms(260), ms(200) // b answers first
++		w.browse(time.Minute, 5*time.Second)
++		if w.moves() != 0 {
++			moved++
++		}
++	}
++	if t.Logf("of %d outages, %d ended on another door", runs, moved); moved > runs/20 {
++		t.Errorf("%d of %d moved, want at most %d", moved, runs, runs/20)
++	}
++}
++
++// Neither probe site answers through the door in use, but it takes the data of an upload. The group
++// may leave it. The upload is not cut as long as it goes on, and a lost packet may hold it up for a
++// while.
++func TestAnUploadThatGoesOnIsNotCut(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	c := w.open("a")
++	c.sends, c.request, c.answered = always, 4000, never
++	w.doors["a"].refuses = always
++	w.run(20 * time.Second)
++	if w.moves() != 0 {
++		t.Fatalf("moves %+v: data gets through, so the line may only be full", w.g.events[1:])
++	}
++	w.run(40 * time.Second)
++	if c.cut != 0 {
++		t.Fatalf("cut at %v while the door took 40 KB a second", c.cut)
++	}
++	c.sends = from(w.at() + 15*time.Second)
++	w.run(30 * time.Second)
++	if c.cut != 0 {
++		t.Fatalf("cut at %v after it stood still for 15 seconds", c.cut)
++	}
++	c.sends = never
++	w.run(30 * time.Second)
++	if c.cut == 0 {
++		t.Fatal("the upload stopped 30 seconds ago, and its connection still hangs on a dead door")
++	}
++}
++
++// The door in use freezes under an upload. Its socket goes on taking data, as it does until it is full.
++// That looks like an upload on a full line, but not for long.
++func TestAnUploadDoesNotHoldAFrozenDoorForLong(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	c, video := w.open("a"), w.open("a")
++	c.sends, c.request, c.answered = always, 2000, never
++	video.sends = every(2 * time.Second)
++	w.doors["a"].broken = from(10 * time.Second)
++	w.run(43 * time.Second)
++	if got := w.g.selectedTag(); got == "a" || video.cut == 0 {
++		t.Fatalf("selected %q 33 seconds after a froze, and the video was cut at %v", got, video.cut)
++	}
++	t.Logf("the video was cut %v after the door froze", video.cut-10*time.Second)
++}
++
++// A door that is silent for less than 8 seconds keeps its place, though another one answers meanwhile.
++func TestAShortSilenceMovesNothing(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	c := w.open("a")
++	c.sends = always
++	w.doors["a"].broken = between(10*time.Second, 17900*time.Millisecond)
++	w.run(40 * time.Second)
++	if w.probes == 0 {
++		t.Fatal("no door was asked, so the test shows nothing")
++	}
++	w.wantKept(c)
++}
++
++// After an outage TCP takes a while to send again. A connection is cut only when the outage was long, and
++// an upload is left alone, because all of it would be lost.
++func TestWhatIsCutAfterAnOutage(t *testing.T) {
++	const gone = 10 * time.Second
++	for _, c := range []struct {
++		name      string
++		begins    time.Duration // when it starts to send
++		request   int64         // what it sends every 100 ms
++		upload    bool          // nothing is answered before the end
++		out, late time.Duration // how long the outage is, and how long after it the connection goes on
++		cut       bool
++	}{
++		{"a short outage", 0, 400, false, 7 * time.Second, 5 * time.Second, false},
++		{"a long outage", 0, 400, false, 20 * time.Second, 10 * time.Second, true},
++		{"an upload of 50 KB", 6 * time.Second, 1000, true, 18 * time.Second, 5 * time.Second, false},
++		{"an upload of 400 KB and a long outage", 0, 4000, true, 40 * time.Second, 10 * time.Second, false},
++	} {
++		w := newWorld(t, "a", "b")
++		conn, back := w.open("a"), gone+c.out
++		conn.request = c.request
++		conn.sends = func(at time.Duration) bool {
++			return at >= c.begins && at < gone+time.Second || at >= back+c.late // the socket takes a little more
++		}
++		conn.answered = func(at time.Duration) bool { return !c.upload && (at < gone || at >= back+c.late) }
++		w.offline = between(gone, back)
++		w.run(back + 25*time.Second)
++		if got := conn.cut != 0; got != c.cut || w.moves() != 0 {
++			t.Errorf("%s: cut at %v, want a cut %v; moves %+v", c.name, conn.cut, c.cut, w.g.events[1:])
++		}
++	}
++}
++
++// After an outage the door takes no new connections, but music goes on over an open one. That must not
++// have the doors probed over and over, and the door is left all the same.
++func TestAStreamOnADeadDoorCostsFewProbes(t *testing.T) {
++	for _, gap := range []time.Duration{time.Second, 2 * time.Second, 5 * time.Second} {
++		w := newWorld(t, "a", "b", "c", "d")
++		w.open("a").sends = every(gap)
++		w.browse(20*time.Second, 4*time.Second)
++		w.offline = between(20*time.Second, 50*time.Second)
++		w.doors["a"].refuses = from(20 * time.Second)
++		w.browse(2*time.Minute, 4*time.Second)
++		if got := w.g.selectedTag(); got == "a" {
++			t.Errorf("something every %v: a takes no connection for 90 seconds and is still in use", gap)
++		}
++		before := w.probes
++		w.browse(5*time.Minute, 4*time.Second)
++		if n := w.probes - before; n > 50 {
++			t.Errorf("something every %v: %d probes in five minutes, want 50 at most", gap, n)
++		}
++	}
++}
++
++// A video call sends as much as an upload does, whether anything comes back or not.
++func TestAVideoCallIsNoUpload(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	call := w.open("a")
++	call.a.c.target.Network = net.Network_UDP
++	call.sends, call.request, call.reply = always, 20_000, 20_000
++	w.doors["a"].broken = from(20 * time.Second)
++	w.run(32 * time.Second)
++	if w.g.selectedTag() != "b" || call.cut == 0 {
++		t.Fatalf("12 seconds after the freeze %q is selected and the call was cut at %v", w.g.selectedTag(), call.cut)
++	}
++}
++
++// Music plays and nothing else is in use, so the group is idle. After a moment without a network it goes
++// on by itself, and the doors still have to be known when the one in use freezes later.
++func TestAFreezeIsNoticedAfterAnOutageWhileIdle(t *testing.T) {
++	for _, out := range []time.Duration{5 * time.Second, 20 * time.Second} {
++		for _, noRoute := range []bool{false, true} {
++			w := newWorld(t, "a", "b", "c")
++			w.inUse(false)
++			w.noRoute = noRoute
++			music := w.open("a")
++			music.sends = always
++			w.offline = between(time.Minute, time.Minute+out)
++			w.doors["a"].broken = from(10 * time.Minute)
++			w.run(10 * time.Minute)
++			w.wantKept(music)
++			w.run(15 * time.Second)
++			if music.cut == 0 || w.g.selectedTag() == "a" {
++				t.Errorf("offline for %v, no route %v: 15 seconds after the freeze %q is selected, cut at %v", out, noRoute, w.g.selectedTag(), music.cut)
++			}
++		}
++	}
++}
++
++// Every door dies while one upload is all that is in use, so the group is idle. The first door that comes
++// back is found, though nothing new is opened that would look for it.
++func TestADoorThatComesBackIsFoundWhileIdle(t *testing.T) {
++	for _, back := range []string{"a", "b"} {
++		w := newWorld(t, "a", "b", "c")
++		w.inUse(false)
++		upload := w.open("a")
++		upload.sends = always
++		for tag, d := range w.doors {
++			d.broken = from(time.Minute)
++			if tag == back {
++				d.broken = between(time.Minute, 10*time.Minute)
++			}
++		}
++		w.run(10*time.Minute + 45*time.Second)
++		if w.g.selectedTag() != back || w.g.members[0].state == stateDead && upload.cut == 0 {
++			t.Errorf("45 seconds after %s came back %q is selected, upload cut at %v", back, w.g.selectedTag(), upload.cut)
++		}
++	}
++}
++
++// Nothing is open any more, so nobody waits for a door, and looking for one would only cost battery.
++func TestDeadDoorsCostNothingOnceNothingIsOpen(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	w.inUse(false)
++	upload := w.open("a")
++	upload.sends = always
++	w.offline = from(time.Minute)
++	w.run(10 * time.Minute)
++	if w.probes == 0 {
++		t.Fatal("no probes while the upload hung, want some")
++	}
++	w.g.untrack(upload.a)
++	before := w.probes
++	w.run(time.Hour)
++	if n := w.probes - before; n != 0 {
++		t.Errorf("%d probes in an hour with nothing open, want none", n)
++	}
++}
++
++// After an outage the door in use takes nothing new, and a stream that was open goes on over it for a
++// moment, just while the door is asked once more. Then it freezes as well.
++func TestAStreamThatOutlivesAnOutageForAMomentDoesNotHang(t *testing.T) {
++	for _, out := range []time.Duration{10 * time.Second, 25 * time.Second, time.Minute} {
++		for _, noRoute := range []bool{false, true} {
++			for goesOn := time.Second; goesOn <= 15*time.Second; goesOn += ms(500) {
++				w := newWorld(t, "a", "b", "c")
++				w.noRoute = noRoute
++				off, back := 30*time.Second, 30*time.Second+out
++				stream := w.open("a")
++				stream.sends = every(ms(1500))
++				stream.answered = func(at time.Duration) bool { return at < off || at > back+time.Second }
++				w.offline = between(off, back)
++				w.doors["a"].refuses, w.doors["a"].broken = from(off), from(back+goesOn)
++				w.browse(back+goesOn+30*time.Second, 3*time.Second)
++				if stream.cut == 0 || w.g.selectedTag() == "a" {
++					t.Errorf("offline for %v, no route %v, then %v of the stream: 30 seconds later %q is selected, the stream was cut at %v", out, noRoute, goesOn, w.g.selectedTag(), stream.cut)
++				}
++			}
++		}
++	}
++}
++
++// Two doors of one server freeze together, the one in use and another. The video is not moved from one
++// to the other, though they share an exit.
++func TestTheFrozenTwinIsPassedOver(t *testing.T) {
++	for asked := time.Duration(0); asked < 10*time.Second; asked += ms(500) { // when b was last probed
++		w := newWorld(t, "a", "b", "c")
++		w.g.cfg.exits = map[string]string{"a": "one", "b": "one", "c": "two"}
++		w.g.byTag["b"].nextProbeAt = w.clock.t.Add(30*time.Second + asked)
++		video := w.open("a")
++		video.sends = every(2 * time.Second)
++		w.doors["a"].broken, w.doors["b"].broken = from(35*time.Second), from(35*time.Second)
++		w.run(65 * time.Second)
++		if len(w.g.events) != 2 || w.g.events[1].To != "c" || video.cut == 0 {
++			t.Errorf("b asked after %v: moves %+v, the video was cut at %v, want one move, to c", asked, w.g.events[1:], video.cut)
++		}
++	}
++}
++
++// Every other door is late with its probe. One of them is still a better choice than a door that is dead.
++func TestAFailoverTakesALateDoorWhenThereIsNoOther(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	a, b, c := w.g.byTag["a"], w.g.byTag["b"], w.g.byTag["c"]
++	a.state = stateDead
++	b.probing, b.probeStarted = true, w.clock.t.Add(-5*time.Second)
++	if to := w.g.failoverTargetLocked(a, w.clock.t); to != c {
++		t.Errorf("b is late: %v is chosen, want c", to)
++	}
++	c.probing, c.probeStarted = true, b.probeStarted
++	if to := w.g.failoverTargetLocked(a, w.clock.t); to != b {
++		t.Errorf("both are late: %v is chosen, want b, which is faster", to)
++	}
++}
++
++// Why a door was left is told to the app. One that refuses while the others work failed, however long
++// the others take to answer.
++func TestTheReasonForLeavingADoor(t *testing.T) {
++	for _, delay := range []int{200, 800, 1600, 2400} {
++		for want, out := range map[string]time.Duration{reasonFailover: 0, reasonRecovered: 40 * time.Second} {
++			w := newWorld(t, "a", "b", "c")
++			w.noRoute = true
++			w.doors["b"].delay, w.doors["c"].delay = ms(delay), ms(delay+40)
++			w.doors["a"].broken = from(time.Minute)
++			w.offline = between(time.Minute, time.Minute+out)
++			w.browse(3*time.Minute, 2*time.Second)
++			if len(w.g.events) < 2 || w.g.events[1].Reason != want {
++				t.Errorf("the others take %d ms, offline for %v: moves %+v, want one with the reason %q", delay, out, w.g.events[1:], want)
++			}
++		}
++	}
++}
++
++// Some networks lose a few connections for good, on every door alike. A probe is such a connection too,
++// and that says nothing about the door, the second time no more than the first.
++func TestAProbeThatHangsMovesNothing(t *testing.T) {
++	for hangs := 1; hangs <= 2; hangs++ { // one of the two connections of a probe, or both
++		w := newWorld(t, "a", "b", "c")
++		music := w.open("a")
++		music.sends, music.reply = every(25*time.Second), 1_000_000
++		for i := 0; i < 4; i++ {
++			w.doors["a"].hangs = hangs
++			w.run(2 * time.Minute)
++			w.wantKept(music)
++			if w.doors["a"].hangs != 0 {
++				t.Fatal("a was not probed")
++			}
++		}
++	}
++}
++
++// Every door was out of reach, and the selected one stays so when the others come back.
++func TestADoorThatStaysAwayAfterAnOutageIsLeft(t *testing.T) {
++	for name, meanwhile := range map[string]func(*world){
++		"nothing else happens":   func(w *world) { w.run(2 * time.Minute) },
++		"a few bytes slip out":   func(w *world) { w.run(time.Minute); w.doors["a"].down.Add(50); w.run(time.Minute) },
++		"the process is stopped": func(w *world) { w.run(time.Minute); w.clock.advance(time.Minute); w.run(time.Minute) },
++	} {
++		w := newWorld(t, "a", "b", "c")
++		c := w.open("a")
++		c.sends = always
++		back := false
++		w.doors["a"].broken = from(10 * time.Second)
++		w.offline = func(at time.Duration) bool { return at >= 10*time.Second && !back }
++		meanwhile(w)
++		if c.cut != 0 || w.moves() != 0 {
++			t.Fatalf("%s: cut at %v, moves %+v while nothing worked", name, c.cut, w.g.events[1:])
++		}
++		back = true
++		w.run(45 * time.Second) // up to 30 s until the next probe
++		if got := w.g.selectedTag(); got == "a" || c.cut == 0 {
++			t.Errorf("%s: selected %q and the connection was cut at %v, want another door and a cut", name, got, c.cut)
++		}
++	}
++}
++
++// The heartbeat tells the backend when nothing works. Traffic that went through just before must not
++// delay that much.
++func TestAllDoorsGoneIsReportedSoon(t *testing.T) {
++	w := newWorld(t, "a", "b", "c")
++	for _, m := range w.g.members {
++		w.g.recordOutcome(m, outcomeSuccess, nil)
++	}
++	w.offline = from(2 * time.Second)
++	w.run(5 * time.Second)
++	w.g.doubt(w.g.byTag["a"], w.clock.t.Add(-ms(2500)))
++	for !w.g.allDownLocked() {
++		if w.run(time.Second); w.at() > 35*time.Second {
++			t.Fatal("30 seconds without a network, and not every door is dead")
++		}
++	}
++	t.Logf("down after %v", w.at()-2*time.Second)
++	if w.moves() != 0 {
++		t.Fatalf("moves %+v, want none", w.g.events[1:])
++	}
++}
++
++// Only the probe site is blocked. The door answers its part, and its traffic goes through.
++func TestABlockedProbeSiteKillsNoDoorInUse(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	a := w.g.byTag["a"]
++	for i := 0; i < 40; i++ {
++		w.g.recordOutcome(a, outcomeSuccess, nil)
++		w.run(5 * time.Second)
++		w.doors["a"].down.Add(1000)
++		probeFail(w.g, "a")
++		if a.state == stateDead {
++			t.Fatalf("a is dead after %v, though it carries traffic", w.at())
++		}
++	}
++}
++
++// While the dead selection gets its chance to answer, new connections start on the door that works.
++func TestNewConnectionsDoNotWaitForADeadSelection(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	for _, tag := range []string{"a", "b", "b", "a"} {
++		probeFail(w.g, tag)
++	}
++	if !w.g.allDownLocked() || w.g.selectedTag() != "a" {
++		t.Fatal("want both dead and a selected")
++	}
++	w.doors["a"].broken = always
++	probeOK(w.g, "b", 210)
++	if got := planTags(w.g); got != "b a" || w.g.selectedTag() != "a" {
++		t.Fatalf("plan = %q with %q selected, want b a, and a still selected", got, w.g.selectedTag())
++	}
++	w.run(5 * time.Second)
++	if got := w.g.selectedTag(); got != "b" || w.g.events[len(w.g.events)-1].Reason != reasonRecovered {
++		t.Fatalf("selected %q, events %+v, want b, recovered", got, w.g.events)
++	}
++}
++
++// Wi-Fi goes away and some time later the phone is on mobile data. The connection and a probe that
++// began in between hang on the old network for good. The door is fine on the new one.
++func TestAChangeOfNetworkKeepsTheDoor(t *testing.T) {
++	for gap := ms(500); gap <= 12*time.Second; gap += ms(100) {
++		w := newWorld(t, "a", "b", "c")
++		c := w.open("a")
++		c.sends = always
++		c.answered = between(0, 10*time.Second)
++		w.offline = between(10*time.Second, 10*time.Second+gap)
++		w.run(10*time.Second + gap)
++		for _, d := range w.doors {
++			if d.probe != nil {
++				d.probe.bytes, d.probe.end, d.probe.ok = nil, w.at()+5*time.Second, false
++			}
++		}
++		w.g.Kick()
++		w.run(time.Minute)
++		if got := w.g.selectedTag(); got != "a" || w.moves() != 0 {
++			t.Fatalf("%v without a network: selected %q, moves %+v, want a and none", gap, got, w.g.events[1:])
++		}
++	}
++}
++
++// After the process was stopped, what was due before is worth nothing.
++func TestAStoppedProcessIsNotSilence(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	c := w.open("a")
++	c.sends = between(0, 11*time.Second)
++	c.answered = between(0, 10*time.Second)
++	w.run(13 * time.Second)
++	a := w.g.byTag["a"]
++	if c.a.waiting.IsZero() {
++		t.Fatal("nothing is due on a, so the test shows nothing")
++	}
++	w.clock.advance(5 * time.Second)
++	w.tick()
++	if c.cut != 0 || a.state != stateAlive || !c.a.waiting.IsZero() || !a.comparedAt.IsZero() {
++		t.Fatal("a was judged by the time the process was stopped")
++	}
++}
++
++// The process is stopped while a probe is out, and its time is over when the process goes on.
++func TestAProbeThatWasOutWhileTheProcessWasStoppedSaysNothing(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	w.run(10 * time.Second)
++	w.offline = from(w.at())
++	w.g.doubt(w.g.byTag["a"], w.clock.t.Add(-ms(100)))
++	w.run(2 * time.Second)
++	if w.g.byTag["a"].run == nil {
++		t.Fatal("no probe is out, so the test shows nothing")
++	}
++	w.clock.advance(time.Minute)
++	w.offline = never
++	w.run(30 * time.Second)
++	if a := w.g.byTag["a"]; w.moves() != 0 || a.state != stateAlive || a.failStreak != 0 {
++		t.Fatalf("a is %v after %d failures, moves %+v, want it alive and no move", a.state, a.failStreak, w.g.events[1:])
++	}
++}
++
++// Without counters nothing tells silence from a busy connection.
++func TestWithoutCountersNothingIsJudged(t *testing.T) {
++	w := newWorld(t, "a", "b")
++	w.g.stats = nil
++	c := w.open("a")
++	c.sends = always
++	w.doors["a"].broken = from(10 * time.Second)
++	w.run(30 * time.Second)
++	w.wantKept(c)
++}
+diff -ruN xray-base/proxy/autoselect/verified_failures_integration_test.go xray-patched/proxy/autoselect/verified_failures_integration_test.go
+--- xray-base/proxy/autoselect/verified_failures_integration_test.go
++++ xray-patched/proxy/autoselect/verified_failures_integration_test.go
+@@ -0,0 +1,491 @@
++package autoselect_test
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"io"
++	gonet "net"
++	"runtime"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/core"
++	"github.com/xtls/xray-core/features/stats"
++	"github.com/xtls/xray-core/infra/conf/serial"
++	"github.com/xtls/xray-core/proxy/autoselect"
++)
++
++// newSite is a site that answers every connection after a delay, or never when the delay is 0.
++func newSite(t *testing.T, delay time.Duration) net.Port {
++	t.Helper()
++	ln, err := gonet.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { ln.Close() })
++	go func() {
++		for {
++			c, err := ln.Accept()
++			if err != nil {
++				return
++			}
++			go func() {
++				defer c.Close()
++				if delay > 0 {
++					time.Sleep(delay)
++					c.Write([]byte("late"))
++				}
++				io.Copy(io.Discard, c)
++			}()
++		}
++	}()
++	return net.Port(ln.Addr().(*gonet.TCPAddr).Port)
++}
++
++// visit opens a connection to a site and reports whether it answered.
++func (r *rig) visit(site net.Port, timeout time.Duration) bool {
++	ctx, cancel := context.WithTimeout(context.Background(), timeout)
++	defer cancel()
++	c, err := core.Dial(ctx, r.inst, net.TCPDestination(net.LocalHostIP, site))
++	if err != nil {
++		return false
++	}
++	defer c.Close()
++	c.SetDeadline(time.Now().Add(timeout))
++	if _, err := c.Write(clientHello); err != nil {
++		return false
++	}
++	_, err = io.ReadFull(c, make([]byte, 4))
++	return err == nil
++}
++
++func threeDoors(t *testing.T) *rig {
++	r := newRig(t, `"initial":"m0","activeInterval":"30s","standbyInterval":"2m"`,
++		newFakeSocks(t, "ok", 5*time.Millisecond),
++		newFakeSocks(t, "ok", 6*time.Millisecond),
++		newFakeSocks(t, "ok", 7*time.Millisecond),
++	)
++	r.waitFor("all measured", 5*time.Second, func(s autoselect.GroupStatus) bool {
++		return s.Selected == "m0" && member(s, "m0").Samples > 0 && member(s, "m1").Samples > 0 && member(s, "m2").Samples > 0
++	})
++	return r
++}
++
++func (r *rig) wantUntouched() {
++	r.t.Helper()
++	s := r.status()
++	if s.Switches != 1 {
++		r.t.Errorf("%d moves after the startup pick, want none: %+v", s.Switches-1, s.Events)
++	}
++	for _, m := range s.Members {
++		if m.State != "alive" || m.FailRatio != 0 {
++			r.t.Errorf("%s is %s with a fail ratio of %v, want alive and 0", m.Tag, m.State, m.FailRatio)
++		}
++	}
++}
++
++// Phones changed doors again and again while all of them worked: some app kept asking a site that
++// answered nobody, and each door was blamed for it in turn.
++func TestASiteThatAnswersNobodyMovesNothing(t *testing.T) {
++	r := threeDoors(t)
++	silent := newSite(t, 0)
++	var wg sync.WaitGroup
++	for i := 0; i < 4; i++ {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			time.Sleep(time.Duration(i) * 500 * time.Millisecond)
++			if r.visit(silent, 7*time.Second) {
++				t.Error("the silent site answered")
++			}
++		}()
++	}
++	wg.Wait()
++	r.wantUntouched()
++}
++
++// The site takes 4s, which is longer than the first two doors are given. The third one keeps the
++// connection and gets the answer, and that does not make the first two worse.
++func TestASlowSiteIsAnsweredAndMovesNothing(t *testing.T) {
++	r := threeDoors(t)
++	slow := newSite(t, 4*time.Second)
++	var wg sync.WaitGroup
++	for i := 0; i < 4; i++ {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			if !r.visit(slow, 15*time.Second) {
++				t.Error("the slow site was not answered")
++			}
++		}()
++	}
++	wg.Wait()
++	r.wantUntouched()
++}
++
++// A door that takes connections and answers none is still left at once: the retry goes through, and
++// that settles who was at fault.
++func TestADoorThatAnswersNothingIsBlamedOnceTheRetryGoesThrough(t *testing.T) {
++	r := threeDoors(t)
++	r.socks[0].set("drop", 0)
++	for i := 0; i < 2; i++ {
++		if _, _, err := r.exchange(clientHello, 5*time.Second); err != nil {
++			t.Fatalf("exchange %d: %v", i, err)
++		}
++	}
++	s := r.waitFor("m0 left", 2*time.Second, func(s autoselect.GroupStatus) bool { return s.Selected != "m0" })
++	if last := s.Events[len(s.Events)-1]; last.From != "m0" || last.Reason != "failover" {
++		t.Fatalf("last event = %+v, want a failover from m0", last)
++	}
++}
++
++// The same for a door that answers its probes. The second door wins the race, and the first one shows
++// by its silence that it would not have answered.
++func TestADoorThatOnlyAnswersItsProbesIsLeft(t *testing.T) {
++	r := threeDoors(t)
++	r.socks[0].set("probe-only", 0)
++	start := time.Now()
++	for r.status().Selected == "m0" {
++		if time.Since(start) > 10*time.Second {
++			t.Fatalf("m0 is still selected after 10s; status %+v", r.status())
++		}
++		if _, _, err := r.exchange(clientHello, 5*time.Second); err != nil {
++			t.Fatal(err)
++		}
++		time.Sleep(500 * time.Millisecond)
++	}
++	t.Logf("left after %v", time.Since(start))
++}
++
++// The second door takes 2s to get the answer, which is after the first one was given up on. The site
++// answers, so that silence counts against the first door.
++func TestADoorThatWasGivenUpOnIsBlamedOnceTheSiteAnswers(t *testing.T) {
++	r := threeDoors(t)
++	r.socks[0].set("probe-only", 0)
++	if !r.visit(newSite(t, 2*time.Second), 8*time.Second) {
++		t.Fatal("the site was not answered")
++	}
++	r.waitFor("m0 blamed", time.Second, func(s autoselect.GroupStatus) bool { return member(s, "m0").FailRatio > 0 })
++}
++
++// No door gets anything through for a while, so the phone was offline. The last door gets the answer
++// in the end, and that does not make the first two worse.
++func TestWhatWasLeftUnansweredOfflineBlamesNobody(t *testing.T) {
++	r := threeDoors(t)
++	for _, s := range r.socks {
++		s.set("blackhole", 0)
++	}
++	done := make(chan bool)
++	site := newSite(t, 10*time.Millisecond)
++	go func() { done <- r.visit(site, 12*time.Second) }()
++	time.Sleep(2900 * time.Millisecond)
++	for _, s := range r.socks {
++		s.set("ok", 5*time.Millisecond)
++	}
++	if !<-done {
++		t.Fatal("the site was not answered once the network was back")
++	}
++	time.Sleep(200 * time.Millisecond) // the client has its answer before the group counts it
++	for _, m := range r.status().Members {
++		if m.FailRatio != 0 {
++			t.Errorf("%s has a fail ratio of %v, want 0", m.Tag, m.FailRatio)
++		}
++	}
++	r.waitFor("m0 alive", 8*time.Second, func(s autoselect.GroupStatus) bool { return s.Selected == "m0" && member(s, "m0").State == "alive" })
++}
++
++// Without a network every dial fails, on every door. That says nothing about the doors.
++func TestDialsThatFailedOfflineBlameNobody(t *testing.T) {
++	r := threeDoors(t)
++	for _, m := range r.socks {
++		m.ln.Close()
++	}
++	if _, _, err := r.exchange(clientHello, 10*time.Second); err == nil {
++		t.Fatal("a page loaded without a network")
++	}
++	for _, m := range r.status().Members {
++		if m.FailRatio != 0 {
++			t.Errorf("%s has a fail ratio of %v after an outage, want 0", m.Tag, m.FailRatio)
++		}
++	}
++}
++
++// Telegram and plain HTTP cannot be sent twice, so such a connection stays where it is. It still shows
++// that its door does not answer.
++func TestAConnectionThatCannotBeRepeatedHasItsDoorProbed(t *testing.T) {
++	r := threeDoors(t)
++	r.socks[0].set("blackhole", 0)
++	go r.exchange([]byte("GET / HTTP/1.1 and more"), 8*time.Second)
++	r.waitFor("m0 doubted", 6*time.Second, func(s autoselect.GroupStatus) bool { return member(s, "m0").State != "alive" })
++}
++
++// Two of three doors are blocked. The first connections wait on both, but a connection opened after
++// that starts on the third.
++func TestNewConnectionsStartOnAWorkingDoorWhileTheSelectionIsChecked(t *testing.T) {
++	r := threeDoors(t)
++	r.socks[0].set("blackhole", 0)
++	r.socks[1].set("blackhole", 0)
++	silent := newSite(t, 0)
++	go r.visit(silent, 8*time.Second) // nobody answers it, so it can blame nobody
++	time.Sleep(3500 * time.Millisecond)
++	_, took, err := r.exchange(clientHello, 5*time.Second)
++	if err != nil || took > time.Second {
++		t.Fatalf("err=%v took=%v, want an answer from m2 at once", err, took)
++	}
++}
++
++// Browsers open connections ahead of time and use them seconds later. By then the first two doors
++// have given way to the third, and it answers at once. They were never asked anything.
++func TestAConnectionOpenedAheadOfTimeBlamesNobody(t *testing.T) {
++	r := threeDoors(t)
++	var wg sync.WaitGroup
++	for _, wait := range []time.Duration{2400 * time.Millisecond, 3500 * time.Millisecond, 3500 * time.Millisecond, 4500 * time.Millisecond, 7 * time.Second} {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++			defer cancel()
++			c, err := core.Dial(ctx, r.inst, net.TCPDestination(net.LocalHostIP, net.Port(r.echo.ln.Addr().(*gonet.TCPAddr).Port)))
++			if err != nil {
++				t.Error(err)
++				return
++			}
++			defer c.Close()
++			time.Sleep(wait)
++			c.SetDeadline(time.Now().Add(5 * time.Second))
++			c.Write(clientHello)
++			if _, err := io.ReadFull(c, make([]byte, len(clientHello))); err != nil {
++				t.Errorf("used after %v: %v", wait, err)
++			}
++		}()
++	}
++	wg.Wait()
++	r.wantUntouched()
++}
++
++// The client sends 2s after it opened the connection, and the site takes 1.5s. The door answered in
++// time, so it is not probed.
++func TestTheTimeStartsWhenTheClientSends(t *testing.T) {
++	r := threeDoors(t)
++	probes := r.probes.Load()
++	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
++	defer cancel()
++	c, err := core.Dial(ctx, r.inst, net.TCPDestination(net.LocalHostIP, newSite(t, 3500*time.Millisecond)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer c.Close()
++	time.Sleep(2 * time.Second)
++	c.SetDeadline(time.Now().Add(5 * time.Second))
++	c.Write(clientHello)
++	if _, err := io.ReadFull(c, make([]byte, 4)); err != nil {
++		t.Fatal(err)
++	}
++	if n := r.probes.Load() - probes; n != 0 {
++		t.Fatalf("%d probes, want none", n)
++	}
++	r.wantUntouched()
++}
++
++// openDirect opens a connection to a site through a group of doors that only pass on what they get. It
++// comes in over a real socket, so on Linux and Android nothing but the group keeps the kernel from
++// splicing it. serve is the site.
++func openDirect(t *testing.T, group string, serve func(gonet.Conn)) (gonet.Conn, stats.Manager) {
++	t.Helper()
++	site, err := gonet.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { site.Close() })
++	go func() {
++		for {
++			c, err := site.Accept()
++			if err != nil {
++				return
++			}
++			go func() {
++				defer c.Close()
++				c.Read(make([]byte, 1024))
++				serve(c)
++			}()
++		}
++	}()
++	ln, err := gonet.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	in := ln.Addr().(*gonet.TCPAddr)
++	ln.Close()
++	cfg, err := serial.LoadJSONConfig(strings.NewReader(fmt.Sprintf(`{
++	  "log": {"loglevel": "none"},
++	  "policy": {"levels": {"0": {"connIdle": 1}}, "system": {"statsOutboundDownlink": true}}, "stats": {},
++	  "inbounds": [{"listen": "127.0.0.1", "port": %d, "protocol": "dokodemo-door", "settings": {"address": "127.0.0.1", "port": %d}}],
++	  "outbounds": [
++	    {"tag": "auto", "protocol": "autoselect", "settings": {%s, "probeURL": "http://127.0.0.1:1/"}},
++	    {"tag": "a", "protocol": "freedom"},
++	    {"tag": "b", "protocol": "freedom"}
++	  ]}`, in.Port, site.Addr().(*gonet.TCPAddr).Port, group)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	inst, err := core.New(cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := inst.Start(); err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { inst.Close() })
++	c, err := gonet.Dial("tcp", in.String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { c.Close() })
++	c.SetDeadline(time.Now().Add(10 * time.Second))
++	c.Write(clientHello)
++	return c, inst.GetFeature(stats.ManagerType()).(stats.Manager)
++}
++
++var directGroups = map[string]string{
++	"with retries":    `"outbounds": ["a", "b"], "initial": "a"`,
++	"without retries": `"outbounds": ["a"]`,
++}
++
++// On Linux and Android a download may be spliced from socket to socket in the kernel. The door's
++// counter then stood still until the end, and a door that works looked like one that froze.
++func TestTheCounterMovesWhileADownloadRuns(t *testing.T) {
++	for name, group := range directGroups {
++		t.Run(name, func(t *testing.T) {
++			c, counters := openDirect(t, group, func(c gonet.Conn) {
++				for i := 0; i < 100; i++ {
++					if _, err := c.Write(bytes.Repeat([]byte{byte(i)}, 10_000)); err != nil {
++						return
++					}
++					time.Sleep(20 * time.Millisecond)
++				}
++			})
++			const half = 500_000
++			if _, err := io.ReadFull(c, make([]byte, half)); err != nil {
++				t.Fatal(err)
++			}
++			counter := counters.GetCounter("outbound>>>a>>>traffic>>>downlink")
++			if counter == nil || counter.Value() < half {
++				t.Fatalf("the app has %d bytes and the counter shows %v", half, counter)
++			}
++		})
++	}
++}
++
++// Apps wait for pushes on connections that are quiet for minutes. Splicing also took the idle limit off
++// such a connection, and that must stay so without it.
++func TestAQuietConnectionOutlivesTheIdleLimit(t *testing.T) {
++	if runtime.GOOS != "linux" && runtime.GOOS != "android" {
++		t.Skip("nothing is spliced here, so the idle limit always applied")
++	}
++	for name, group := range directGroups {
++		t.Run(name, func(t *testing.T) {
++			c, _ := openDirect(t, group, func(c gonet.Conn) {
++				c.Write([]byte("hello"))
++				time.Sleep(4 * time.Second) // the limit is 1 second
++				c.Write([]byte("push"))
++			})
++			if _, err := io.ReadFull(c, make([]byte, len("hellopush"))); err != nil {
++				t.Fatalf("the connection did not live to bring the push: %v", err)
++			}
++		})
++	}
++}
++
++// A page asks for more the moment the first answer comes, or after some answers, and the door freezes
++// right there. Nothing else is sent, and no new connection is opened.
++func TestARequestThatFollowsAnAnswerIsWatched(t *testing.T) {
++	for _, answers := range []int{1, 4} {
++		t.Run(fmt.Sprintf("after %d answers", answers), func(t *testing.T) { testFollowingRequest(t, answers) })
++	}
++}
++
++func testFollowingRequest(t *testing.T, answers int) {
++	defer autoselect.SetStalledAfter(time.Second)()
++	r := threeDoors(t)
++	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
++	defer cancel()
++	c, err := core.Dial(ctx, r.inst, net.TCPDestination(net.LocalHostIP, net.Port(r.echo.ln.Addr().(*gonet.TCPAddr).Port)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer c.Close()
++	for i := 0; i < answers; i++ {
++		c.Write(clientHello)
++		if _, err := io.ReadFull(c, make([]byte, len(clientHello))); err != nil {
++			t.Fatal(err)
++		}
++	}
++	r.socks[0].set("freeze", 0)
++	start := time.Now()
++	c.Write(make([]byte, 200))
++	gone := make(chan error, 1)
++	go func() {
++		_, err := io.ReadFull(c, make([]byte, 200))
++		gone <- err
++	}()
++	select {
++	case err := <-gone:
++		if err == nil {
++			t.Fatal("a frozen door answered")
++		}
++		t.Logf("cut after %v", time.Since(start))
++	case <-time.After(12 * time.Second):
++		t.Fatalf("the request still hangs; status %+v", r.status())
++	}
++	r.waitFor("m0 left", time.Second, func(s autoselect.GroupStatus) bool { return s.Selected != "m0" })
++}
++
++// On a full line the door in use answers a page later than it may take, and the only other door is dead.
++// The connection must not be left to that one: it would hang there until the page fails.
++func TestASlowDoorIsNotGivenUpForADeadOne(t *testing.T) {
++	slow, dead := newFakeSocks(t, "ok", 20*time.Millisecond), newFakeSocks(t, "blackhole", 0)
++	r := newRig(t, `"probeTimeout":"3s","attemptBudget":"1s"`, slow, dead)
++	before := r.waitFor("m1 to be dead", 20*time.Second, func(s autoselect.GroupStatus) bool {
++		return s.Selected == "m0" && s.Members[1].State == "dead"
++	})
++	slow.set("ok", 900*time.Millisecond) // once for the greeting and once for the request
++	start := time.Now()
++	_, took, err := r.exchange(clientHello, 12*time.Second)
++	if err != nil {
++		t.Fatalf("the page failed after %v: %v", time.Since(start), err)
++	}
++	if took < time.Second {
++		t.Errorf("the page took %v, which is less than the door may take: nothing was tested", took)
++	}
++	time.Sleep(200 * time.Millisecond) // the client has its answer before the group counts it
++	s := r.status()
++	if s.Selected != "m0" || s.Switches != before.Switches {
++		t.Errorf("selected %s after %d moves, want m0 to keep its place", s.Selected, s.Switches-before.Switches)
++	}
++	if got := member(s, "m0").FailRatio; got != 0 {
++		t.Errorf("m0 answered in the end, and its fail ratio is %v, want 0", got)
++	}
++}
++
++// The other door is only suspect, so it joins the race, and fails at once. The door in use then passes
++// its limit with nowhere left to go, and answers after all.
++func TestASlowDoorKeepsAConnectionThatNobodyElseTook(t *testing.T) {
++	slow, broken := newFakeSocks(t, "ok", 20*time.Millisecond), newFakeSocks(t, "ok", 30*time.Millisecond)
++	r := newRig(t, `"initial":"m0","probeTimeout":"3s","attemptBudget":"1500ms","activeInterval":"30s","standbyInterval":"2m"`, slow, broken)
++	r.waitFor("both measured", 5*time.Second, func(s autoselect.GroupStatus) bool {
++		return s.Selected == "m0" && member(s, "m0").Samples > 0 && member(s, "m1").Samples > 0
++	})
++	broken.ln.Close()
++	slow.set("ok", 900*time.Millisecond)
++	_, took, err := r.exchange(clientHello, 12*time.Second)
++	if err != nil {
++		t.Fatalf("the page failed after %v: %v", took, err)
++	}
++	if took < 1500*time.Millisecond {
++		t.Errorf("the page took %v, which is less than the door may take: nothing was tested", took)
++	}
++}
+diff -ruN xray-base/proxy/autoselect/verified_failures_test.go xray-patched/proxy/autoselect/verified_failures_test.go
+--- xray-base/proxy/autoselect/verified_failures_test.go
++++ xray-patched/proxy/autoselect/verified_failures_test.go
+@@ -0,0 +1,666 @@
++package autoselect
++
++import (
++	"context"
++	"errors"
++	"testing"
++	"time"
++
++	"github.com/gorilla/websocket"
++	"github.com/xtls/xray-core/common/buf"
++)
++
++// A group past its startup grace, on member a, with every member measured.
++func settledGroup(t *testing.T, tags ...string) (*Group, *fakeClock) {
++	t.Helper()
++	g, clock := newPolicyGroup(t, &Config{Initial: tags[0]}, tags...)
++	for i, tag := range tags {
++		probeOK(g, tag, 200+10*i)
++	}
++	g.pick()
++	clock.advance(time.Hour)
++	for i, tag := range tags {
++		probeOK(g, tag, 200+10*i)
++	}
++	return g, clock
++}
++
++// busy has m answer n connections and lose some that were waiting all along.
++func busy(g *Group, clock *fakeClock, tag string, n, lost int) {
++	started := clock.t
++	for i := 0; i < n; i++ {
++		clock.advance(ms(100))
++		succeed(g, tag, 1)
++	}
++	for i := 0; i < lost; i++ {
++		g.recordAttempt(g.byTag[tag], outcomeStall, errNoResponse, started)
++	}
++}
++
++// On a line that loses one connection in eight, the busy door loses two within seconds. It was left
++// for a door that had lost none only because it carried none.
++func TestABusyMemberKeepsItsPlaceWhenAFewConnectionsFail(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	for i := 0; i < 20; i++ {
++		busy(g, clock, "a", 14, 2)
++		if s := g.byTag["a"].state; s != stateAlive || g.selectedTag() != "a" {
++			t.Fatalf("a is %v and %q is selected after %d lost connections, with 7 of 8 going through", s, g.selectedTag(), 2*(i+1))
++		}
++	}
++}
++
++// The same member fails half of what it carries. That is a bad door, whatever it still answers.
++func TestABusyMemberThatFailsHalfItsConnectionsIsLeft(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	for i := 0; i < 12 && g.selectedTag() == "a"; i++ {
++		busy(g, clock, "a", 1, 1)
++		clock.advance(time.Second)
++		probeOK(g, "a", 200)
++	}
++	if got := g.selectedTag(); got != "b" {
++		t.Fatalf("selected %q, want b: every second connection on a fails", got)
++	}
++}
++
++// Nothing was answered while the two connections waited, so earlier successes do not excuse it. It may
++// be the line, so a is asked, and new connections start on b meanwhile.
++func TestAMemberThatStopsAnsweringIsAskedAfterTwoConnections(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	succeed(g, "a", 12)
++	clock.advance(time.Second)
++	started := clock.t
++	clock.advance(ms(2500))
++	g.recordAttempt(g.byTag["a"], outcomeStall, errNoResponse, started)
++	g.recordAttempt(g.byTag["a"], outcomeStall, errNoResponse, started)
++	if a := g.byTag["a"]; a.state != stateSuspect || !a.confirm || planTags(g) != "b a" {
++		t.Fatalf("a is %v and the plan is %q, want a suspect that is asked, and b first", a.state, planTags(g))
++	}
++}
++
++// Two lost connections half a minute apart say little when a answered others in between.
++func TestAnAnswerEndsWhatEarlierFailuresSaid(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	for i := 0; i < 10; i++ {
++		succeed(g, "a", 8)
++		clock.advance(time.Second)
++		asked := clock.t
++		clock.advance(ms(2500))
++		g.recordAttempt(g.byTag["a"], outcomeStall, errNoResponse, asked)
++		if a := g.byTag["a"]; a.state != stateAlive || g.selectedTag() != "a" {
++			t.Fatalf("a is %v and %q is selected after %d of %d connections were lost", a.state, g.selectedTag(), i+1, 9*(i+1))
++		}
++		clock.advance(8 * time.Second)
++	}
++}
++
++func unanswered(g *Group, clock *fakeClock, tag string) {
++	asked := clock.t
++	clock.advance(ms(2500))
++	g.doubt(g.byTag[tag], asked)
++}
++
++func TestAnUnansweredConnectionAsksForAProbeAndMovesNothing(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b", "c")
++	a := g.byTag["a"]
++	a.nextProbeAt = clock.t.Add(time.Hour)
++	unanswered(g, clock, "a")
++	if !a.confirm || a.nextProbeAt.After(clock.t) {
++		t.Fatal("no probe was asked for, so nothing will tell whether a works")
++	}
++	if got := g.selectedTag(); got != "a" {
++		t.Fatalf("moved to %q: one silent site says nothing about a", got)
++	}
++	// Until the probe is back, new connections start on b and only end on a.
++	if got := planTags(g); got != "b c a" {
++		t.Fatalf("plan = %q, want b c a", got)
++	}
++	a.confirm, a.probing = false, true // sent, not answered yet
++	if got := planTags(g); got != "b c a" {
++		t.Fatalf("plan = %q while the probe is out, want b c a", got)
++	}
++	clock.advance(ms(200))
++	probeOK(g, "a", 200)
++	if got := planTags(g); got != "a b c" {
++		t.Fatalf("plan = %q after the probe came back, want a b c", got)
++	}
++	if g.switches != 1 {
++		t.Fatalf("%d switches, want only the startup pick", g.switches)
++	}
++}
++
++func TestAMemberWhoseProbeConfirmsTheDoubtIsLeft(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	unanswered(g, clock, "a")
++	clock.advance(5 * time.Second)
++	probeFail(g, "a")
++	if got := g.selectedTag(); got != "b" {
++		t.Fatalf("selected %q, want b: a left a connection unanswered and its probe failed", got)
++	}
++}
++
++// A phone can keep asking a silent site for hours. The probes it causes cost data.
++func TestDoubtProbesAreRateLimited(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	a := g.byTag["a"]
++	probes := 0
++	for i := 0; i < 24; i++ { // a minute of one unanswered connection every 2.5s
++		unanswered(g, clock, "a")
++		if a.confirm {
++			probes++
++			a.confirm = false
++			probeOK(g, "a", 200)
++		}
++	}
++	if probes == 0 || probes > 7 {
++		t.Fatalf("%d probes in a minute, want some and at most one every %v", probes, confirmEvery)
++	}
++}
++
++func TestNoDoubtWhileTheMemberAnswersOthers(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	asked := clock.t
++	clock.advance(time.Second)
++	succeed(g, "a", 1)
++	clock.advance(ms(1500))
++	g.doubt(g.byTag["a"], asked)
++	if g.byTag["a"].confirm || g.byTag["a"].doubted(clock.t) {
++		t.Fatal("a is doubted although it answered another connection meanwhile")
++	}
++}
++
++// With several doors blocked at once, retries must reach a working one soon.
++func TestRetriesSkipMembersThatLeftAConnectionUnanswered(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b", "c", "d")
++	unanswered(g, clock, "b")
++	if got := planTags(g); got != "a c d" {
++		t.Fatalf("plan = %q, want a c d", got)
++	}
++	succeed(g, "b", 1)
++	if got := planTags(g); got != "a b c" {
++		t.Fatalf("plan = %q once b carried a connection, want a b c", got)
++	}
++	unanswered(g, clock, "b")
++	clock.advance(outcomeLifetime)
++	if got := planTags(g); got != "a b c" {
++		t.Fatalf("plan = %q after %v, want a b c", got, outcomeLifetime)
++	}
++}
++
++// Three doors share a server that a site does not answer, while their probes go through. The doors of
++// the other server must get their turn, or the site never loads.
++func TestRetriesReachTheOtherServerWhenOneIsNotAnswered(t *testing.T) {
++	g, clock := settledGroup(t, "a1", "a2", "a3", "b1", "b2")
++	for _, tag := range []string{"a1", "a2", "a3"} {
++		unanswered(g, clock, tag)
++		probeOK(g, tag, 200)
++	}
++	if got := planTags(g); got != "a1 b1 b2" {
++		t.Fatalf("plan = %q, want a1 b1 b2: a2 and a3 were tried already", got)
++	}
++}
++
++// While the selection is checked there are enough other doors, so it does not take the place of one
++// that was not tried yet.
++func TestACheckedSelectionLeavesItsPlaceToAnUntriedDoor(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b", "c", "d", "e")
++	unanswered(g, clock, "a")
++	if got := planTags(g); got != "b c d" {
++		t.Fatalf("plan = %q, want b c d", got)
++	}
++	unanswered(g, clock, "b")
++	unanswered(g, clock, "c")
++	if got := planTags(g); got != "d e a" {
++		t.Fatalf("plan = %q, want d e a", got)
++	}
++}
++
++// A connection goes unanswered while a slow probe is out. That probe settles it too.
++func TestAProbeSettlesTheDoubtsThatCameWhileItWasOut(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b", "c")
++	a := g.byTag["a"]
++	a.probing, a.probeStarted = true, clock.t
++	unanswered(g, clock, "a")
++	probeOK(g, "a", 200)
++	unanswered(g, clock, "a")
++	if got := planTags(g); got != "a b c" {
++		t.Fatalf("plan = %q, want a b c: no probe is out, so nothing would end the detour", got)
++	}
++}
++
++// When every alternative is doubted too, there is nowhere better to start.
++func TestADoubtedSelectionStaysFirstWhenTheOthersAreDoubtedToo(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	unanswered(g, clock, "a")
++	unanswered(g, clock, "b")
++	if got := planTags(g); got != "a b" {
++		t.Fatalf("plan = %q, want a b", got)
++	}
++}
++
++func planTags(g *Group) string {
++	s := ""
++	for i, st := range g.plan() {
++		if i > 0 {
++			s += " "
++		}
++		s += st.m.tag
++	}
++	return s
++}
++
++// A throttled door answers about half of its connections, late, and then crawls. The other half is not
++// answered at all. Without the late ones, half would have to fail. A connection that lost the race
++// against another door and was answered after all is late as well.
++func TestAMemberThatAnswersLateNeedsFewerFailuresToBeLeft(t *testing.T) {
++	for _, c := range []struct {
++		name string
++		took time.Duration
++		kind outcome // of every third connection; another third is answered
++		want memberState
++	}{
++		{"in time", ms(100), outcomeSuccess, stateAlive},
++		{"late", 2 * time.Second, outcomeSuccess, stateSuspect},
++		{"after another door", ms(100), outcomeSlow, stateSuspect},
++	} {
++		g, clock := settledGroup(t, "a", "b")
++		for i := 0; i < 13; i++ {
++			asked := clock.t
++			clock.advance(c.took)
++			switch i % 3 {
++			case 0:
++				g.recordAttempt(g.byTag["a"], outcomeStall, errNoResponse, asked.Add(-time.Second))
++			case 1:
++				g.recordAttempt(g.byTag["a"], c.kind, nil, asked)
++			case 2:
++				g.recordAttempt(g.byTag["a"], outcomeSuccess, nil, asked)
++			}
++		}
++		if got := g.byTag["a"].state; got != c.want {
++			t.Errorf("a third fails, the rest is answered %s: a is %v, want %v", c.name, got, c.want)
++		}
++	}
++}
++
++// The door in use answers its probes, but no site answers through it. A probe that went well must not
++// take back what the connections told.
++func TestAMemberThatOnlyAnswersItsProbesIsLeft(t *testing.T) {
++	for name, fails := range map[string]func(g *Group, asked time.Time){
++		"no answer": func(g *Group, asked time.Time) {
++			g.recordAttempt(g.byTag["b"], outcomeSuccess, nil, asked)
++			g.recordAttempt(g.byTag["a"], outcomeStall, errNoResponse, asked)
++		},
++		"a reset": func(g *Group, asked time.Time) {
++			g.recordAttempt(g.byTag["a"], outcomeFailure, errors.New("connection reset by peer"), asked)
++			g.recordAttempt(g.byTag["b"], outcomeSuccess, nil, asked)
++		},
++	} {
++		g, clock := settledGroup(t, "a", "b")
++		g.lastSwitch = clock.t // else it may go to a faster door
++		for start := clock.t; g.selectedTag() == "a"; {
++			if clock.t.Sub(start) > 40*time.Second {
++				t.Fatalf("%s: a lost every connection for 40 seconds and is still in use", name)
++			}
++			asked := clock.t
++			clock.advance(5 * time.Second)
++			fails(g, asked)
++			if g.selectedTag() == "a" {
++				clock.advance(5 * time.Second)
++				probeOK(g, "a", 200)
++			}
++		}
++	}
++}
++
++// On a bad line every door loses connections now and then. That another one worked a moment ago does
++// not say that it is better now, so the door in use is asked before the exit changes.
++func TestAFailingSelectionIsAskedBeforeItIsLeft(t *testing.T) {
++	for works, want := range map[bool]string{true: "a", false: "b"} {
++		g, clock := settledGroup(t, "a", "b")
++		clock.advance(time.Minute)
++		g.lastSwitch = clock.t // else it may go to a faster door at the end
++		asked := clock.t
++		clock.advance(time.Second)
++		probeOK(g, "b", 210)
++		for i := 0; i < 2; i++ {
++			clock.advance(time.Second)
++			g.recordAttempt(g.byTag["a"], outcomeFailure, errors.New("connection reset by peer"), asked)
++		}
++		if a := g.byTag["a"]; g.selectedTag() != "a" || a.state != stateSuspect || !a.confirm {
++			t.Fatalf("selected %q and a is %v, want a suspect, still selected and asked", g.selectedTag(), a.state)
++		}
++		if got := planTags(g); got != "b a" {
++			t.Errorf("plan = %q meanwhile, want b a", got)
++		}
++		clock.advance(time.Second)
++		probeOK(g, "b", 210)
++		g.mu.Lock()
++		g.dueLocked(clock.t, 8)
++		g.mu.Unlock()
++		clock.advance(time.Second)
++		if works {
++			probeOK(g, "a", 200)
++		} else {
++			probeFail(g, "a")
++		}
++		if got := g.selectedTag(); got != want {
++			t.Errorf("a answers %v: selected %q, want %s", works, got, want)
++		}
++	}
++}
++
++// When the other door took long to answer, the line is slow for both, so the one in use gets at least
++// twice that time.
++func TestASlowRivalGivesTheSelectionMoreTime(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	clock.advance(time.Minute)
++	a := g.byTag["a"]
++	g.doubt(a, clock.t)
++	g.mu.Lock()
++	g.lastTick = clock.t
++	g.dueLocked(clock.t, 8)
++	g.compareLocked(a, clock.t)
++	g.mu.Unlock()
++	clock.advance(4 * time.Second)
++	probeOK(g, "b", 4000)
++	outlived := func() (yes bool) {
++		g.mu.Lock()
++		defer g.mu.Unlock()
++		yes = g.outlivedLocked(a, clock.t)
++		g.lastTick = clock.t
++		g.dueLocked(clock.t, 8)
++		return yes
++	}
++	if outlived() { // a is asked once more now
++		t.Fatal("a lost before it was asked again")
++	}
++	clock.advance(7 * time.Second)
++	if outlived() {
++		t.Error("a was given 7 seconds where b had needed 4")
++	}
++	clock.advance(2 * time.Second)
++	if !outlived() {
++		t.Error("a did not answer in 9 seconds where b had needed 4, and still counts")
++	}
++}
++
++// A probe that began while the phone was offline may wait for seconds before it tries again. Once
++// another door answers, the one in use gets a new probe and is judged by that.
++func TestAProbeFromAnOutageIsRepeated(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	clock.advance(time.Minute)
++	a := g.byTag["a"]
++	g.doubt(a, clock.t.Add(-time.Second))
++	g.mu.Lock()
++	g.dueLocked(clock.t, 8)
++	old := a.run
++	g.mu.Unlock()
++	if old == nil {
++		t.Fatal("a is not being probed")
++	}
++	clock.advance(4 * time.Second)
++	g.mu.Lock()
++	g.compareLocked(a, clock.t)
++	g.mu.Unlock()
++	clock.advance(time.Second)
++	probeOK(g, "b", 210)
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	g.lastTick = clock.t // the process was not stopped
++	if g.outlivedLocked(a, clock.t) {
++		t.Fatal("a lost to b before it was asked again")
++	}
++	for _, r := range g.dueLocked(clock.t, 8) {
++		if r.m == a && r != old {
++			return
++		}
++	}
++	t.Error("a is still judged by the probe that began in the outage")
++}
++
++// While an upload fills the line everything takes longer, on every door. The probe that a late
++// connection asked for shows how long, and the next connections get that time. It does not change
++// what the door is worth.
++func TestABusyLineGivesConnectionsMoreTime(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	a := g.byTag["a"]
++	calm, _ := g.timings(a)
++	score, _ := a.score(clock.t)
++	g.doubt(a, clock.t.Add(-calm))
++	g.mu.Lock()
++	for _, r := range g.dueLocked(clock.t, 8) {
++		if r.m == a && !r.asked {
++			t.Fatal("the probe of a was not asked for, so the test shows nothing")
++		}
++	}
++	g.mu.Unlock()
++	clock.advance(2 * time.Second)
++	probeOK(g, "a", 2000)
++	if busy, _ := g.timings(a); busy != 6*time.Second {
++		t.Errorf("a connection gets %v after a probe that took 2 s, want 6 s", busy)
++	}
++	if b := g.byTag["b"]; !b.confirm {
++		t.Error("nobody asked another door whether the line is slow or only a")
++	}
++	clock.advance(2 * time.Second)
++	probeOK(g, "b", 2000)
++	if busy, _ := g.timings(a); busy != 6*time.Second {
++		t.Errorf("a connection gets %v after b took 2 s as well, want 6 s", busy)
++	}
++	if now, _ := a.score(clock.t); now != score {
++		t.Errorf("the score went from %v to %v for a probe that ran on a busy line", score, now)
++	}
++	// Once b answers as fast as ever, a is slow itself, as a door that is being throttled is.
++	clock.advance(5 * time.Second)
++	g.recordAttempt(g.byTag["b"], outcomeSuccess, nil, clock.t.Add(-3*time.Second))
++	if busy, _ := g.timings(a); busy != 6*time.Second {
++		t.Errorf("a connection gets %v after b took 3 s as well, want 6 s", busy)
++	}
++	g.recordAttempt(g.byTag["b"], outcomeSuccess, nil, clock.t.Add(-100*time.Millisecond))
++	if got, _ := g.timings(a); got != calm {
++		t.Errorf("a connection gets %v while b answers in 100 ms, want %v", got, calm)
++	}
++	clock.advance(2 * time.Second)
++	probeOK(g, "a", 2000)
++	g.recordAttempt(g.byTag["b"], outcomeSuccess, nil, clock.t.Add(-3*time.Second))
++	if busy, _ := g.timings(a); busy != 6*time.Second {
++		t.Errorf("a connection gets %v with the line full again, want 6 s", busy)
++	}
++	clock.advance(busyLifetime)
++	if got, _ := g.timings(a); got != calm {
++		t.Errorf("a connection gets %v a minute later, want %v as before", got, calm)
++	}
++}
++
++// On a full line a probe takes about as long as it may, on every door. Then the door whose probe passed
++// was lucky, and the one whose probe ran out of time is not worse.
++func TestOnAFullLineAProbeThatRanOutOfTimeDoesNotDecide(t *testing.T) {
++	for _, c := range []struct {
++		rival, took time.Duration // the answer of the other door, and how long a was tried
++		want        string
++	}{
++		{4 * time.Second, 5 * time.Second, "a"},
++		{300 * time.Millisecond, 5 * time.Second, "b"},     // a had plenty of time
++		{4 * time.Second, 50 * time.Millisecond, "b"},      // a refused
++		{4 * time.Second, busyLifetime + time.Second, "b"}, // the line is always like this
++	} {
++		g, clock := settledGroup(t, "a", "b")
++		clock.advance(time.Minute)
++		fail := func(after time.Duration) {
++			g.mu.Lock()
++			g.byTag["a"].probeStarted = clock.t
++			g.mu.Unlock()
++			clock.advance(after)
++			probeFail(g, "a")
++		}
++		fail(5 * time.Second)
++		clock.advance(c.rival)
++		probeOK(g, "b", int(c.rival/time.Millisecond))
++		if got := g.selectedTag(); got != "a" {
++			t.Fatalf("%+v: selected %q before a was asked again, want a", c, got)
++		}
++		fail(c.took)
++		if got := g.selectedTag(); got != c.want {
++			t.Errorf("%+v: selected %q, want %s", c, got, c.want)
++		}
++	}
++}
++
++// When the door in use fails its probe it stays until it was asked again, also when another one works.
++// New connections start on that one.
++func TestASelectionThatFailsItsProbeIsHeld(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	clock.advance(time.Minute)
++	g.mu.Lock()
++	g.byTag["a"].probeStarted = clock.t
++	g.mu.Unlock()
++	probeFail(g, "a")
++	clock.advance(time.Second)
++	succeed(g, "b", 1)
++	if got := g.selectedTag(); got != "a" {
++		t.Errorf("selected %q, want a until it was asked again", got)
++	}
++	if got := planTags(g); got != "b a" {
++		t.Errorf("plan = %q, want new connections to start on b meanwhile", got)
++	}
++}
++
++// What was asked over the old network says nothing about the doors on the new one.
++func TestWhatWasAskedBeforeAChangeOfNetworkDoesNotCount(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	a := g.byTag["a"]
++	before := clock.t
++	clock.advance(3 * time.Second)
++	g.doubt(a, before)
++	g.mu.Lock()
++	g.compareLocked(a, clock.t)
++	g.mu.Unlock()
++	clock.advance(time.Second)
++	g.Kick()
++	g.mu.Lock()
++	g.dueLocked(clock.t, 8)
++	g.mu.Unlock()
++	if !a.doubtAt.IsZero() || !a.askedAt.IsZero() || !a.comparedAt.IsZero() {
++		t.Error("a is still in doubt after the change")
++	}
++	clock.advance(time.Second)
++	for _, o := range []outcome{outcomeStall, outcomeDialFailure, outcomeFailure, outcomeSlow} {
++		g.recordAttempt(a, o, errNoResponse, before)
++	}
++	g.doubt(a, before)
++	g.check(a, before)
++	if r := a.failRatio(clock.t); r != 0 || a.confirm || !a.doubtAt.IsZero() || g.selectedTag() != "a" {
++		t.Errorf("fail ratio %v, probe asked for %v, in doubt at %v, selected %q: want nothing of it", r, a.confirm, a.doubtAt, g.selectedTag())
++	}
++	g.recordAttempt(a, outcomeFailure, errors.New("reset"), clock.t)
++	if a.failRatio(clock.t) == 0 {
++		t.Error("a failure after the change does not count either")
++	}
++}
++
++// A quiet phone loses one or two connections. That costs the door standing, not its place.
++func TestTwoLostConnectionsMoveNothing(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	for i := 1; i <= 3; i++ {
++		clock.advance(time.Minute)
++		asked := clock.t
++		clock.advance(time.Second)
++		g.recordAttempt(g.byTag["a"], outcomeDialFailure, errors.New("i/o timeout"), asked)
++		if got := planTags(g); got != "a b" {
++			t.Fatalf("plan = %q after failure %d with nothing seen working since, want a first", got, i)
++		}
++		succeed(g, "b", 1)
++		probeOK(g, "a", 200)
++		if got := planTags(g); i < 3 && got != "a b" {
++			t.Fatalf("plan = %q after %d lost connections, want a first", got, i)
++		} else if i == 3 && got != "b a" {
++			t.Fatalf("plan = %q after three of three were lost, want b first", got)
++		}
++	}
++}
++
++// A probe that was dropped may still return. The network it ran over is gone.
++func TestADroppedProbeSaysNothing(t *testing.T) {
++	g, clock := settledGroup(t, "a", "b")
++	a := g.byTag["a"]
++	clock.advance(time.Hour)
++	g.doubt(a, clock.t.Add(-time.Second))
++	g.mu.Lock()
++	var r *probeRun
++	for _, due := range g.dueLocked(clock.t, 8) {
++		if due.m == a {
++			r = due
++		}
++	}
++	g.mu.Unlock()
++	if r == nil {
++		t.Fatal("a is not probed, so the test shows nothing")
++	}
++	g.Kick()
++	g.finish(r, 0, errors.New("i/o timeout"))
++	if r.ctx.Err() == nil || a.state != stateAlive || a.failStreak != 0 {
++		t.Fatalf("a is %v after %d failures and the probe runs on: %v", a.state, a.failStreak, r.ctx.Err() == nil)
++	}
++}
++
++type readerFunc func(time.Duration) (buf.MultiBuffer, error)
++
++func (f readerFunc) ReadMultiBuffer() (buf.MultiBuffer, error)                       { return f(-1) }
++func (f readerFunc) ReadMultiBufferTimeout(d time.Duration) (buf.MultiBuffer, error) { return f(d) }
++
++// A door that is throttled takes seconds to connect, and the request waits for it all that time. The
++// door owes the answer since it got the connection, not since it was ready to read the request.
++func TestTheTimeADoorNeedsToConnectIsItsOwn(t *testing.T) {
++	hello := func() buf.MultiBuffer { return buf.MultiBuffer{buf.FromBytes([]byte("\x16\x03\x01\x00\x05\x01hello"))} }
++	for name, c := range map[string]struct {
++		read readerFunc
++		late bool
++	}{
++		"the request was there":   {func(time.Duration) (buf.MultiBuffer, error) { return hello(), nil }, false},
++		"the request comes later": {func(time.Duration) (buf.MultiBuffer, error) { time.Sleep(30 * time.Millisecond); return hello(), nil }, true},
++	} {
++		opened := time.Now().Add(-2 * time.Second)
++		cn := &conn{g: &Group{cfg: newSettings(&Config{})}, ctx: context.Background(), srcT: c.read, began: opened}
++		a := &attempt{c: cn, started: opened}
++		a.ready.Store(true)
++		cn.pull(a, time.Second)
++		asked, given := a.asked()
++		if !given || asked.After(opened) != c.late {
++			t.Errorf("%s: asked %v after it was opened, given %v", name, asked.Sub(opened), given)
++		}
++	}
++}
++
++type blockedWriter struct{ reached, free chan struct{} }
++
++func (w blockedWriter) WriteMultiBuffer(buf.MultiBuffer) error {
++	close(w.reached)
++	<-w.free
++	return nil
++}
++
++// An app that is slow to read holds up the copy. That is not the door's silence.
++func TestDeliveringIsNotSilence(t *testing.T) {
++	w := blockedWriter{make(chan struct{}), make(chan struct{})}
++	a := &attempt{c: &conn{dst: w}}
++	a.sent.Store(300)
++	done := make(chan error)
++	go func() { done <- a.deliver(buf.MultiBuffer{buf.FromBytes(make([]byte, 5000))}) }()
++	<-w.reached
++	if !a.delivering.Load() || a.got.Load() != 5000 || a.answeredAt.Load() != 300 {
++		t.Errorf("delivering %v, got %d, answered at %d, want true, 5000 and 300", a.delivering.Load(), a.got.Load(), a.answeredAt.Load())
++	}
++	close(w.free)
++	if <-done; a.delivering.Load() {
++		t.Error("still delivering after the app took it")
++	}
++}
++
++// The server of a WebSocket door closes the connection when the site refused it. That is an end
++// without an answer, as io.EOF is on other doors.
++func TestAWebSocketThatIsClosedIsAnEndWithoutAnAnswer(t *testing.T) {
++	for _, code := range []int{websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseAbnormalClosure} {
++		if !isBenign(&websocket.CloseError{Code: code}) {
++			t.Errorf("close code %d counts as a failure of the door", code)
++		}
++	}
++}
+diff -ruN xray-base/proxy/proxy.go xray-patched/proxy/proxy.go
+--- xray-base/proxy/proxy.go
++++ xray-patched/proxy/proxy.go
+@@ -736,6 +736,14 @@
+ 	}
+ 	for _, ob := range outbounds {
+ 		if ob.CanSpliceCopy == 3 {
++			if ob.Name == "autoselect" {
++				// The group never splices. Its connections keep the idle limit that splicing sets,
++				// because apps wait for pushes on them.
++				timer.SetTimeout(24 * time.Hour)
++				if inTimer != nil {
++					inTimer.SetTimeout(24 * time.Hour)
++				}
++			}
+ 			return readV(ctx, reader, writer, timer, readCounter)
+ 		}
+ 	}

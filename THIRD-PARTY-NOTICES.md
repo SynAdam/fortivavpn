@@ -67,6 +67,13 @@ not v2ray-core.
   `proxy/autoselect/` and `infra/conf/autoselect.go`, and adds
   `proxy/autoselect/stability_penalty_test.go` and
   `proxy/autoselect/stability_penalty_integration_test.go`.
+- Finding out which door failed before the autoselect outbound leaves one,
+  added to Xray-core by `android/core/patches/xray-verified-failures.patch`:
+  Mozilla Public License 2.0. Written for Fortiva. It changes
+  `proxy/proxy.go` and files under `proxy/autoselect/`, and adds
+  `proxy/autoselect/silence.go` and the tests `silence_test.go`,
+  `owner_test.go`, `verified_failures_test.go` and
+  `verified_failures_integration_test.go` there.
 - Closing an outbound's gRPC clients when the outbound closes, added to
   Xray-core by `android/core/patches/xray-grpc-close.patch`: Mozilla Public
   License 2.0. Written for Fortiva. It changes

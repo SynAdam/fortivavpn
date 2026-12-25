@@ -58,9 +58,8 @@ mkdir -p "$(dirname "$DEST")"
 cp -R "$src" "$DEST.tmp"
 chmod -R u+w "$DEST.tmp"
 # In name order. Each patch is written against the tree the ones before it
-# leave: xray-failover-calm and xray-stability-penalty change what
-# xray-autoselect adds, and xray-stability-penalty builds on
-# xray-failover-calm.
+# leave: xray-failover-calm, xray-stability-penalty and xray-verified-failures
+# change what xray-autoselect adds, each building on the one before it.
 for p in patches/*.patch; do
   log "applying $p"
   patch -p1 -s -d "$DEST.tmp" < "$p" || die "$p does not apply to xray-core $XRAY_VERSION"

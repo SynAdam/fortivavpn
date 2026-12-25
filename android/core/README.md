@@ -136,6 +136,7 @@ and each patch file starts with where it came from and its licence.
 | `xray-grpc-close.patch` | Closing an outbound closes the gRPC clients it made. The gRPC transport keeps its clients in a cache for the whole process, so before this a stopped core's clients stayed connected to working doors and kept redialling failing ones every 30 to 40 seconds, in the tunnel's process and in the main process, where door checks run. Upstream has the same report open (XTLS/Xray-core#7177). Ours, MPL-2.0. |
 | `xray-sinkhole.patch` | A connection headed to Iran's filtering sinkhole (10.10.34.0/24) is dialled by its sniffed name, even with routeOnly. Apps that looked a name up before the tunnel came up hold that address. Ours, MPL-2.0. |
 | `xray-stability-penalty.patch` | The `autoselect` outbound adds the backend's penalty for a door to that door's score (the new `penalties` setting), so a door that answers probes fast but fails in the middle of sessions stops winning on its probes alone. Applied after `xray-failover-calm.patch`. Ours, MPL-2.0. |
+| `xray-verified-failures.patch` | The `autoselect` outbound finds out which door failed before it leaves one. An unanswered connection counts against a door only once another door got an answer from the same site. A door that still answers other connections counts as failing only when at least half of its recent ones fail or its own probe fails. Three or more lost connections within 5 minutes can still cost it its place to another door that scores better, at most once in 10 minutes. A late answer counts as half a failure, so a throttled door is left. When an open connection gets no answer for 3 seconds, its door is probed. If that door returns nothing for 8 seconds while another door works, it is left and its hanging connections are cut. When the door in use fails, it may be the phone or the line, so the door stays until all doors were asked again, and new connections start on another one meanwhile. An upload that makes progress keeps its door for up to 24 seconds. Connections through the group are copied in user space, never spliced, so their bytes are counted while they flow. The patch header lists what it does not do. Applied after `xray-stability-penalty.patch`. Ours, MPL-2.0. |
 | `xray-wireguard-close.patch` | Closing a WireGuard outbound while it still carries traffic no longer ends the process. Its gVisor device closed a channel that a sender could still be waiting on, and that sender panicked on a goroutine where nothing recovers. It also sets the bind's functions before `device.NewDevice` starts using them. Ours: the change to `netstack.go` is MIT (the licence `netstack.go` carries), `client.go` and the new test are MPL-2.0. |
 | `psiphon-quic-go/qpack-v0.6.patch` | Not an Xray-core patch. It moves the `http3` package of Psiphon's quic-go fork to the quic-go/qpack v0.6 API that Xray-core needs, so Psiphon builds next to Xray-core. `stage-psiphon.sh` applies it. Ours, MIT. See [Psiphon](#psiphon). |
 
@@ -152,6 +153,14 @@ To run a patch's tests against our base:
 ```bash
 ./stage-xray.sh
 (cd .src/xray-core && go test -race ./proxy/wireguard/ ./proxy/autoselect/ ./app/dispatcher/ ./transport/internet/grpc/)
+```
+
+Only Linux and Android splice, so one test of `xray-verified-failures.patch`
+shows the difference only there. To run the group's tests on Linux from a Mac:
+
+```bash
+(cd .src/xray-core && GOOS=linux CGO_ENABLED=0 go test -c -o /tmp/autoselect/autoselect.test ./proxy/autoselect/)
+docker run --rm -v /tmp/autoselect:/w:ro -w /tmp alpine /w/autoselect.test -test.v
 ```
 
 Xray-core is MPL-2.0, so the changed files have to be available to anyone who
@@ -202,7 +211,11 @@ and network access, and takes a few minutes.
 What it does:
 
 1. It checks that the committed `.aar` is the one `checksums.txt` records,
-   and that `checksums.txt` names the Go that `go.mod` pins.
+   that `checksums.txt` names the Go that `go.mod` pins, and that it lists
+   every patch in `patches/` with the sha256 the file has now
+   (`tool/core_patches.py`). Windows, the router and iOS build from the
+   patches in the tree, so a patch changed without a new build would reach
+   every platform but Android.
 2. It runs `./build-in-linux.sh --vulncheck <folder>`, which runs
    `vulncheck.sh` in the image that builds the core, on a copy of this
    directory and the committed `.aar`. `vulncheck.sh`:

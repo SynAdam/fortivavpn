@@ -8,6 +8,7 @@
 # Patch:              xray-grpc-close.patch sha256 675678e7d357d6e16ae5dfa466f126b8a71f24906a9a3c35ac0eae087ae50956
 # Patch:              xray-sinkhole.patch sha256 835f4c71df494d8a8ad91276a1df863405dd3e557e18594f875f727e73d7de17
 # Patch:              xray-stability-penalty.patch sha256 1dab786354e0ba4c90adcfa09c45503ec705d31a63e79d936ead0f8c6ff6db51
+# Patch:              xray-verified-failures.patch sha256 f35dc65cc465482a47b66d659188abf2f9c087f72cf4259fc6cf241f46e2b4f1
 # Patch:              xray-wireguard-close.patch sha256 361c186f7586aa83f6cbc71fd4b28e5ca6c70bc2551104865cf4771728d6a092
 # Psiphon:            v1.0.11-0.20261126215730-97c7eb11de4e (commit 97c7eb11de4e, buildRev 97c7eb11de)
 # Psiphon quic-go:    v0.0.0-20261103172121-ba3c8406711b
@@ -16,4 +17,4 @@
 # Built in:           /build/fortiva-core, Linux x86_64
 #                     in a container: android/core/build-in-linux.sh, Dockerfile sha256 f78bbb8fd489ea6f2f7810d721c736d43b7886bdc37156d54796cac62a1b3a04
 
-9064b8826fc22f0ab79461cdf72f4cd9b9d1788cd484c57228e4cf6780f4c73f  libv2ray.aar
+45178d199d3976f9b7b49c92aa62b07522056fbc9faf61eae0ce0952a144bffa  libv2ray.aar
