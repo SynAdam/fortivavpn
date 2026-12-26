@@ -6,6 +6,10 @@
 # Windows, so a change to how the Windows tunnel connects is tried here
 # before it is merged.
 #
+# The app job builds the app itself at the same commit, with Microsoft's
+# compiler, and reads the installer script. The Windows workflow does the
+# same for a release tag, and a mistake found there costs a new version.
+#
 # Only by hand, with a commit's full SHA. A SHA, not a branch, because a
 # fetch prints the name it fetches, and the names of our branches stay ours.
 # It publishes nothing and holds no key but the read-only one for the source.
@@ -114,3 +118,70 @@ jobs:
           if (Get-NetAdapter -Name Fortiva -IncludeHidden -ErrorAction SilentlyContinue) {
             throw 'the Fortiva adapter is still there after the test'
           }
+
+  # Uploads nothing: the app holds the addresses it is built with, and this
+  # commit is not a release.
+  app:
+    name: build the app
+    if: github.repository == 'SynAdam/fortivavpn'
+    # The image and the Flutter of the Windows workflow.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      REF: ${{ inputs.ref }}
+      SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
+    steps:
+      - name: check the commit
+        shell: bash
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit SHA: $REF"; exit 1; }
+          [ -n "$SOURCE_REPOSITORY" ] || { echo "The secret SOURCE_REPOSITORY is not set."; exit 1; }
+
+      - name: check out the source repository at the commit
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          lfs: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+
+      - name: flutter build windows
+        run: |
+          flutter pub get
+          flutter build windows --release
+
+      # /O- compiles the script and writes no installer. The tunnel service
+      # and the C++ runtime are empty files here, because Inno Setup only asks
+      # that they exist.
+      - name: read the installer script
+        shell: pwsh
+        run: |
+          $core = "$PWD\build\stand-in\core"; $crt = "$PWD\build\stand-in\crt"
+          foreach ($arch in 'amd64', 'arm64') {
+            New-Item -ItemType Directory -Force "$core\windows-$arch" | Out-Null
+            foreach ($file in 'fortiva-core.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat', 'wintun-LICENSE.txt') {
+              New-Item -ItemType File "$core\windows-$arch\$file" | Out-Null
+            }
+          }
+          New-Item -ItemType Directory -Force $crt | Out-Null
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            New-Item -ItemType File "$crt\$dll" | Out-Null
+          }
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (-not $iscc) { throw 'Inno Setup is not installed on this runner image' }
+          & $iscc /Q /O- "/DAppVersion=$version" `
+            "/DAppDir=$PWD\build\windows\x64\runner\Release" `
+            "/DCoreDir=$core" `
+            "/DCrtDir=$crt" `
+            "/DOutDir=$PWD\build\installer" `
+            windows\installer\fortiva.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
