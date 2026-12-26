@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's shield in one colour, for the status bar, the notifications and
+     the quick settings tile. Android draws only its shape and colours it, so
+     it needs a transparent background: a picture with none shows as a
+     square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M9.7,1L14.3,1L13.5,4.2L20,6V12C20,17.4 16.6,21 12,23C7.4,21 4,17.4 4,12V6L10.5,4.2ZM7,9.6L12,11.4L17,9.6V12L13.2,13V18.6L12,19.4L10.8,18.6V13L7,12Z" />
+</vector>
