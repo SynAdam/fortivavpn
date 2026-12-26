@@ -527,8 +527,8 @@ them.
   reads them: version 2 (`index2.txt`, Ed25519 and ML-DSA-65, both needed)
   first and version 1 only where no version 2 is published, and never
   version 1 again after its first version 2 file. Go's standard library
-  has both signatures (`crypto/ed25519`, and `crypto/mldsa` from Go 1.27;
-  the cores build with 1.26 today).
+  has both signatures (`crypto/ed25519`, and `crypto/mldsa` from Go 1.27,
+  which the cores build with since the move to Xray-core v26.11.9).
 - Telling a door that failed from an interface that could not be made. The
   Android app marks no door failed when the VPN interface could not be
   made, and stops dialling at the second such dial. The agent notes the

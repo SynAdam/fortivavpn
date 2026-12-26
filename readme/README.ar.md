@@ -103,7 +103,7 @@ Fortiva VPN تطبيق VPN مجاني لهواتف Android وأجهزة Android 
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) من 2dust، المكتبة التي تتيح لتطبيقات Android استخدام Xray-core.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) من Psiphon Inc.، مكتبة النفق الخاصة بـ Psiphon.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)، عميل Android. بعض ملفات الطبقة الأصلية لتطبيق Android لدينا مأخوذة منه.
-- [sing](https://github.com/SagerNet/sing) و [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) من SagerNet، مكتبات بلغة Go يستخدمها Xray-core.
+- [sing](https://github.com/SagerNet/sing) و [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) من SagerNet، مكتبات بلغة Go استخدمها Xray-core قبل الإصدار 26.9.30.
 - [BadVPN](https://github.com/ambrop72/badvpn) من ambrop72، ويستخدم تطبيق Android أداة tun2socks الخاصة به.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) من Loyalsoldier، ملفا البيانات `geoip.dat` و `geosite.dat`.
 - [MMKV](https://github.com/Tencent/MMKV) من Tencent، مخزن مفاتيح وقيم يحفظ إعدادات الطبقة الأصلية في Android.

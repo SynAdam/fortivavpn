@@ -101,7 +101,7 @@ Fortiva VPN 基于以下开源项目构建。
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)，由 2dust 开发的绑定库，让 Android 应用可以使用 Xray-core。
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core)，由 Psiphon Inc. 开发的 Psiphon 隧道库。
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)，一款 Android 客户端。我们 Android 原生层中的几个文件来自它。
-- [sing](https://github.com/SagerNet/sing) 和 [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks)，由 SagerNet 开发、Xray-core 所用的 Go 库。
+- [sing](https://github.com/SagerNet/sing) 和 [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks)，由 SagerNet 开发、Xray-core 在 26.9.30 版之前所用的 Go 库。
 - [BadVPN](https://github.com/ambrop72/badvpn)，由 ambrop72 开发，Android 应用使用它的 tun2socks。
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)，由 Loyalsoldier 维护的 `geoip.dat` 和 `geosite.dat` 数据文件。
 - [MMKV](https://github.com/Tencent/MMKV)，由腾讯开发的键值存储，用来保存 Android 原生层的设置。

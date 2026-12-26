@@ -42,7 +42,7 @@ Fortiva. Mozilla Public License 2.0, as the file it changes.
  func dialgRPC(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig) (net.Conn, error) {
  	grpcSettings := streamSettings.ProtocolSettings.(*Config)
  
-@@ -179,8 +190,18 @@
+@@ -174,8 +185,18 @@
  		}))
  	}
  

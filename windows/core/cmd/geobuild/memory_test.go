@@ -37,7 +37,7 @@ import (
 // (common/geodata, newDomainMatcherFactory), so a Mac reads the sites'
 // cost high. A phone decides.
 //
-//	go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl ./cmd/geobuild -run Memory -v
+//	go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy ./cmd/geobuild -run Memory -v
 
 // memCase is one measurement, handed to the child process.
 type memCase struct {

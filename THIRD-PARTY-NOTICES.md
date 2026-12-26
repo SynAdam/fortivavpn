@@ -80,19 +80,22 @@ not v2ray-core.
   `app/proxyman/outbound/handler.go`, `transport/internet/memory_settings.go`
   and `transport/internet/grpc/dial.go`, and adds
   `transport/internet/grpc/close_test.go`.
-- Closing the WireGuard outbound without a crash when it still carries
-  traffic, added to Xray-core by
-  `android/core/patches/xray-wireguard-close.patch`. Written for Fortiva. It
-  changes `proxy/wireguard/netstack.go`, which stays under the MIT licence
-  it carries (Copyright (C) 2017-2025 WireGuard LLC). It also changes
-  `proxy/wireguard/client.go` and adds `proxy/wireguard/netstack_close_test.go`:
-  Mozilla Public License 2.0.
+- Loading a door without TLS as before, added to Xray-core by
+  `android/core/patches/xray-plain-doors.patch`: Mozilla Public License
+  2.0. Written for Fortiva. It changes `infra/conf/xray.go` and adds
+  `infra/conf/plain_doors_test.go`.
+- Starting the Windows adapter as before, added to Xray-core by
+  `android/core/patches/xray-windows-adapter.patch`: Mozilla Public License
+  2.0. Written for Fortiva. It changes `proxy/tun/tun_windows.go`.
 - AndroidLibXrayLite (the gomobile binding): GNU Lesser General Public
   License 3.0. https://github.com/2dust/AndroidLibXrayLite
-- sing and sing-shadowsocks, which the Shadowsocks support of Xray-core
-  uses: GNU General Public License v3.0, or (at your option) any later
+- sing and sing-shadowsocks, in the cores built before Xray-core v26.9.30,
+  whose Shadowsocks support used them: GNU General Public License v3.0,
+  or (at your option) any later
   version. Copyright (C) 2022 nekohasekai. https://github.com/SagerNet/sing
-  and https://github.com/SagerNet/sing-shadowsocks
+  and https://github.com/SagerNet/sing-shadowsocks. Since v26.9.30,
+  Shadowsocks 2022 is Xray-core's own code (MPL-2.0), and the core links
+  neither.
 
 Exact versions are pinned in `android/core/go.mod` and recorded in
 `android/core/checksums.txt`; the full transitive dependency set, with
@@ -287,13 +290,14 @@ its tunnel extension run it.
 ### Xray-core: MPL-2.0
 
 The same pinned commit and the same `android/core/patches` as the Android
-core (see above), and seven patches of the iOS build, the `xray-*.patch`
-files in `ios/core/patches/`. All seven are Mozilla Public License 2.0 and
+core (see above), and eight patches of the iOS build, the `xray-*.patch`
+files in `ios/core/patches/`. All eight are Mozilla Public License 2.0 and
 were written for Fortiva:
 
 - `xray-nogpl-ss2022.patch` builds Shadowsocks 2022 only without the
-  `fortiva_nogpl` tag, which the iOS build sets, so that sing and
-  sing-shadowsocks are not in it. It changes `infra/conf/shadowsocks.go` and
+  `fortiva_nogpl` tag, which the iOS build sets. It was written to keep
+  sing and sing-shadowsocks out of the iOS build; since v26.9.30
+  Xray-core links neither. It changes `infra/conf/shadowsocks.go` and
   `main/commands/all/api/inbound_user_add.go`, and adds
   `infra/conf/shadowsocks_2022.go` (code moved unchanged out of
   `shadowsocks.go`), `infra/conf/shadowsocks_2022_nogpl.go`,
@@ -301,12 +305,14 @@ were written for Fortiva:
   `main/commands/all/api/inbound_user_add_ss2022.go` and
   `main/commands/all/api/inbound_user_add_nogpl.go`.
 - `xray-tun-refuse-ipv6.patch` makes the TUN inbound answer an IPv6
-  connection with a reset. It changes `proxy/tun/stack_gvisor.go`.
+  connection with a reset. It changes `proxy/tun/stack.go` and adds
+  `proxy/tun/stack_refuse_ipv6_test.go`.
 - `xray-tun-fd-close.patch` makes the TUN inbound close the copy of the
   tunnel's descriptor it is given. It changes `proxy/tun/tun_darwin.go`.
-- `xray-tun-tcp-memory.patch` gives the TUN inbound's TCP connections
-  smaller buffers and takes at most 224 of them at once. It changes
-  `proxy/tun/stack_gvisor.go` and adds `proxy/tun/stack_gvisor_memory_test.go`.
+- `xray-tun-tcp-memory.patch` gives the TUN inbound's TCP connections a
+  smaller window and takes at most 224 of them at once. It changes
+  `proxy/tun/stack.go` and `proxy/tun/tcp_lightweight.go`, and adds
+  `proxy/tun/stack_memory_test.go`.
 - `xray-tun-trim-idle.patch` makes the TUN inbound list its open TCP
   connections and end the ones idle longest when asked. It changes
   `proxy/tun/handler.go` and adds `proxy/tun/handler_idle.go` and
@@ -394,8 +400,9 @@ iOS build with its licence, and fails when one is GPL or AGPL.
 - **yaml.v2** (`gopkg.in/yaml.v2`), Apache License 2.0, with parts under
   the MIT licence. Its NOTICE file reads: "Copyright 2011-2016 Canonical
   Ltd. Licensed under the Apache License, Version 2.0".
-- **gVisor** (`gvisor.dev/gvisor`), the network stack of Xray-core's TUN
-  inbound, Apache License 2.0. It has no NOTICE file.
+- **gopher-luar** (`layeh.com/gopher-luar`), which Xray-core's Lua
+  support (`common/lua`) uses. Mozilla Public License 2.0. We ship it
+  unmodified; its source is at https://github.com/layeh/gopher-luar.
 
 ### Routing data (`ios/core/geo/geoip.dat` and `geosite.dat`)
 
@@ -494,8 +501,9 @@ pinned release URL with a recorded SHA-256 checksum.
 
 # Windows
 
-The Windows build is GPL-3.0, because its tunnel service links GPL-3.0 code
-(sing and sing-shadowsocks, below). The service, `fortiva-core.exe`
+The Windows build is GPL-3.0 (`LICENSING.md`). Until Xray-core v26.11.9 its
+tunnel service linked GPL-3.0 code (sing and sing-shadowsocks, below), and
+since then it links neither. The service, `fortiva-core.exe`
 (`windows/core/`), is our Go code around the same Xray-core as Android.
 
 ## Xray-core: MPL-2.0
@@ -504,17 +512,20 @@ The same pinned commit and the same `android/core/patches` as the Android
 core (see above), compiled into `fortiva-core.exe`. Its Go dependencies are
 pinned in `windows/core/go.sum`, and each keeps its own licence.
 
-## sing and sing-shadowsocks: GPL-3.0
+## sing and sing-shadowsocks: GPL-3.0, in the builds made before Xray-core v26.9.30
 
-The Shadowsocks support of Xray-core uses these two libraries, so
-`fortiva-core.exe` links them.
+The Shadowsocks support of Xray-core used these two libraries until
+v26.9.30, so the `fortiva-core.exe` of those builds links them. Since
+v26.9.30, Shadowsocks 2022 is Xray-core's own code (MPL-2.0), and
+`fortiva-core.exe` links neither.
 
 - sing v0.7.13: https://github.com/SagerNet/sing
 - sing-shadowsocks v0.2.9: https://github.com/SagerNet/sing-shadowsocks
 - Copyright (C) 2022 nekohasekai
 - Licence: GNU General Public License v3.0, or (at your option) any later
   version
-- Pinned in `windows/core/go.mod` and `windows/core/go.sum`
+- Pinned in `windows/core/go.mod` and `windows/core/go.sum` until the move
+  to v26.11.9
 
 ## Routing data
 
@@ -780,7 +791,8 @@ employees is not subject to copyright protection within the United States.
 The **Android and Windows builds** are distributed under **GPL-3.0**. The
 Android native layer is a derivative of GPL-3.0 work (v2rayNG,
 shadowsocks-android), the Android VPN core links psiphon-tunnel-core, and
-the Windows tunnel service links sing and sing-shadowsocks. The **iOS
+the Windows tunnel service linked sing and sing-shadowsocks until Xray-core
+v26.11.9 (see Windows above). The **iOS
 build** is proprietary and may contain no GPL code. The iOS builds made so
 far contain sing and sing-shadowsocks through LibXray; FortivaCore, which
 replaces it, leaves them out (see iOS above). The Fortiva authors hold the

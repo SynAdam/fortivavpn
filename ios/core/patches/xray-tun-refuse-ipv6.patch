@@ -7,32 +7,125 @@ connection opened and then went nowhere, and nothing made the app try
 IPv4. A dual-stack site could hang. On Windows the same problem broke
 Google, Yahoo and Bing in 2.3.0 (windows/core/README.md, "Filters").
 
-The gVisor forwarder now answers an IPv6 SYN with a reset, before the
+The TUN inbound now answers an IPv6 SYN with a reset, before the
 handshake, so the app falls back to IPv4 at once. UDP over IPv6 is left
-to the routing rule.
+to the routing rule. Since v26.11.9 the TUN inbound runs on Xray's own
+TCP/IP stack in place of gVisor's, and WireGuard runs on the same stack.
+The reset is only for the TUN inbound's stack: one that takes connections
+(it has a handler) and is not a tunnel to another system (Remote).
+WireGuard's stack opens IPv6 as before.
 
 Applied only to the iOS copy of the core (ios/core/stage.sh): the desktop
-keeps IPv6 out of its tunnel in other ways. The test is
+keeps IPv6 out of its tunnel in other ways. The tests are
+proxy/tun/stack_refuse_ipv6_test.go, added here, and
 windows/core/internal/engine/tunfd_darwin_test.go, on the iOS core.
 Written for Fortiva. Mozilla Public License 2.0, as the file it changes.
 
---- a/proxy/tun/stack_gvisor.go
-+++ b/proxy/tun/stack_gvisor.go
-@@ -67,6 +67,17 @@
+--- a/proxy/tun/stack.go
++++ b/proxy/tun/stack.go
+@@ -69,6 +69,9 @@
+ 	// handle is given every new connection that the other side opens. Without it those are refused
+ 	handle func(conn net.Conn, destination net.Destination)
+ 	udp    *udpConnectionHandler
++	// inbound is set for the stack of the TUN inbound, which takes the connections of the apps of this system:
++	// it has a handler and is not Remote. Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch)
++	inbound bool
+ 	// addresses are what connections are opened from
+ 	addresses []netip.Addr
+ 	// bufs is what read reads a packet into if the tun is a segmenter, one after the other, the headers in the first.
+@@ -117,6 +120,7 @@
+ 	if handler != nil {
+ 		s.handle = handler.HandleConnection
+ 		s.udp = newUdpConnectionHandler(s.handle, s.writeUDP)
++		s.inbound = !options.Remote
  	}
+ 	return s, nil
+ }
+@@ -331,6 +335,16 @@
+ 		}
+ 		return
+ 	}
++	// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): every
++	// configuration the iOS app runs refuses IPv6, because its servers have
++	// no IPv6 to send it out from. Answer the SYN with a reset before the
++	// handshake, so an app falls back to IPv4 at once. Completing the
++	// handshake first, as below, gives the app a connection that opens and
++	// then fails, and nothing makes it try IPv4.
++	if s.inbound && f.dst.Addr().Is6() {
++		s.refuse(f, seg)
++		return
++	}
  
- 	tcpForwarder := tcp.NewForwarder(ipStack, 0, 65535, func(r *tcp.ForwarderRequest) {
-+		// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): every
-+		// configuration the iOS app runs refuses IPv6, because its servers
-+		// have no IPv6 to send it out from. Answer the SYN with a reset
-+		// before the handshake, so an app falls back to IPv4 at once.
-+		// Completing the handshake first, as below, gives the app a
-+		// connection that opens and then fails, and nothing makes it try
-+		// IPv4.
-+		if r.ID().LocalAddress.Len() == header.IPv6AddressSize {
-+			r.Complete(true)
-+			return
-+		}
- 		go func(r *tcp.ForwarderRequest) {
- 			var wq waiter.Queue
- 			id := r.ID()
+ 	if s.opening.Load() >= tcpOpening {
+ 		return
+--- /dev/null
++++ b/proxy/tun/stack_refuse_ipv6_test.go
+@@ -0,0 +1,68 @@
++package tun
++
++// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): the stack of
++// the TUN inbound answers an IPv6 SYN with a reset, and opens IPv4 as
++// before. A stack of a tunnel, as WireGuard's, still opens IPv6.
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++)
++
++// handlerFunc is a ConnectionHandler made of a function.
++type handlerFunc func(net.Conn, net.Destination)
++
++func (h handlerFunc) HandleConnection(conn net.Conn, dest net.Destination) { h(conn, dest) }
++
++// newOptionsStack is a stack made by NewStack, as the TUN inbound and
++// WireGuard make theirs.
++func newOptionsStack(t *testing.T, l *link, remote bool, conns chan accepted) {
++	t.Helper()
++	s, err := NewStack(context.Background(), StackOptions{Tun: l, MTU: testMTU, Remote: remote}, handlerFunc(accept(conns)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	s.Start()
++	t.Cleanup(func() {
++		s.Close()
++		l.Close()
++	})
++}
++
++func TestInboundRefusesIPv6WithAReset(t *testing.T) {
++	conns := make(chan accepted, 1)
++	p, l := newPeer(t, "[2001:db8::1]:1234", "[2001:db8::2]:443")
++	newOptionsStack(t, l, false, conns)
++	start := time.Now()
++	p.send(p.seq, tcpSyn, nil, nil)
++	if s := p.receive(); s.flags != tcpRst|tcpAck || s.ack != p.seq+1 {
++		t.Fatal("not a reset of the SYN: flags ", s.flags, ", ack ", s.ack)
++	}
++	if took := time.Since(start); took > time.Second {
++		t.Fatal("the reset came after ", took)
++	}
++	select {
++	case a := <-conns:
++		t.Fatal("an IPv6 connection was handed over, to ", a.dest)
++	case <-time.After(100 * time.Millisecond):
++	}
++}
++
++func TestInboundOpensIPv4(t *testing.T) {
++	conns := make(chan accepted, 1)
++	p, l := newPeer(t, "192.0.2.1:1234", "192.0.2.2:443")
++	newOptionsStack(t, l, false, conns)
++	p.connect(nil)
++	take(t, conns)
++}
++
++func TestTunnelStackOpensIPv6(t *testing.T) {
++	conns := make(chan accepted, 1)
++	p, l := newPeer(t, "[2001:db8::1]:1234", "[2001:db8::2]:443")
++	newOptionsStack(t, l, true, conns)
++	p.connect(nil)
++	take(t, conns)
++}

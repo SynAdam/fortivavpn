@@ -80,8 +80,8 @@ command -v go >/dev/null || die "go not found"
 
 go_version=$(go env GOVERSION)
 required_go=$(awk '/^go /{print "go"$2; exit}' go.mod)
-# go.mod says go1.26.0 (Psiphon requires the patch number), and any go1.26.x
-# toolchain builds it, so compare the language version only: go1.26.
+# go.mod says go1.27 (Xray-core requires it), and any go1.27.x toolchain
+# builds it, so compare the language version only: go1.27.
 required_lang=$(printf '%s' "$required_go" | cut -d. -f1-2)
 case "$go_version" in
   "$required_lang"|"$required_lang".*) ;;

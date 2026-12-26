@@ -1,0 +1,71 @@
+Xray-core: a door without TLS loads, as it did before v26.11.9
+
+Xray-core v26.11.9 refuses to load a VLESS outbound that has no TLS, REALITY
+or VLESS encryption, and a Trojan outbound without TLS, when the server
+address is public. The check (validateOutboundTransportSecurity in
+infra/conf/xray.go) is older, but before v26.11.9 it did not see the
+address of a VLESS outbound written with "vnext", or of a Trojan outbound,
+so it never refused one. Every config the app and the desktop core build
+uses those forms.
+
+A refused outbound fails the whole config, not one door: with one such door
+among the standby doors, the core would not start at all. So the check is
+not called. Such doors load as before, as VMess and Shadowsocks doors
+without TLS always did.
+
+Base:    github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
+         (v26.11.9), applied after xray-grpc-close.patch. It touches no file
+         the other patches touch except infra/conf/xray.go, where
+         xray-autoselect.patch adds one line far from this change.
+Licence: MPL-2.0, the same as Xray-core. The test was written for Fortiva.
+
+  infra/conf/xray.go               OutboundDetourConfig.Build no longer
+                                   calls validateOutboundTransportSecurity
+  infra/conf/plain_doors_test.go   plain VLESS and Trojan doors at a
+                                   public address load
+
+Apply with: patch -p1 < xray-plain-doors.patch   (stage-xray.sh does this)
+
+diff -ruN xray-base/infra/conf/plain_doors_test.go xray-patched/infra/conf/plain_doors_test.go
+--- xray-base/infra/conf/plain_doors_test.go
++++ xray-patched/infra/conf/plain_doors_test.go
+@@ -0,0 +1,24 @@
++package conf_test
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/xtls/xray-core/infra/conf/serial"
++)
++
++// A door without TLS at a public address loads, as it did before v26.11.9.
++// 203.0.113.0/24 is a documentation range, which the check counts as public.
++func TestAPlainDoorAtAPublicAddressLoads(t *testing.T) {
++	outbounds := map[string]string{
++		"vless over tcp": `{"protocol":"vless","settings":{"vnext":[{"address":"203.0.113.7","port":80,"users":[{"id":"3f6fefec-9983-4dcc-aaae-ac7151709c67","encryption":"none"}]}]},"streamSettings":{"network":"tcp","security":"none"}}`,
++		"vless over kcp": `{"protocol":"vless","settings":{"vnext":[{"address":"203.0.113.7","port":4000,"users":[{"id":"3f6fefec-9983-4dcc-aaae-ac7151709c67","encryption":"none"}]}]},"streamSettings":{"network":"kcp"}}`,
++		"vless by name":  `{"protocol":"vless","settings":{"vnext":[{"address":"door.example.net","port":80,"users":[{"id":"3f6fefec-9983-4dcc-aaae-ac7151709c67","encryption":"none"}]}]},"streamSettings":{"network":"ws"}}`,
++		"trojan":         `{"protocol":"trojan","settings":{"servers":[{"address":"203.0.113.7","port":80,"password":"p"}]},"streamSettings":{"network":"tcp","security":"none"}}`,
++	}
++	for name, outbound := range outbounds {
++		if _, err := serial.LoadJSONConfig(strings.NewReader(`{"outbounds":[` + outbound + `]}`)); err != nil {
++			t.Errorf("%s: %v", name, err)
++		}
++	}
++}
+diff -ruN xray-base/infra/conf/xray.go xray-patched/infra/conf/xray.go
+--- xray-base/infra/conf/xray.go
++++ xray-patched/infra/conf/xray.go
+@@ -400,9 +400,8 @@
+ 	if err := validateXDrive(ts, senderSettings.StreamSettings, senderSettings.MultiplexSettings, nil); err != nil {
+ 		return nil, err
+ 	}
+-	if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
+-		return nil, err
+-	}
++	// Fortiva (xray-plain-doors.patch): a door without TLS loads, as it did
++	// before v26.11.9, so validateOutboundTransportSecurity is not called.
+ 
+ 	if _, ok := ts.(*masque.ClientConfig); !ok && senderSettings.StreamSettings != nil && senderSettings.StreamSettings.ProtocolName == "masque" {
+ 		return nil, errors.New("the masque transport can only be used by the masque outbound")

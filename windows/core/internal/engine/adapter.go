@@ -28,8 +28,9 @@ const (
 	// adapterBusy: try again after a wait. On Windows, the adapter of the
 	// tunnel before can take a moment to go, and until it has, the new one,
 	// which has its name and GUID, is refused ("Cannot create a file when
-	// that file already exists"). The other refusals seen there also
-	// passed on a later connect.
+	// that file already exists"). The core never opens the old one in its
+	// place (android/core/patches/xray-windows-adapter.patch). The other
+	// refusals seen there also passed on a later connect.
 	adapterBusy
 	// adapterNoIPv6: Windows gave the new adapter no IPv6, so its IPv6
 	// routes were refused ("Element not found"), and no network has an

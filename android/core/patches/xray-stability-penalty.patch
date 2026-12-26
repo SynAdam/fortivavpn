@@ -28,7 +28,7 @@ app writes the doors with a penalty above 0 into this setting.
 config.pb.go is regenerated from config.proto with protoc-gen-go v1.36.11
 (protoc 35.1).
 
-Base:    github.com/xtls/xray-core v1.260327.1-0.20260728075948-5ca6f4b7d4dc
+Base:    github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
          with xray-autoselect.patch and xray-failover-calm.patch applied first.
 Licence: MPL-2.0, the same as Xray-core.
 

@@ -18,7 +18,7 @@ Two changes to the failover of the autoselect outbound (xray-autoselect.patch).
 
 config.pb.go is regenerated from config.proto with protoc-gen-go v1.36.11.
 
-Base:    github.com/xtls/xray-core v1.260327.1-0.20260728075948-5ca6f4b7d4dc
+Base:    github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
          with xray-autoselect.patch applied first.
 Licence: MPL-2.0, the same as Xray-core.
 

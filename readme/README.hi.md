@@ -101,7 +101,7 @@ Fortiva VPN इन ओपन-सोर्स प्रोजेक्ट्स �
 - 2dust का [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite), वह बाइंडिंग जिससे Android ऐप्स Xray-core का इस्तेमाल कर पाते हैं।
 - Psiphon Inc. का [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core), Psiphon की टनल लाइब्रेरी।
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android), एक Android क्लाइंट। हमारी Android नेटिव लेयर की कुछ फ़ाइलें इसी से ली गई हैं।
-- SagerNet की [sing](https://github.com/SagerNet/sing) और [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks), Go लाइब्रेरियाँ जिनका इस्तेमाल Xray-core करता है।
+- SagerNet की [sing](https://github.com/SagerNet/sing) और [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks), Go लाइब्रेरियाँ जिनका इस्तेमाल Xray-core संस्करण 26.9.30 से पहले करता था।
 - ambrop72 का [BadVPN](https://github.com/ambrop72/badvpn), जिसका tun2socks Android ऐप इस्तेमाल करता है।
 - Loyalsoldier का [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat), यानी `geoip.dat` और `geosite.dat` डेटा फ़ाइलें।
 - Tencent का [MMKV](https://github.com/Tencent/MMKV), एक key-value स्टोर जिसमें Android नेटिव लेयर की सेटिंग्स रहती हैं।

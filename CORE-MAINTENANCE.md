@@ -13,7 +13,7 @@ current it is, and when we move it.
 | Artifact | `android/app/libs/libv2ray.aar` | `FortivaCore.xcframework`, built from source by the app's build, never committed |
 | Reproducible | yes, `android/core/build-in-linux.sh` | yes, `ios/core/build.sh` (`dist/checksums.txt`) |
 | Pinned in | `android/core/go.mod` + `go.sum`, `android/core/stage-xray.sh`, the toolchain in `android/core/Dockerfile` | Android's pin and patches, `windows/core/go.mod` + `go.sum` and its toolchain |
-| Patches | `android/core/patches/` (the `autoselect` outbound, its calmer failover, the backend's stability penalty, its check of which door failed, the sinkhole dial, the WireGuard close, the gRPC clients' close) | Android's, then `ios/core/patches/` (Xray-core, golang.org/x/net and google.golang.org/grpc) |
+| Patches | `android/core/patches/` (the `autoselect` outbound, its calmer failover, the backend's stability penalty, its check of which door failed, the sinkhole dial, the gRPC clients' close, plain doors that load as before, the Windows adapter that starts as before) | Android's, then `ios/core/patches/` (Xray-core, golang.org/x/net and google.golang.org/grpc) |
 
 Android terminates VLESS in Xray-core and hands plaintext to a local SOCKS5
 inbound on `:10808`, which `tun2socks` bridges to the TUN device. The

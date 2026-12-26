@@ -101,7 +101,7 @@ Ularni yozgan va qoʻllab-quvvatlayotgan barchaga rahmat.
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite), muallifi 2dust: Android ilovalariga Xray-core bilan ishlash imkonini beradigan binding.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core), muallifi Psiphon Inc.: Psiphon tunnel kutubxonasi.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android): Android mijozi. Android native qatlamimizdagi bir nechta fayl shu loyihadan olingan.
-- [sing](https://github.com/SagerNet/sing) va [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks), muallifi SagerNet: Xray-core ishlatadigan Go kutubxonalari.
+- [sing](https://github.com/SagerNet/sing) va [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks), muallifi SagerNet: Xray-core 26.9.30-versiyagacha ishlatgan Go kutubxonalari.
 - [BadVPN](https://github.com/ambrop72/badvpn), muallifi ambrop72: Android ilovasi uning tun2socks qismidan foydalanadi.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat), muallifi Loyalsoldier: `geoip.dat` va `geosite.dat` maʼlumot fayllari.
 - [MMKV](https://github.com/Tencent/MMKV), muallifi Tencent: Android native qatlami sozlamalarini saqlaydigan kalit-qiymat ombori.

@@ -1,140 +1,274 @@
-Xray-core: small TCP buffers in the TUN inbound, for the iOS extension
+Xray-core: small TCP windows in the TUN inbound, for the iOS extension
 
-iOS ends a packet tunnel extension that uses more than 50 MiB. The TUN
-inbound's gVisor stack gave each TCP connection a 1 MiB receive and send
-buffer by default, let the receive buffer grow to 8 MiB on its own, and
-allowed 6 MiB of send buffer. One fast download through a slower door
-could hold several MiB in one connection, and its forwarder took 65,535
-connections at once. The Go runtime's memory limit cannot shrink memory
-the stack holds; it only makes the collector run more often.
+iOS ends a packet tunnel extension that uses more than 50 MiB. Since
+v26.11.9 the TUN inbound runs on Xray's own TCP/IP stack in place of
+gVisor's. That stack gives each connection a fixed window of 256 KiB each
+way: it takes up to 256 KiB from an app before the outbound reads it, and
+keeps up to 256 KiB it sent the app until the app acknowledges it. It
+takes any number of connections; only 65,535 may wait for their
+handshake at once. The Go runtime's memory limit cannot shrink memory the
+stack holds; it only makes the collector run more often.
 
-The TUN inbound now gives each connection 64 KiB each way by default and
-256 KiB at most, does not grow the receive buffer by itself, and takes at
-most 224 connections at once (a request ends when its connection ends,
-so the forwarder's in-flight limit counts open connections). The
-connections run between the phone's apps and this stack, inside the
-phone, so a small window costs them almost no speed.
+The TUN inbound's stack now gives each connection a window of 64 KiB
+each way and has at most 224 connections at once that it has not closed.
+A SYN over that is dropped and counted (refused, which TCPCounts of
+xray-tun-trim-idle.patch answers), and the app sends it again a second
+later. A connection the inbound has closed waits up to 30 s for the app
+to close its side and holds next to nothing meanwhile, so it gives its
+place back at once. On gVisor's stack a connection gave its place back
+when its handling returned, and the handling closes it as it returns.
+The connections run between the phone's apps and this stack, inside the
+phone, so a small window costs them almost no speed. A stack of a tunnel
+to another system (Remote), as WireGuard's, keeps its window and has no
+bound.
 
 The limit was 512 until 2026-12-23. Between 2026-12-06 and 2026-12-21, 4
-tunnels on iPhones ended at iOS's limit with 1,229 to 2,459 goroutines in
-the core (issue #524). On a Mac, an open connection through an
-xhttp-reality door cost the core about 94 KiB and 4 goroutines, and the
-core reached 42.3 MiB with 300 open and 51.5 MiB with 400
-(TestFootprintPerConnection in
+tunnels on iPhones ended at iOS's limit with 1,229 to 2,459 goroutines
+in the core (issue #524). On a Mac, with gVisor's stack of v26.7.28, an
+open connection through an xhttp-reality door cost the core about 94 KiB
+and 4 goroutines, and the core reached 42.3 MiB with 300 open and 51.5
+MiB with 400 (TestFootprintPerConnection in
 windows/core/internal/engine/footprint_darwin_test.go). With 400 asked
 for at once, a limit of 512 let all 400 open, at 52 to 55 MiB; 256 held
 the core at 37 to 40 MiB, and 224 at 35 to 36 MiB
 (TestFootprintUnderTheConnectionLimit there, which wants under 40 MiB).
+On Xray's own stack of v26.11.9, on 2026-12-25, an open connection cost
+the core about 66 KiB and 4 goroutines through an xhttp-reality door and
+33 KiB through a plain VLESS door, from 100 to 190 open
+(TestFootprintPerConnection), so 224 leave more room than they did on
+gVisor.
 
 These numbers are a starting point. The memory test on a phone measures
 them and the settings around them (tunnel-parity-design.md, section
 2.19), and they change with what it shows.
 
-Applied only to the iOS copy of the core (ios/core/stage.sh). The test is
-proxy/tun/stack_gvisor_memory_test.go, added here. Written for Fortiva.
-Mozilla Public License 2.0, as the file it changes.
+Applied only to the iOS copy of the core (ios/core/stage.sh), after
+xray-tun-refuse-ipv6.patch, whose inbound field it uses. The test is
+proxy/tun/stack_memory_test.go, added here. Written for Fortiva. Mozilla
+Public License 2.0, as the files it changes.
 
---- a/proxy/tun/stack_gvisor.go
-+++ b/proxy/tun/stack_gvisor.go
-@@ -23,13 +23,29 @@
- const (
- 	defaultNIC tcpip.NICID = 1
- 
-+	// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): iOS ends
-+	// a packet tunnel extension that uses more than 50 MiB, and every
-+	// byte these buffers hold counts. The connections run between the
-+	// phone's apps and this stack, inside the phone, so a small window
-+	// costs them almost no speed. Upstream allows 1 MiB by default and 8
-+	// and 6 MiB at most, per connection.
- 	tcpRXBufMinSize = tcp.MinBufferSize
--	tcpRXBufDefSize = tcp.DefaultSendBufferSize
--	tcpRXBufMaxSize = 8 << 20 // 8MiB
-+	tcpRXBufDefSize = 64 << 10  // 64 KiB
-+	tcpRXBufMaxSize = 256 << 10 // 256 KiB
- 
- 	tcpTXBufMinSize = tcp.MinBufferSize
--	tcpTXBufDefSize = tcp.DefaultReceiveBufferSize
--	tcpTXBufMaxSize = 6 << 20 // 6MiB
-+	tcpTXBufDefSize = 64 << 10  // 64 KiB
-+	tcpTXBufMaxSize = 256 << 10 // 256 KiB
-+
-+	// tcpMaxInFlight bounds the forwarder's requests. A request here ends
-+	// (Complete) when its connection ends, so this is the number of TCP
-+	// connections open through the tunnel at once, each with a goroutine
-+	// and its buffers. A SYN over it is dropped, and the app sends it
-+	// again a second later. Upstream allows 65,535. On a Mac, an open
-+	// connection through an xhttp-reality door cost the core about 94 KiB,
-+	// and 224 of them held it at 35 to 36 MiB, where 512 took it past
-+	// 50 MiB.
-+	tcpMaxInFlight = 224
- )
- 
- // stackGVisor is ip stack implemented by gVisor package
-@@ -66,7 +82,7 @@
- 		return err
+--- a/proxy/tun/stack.go
++++ b/proxy/tun/stack.go
+@@ -86,6 +86,10 @@
+ 	closed  bool
+ 	// opening is how many of conns wait for the answer to their SYN or SYN-ACK
+ 	opening atomic.Int32
++	// counted is how many of conns the TUN inbound counts against tcpInboundMost, refused how many SYNs it
++	// dropped at that bound. Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch)
++	counted atomic.Int32
++	refused atomic.Uint64
+ 	// fragments are the packets that are larger than a link on their way and come in parts.
+ 	// identification numbers the ones that leave like that: a counter for each of a few groups of destinations,
+ 	// each from a start of its own, so that no two of them that go one way meet, and no destination learns how much
+@@ -121,6 +125,12 @@
+ 		s.handle = handler.HandleConnection
+ 		s.udp = newUdpConnectionHandler(s.handle, s.writeUDP)
+ 		s.inbound = !options.Remote
++	}
++	// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): a small
++	// window for the TUN inbound on a tun that takes no segment larger than
++	// its MTU, as a utun.
++	if s.inbound && s.segmenter == nil {
++		s.window = tcpInboundWindow
  	}
+ 	return s, nil
+ }
+@@ -355,6 +365,18 @@
+ 	if s.closed {
+ 		s.mu.Unlock()
+ 		return
++	}
++	// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): the TUN
++	// inbound has at most tcpInboundMost connections at once that it has not
++	// closed, and counts the SYNs it drops at that bound.
++	if s.inbound {
++		if s.counted.Load() >= tcpInboundMost {
++			s.mu.Unlock()
++			s.refused.Add(1)
++			return
++		}
++		c.counted = true
++		s.counted.Add(1)
+ 	}
+ 	s.conns[f] = c
+ 	s.mu.Unlock()
+@@ -389,8 +411,18 @@
+ 	_ = s.tun.WritePacket(b[:n+tcpHeaderSize], nil)
+ }
  
--	tcpForwarder := tcp.NewForwarder(ipStack, 0, 65535, func(r *tcp.ForwarderRequest) {
-+	tcpForwarder := tcp.NewForwarder(ipStack, 0, tcpMaxInFlight, func(r *tcp.ForwarderRequest) {
- 		// Fortiva iOS (ios/core/patches/xray-tun-refuse-ipv6.patch): every
- 		// configuration the iOS app runs refuses IPv6, because its servers
- 		// have no IPv6 to send it out from. Answer the SYN with a reset
-@@ -247,7 +263,9 @@
- 	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &cOpt)
- 	sOpt := tcpip.TCPSACKEnabled(true)
- 	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &sOpt)
--	mOpt := tcpip.TCPModerateReceiveBufferOption(true)
-+	// Fortiva iOS: no receive buffer that grows by itself toward the
-+	// maximum (xray-tun-tcp-memory.patch).
-+	mOpt := tcpip.TCPModerateReceiveBufferOption(false)
- 	gStack.SetTransportProtocolOption(tcp.ProtocolNumber, &mOpt)
- 
- 	// Disable RACK/TLP loss recovery to fix connection stalls under high load
++// uncount takes a connection out of what the TUN inbound counts against tcpInboundMost, once. c.mu is held.
++// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch)
++func (c *tcpConn) uncount() {
++	if c.counted {
++		c.counted = false
++		c.stack.counted.Add(-1)
++	}
++}
++
+ // remove forgets a connection. c.mu is held
+ func (s *stack) remove(c *tcpConn) {
++	c.uncount()
+ 	if !c.established {
+ 		s.opening.Add(-1)
+ 	}
 --- /dev/null
-+++ b/proxy/tun/stack_gvisor_memory_test.go
-@@ -0,0 +1,45 @@
++++ b/proxy/tun/stack_memory_test.go
+@@ -0,0 +1,111 @@
 +package tun
 +
-+// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): the TCP stack
-+// of the TUN inbound holds small buffers and does not grow them.
++// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): the stack of the
++// TUN inbound gives each connection a small window, and takes at most
++// tcpInboundMost connections at once that it has not closed.
 +
 +import (
++	"context"
++	"net/netip"
 +	"testing"
++	"time"
 +
-+	"gvisor.dev/gvisor/pkg/tcpip"
-+	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
-+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
++	"github.com/xtls/xray-core/common/net"
 +)
 +
-+func TestFortivaTCPMemoryLimits(t *testing.T) {
-+	s, err := createStack(channel.New(16, 1500, ""))
++func TestInboundWindowIsSmall(t *testing.T) {
++	for _, test := range []struct {
++		remote bool
++		want   int32
++	}{
++		{false, 64 << 10},
++		// a stack of a tunnel, as WireGuard's, keeps upstream's window
++		{true, 1 << 20},
++	} {
++		s, err := NewStack(context.Background(), StackOptions{Tun: newLink(), MTU: testMTU, Remote: test.remote}, handlerFunc(accept(nil)))
++		if err != nil {
++			t.Fatal(err)
++		}
++		if got := s.(*stack).window; got != test.want {
++			t.Errorf("remote %v: window %d, want %d", test.remote, got, test.want)
++		}
++	}
++}
++
++// newInboundStack is the stack of a TUN inbound on l, which hands its connections to conns
++func newInboundStack(t *testing.T, l *link, conns chan accepted) *stack {
++	t.Helper()
++	s, err := NewStack(context.Background(), StackOptions{Tun: l, MTU: testMTU}, handlerFunc(accept(conns)))
 +	if err != nil {
 +		t.Fatal(err)
 +	}
-+	defer s.Close()
++	s.Start()
++	t.Cleanup(func() {
++		s.Close()
++		l.Close()
++	})
++	return s.(*stack)
++}
 +
-+	var rx tcpip.TCPReceiveBufferSizeRangeOption
-+	if err := s.TransportProtocolOption(tcp.ProtocolNumber, &rx); err != nil {
-+		t.Fatal(err)
++func TestInboundTakesAtMost224Connections(t *testing.T) {
++	if tcpInboundMost != 224 {
++		t.Fatalf("tcpInboundMost is %d, want 224", tcpInboundMost)
 +	}
-+	if rx.Default != 64<<10 || rx.Max != 256<<10 {
-+		t.Errorf("receive buffer %+v, want 64 KiB by default and 256 KiB at most", rx)
++	conns := make(chan accepted, tcpInboundMost+2)
++	p, l := newPeer(t, "192.0.2.1:1000", "192.0.2.2:443")
++	s := newInboundStack(t, l, conns)
++	port := func(i int) netip.AddrPort { return netip.AddrPortFrom(p.src.Addr(), uint16(1000+i)) }
++
++	seqs := make([]uint32, tcpInboundMost)
++	for i := range tcpInboundMost {
++		p.src = port(i)
++		p.connect(nil)
++		seqs[i] = p.seq
 +	}
-+	var tx tcpip.TCPSendBufferSizeRangeOption
-+	if err := s.TransportProtocolOption(tcp.ProtocolNumber, &tx); err != nil {
-+		t.Fatal(err)
++	opened := make(map[string]net.Conn)
++	for range tcpInboundMost {
++		a := take(t, conns)
++		opened[a.conn.RemoteAddr().String()] = a.conn
 +	}
-+	if tx.Default != 64<<10 || tx.Max != 256<<10 {
-+		t.Errorf("send buffer %+v, want 64 KiB by default and 256 KiB at most", tx)
++
++	// one more is dropped: no answer, and no connection, and it is counted
++	p.src = port(tcpInboundMost)
++	p.send(p.seq, tcpSyn, nil, nil)
++	p.silent(300 * time.Millisecond)
++	if n := s.refused.Load(); n != 1 {
++		t.Fatalf("%d SYNs counted as dropped, want 1", n)
 +	}
-+	var moderate tcpip.TCPModerateReceiveBufferOption
-+	if err := s.TransportProtocolOption(tcp.ProtocolNumber, &moderate); err != nil {
-+		t.Fatal(err)
++
++	// once the inbound has closed one, the next one opens, though the app has not closed its side
++	p.src = port(0)
++	opened[p.src.String()].Close()
++	fin := p.receive()
++	if fin.flags != tcpFin|tcpAck {
++		t.Fatal("not a FIN: flags ", fin.flags)
 +	}
-+	if moderate {
-+		t.Error("the receive buffer grows by itself")
-+	}
-+	if tcpMaxInFlight != 224 {
-+		t.Errorf("the forwarder takes %d connections, want 224", tcpMaxInFlight)
++	p.ack = fin.seq + 1
++	p.send(seqs[0], tcpAck, nil, nil)
++	p.src = port(tcpInboundMost)
++	p.seq = 5000
++	p.connect(nil)
++	take(t, conns)
++
++	// and once the app has reset one
++	p.src = port(1)
++	p.send(seqs[1], tcpRst, nil, nil)
++	p.src = port(tcpInboundMost + 1)
++	p.seq = 6000
++	p.connect(nil)
++	take(t, conns)
++
++	// the closed one still waits for the app, and none more opens
++	p.src = port(tcpInboundMost + 2)
++	p.send(p.seq, tcpSyn, nil, nil)
++	p.silent(300 * time.Millisecond)
++	s.mu.Lock()
++	n := len(s.conns)
++	s.mu.Unlock()
++	if n != tcpInboundMost+1 || s.counted.Load() != tcpInboundMost || s.refused.Load() != 2 {
++		t.Fatalf("%d connections, %d counted, %d SYNs dropped; want %d, %d and 2", n, s.counted.Load(), s.refused.Load(), tcpInboundMost+1, tcpInboundMost)
 +	}
 +}
+--- a/proxy/tun/tcp_lightweight.go
++++ b/proxy/tun/tcp_lightweight.go
+@@ -29,6 +29,12 @@
+ 	// and the most that it sends to the system before that is acknowledged. More than that, for several
+ 	// connections at once, is more packets than the queue of a tun holds (500 on Linux)
+ 	tcpWindow = 256 << 10
++	// tcpInboundWindow is the window of the TUN inbound, in place of tcpWindow.
++	// Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch): iOS ends a packet tunnel extension that
++	// uses more than 50 MiB, and every byte a connection holds counts. The connections of the TUN inbound
++	// run between the apps of the phone and this stack, inside the phone, so a small window costs them
++	// almost no speed. Upstream gives them tcpWindow. A stack of a tunnel, as WireGuard's, keeps its window
++	tcpInboundWindow = 64 << 10
+ 	// tcpLargeWindow is the same for a tun that takes and gives segments that are larger than its MTU: those are
+ 	// few, and a way with a longer round trip, as a router has to what is behind it, is not held back by it
+ 	tcpLargeWindow = 1 << 20
+@@ -43,6 +49,13 @@
+ 	tcpStamps = 12
+ 	// tcpOpening is how many connections that the other side opens can be waiting for the answer to their SYN-ACK
+ 	tcpOpening = 65535
++	// tcpInboundMost is how many connections the stack of the TUN inbound has at once that it has not closed,
++	// each with its goroutines and its windows. A SYN over it is dropped and counted, and the app sends it again a
++	// second later. One that is closed only waits for the app to close its side and holds next to nothing, so it
++	// gives its place back at once. Upstream has no such bound. On a Mac, an open connection through an
++	// xhttp-reality door cost the core about 94 KiB, and 224 of them held it at 35 to 36 MiB, where 512 took it past
++	// 50 MiB. Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch)
++	tcpInboundMost = 224
+ 	// tcpStart is how many segments are sent before any of them is acknowledged
+ 	tcpStart = 10
+ 	// tcpSegment is the largest payload of a segment that the tun splits by itself,
+@@ -149,6 +162,9 @@
+ 	opened chan struct{}
+ 	// closed is set when Close is called
+ 	closed bool
++	// counted is set while the stack of the TUN inbound counts it against tcpInboundMost: from its SYN until it is
++	// closed or gone. Fortiva iOS (ios/core/patches/xray-tun-tcp-memory.patch)
++	counted bool
+ 	// err is why the connection is gone
+ 	err error
+ 
+@@ -1222,6 +1238,7 @@
+ 		return nil
+ 	}
+ 	c.closed = true
++	c.uncount()
+ 	unread := c.rcvLen > 0
+ 	c.rcvQueue, c.rcvLen = buf.ReleaseMulti(c.rcvQueue), 0
+ 	if c.err != nil {

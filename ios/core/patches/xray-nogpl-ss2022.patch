@@ -1,17 +1,26 @@
 Xray-core: Shadowsocks 2022 behind the fortiva_nogpl build tag
 
-Xray-core implements Shadowsocks 2022 with sing and sing-shadowsocks, which
-are GPL-3.0-or-later. Two files import them: infra/conf/shadowsocks.go,
-which builds the configuration, and the "api adu" command in
-main/commands/all/api/inbound_user_add.go, which main/distro/all brings in.
-The iOS app may hold no GPL code, so its build sets the fortiva_nogpl tag.
+Xray-core v26.7.28 implemented Shadowsocks 2022 with sing and
+sing-shadowsocks, which are GPL-3.0-or-later, and the iOS app may hold no
+GPL code (LICENSING.md). This patch was written to keep them out of the
+iOS build. Since v26.9.30 Xray-core's own code implements it
+(proxy/shadowsocks_2022, MPL-2.0), and no part of Xray-core links sing.
 
-The 2022 parts of both files move, unchanged, into files built only
-without the tag (shadowsocks_2022.go, inbound_user_add_ss2022.go). With the
-tag, a configuration that names a 2022 method is refused with "Shadowsocks
-2022 is not in this build", and the older ciphers build as before. Without
-the tag the build is the same as before the patch. ios/core/build.sh
-refuses a framework that still contains sagernet/sing.
+The patch stays, so that moving the core changes nothing the iOS app
+does: the app's link reader and windows/core's
+(internal/link/ss2022.go) refuse Shadowsocks 2022 on iOS, and the tests
+expect a core without it. Giving iOS Shadowsocks 2022, as the other
+platforms have, takes this patch out together with those
+(ios/core/README.md, "Not done yet").
+
+The Shadowsocks 2022 parts of two files move, unchanged, into files built
+only without the tag: infra/conf/shadowsocks_2022.go, which builds the
+configuration, and main/commands/all/api/inbound_user_add_ss2022.go, for
+the "api adu" command. With the tag, a configuration that names a 2022
+method, in any case, is refused with "Shadowsocks 2022 is not in this
+build", and the older ciphers build as before. Without the tag the build
+is the same as before the patch. ios/core/build.sh looks for that text in
+the framework, to know it was built with the iOS patches.
 
 Applied only to the iOS copy of the core (ios/core/stage.sh), on top of
 android/core/patches. Written for Fortiva. Mozilla Public License 2.0, as
@@ -19,14 +28,7 @@ the files it changes.
 
 --- a/infra/conf/shadowsocks.go
 +++ b/infra/conf/shadowsocks.go
-@@ -3,14 +3,11 @@
- import (
- 	"strings"
- 
--	"github.com/sagernet/sing-shadowsocks/shadowaead_2022"
--	C "github.com/sagernet/sing/common"
- 	"github.com/xtls/xray-core/common/errors"
- 	"github.com/xtls/xray-core/common/protocol"
+@@ -8,7 +8,6 @@
  	"github.com/xtls/xray-core/common/serial"
  	"github.com/xtls/xray-core/common/task"
  	"github.com/xtls/xray-core/proxy/shadowsocks"
@@ -34,26 +36,28 @@ the files it changes.
  	"google.golang.org/protobuf/proto"
  )
  
-@@ -55,7 +52,7 @@
+@@ -53,7 +52,7 @@
  		v.Users = v.Clients
  	}
  
--	if C.Contains(shadowaead_2022.List, v.Cipher) {
+-	if _, err := shadowsocks_2022.GetCipherMethod(v.Cipher); err == nil {
 +	if isShadowsocks2022(v.Cipher) {
  		return buildShadowsocks2022(v)
  	}
  
-@@ -110,72 +107,6 @@
+@@ -108,75 +107,6 @@
  	return config, nil
  }
  
 -func buildShadowsocks2022(v *ShadowsocksServerConfig) (proto.Message, error) {
+-	v.Cipher = strings.ToLower(v.Cipher)
 -	if len(v.Users) == 0 {
 -		config := new(shadowsocks_2022.ServerConfig)
 -		config.Method = v.Cipher
 -		config.Key = v.Password
 -		config.Network = v.NetworkList.Build()
 -		config.Email = v.Email
+-		config.Level = int32(v.Level)
 -		return config, nil
 -	}
 -
@@ -108,6 +112,7 @@ the files it changes.
 -			Email:   user.Email,
 -			Address: user.Address.Build(),
 -			Port:    uint32(user.Port),
+-			Level:   int32(user.Level),
 -		})
 -	}
 -	return config, nil
@@ -116,56 +121,36 @@ the files it changes.
  type ShadowsocksServerTarget struct {
  	Address  *Address `json:"address"`
  	Port     uint16   `json:"port"`
-@@ -216,29 +147,14 @@
- 
- 	if len(v.Servers) == 1 {
- 		server := v.Servers[0]
--		if C.Contains(shadowaead_2022.List, server.Cipher) {
--			if server.Address == nil {
--				return nil, errors.New("Shadowsocks server address is not set.")
--			}
--			if server.Port == 0 {
--				return nil, errors.New("Invalid Shadowsocks port.")
--			}
--			if server.Password == "" {
--				return nil, errors.New("Shadowsocks password is not specified.")
--			}
--
--			config := new(shadowsocks_2022.ClientConfig)
--			config.Address = server.Address.Build()
--			config.Port = uint32(server.Port)
--			config.Method = server.Cipher
--			config.Key = server.Password
--			return config, nil
-+		if isShadowsocks2022(server.Cipher) {
-+			return buildShadowsocks2022Client(server)
- 		}
+@@ -226,13 +156,8 @@
+ 		return nil, errors.New("Shadowsocks password is not specified.")
  	}
  
+-	if _, err := shadowsocks_2022.GetCipherMethod(server.Cipher); err == nil {
+-		config := new(shadowsocks_2022.ClientConfig)
+-		config.Address = server.Address.Build()
+-		config.Port = uint32(server.Port)
+-		config.Method = server.Cipher
+-		config.Key = server.Password
+-		return config, nil
++	if isShadowsocks2022(server.Cipher) {
++		return buildShadowsocks2022Client(server)
+ 	}
  	config := new(shadowsocks.ClientConfig)
- 	for _, server := range v.Servers {
--		if C.Contains(shadowaead_2022.List, server.Cipher) {
-+		if isShadowsocks2022(server.Cipher) {
- 			return nil, errors.New("Shadowsocks 2022 accept no multi servers")
- 		}
- 		if server.Address == nil {
---- a/infra/conf/shadowsocks_2022.go
+ 	account := &shadowsocks.Account{
+--- /dev/null
 +++ b/infra/conf/shadowsocks_2022.go
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,101 @@
 +//go:build !fortiva_nogpl
 +
 +package conf
 +
 +// Shadowsocks 2022, apart from infra/conf/shadowsocks.go so that a build
-+// with the fortiva_nogpl tag can leave it out. Its implementation uses
-+// sing and sing-shadowsocks, which are GPL-3.0. Fortiva's iOS build sets
-+// the tag (Fortiva, ios/core/patches/xray-nogpl-ss2022.patch).
++// with the fortiva_nogpl tag can leave it out. Fortiva's iOS build sets the
++// tag (Fortiva, ios/core/patches/xray-nogpl-ss2022.patch).
 +
 +import (
 +	"strings"
 +
-+	"github.com/sagernet/sing-shadowsocks/shadowaead_2022"
-+	C "github.com/sagernet/sing/common"
 +	"github.com/xtls/xray-core/common/errors"
 +	"github.com/xtls/xray-core/common/protocol"
 +	"github.com/xtls/xray-core/common/serial"
@@ -175,16 +160,19 @@ the files it changes.
 +)
 +
 +func isShadowsocks2022(method string) bool {
-+	return C.Contains(shadowaead_2022.List, method)
++	_, err := shadowsocks_2022.GetCipherMethod(method)
++	return err == nil
 +}
 +
 +func buildShadowsocks2022(v *ShadowsocksServerConfig) (proto.Message, error) {
++	v.Cipher = strings.ToLower(v.Cipher)
 +	if len(v.Users) == 0 {
 +		config := new(shadowsocks_2022.ServerConfig)
 +		config.Method = v.Cipher
 +		config.Key = v.Password
 +		config.Network = v.NetworkList.Build()
 +		config.Email = v.Email
++		config.Level = int32(v.Level)
 +		return config, nil
 +	}
 +
@@ -239,22 +227,13 @@ the files it changes.
 +			Email:   user.Email,
 +			Address: user.Address.Build(),
 +			Port:    uint32(user.Port),
++			Level:   int32(user.Level),
 +		})
 +	}
 +	return config, nil
 +}
 +
 +func buildShadowsocks2022Client(server *ShadowsocksServerTarget) (proto.Message, error) {
-+	if server.Address == nil {
-+		return nil, errors.New("Shadowsocks server address is not set.")
-+	}
-+	if server.Port == 0 {
-+		return nil, errors.New("Invalid Shadowsocks port.")
-+	}
-+	if server.Password == "" {
-+		return nil, errors.New("Shadowsocks password is not specified.")
-+	}
-+
 +	config := new(shadowsocks_2022.ClientConfig)
 +	config.Address = server.Address.Build()
 +	config.Port = uint32(server.Port)
@@ -262,19 +241,17 @@ the files it changes.
 +	config.Key = server.Password
 +	return config, nil
 +}
---- a/infra/conf/shadowsocks_2022_nogpl.go
+--- /dev/null
 +++ b/infra/conf/shadowsocks_2022_nogpl.go
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,29 @@
 +//go:build fortiva_nogpl
 +
 +package conf
 +
-+// A build with the fortiva_nogpl tag has no Shadowsocks 2022, because its
-+// implementation uses sing and sing-shadowsocks, which are GPL-3.0.
-+// Fortiva's iOS build sets the tag, because the iOS app may hold no GPL
-+// code (Fortiva, ios/core/patches/xray-nogpl-ss2022.patch). A
-+// configuration that names a 2022 method is refused, not read as the
-+// older Shadowsocks.
++// A build with the fortiva_nogpl tag has no Shadowsocks 2022. Fortiva's iOS
++// build sets the tag, so the iOS app takes no Shadowsocks 2022 config
++// (Fortiva, ios/core/patches/xray-nogpl-ss2022.patch). A configuration that
++// names a 2022 method is refused, not read as the older Shadowsocks.
 +
 +import (
 +	"strings"
@@ -286,7 +263,7 @@ the files it changes.
 +var errNoShadowsocks2022 = errors.New("Shadowsocks 2022 is not in this build")
 +
 +func isShadowsocks2022(method string) bool {
-+	return strings.HasPrefix(method, "2022-")
++	return strings.HasPrefix(strings.ToLower(method), "2022-")
 +}
 +
 +func buildShadowsocks2022(*ShadowsocksServerConfig) (proto.Message, error) {
@@ -296,33 +273,34 @@ the files it changes.
 +func buildShadowsocks2022Client(*ShadowsocksServerTarget) (proto.Message, error) {
 +	return nil, errNoShadowsocks2022
 +}
---- a/infra/conf/shadowsocks_2022_nogpl_test.go
+--- /dev/null
 +++ b/infra/conf/shadowsocks_2022_nogpl_test.go
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +//go:build fortiva_nogpl
 +
 +package conf
 +
 +import (
 +	"encoding/json"
++	"strings"
 +	"testing"
 +)
 +
-+// Fortiva: the fortiva_nogpl build refuses every Shadowsocks 2022 method
-+// and still builds the older ciphers.
++// Fortiva: the fortiva_nogpl build refuses every Shadowsocks 2022 method,
++// in any case, and still builds the older ciphers.
 +func TestShadowsocks2022IsLeftOut(t *testing.T) {
-+	for _, method := range []string{"2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305"} {
++	for _, method := range []string{"2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305", "2022-BLAKE3-AES-128-GCM"} {
 +		var client ShadowsocksClientConfig
 +		raw := `{"address": "192.0.2.1", "port": 8388, "method": "` + method + `", "password": "MDEyMzQ1Njc4OWFiY2RlZg=="}`
 +		if err := json.Unmarshal([]byte(raw), &client); err != nil {
 +			t.Fatal(err)
 +		}
-+		if _, err := client.Build(); err == nil {
-+			t.Errorf("client %s: built, want it refused", method)
++		if _, err := client.Build(); err == nil || !strings.Contains(err.Error(), "Shadowsocks 2022 is not in this build") {
++			t.Errorf("client %s: %v, want it refused as not in this build", method, err)
 +		}
 +		server := ShadowsocksServerConfig{Cipher: method, Password: "MDEyMzQ1Njc4OWFiY2RlZg=="}
-+		if _, err := server.Build(); err == nil {
-+			t.Errorf("server %s: built, want it refused", method)
++		if _, err := server.Build(); err == nil || !strings.Contains(err.Error(), "Shadowsocks 2022 is not in this build") {
++			t.Errorf("server %s: %v, want it refused as not in this build", method, err)
 +		}
 +	}
 +	var client ShadowsocksClientConfig
@@ -336,20 +314,24 @@ the files it changes.
 +}
 --- a/main/commands/all/api/inbound_user_add.go
 +++ b/main/commands/all/api/inbound_user_add.go
-@@ -13,7 +13,6 @@
- 	"github.com/xtls/xray-core/infra/conf"
- 	"github.com/xtls/xray-core/infra/conf/serial"
+@@ -15,7 +15,6 @@
+ 	"github.com/xtls/xray-core/proxy/hysteria"
+ 	"github.com/xtls/xray-core/proxy/masque"
  	"github.com/xtls/xray-core/proxy/shadowsocks"
 -	"github.com/xtls/xray-core/proxy/shadowsocks_2022"
  	"github.com/xtls/xray-core/proxy/trojan"
  	vlessin "github.com/xtls/xray-core/proxy/vless/inbound"
  	vmessin "github.com/xtls/xray-core/proxy/vmess/inbound"
-@@ -86,9 +85,10 @@
+@@ -88,13 +87,14 @@
  		return ty.Users
  	case *shadowsocks.ServerConfig:
  		return ty.Users
 -	case *shadowsocks_2022.MultiUserServerConfig:
 -		return ty.Users
+ 	case *masque.ServerConfig:
+ 		return ty.Users
+ 	case *hysteria.ServerConfig:
+ 		return ty.Users
  	default:
 +		if users, ok := shadowsocks2022Users(inst); ok {
 +			return users
@@ -357,7 +339,7 @@ the files it changes.
  		fmt.Println("unsupported inbound type")
  	}
  	return nil
---- a/main/commands/all/api/inbound_user_add_nogpl.go
+--- /dev/null
 +++ b/main/commands/all/api/inbound_user_add_nogpl.go
 @@ -0,0 +1,9 @@
 +//go:build fortiva_nogpl
@@ -369,7 +351,7 @@ the files it changes.
 +// A build with the fortiva_nogpl tag has no Shadowsocks 2022 (Fortiva,
 +// ios/core/patches/xray-nogpl-ss2022.patch).
 +func shadowsocks2022Users(any) ([]*protocol.User, bool) { return nil, false }
---- a/main/commands/all/api/inbound_user_add_ss2022.go
+--- /dev/null
 +++ b/main/commands/all/api/inbound_user_add_ss2022.go
 @@ -0,0 +1,19 @@
 +//go:build !fortiva_nogpl

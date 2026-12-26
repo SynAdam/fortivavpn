@@ -103,7 +103,7 @@ func TestEmudhraIntermediatesDistrusted(t *testing.T) {
 		_, err := c.Verify(options(root))
 		var ce x509.CertificateInvalidError
 		if !errors.As(err, &ce) || ce.Reason != x509.NoValidChains {
-			t.Errorf("%s: want NoValidChains, got %v. The Go in use still trusts this key; move the toolchain line in go.mod to go1.26.10 or later.", name, err)
+			t.Errorf("%s: want NoValidChains, got %v. The Go in use still trusts this key; move the toolchain line in go.mod to go1.27.3 or later.", name, err)
 		}
 	}
 }

@@ -25,7 +25,7 @@ copy. [`../README.md`](../README.md) says how to build the app.
 | Core | Xray-core at the commit `android/core/stage-xray.sh` pins, with [`android/core/patches`](../../android/core/patches), then the `xray-*.patch` files of [`patches`](patches) on top |
 | golang.org/x/net | the version `windows/core/go.mod` pins, with the `x-net-*.patch` files of [`patches`](patches) |
 | google.golang.org/grpc | the version `windows/core/go.mod` pins, with the `grpc-*.patch` files of [`patches`](patches) |
-| Build tag | `fortiva_nogpl` |
+| Build tags | `fortiva_nogpl` ([`xray-nogpl-ss2022.patch`](patches/xray-nogpl-ss2022.patch)) and `http2legacy`. From Go 1.27, golang.org/x/net's HTTP/2 Transport wraps net/http's, which the `x-net-*.patch` files do not change; with `http2legacy` x/net keeps its own Transport, the one they patch. `build.sh` refuses a framework without it. |
 | Go | the toolchain `windows/core/go.mod` pins |
 | Xcode | 27.1 or later, with the iPhone and simulator SDKs |
 | Slices | `ios-arm64` (iPhone and iPad) and `ios-arm64-simulator`, minimum iOS 17.0 |
@@ -39,7 +39,7 @@ applies the `x-net-*.patch` and `grpc-*.patch` files there. It also
 writes `ios/core/.src/go.ios.mod`, a copy of `windows/core/go.mod` whose
 `replace` lines point at the three iOS copies. Every Go command
 for the iOS build runs from `windows/core` with
-`-modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl`.
+`-modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy`.
 
 ## The iOS patches
 
@@ -50,10 +50,10 @@ published with the rest of this folder.
 
 | Patch | What it does |
 |---|---|
-| `xray-nogpl-ss2022.patch` | Shadowsocks 2022 is built only without the `fortiva_nogpl` tag. Its code uses sing and sing-shadowsocks, which are GPL-3.0, and the iOS app may hold no GPL code ([`LICENSING.md`](../../LICENSING.md)). The iOS app therefore cannot dial Shadowsocks 2022 links; the link reader refuses them up front. |
-| `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. |
-| `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
-| `xray-tun-tcp-memory.patch` | The TUN inbound gives each TCP connection 64 KiB of buffer each way by default and 256 KiB at most (upstream: 1 MiB, and 8 and 6 MiB at most), does not grow the receive buffer by itself, and takes at most 224 connections at once (upstream: 65,535; here 512 until 2026-12-23). iOS ends an extension over 50 MiB. On a Mac, an open connection through an xhttp-reality door cost the core about 94 KiB, and with 400 asked for at once the core held 35 to 36 MiB with 224 open, against 52 to 55 MiB with 512 (issue #524). The numbers are a starting point for the memory test on a phone. |
+| `xray-nogpl-ss2022.patch` | Shadowsocks 2022 is built only without the `fortiva_nogpl` tag, so the iOS core refuses a Shadowsocks 2022 configuration, and the link reader refuses such links up front. It was written because Xray-core built Shadowsocks 2022 on sing and sing-shadowsocks, which are GPL-3.0, and the iOS app may hold no GPL code ([`LICENSING.md`](../../LICENSING.md)). Since v26.11.9 it is Xray-core's own code under the MPL-2.0, and the patch stays only so that the move to v26.11.9 changes nothing on iOS (["Not done yet"](../README.md#not-done-yet) in the iOS README). |
+| `xray-tun-refuse-ipv6.patch` | The TUN inbound answers an IPv6 SYN with a reset, so an app falls back to IPv4 at once. Since v26.11.9 the TUN inbound and WireGuard run on Xray-core's own TCP/IP stack in place of gVisor; WireGuard's stack opens IPv6 as before. |
+| `xray-tun-fd-close.patch` | The TUN inbound takes the copy of the utun descriptor it is given, in place of making a second copy as upstream does since v26.11.9, clears `xray.tun.fd`, and closes the copy when it closes. That ends its read loop, and the extension's own descriptor is never left to a Go finalizer. |
+| `xray-tun-tcp-memory.patch` | The TUN inbound's TCP/IP stack gives each connection a window of 64 KiB each way (upstream: 256 KiB) and has at most 224 connections at once (upstream: no bound; here 512 until 2026-12-23). A SYN over that is dropped and counted, for `TCPCounts`. iOS ends an extension over 50 MiB. On a Mac, an open connection through an xhttp-reality door cost the core about 94 KiB, and with 400 asked for at once the core held 35 to 36 MiB with 224 open, against 52 to 55 MiB with 512 (issue #524, measured on gVisor's stack before v26.11.9; on v26.11.9's stack an open connection cost about 66 KiB). The numbers are a starting point for the memory test on a phone. |
 | `xray-tun-trim-idle.patch` | The TUN inbound lists its open TCP connections, with when each last carried a byte, and its `CloseIdle` ends at most a given number of those idle for a given time, the idlest first, then waits up to a second for their handling to return. The extension asks for it with the call `trimMemory` when its footprint passes 42 MiB. Near the limit of 224 connections at once, the inbound also does it by itself: while 200 or more are open, every second, it ends those idle 10 s or more until 176 are open. Without that, idle connections could hold every place for Xray's idle time of 300 s, because 224 of them leave the core under 42 MiB. Its `TCPCounts` answers the connections open, the SYNs refused at the limit and the connections it ended near it, for the call `memory`. UDP flows are not listed. |
 | `xray-tun-lookup-flows.patch` | A UDP flow to port 53 through the TUN inbound counts its queries and answers. Once every query has an answer, it ends after 1 s with no packet either way; while one still waits, after 20 s. Upstream keeps it for the idle time, 300 s by default. Each lookup comes from a port of its own, and in a test on a Mac the lookups held this way took the core past the 50 MiB at which iOS ends the extension. TCP, and UDP to other ports, keep the idle time. |
 | `xray-metrics-no-pprof.patch` | The metrics app serves no `/debug/pprof/` routes and no longer imports `net/http/pprof`. That package links Go's profile writer, which calls `mach_vm_region` and `proc_regionfilename`. The iOS SDK declares neither, and Apple's upload check for non-public APIs (ITMS-90338) may refuse a binary that imports them. `infra/conf` imports the metrics app for its configuration type, so the framework links it although the app never turns it on. |
@@ -99,7 +99,7 @@ its dSYM, made before the binary is stripped.
 
 `tool/core_vulncheck.sh` scans this core too, in Docker: the source of the
 packages the binding links, for ios/arm64, with `go.ios.mod` and
-`-tags fortiva_nogpl`, and in query mode the base versions of the three
+`-tags fortiva_nogpl,http2legacy`, and in query mode the base versions of the three
 folders `go.ios.mod` replaces (Xray-core, golang.org/x/net and
 google.golang.org/grpc). It refuses
 under the same rules and accept list as the Android and Windows cores. See
@@ -221,7 +221,12 @@ bottom of Settings (`lib/services/tunnel_notices.dart`).
   `TestFootprintUnderTheConnectionLimit` needs no flag: it runs on every
   test of the iOS core, so `build.sh` runs it. It asks for 400
   connections at once and fails when the core passes 40 MiB, as it did
-  with the limit of 512.
+  with the limit of 512. Those readings were on gVisor's stack. On
+  2026-12-25, on Xray-core v26.11.9's own stack, `TestFootprintPerConnection`
+  (`FORTIVA_FOOTPRINT_COUNTS=100,150,190`) measured an open connection at
+  about 66 KiB and 4 goroutines through an xhttp-reality door and 33 KiB
+  through a plain VLESS door, and the core at 26.2 MiB with 190 open
+  through the xhttp-reality door.
 - The framework links the Xray-core features of `features.go` and no
   distro, but `infra/conf`, which reads the configurations, imports the
   configuration types of most other features, and with them their code.

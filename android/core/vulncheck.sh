@@ -26,8 +26,8 @@
 #                      packages ios/core/build.sh links into
 #                      FortivaCore.framework from windows/core, with the
 #                      iOS module file (ios/core/.src/go.ios.mod, from
-#                      ios/core/stage.sh), -tags fortiva_nogpl and
-#                      GOOS=ios GOARCH=arm64. The iPhone and simulator
+#                      ios/core/stage.sh), -tags fortiva_nogpl,http2legacy
+#                      and GOOS=ios GOARCH=arm64. The iPhone and simulator
 #                      slices build the same packages for that GOARCH.
 #   query-<n>.json     govulncheck -mode=query on one module that this
 #                      go.mod, windows/core/go.mod or the iOS module file
@@ -74,7 +74,7 @@ readonly WINDOWS_ARCHES=(amd64 arm64)
 readonly IOS_CORE="../../ios/core"
 readonly IOS_BINDING="./apple"
 readonly IOS_PACKAGE="./internal/binding"
-readonly IOS_TAGS="fortiva_nogpl"
+readonly IOS_TAGS="fortiva_nogpl,http2legacy"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }

@@ -29,7 +29,8 @@ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 FOR A PARTICULAR PURPOSE. See the GNU General Public License in
 [LICENSE](LICENSE) for more details.
 
-All three builds contain code under GPL-3.0:
+The Android build contains code from other projects under GPL-3.0. The
+Windows and macOS builds did until their core moved to Xray-core v26.11.9:
 
 - **Android.** The native layer under
   `android/app/src/main/java/com/vpn/fortivavpn/` is a fork of
@@ -38,14 +39,17 @@ All three builds contain code under GPL-3.0:
   The core, `android/app/libs/libv2ray.aar`, links
   [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core).
   All three are GPL-3.0.
-- **Windows.** The tunnel service, `fortiva-core.exe` (`windows/core/`),
-  links the Shadowsocks support of Xray-core, which uses
-  [sing](https://github.com/SagerNet/sing) and
+- **Windows.** Until Xray-core v26.9.30, the tunnel service,
+  `fortiva-core.exe` (`windows/core/`), linked the Shadowsocks support of
+  Xray-core, which used [sing](https://github.com/SagerNet/sing) and
   [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks). Both are
-  GPL-3.0-or-later.
+  GPL-3.0-or-later. Since v26.9.30, Shadowsocks 2022 is Xray-core's own
+  code (MPL-2.0), and the service links neither. The routing data the
+  build ships next to the service (`geoip.dat` and `geosite.dat`) is
+  GPL-3.0.
 - **macOS.** The tunnel service in the app, `Contents/MacOS/fortiva-core`,
   is the same program as the Windows one, built from `windows/core/` for
-  macOS (`macos/`), so it links the same code.
+  macOS (`macos/`), so the same holds for it.
 
 ### The source of each release
 
@@ -83,8 +87,10 @@ years from the date you received that build.
 builds from source with the `fortiva_nogpl` build tag, and LibXray has left
 the repository. The tag leaves
 Shadowsocks 2022 out of Xray-core
-(`ios/core/patches/xray-nogpl-ss2022.patch`), so sing and sing-shadowsocks
-are not in the build, and the iOS app cannot use Shadowsocks 2022 links.
+(`ios/core/patches/xray-nogpl-ss2022.patch`), so the iOS app cannot use
+Shadowsocks 2022 links. The tag was added to keep sing and
+sing-shadowsocks out of the build. Since v26.9.30, Xray-core links
+neither, with or without the tag.
 `ios/core/build.sh` and `windows/core/check_ios_build.sh` refuse a build
 that contains them. An iOS release with FortivaCore holds these components:
 

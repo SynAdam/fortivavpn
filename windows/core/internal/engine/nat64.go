@@ -118,7 +118,7 @@ func (d nat64Dialer) Dial(ctx context.Context, src xnet.Address, dest xnet.Desti
 	if err == nil && dest.Network == xnet.Network_UDP && NAT64Prefix().IsValid() && dialedByFreedom(ctx) {
 		// The core's default dialer gives a UDP socket in this type, and
 		// freedom looks for it by type, so only the socket inside changes.
-		if w, ok := conn.(*internet.PacketConnWrapper); ok {
+		if w, ok := conn.(*xnet.PacketConnWrapper); ok {
 			w.PacketConn = &nat64PacketConn{PacketConn: w.PacketConn}
 		}
 	}

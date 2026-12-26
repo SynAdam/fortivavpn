@@ -36,8 +36,12 @@
 #      when a GPL or AGPL module is in it, with the chain of imports that
 #      pulls it in.
 #
-#   GOFLAGS=-tags=fortiva_nogpl ./check_ios_build.sh   the build the framework is made from
-#   ./check_ios_build.sh                               fails: lists the GPL code the tag leaves out
+#   GOFLAGS=-tags=fortiva_nogpl,http2legacy ./check_ios_build.sh   the build the framework is made from
+#
+# Without fortiva_nogpl, step 6 finds no GPL module either. Since Xray-core
+# v26.9.30 the tag leaves out only Shadowsocks 2022, which is now Xray-core's
+# own code (MPL-2.0). Before v26.9.30, Shadowsocks 2022 was built on sing and
+# sing-shadowsocks (GPL-3.0), and step 6 failed on them without the tag.
 #
 # Exits 1 when a package does not compile or link, the binding links a
 # distro or net/http/pprof, a macOS file reaches the iOS build, or a GPL

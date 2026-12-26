@@ -101,7 +101,7 @@ Bunları yazan ve bakımını yapan herkese teşekkür ederiz.
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite): 2dust'ın geliştirdiği, Android uygulamalarının Xray-core'u kullanmasını sağlayan bağlayıcı kitaplık.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core): Psiphon Inc.'in geliştirdiği, Psiphon'un tünel kitaplığı.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android): bir Android istemcisi. Android yerel katmanımızdaki birkaç dosya buradan alınmıştır.
-- [sing](https://github.com/SagerNet/sing) ve [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks): SagerNet'in geliştirdiği, Xray-core'un kullandığı Go kitaplıkları.
+- [sing](https://github.com/SagerNet/sing) ve [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks): SagerNet'in geliştirdiği, Xray-core'un 26.9.30 sürümünden önce kullandığı Go kitaplıkları.
 - [BadVPN](https://github.com/ambrop72/badvpn): ambrop72'nin projesi. Android uygulaması bunun tun2socks bileşenini kullanır.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat): Loyalsoldier'ın hazırladığı `geoip.dat` ve `geosite.dat` veri dosyaları.
 - [MMKV](https://github.com/Tencent/MMKV): Tencent'in geliştirdiği, Android yerel katmanının ayarlarını saklayan bir anahtar-değer deposu.

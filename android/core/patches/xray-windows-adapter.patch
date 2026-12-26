@@ -1,0 +1,215 @@
+Xray-core: the Windows adapter starts as it did before v26.11.9
+
+Xray-core v26.11.9 changed three things in how the TUN inbound starts its
+adapter on Windows (proxy/tun/tun_windows.go). This patch undoes them.
+
+1. It opened an adapter that already had the tunnel's name, in place of
+   making a new one. On Windows the adapter of the tunnel before can take a
+   moment to go away. Opened, it would go away under the new tunnel, and
+   since the new tunnel did not make it, the disconnect would not remove
+   it. So the adapter is made anew again, as before. While the old one is
+   there, the start is refused with "Cannot create a file when that file
+   already exists", and the desktop engine waits and tries again
+   (windows/core/internal/engine/adapter.go, adapterBusy).
+
+2. It set up both IP versions on the adapter, even one with no route and
+   no address. Where Windows gives the adapter no IPv6, that fails, so the
+   engine's start on IPv4 alone (adapterNoIPv6) would fail as well. An IP
+   version with no route and no address is left alone again, as before.
+
+3. It tried a step that Windows refused with "Element not found" again
+   once a second, up to 15 times, because a new adapter can take a moment
+   to be ready. Where Windows gives the adapter no IPv6, the IPv6 steps
+   fail that way on every try, so each connect waited about 15 seconds
+   before the engine started the adapter on IPv4 alone. Once IPv4 is set
+   up on the adapter and the adapter has no IPv6 interface, an IPv6 step
+   is no longer tried again. Start fails at once, as before, and the
+   engine goes on with IPv4 alone at once. Other refusals are still tried
+   again.
+
+Base:    github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
+         (v26.11.9), applied after xray-verified-failures.patch. No other
+         patch in this folder touches proxy/tun.
+Licence: MPL-2.0, the same as Xray-core.
+
+  proxy/tun/tun_windows.go    open makes the adapter and never opens one;
+                              Start leaves an IP version with no route and
+                              no address alone, and does not try an IPv6
+                              step again on an adapter without IPv6
+  proxy/tun/notfound.go       notFoundAgain: which refused steps Start
+                              tries again
+  proxy/tun/notfound_test.go  its test, which runs on every platform
+
+The Windows end-to-end test (TestWindowsAdapterIsTriedAgain in
+windows/core/internal/engine/e2e_adapter_windows_test.go) checks the first,
+and that a start on IPv4 alone works. A hosted runner always gives the
+adapter IPv6, so no test there can check the second or the third on a PC
+without it.
+
+Apply with: patch -p1 < xray-windows-adapter.patch   (stage-xray.sh does this)
+
+diff -ruN xray-base/proxy/tun/notfound.go xray-patched/proxy/tun/notfound.go
+--- xray-base/proxy/tun/notfound.go
++++ xray-patched/proxy/tun/notfound.go
+@@ -0,0 +1,19 @@
++package tun
++
++// Fortiva (xray-windows-adapter.patch).
++//
++// notFoundAgain tells whether WindowsTun.Start tries a step on the adapter
++// again, after a second, once Windows has refused it with "Element not
++// found". Upstream tries every such step again, up to 15 times, because a
++// new adapter can take a moment to be ready. An IPv6 step is not tried
++// again when this try has already set up IPv4 on the adapter (ready4) and
++// the adapter has no IPv6 interface (has6 reports false). Windows gave that
++// adapter no IPv6, and no wait gives it one. Start then fails at once, as
++// before v26.11.9, and the caller can start the TUN on IPv4 alone at once,
++// in place of after 15 tries. has6 is called only for that case.
++func notFoundAgain(ipv6, ready4 bool, has6 func() bool) bool {
++	if !ipv6 || !ready4 {
++		return true
++	}
++	return has6()
++}
+diff -ruN xray-base/proxy/tun/notfound_test.go xray-patched/proxy/tun/notfound_test.go
+--- xray-base/proxy/tun/notfound_test.go
++++ xray-patched/proxy/tun/notfound_test.go
+@@ -0,0 +1,34 @@
++package tun
++
++import "testing"
++
++// Fortiva (xray-windows-adapter.patch): see notFoundAgain.
++func TestNotFoundAgain(t *testing.T) {
++	cases := []struct {
++		name               string
++		ipv6, ready4, has6 bool
++		want               bool
++		asks               bool
++	}{
++		{name: "an IPv4 step, the adapter may not be ready yet", want: true},
++		{name: "an IPv4 step on an adapter without IPv6", has6: false, want: true},
++		{name: "an IPv6 step before IPv4 is set up", ipv6: true, want: true},
++		{name: "an IPv6 step, its interface is there but not ready", ipv6: true, ready4: true, has6: true, want: true, asks: true},
++		{name: "an IPv6 step, the adapter has no IPv6", ipv6: true, ready4: true, has6: false, want: false, asks: true},
++	}
++	for _, c := range cases {
++		t.Run(c.name, func(t *testing.T) {
++			asked := false
++			has6 := func() bool {
++				asked = true
++				return c.has6
++			}
++			if got := notFoundAgain(c.ipv6, c.ready4, has6); got != c.want {
++				t.Errorf("notFoundAgain(ipv6=%v, ready4=%v, has6=%v) = %v, want %v", c.ipv6, c.ready4, c.has6, got, c.want)
++			}
++			if asked != c.asks {
++				t.Errorf("has6 asked = %v, want %v", asked, c.asks)
++			}
++		})
++	}
++}
+diff -ruN xray-base/proxy/tun/tun_windows.go xray-patched/proxy/tun/tun_windows.go
+--- xray-base/proxy/tun/tun_windows.go
++++ xray-patched/proxy/tun/tun_windows.go
+@@ -56,7 +56,7 @@
+ var _ Tun = (*WindowsTun)(nil)
+ 
+ // NewTun creates a Wintun interface with the given name. Should a Wintun
+-// interface with the same name exist, it tried to be reused.
++// interface with the same name exist, it is refused.
+ func NewTun(options *Config) (Tun, error) {
+ 	// instantiate wintun adapter
+ 	adapter, err := open(options.Name, options.Desc)
+@@ -86,13 +86,11 @@
+ 	// generate a deterministic GUID from the adapter name
+ 	id := md5.Sum([]byte(name))
+ 	guid := (*windows.GUID)(unsafe.Pointer(&id[0]))
+-	// try to open existing adapter by name
+-	adapter, err := wintun.OpenAdapter(name)
+-	if err == nil {
+-		return adapter, nil
+-	}
+-	// try to create adapter anew
+-	adapter, err = wintun.CreateAdapter(name, desc, guid)
++	// Fortiva (xray-windows-adapter.patch): an adapter with the same name
++	// is not opened. It can be the one of the tunnel before, still going
++	// away, and it would go away under this one. The create is refused
++	// while it is there, and the caller tries again.
++	adapter, err := wintun.CreateAdapter(name, desc, guid)
+ 	if err == nil {
+ 		return adapter, nil
+ 	}
+@@ -166,6 +164,14 @@
+ 
+ 	var retryTimes int
+ 	var firstErr error
++	// Fortiva (xray-windows-adapter.patch): ready4 is whether this try has
++	// set up IPv4 on the adapter, and has6 whether the adapter has an IPv6
++	// interface (notFoundAgain).
++	var ready4 bool
++	has6 := func() bool {
++		_, err := t.luid.IPInterface(windows.AF_INET6)
++		return err == nil
++	}
+ startOver:
+ 	if retryTimes > 0 {
+ 		if retryTimes > 15 {
+@@ -175,7 +181,14 @@
+ 		time.Sleep(time.Second)
+ 	}
+ 	retryTimes++
++	ready4 = false
+ 	for _, family := range []winipcfg.AddressFamily{windows.AF_INET, windows.AF_INET6} {
++		// Fortiva (xray-windows-adapter.patch): an IP version with no route
++		// and no address is left alone, as before v26.11.9, so that a TUN
++		// on IPv4 alone starts where Windows gives the adapter no IPv6.
++		if family == windows.AF_INET && !route4 && !address4 || family == windows.AF_INET6 && !route6 && !address6 {
++			continue
++		}
+ 		if family == windows.AF_INET && route4 || family == windows.AF_INET6 && route6 {
+ 			err = t.luid.SetRoutesForFamily(family, routesData)
+ 			if err != nil {
+@@ -183,7 +196,7 @@
+ 				if ignored(family, firstErr) {
+ 					continue
+ 				}
+-				if err == windows.ERROR_NOT_FOUND {
++				if err == windows.ERROR_NOT_FOUND && notFoundAgain(family == windows.AF_INET6, ready4, has6) {
+ 					goto startOver
+ 				}
+ 				return firstErr
+@@ -196,7 +209,7 @@
+ 				if ignored(family, firstErr) {
+ 					continue
+ 				}
+-				if err == windows.ERROR_NOT_FOUND {
++				if err == windows.ERROR_NOT_FOUND && notFoundAgain(family == windows.AF_INET6, ready4, has6) {
+ 					goto startOver
+ 				}
+ 				return firstErr
+@@ -226,7 +239,7 @@
+ 			if ignored(family, firstErr) {
+ 				continue
+ 			}
+-			if err == windows.ERROR_NOT_FOUND {
++			if err == windows.ERROR_NOT_FOUND && notFoundAgain(family == windows.AF_INET6, ready4, has6) {
+ 				goto startOver
+ 			}
+ 			return firstErr
+@@ -237,11 +250,14 @@
+ 			if ignored(family, firstErr) {
+ 				continue
+ 			}
+-			if err == windows.ERROR_NOT_FOUND {
++			if err == windows.ERROR_NOT_FOUND && notFoundAgain(family == windows.AF_INET6, ready4, has6) {
+ 				goto startOver
+ 			}
+ 			return firstErr
+ 		}
++		if family == windows.AF_INET {
++			ready4 = true
++		}
+ 	}
+ 
+ 	// Windows lists the TUN's DNS servers among the system's ones, which Go's

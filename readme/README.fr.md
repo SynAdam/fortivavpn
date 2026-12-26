@@ -101,7 +101,7 @@ Merci à toutes les personnes qui les ont écrits et qui les maintiennent.
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) de 2dust, le binding qui permet aux applications Android d'utiliser Xray-core.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) de Psiphon Inc., la bibliothèque de tunnel de Psiphon.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android), un client Android. Quelques fichiers de notre couche native Android en proviennent.
-- [sing](https://github.com/SagerNet/sing) et [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) de SagerNet, des bibliothèques Go utilisées par Xray-core.
+- [sing](https://github.com/SagerNet/sing) et [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) de SagerNet, des bibliothèques Go qu'utilisait Xray-core avant la version 26.9.30.
 - [BadVPN](https://github.com/ambrop72/badvpn) d'ambrop72, dont l'application Android utilise le tun2socks.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) de Loyalsoldier, les fichiers de données `geoip.dat` et `geosite.dat`.
 - [MMKV](https://github.com/Tencent/MMKV) de Tencent, un stockage clé-valeur qui conserve les paramètres de la couche native Android.

@@ -133,12 +133,20 @@ and each patch file starts with where it came from and its licence.
 |---|---|
 | `xray-autoselect.patch` | The `autoselect` outbound: a group of outbounds that sends each connection through the healthiest member and retries a failed connection on the next one. Written by CluvexStudio for ZedSecure, MPL-2.0. |
 | `xray-failover-calm.patch` | Failover in the `autoselect` outbound leaves a failing door only for one that has been calmer, and prefers a door on the same server (the new `exits` setting), so the user's exit address changes less. Applied after `xray-autoselect.patch`. Ours, MPL-2.0. |
-| `xray-grpc-close.patch` | Closing an outbound closes the gRPC clients it made. The gRPC transport keeps its clients in a cache for the whole process, so before this a stopped core's clients stayed connected to working doors and kept redialling failing ones every 30 to 40 seconds, in the tunnel's process and in the main process, where door checks run. Upstream has the same report open (XTLS/Xray-core#7177). Ours, MPL-2.0. |
+| `xray-grpc-close.patch` | Closing an outbound closes the gRPC clients it made. The gRPC transport keeps its clients in a cache for the whole process, so before this a stopped core's clients stayed connected to working doors and kept redialling failing ones every 30 to 40 seconds, in the tunnel's process and in the main process, where door checks run. Upstream fixed it after v26.11.9 (XTLS/Xray-core#7177). Ours, MPL-2.0. |
+| `xray-plain-doors.patch` | A VLESS door without TLS, REALITY or VLESS encryption, and a Trojan door without TLS, load at a public address, as they did before Xray-core v26.11.9. v26.11.9 refuses them, and one refused door fails the whole config, so with such a door among the standby doors the core would not start. Ours, MPL-2.0. |
 | `xray-sinkhole.patch` | A connection headed to Iran's filtering sinkhole (10.10.34.0/24) is dialled by its sniffed name, even with routeOnly. Apps that looked a name up before the tunnel came up hold that address. Ours, MPL-2.0. |
 | `xray-stability-penalty.patch` | The `autoselect` outbound adds the backend's penalty for a door to that door's score (the new `penalties` setting), so a door that answers probes fast but fails in the middle of sessions stops winning on its probes alone. Applied after `xray-failover-calm.patch`. Ours, MPL-2.0. |
 | `xray-verified-failures.patch` | The `autoselect` outbound finds out which door failed before it leaves one. An unanswered connection counts against a door only once another door got an answer from the same site. A door that still answers other connections counts as failing only when at least half of its recent ones fail or its own probe fails. Three or more lost connections within 5 minutes can still cost it its place to another door that scores better, at most once in 10 minutes. A late answer counts as half a failure, so a throttled door is left. When an open connection gets no answer for 3 seconds, its door is probed. If that door returns nothing for 8 seconds while another door works, it is left and its hanging connections are cut. When the door in use fails, it may be the phone or the line, so the door stays until all doors were asked again, and new connections start on another one meanwhile. An upload that makes progress keeps its door for up to 24 seconds. Connections through the group are copied in user space, never spliced, so their bytes are counted while they flow. The patch header lists what it does not do. Applied after `xray-stability-penalty.patch`. Ours, MPL-2.0. |
-| `xray-wireguard-close.patch` | Closing a WireGuard outbound while it still carries traffic no longer ends the process. Its gVisor device closed a channel that a sender could still be waiting on, and that sender panicked on a goroutine where nothing recovers. It also sets the bind's functions before `device.NewDevice` starts using them. Ours: the change to `netstack.go` is MIT (the licence `netstack.go` carries), `client.go` and the new test are MPL-2.0. |
+| `xray-windows-adapter.patch` | On Windows, the TUN inbound makes its adapter anew and never opens one that already has the tunnel's name, and it leaves an IP version with no route and no address alone, as before Xray-core v26.11.9. An opened adapter can be the one of the tunnel before, which goes away under the new tunnel, and a start on IPv4 alone failed where Windows gives the adapter no IPv6. It also stops trying again an IPv6 step that Windows refuses with "Element not found" once IPv4 is set up and the adapter has no IPv6 interface, so a start on IPv4 alone comes at once and not after about 15 seconds. Applied after `xray-verified-failures.patch`. Ours, MPL-2.0. |
 | `psiphon-quic-go/qpack-v0.6.patch` | Not an Xray-core patch. It moves the `http3` package of Psiphon's quic-go fork to the quic-go/qpack v0.6 API that Xray-core needs, so Psiphon builds next to Xray-core. `stage-psiphon.sh` applies it. Ours, MIT. See [Psiphon](#psiphon). |
+
+Until Xray-core v26.11.9 there was also `xray-wireguard-close.patch`: closing
+a WireGuard outbound under traffic ended the process. Upstream's own TCP/IP
+stack, which replaced gVisor for WireGuard in v26.10.17, closes the same way
+the patch did, and holds the bind until its functions are set. So the patch
+went with the move to v26.11.9, and `fortivacore/wireguard_close_test.go`
+still checks the case.
 
 `stage-xray.sh` copies the pinned Xray-core out of the Go module cache, checks
 its checksum, applies every patch and leaves the result in `.src/xray-core`
@@ -239,7 +247,7 @@ What it does:
    - stages the iOS copy of the core with `ios/core/stage.sh` and scans the
      source of the iOS core for ios/arm64 (the iPhone and the simulator),
      from `windows/core` with `ios/core/.src/go.ios.mod` and
-     `-tags fortiva_nogpl`, as `ios/core/build.sh` builds it.
+     `-tags fortiva_nogpl,http2legacy`, as `ios/core/build.sh` builds it.
      `build-in-linux.sh` copies `ios/core` into the container for this. The
      binding `windows/core/apple` is a cgo shim, and cgo for iOS needs the
      iPhone SDK, so the scan reads the one package the shim imports,
@@ -365,7 +373,8 @@ interfaces itself, so the app needs no new permission.
 - Pin releases only, never `master`. The Java API changes between releases
   (step 6 of [Bumping Psiphon](#bumping-psiphon) has an example).
 - `tools.go` imports `MobileLibrary/psi`, so `go mod tidy` keeps it.
-- Psiphon's `go.mod` says `go 1.26.0`, so ours says the same.
+- Psiphon's `go.mod` says `go 1.26.0` and Xray-core's says `go 1.27`, so
+  ours says `go 1.27`.
 
 ### What it takes to build next to Xray-core
 
@@ -407,13 +416,14 @@ Other things to know:
   core has no refraction networking (Conjure). Psiphon's own builds do.
   Building with the tag needs Psiphon's `replace/dtls`, which is not in the
   module download.
-- 17 of Psiphon's dependencies are built at a newer version than Psiphon
-  pins: klauspost/cpuid, miekg/dns, pires/go-proxyproto, quic-go/qpack
+- 21 of Psiphon's dependencies are built at a newer version than Psiphon
+  pins: huin/goupnp, klauspost/compress, klauspost/cpuid, miekg/dns,
+  pion/stun/v3, pion/transport/v4, pires/go-proxyproto, quic-go/qpack
   (patched), refraction-networking/utls, syndtr/gocapability,
   tailscale/netlink, vishvananda/netlink and netns, x/crypto, x/exp, x/net,
   x/sync, x/sys, x/text, wireguard and protobuf. pion/dtls/v3 is newer too,
   see the next point. For
-  most of them, Xray-core needs the newer version. x/crypto, x/net, x/sync,
+  most of them, Xray-core or AndroidLibXrayLite needs the newer version. x/crypto, x/net, x/sync,
   x/sys and x/text are newer for the reason in the next point. syndtr/gocapability is different: gomobile builds in a
   module of its own that requires every module of ours directly, so a
   requirement that Go's graph pruning drops here (from runc) counts there.
@@ -421,16 +431,14 @@ Other things to know:
   the end-to-end test against our own `psiphond` shows that Psiphon still
   works with them.
 - Modules Xray-core already linked keep the versions AndroidLibXrayLite
-  pins, with two exceptions. `pion/dtls/v3` is at v3.1.16, where
-  AndroidLibXrayLite pins v3.1.4 and Psiphon requires v3.1.5: every version
-  before v3.1.14 has advisories in code Psiphon's in-proxy calls, and v3.1.16
-  takes early application data again, which those fixes had turned off. It
-  brings `pion/transport/v5` in. And grpc is at v1.83.2 and x/net at v0.64.0,
-  because the versions AndroidLibXrayLite pins (v1.82.1 and v0.57.0) and
-  x/net up to v0.63.0 have advisories in code the core calls (see
-  [Known vulnerabilities](#known-vulnerabilities)). They pull x/crypto,
-  x/mod, x/sync, x/sys, x/text, x/tools and genproto's googleapis/rpc up
-  with them. An AndroidLibXrayLite bump keeps these versions unless it
+  pins, with one exception: x/net is at v0.64.0, because AndroidLibXrayLite
+  v26.12.11 pins v0.63.0, and x/net up to v0.63.0 has advisories in code
+  the core calls (see [Known vulnerabilities](#known-vulnerabilities)). It
+  pulls x/crypto up with it. `pion/dtls/v3` is at v3.1.16, as
+  AndroidLibXrayLite v26.12.11 pins it. Psiphon requires v3.1.5, but every
+  version before v3.1.14 has advisories in code Psiphon's in-proxy calls,
+  and v3.1.16 takes early application data again, which those fixes had
+  turned off. An AndroidLibXrayLite bump keeps these versions unless it
   requires newer ones.
 - `build.sh` sets `psiphon/common/buildinfo.buildRev` to the first 10 hex
   digits of the commit (`97c7eb11de`), as Psiphon's own `make.bash` does with

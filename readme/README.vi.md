@@ -101,7 +101,7 @@ Xin cảm ơn tất cả những người đã viết và duy trì các dự án
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) của 2dust, phần binding cho phép ứng dụng Android dùng Xray-core.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) của Psiphon Inc., thư viện đường hầm của Psiphon.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android), một ứng dụng khách Android. Một vài tệp trong lớp native Android của chúng tôi lấy từ dự án này.
-- [sing](https://github.com/SagerNet/sing) và [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) của SagerNet, các thư viện Go mà Xray-core sử dụng.
+- [sing](https://github.com/SagerNet/sing) và [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) của SagerNet, các thư viện Go mà Xray-core đã sử dụng trước phiên bản 26.9.30.
 - [BadVPN](https://github.com/ambrop72/badvpn) của ambrop72, dự án có tun2socks mà ứng dụng Android sử dụng.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) của Loyalsoldier, các tệp dữ liệu `geoip.dat` và `geosite.dat`.
 - [MMKV](https://github.com/Tencent/MMKV) của Tencent, một kho lưu trữ khóa-giá trị dùng để lưu cài đặt của lớp native Android.

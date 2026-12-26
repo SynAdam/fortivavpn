@@ -103,7 +103,7 @@ Fortiva VPN ان اوپن سورس پروجیکٹس کے کام کی بنیاد 
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) از 2dust، وہ بائنڈنگ جس سے Android ایپس Xray-core استعمال کر سکتی ہیں۔
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) از Psiphon Inc.، Psiphon کی ٹنل لائبریری۔
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)، ایک Android کلائنٹ۔ ہماری Android نیٹو لیئر کی چند فائلیں اسی سے لی گئی ہیں۔
-- [sing](https://github.com/SagerNet/sing) اور [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) از SagerNet، Go لائبریریاں جو Xray-core استعمال کرتا ہے۔
+- [sing](https://github.com/SagerNet/sing) اور [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) از SagerNet، Go لائبریریاں جو Xray-core ورژن 26.9.30 سے پہلے استعمال کرتا تھا۔
 - [BadVPN](https://github.com/ambrop72/badvpn) از ambrop72، جس کا tun2socks Android ایپ استعمال کرتی ہے۔
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) از Loyalsoldier، `geoip.dat` اور `geosite.dat` ڈیٹا فائلیں۔
 - [MMKV](https://github.com/Tencent/MMKV) از Tencent، ایک key-value اسٹور جو Android نیٹو لیئر کی ترتیبات محفوظ رکھتا ہے۔

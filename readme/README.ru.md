@@ -101,7 +101,7 @@ Fortiva VPN создан на основе этих проектов с откр
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) от 2dust, привязка, которая позволяет приложениям для Android использовать Xray-core.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) от Psiphon Inc., туннельная библиотека Psiphon.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android), клиент для Android. Несколько файлов нашего нативного слоя для Android взяты из него.
-- [sing](https://github.com/SagerNet/sing) и [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) от SagerNet, библиотеки на Go, которые использует Xray-core.
+- [sing](https://github.com/SagerNet/sing) и [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) от SagerNet, библиотеки на Go, которые Xray-core использовал до версии 26.9.30.
 - [BadVPN](https://github.com/ambrop72/badvpn) от ambrop72, чей tun2socks используется в приложении для Android.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) от Loyalsoldier, файлы данных `geoip.dat` и `geosite.dat`.
 - [MMKV](https://github.com/Tencent/MMKV) от Tencent, хранилище «ключ-значение» для настроек нативного слоя для Android.

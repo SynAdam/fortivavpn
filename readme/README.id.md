@@ -101,7 +101,7 @@ Terima kasih kepada semua orang yang menulis dan memeliharanya.
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) oleh 2dust, binding yang memungkinkan aplikasi Android memakai Xray-core.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) oleh Psiphon Inc., pustaka tunnel milik Psiphon.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android), klien Android. Beberapa file di lapisan native Android kami berasal dari proyek ini.
-- [sing](https://github.com/SagerNet/sing) dan [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) oleh SagerNet, pustaka Go yang dipakai Xray-core.
+- [sing](https://github.com/SagerNet/sing) dan [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) oleh SagerNet, pustaka Go yang dipakai Xray-core sebelum versi 26.9.30.
 - [BadVPN](https://github.com/ambrop72/badvpn) oleh ambrop72, yang tun2socks-nya dipakai aplikasi Android.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) oleh Loyalsoldier, file data `geoip.dat` dan `geosite.dat`.
 - [MMKV](https://github.com/Tencent/MMKV) oleh Tencent, penyimpanan key-value untuk pengaturan lapisan native Android.

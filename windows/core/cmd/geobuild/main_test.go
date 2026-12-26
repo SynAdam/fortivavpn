@@ -483,7 +483,7 @@ func startCore(t *testing.T, built *config.Built) error {
 // with the setting to block adult content off and on. Built with
 // fortiva_nogpl and the iOS module file it runs on the iOS core:
 //
-//	go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl ./cmd/geobuild
+//	go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy ./cmd/geobuild
 func TestTheIOSCoreLoadsTheCommittedFiles(t *testing.T) {
 	if wantIOSCore {
 		// The iOS core refuses Shadowsocks 2022 (ios/core/patches); the

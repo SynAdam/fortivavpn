@@ -13,8 +13,8 @@ range, so no other connection changes, and routeOnly keeps its reason
 everywhere else: a Telegram fake-TLS proxy presents a name that is not its
 own.
 
-Base:    github.com/xtls/xray-core v1.260327.1-0.20260728075948-5ca6f4b7d4dc
-         (v26.7.28), applied after xray-autoselect.patch.
+Base:    github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
+         (v26.11.9), applied after xray-autoselect.patch.
 Licence: MPL-2.0, the same as Xray-core.
 
   app/dispatcher/default.go       one condition, in Dispatch and DispatchLink

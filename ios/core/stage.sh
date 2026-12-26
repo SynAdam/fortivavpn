@@ -18,8 +18,8 @@
 #                    is.
 #
 # Every go command that builds or tests the iOS core passes
-# -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl, from
-# windows/core. ios/core/build.sh and windows/core/check_ios_build.sh run
+# -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy,
+# from windows/core. ios/core/build.sh and windows/core/check_ios_build.sh run
 # this first.
 #
 set -euo pipefail

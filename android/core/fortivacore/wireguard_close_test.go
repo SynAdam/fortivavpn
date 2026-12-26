@@ -38,11 +38,13 @@ func freeUDPPort(t *testing.T) int {
 }
 
 // A WireGuard door check whose wait runs out while the reply still streams
-// in closes the outbound under traffic. Before xray-wireguard-close.patch a
-// sender of the outbound's gVisor stack could be waiting in
+// in closes the outbound under traffic. On the old gVisor stack, before
+// xray-wireguard-close.patch, a sender could be waiting in
 // netTun.WriteNotify then, and panicked with "send on closed channel" on a
 // goroutine CheckDoorTimed's recover does not cover: the test binary died,
-// as the app's main process did on 2026-10-19.
+// as the app's main process did on 2026-10-19. Xray-core v26.10.17 and
+// later run WireGuard on their own stack, which closes the same way as that
+// patch did, so the patch is gone and this test checks the new stack.
 func TestAWireGuardCheckCutUnderTrafficLeavesTheProcessRunning(t *testing.T) {
 	PrepareDoorChecks()
 	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -101,7 +101,7 @@ Fortiva VPN은 다음 오픈 소스 프로젝트들을 바탕으로 만들어졌
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite): 2dust가 만든 바인딩으로, Android 앱에서 Xray-core를 쓸 수 있게 해 줍니다.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core): Psiphon Inc.에서 만든 Psiphon의 터널 라이브러리입니다.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android): Android 클라이언트입니다. 저희 Android 네이티브 계층의 파일 몇 개는 여기에서 가져왔습니다.
-- [sing](https://github.com/SagerNet/sing)과 [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks): SagerNet이 만든 Go 라이브러리로, Xray-core에서 사용합니다.
+- [sing](https://github.com/SagerNet/sing)과 [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks): SagerNet이 만든 Go 라이브러리로, Xray-core가 26.9.30 버전 이전에 사용했습니다.
 - [BadVPN](https://github.com/ambrop72/badvpn): ambrop72의 프로젝트로, Android 앱이 이 프로젝트의 tun2socks를 사용합니다.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat): Loyalsoldier가 만든 `geoip.dat`, `geosite.dat` 데이터 파일입니다.
 - [MMKV](https://github.com/Tencent/MMKV): Tencent가 만든 키-값 저장소로, Android 네이티브 계층의 설정을 보관합니다.

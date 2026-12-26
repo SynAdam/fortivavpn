@@ -103,7 +103,7 @@ issueها عمومی هستند و همه می‌توانند آن‌ها را �
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) ساخته‌ی 2dust، کتابخانه‌ای که برنامه‌های اندروید با آن از Xray-core استفاده می‌کنند.
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) ساخته‌ی Psiphon Inc.، کتابخانه‌ی تونل Psiphon.
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)، یک کلاینت اندروید. چند فایل از لایه‌ی بومی اندروید ما از آن آمده است.
-- [sing](https://github.com/SagerNet/sing) و [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) ساخته‌ی SagerNet، کتابخانه‌هایی به زبان Go که Xray-core از آن‌ها استفاده می‌کند.
+- [sing](https://github.com/SagerNet/sing) و [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) ساخته‌ی SagerNet، کتابخانه‌هایی به زبان Go که Xray-core پیش از نسخه‌ی 26.9.30 از آن‌ها استفاده می‌کرد.
 - [BadVPN](https://github.com/ambrop72/badvpn) ساخته‌ی ambrop72، که برنامه‌ی اندروید از tun2socks آن استفاده می‌کند.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) ساخته‌ی Loyalsoldier، فایل‌های داده‌ی `geoip.dat` و `geosite.dat`.
 - [MMKV](https://github.com/Tencent/MMKV) ساخته‌ی Tencent، یک انباره‌ی کلید و مقدار که تنظیمات لایه‌ی بومی اندروید را نگه می‌دارد.

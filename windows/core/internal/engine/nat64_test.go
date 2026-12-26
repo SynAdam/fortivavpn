@@ -119,7 +119,7 @@ func (p *packetRecorder) Close() error { return nil }
 type udpDialer struct{ sock net.PacketConn }
 
 func (u udpDialer) Dial(_ context.Context, _ xnet.Address, dest xnet.Destination, _ *internet.SocketConfig) (net.Conn, error) {
-	return &internet.PacketConnWrapper{PacketConn: u.sock, Dest: dest.RawNetAddr()}, nil
+	return &xnet.PacketConnWrapper{PacketConn: u.sock, Dest: dest.RawNetAddr()}, nil
 }
 
 func (u udpDialer) DestIpAddress() net.IP { return nil }
@@ -157,7 +157,7 @@ func TestNAT64TranslatesEachDirectUDPPacket(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			w := conn.(*internet.PacketConnWrapper)
+			w := conn.(*xnet.PacketConnWrapper)
 			if got, want := w.Dest.String(), netip.AddrPortFrom(tc.to20, 53).String(); got != want {
 				t.Fatalf("the dial went to %s, want %s", got, want)
 			}
@@ -222,7 +222,7 @@ func TestNAT64WrapsOnlyDirectUDPSockets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, ok := conn.(*internet.PacketConnWrapper).PacketConn.(*nat64PacketConn)
+		_, ok := conn.(*xnet.PacketConnWrapper).PacketConn.(*nat64PacketConn)
 		return ok
 	}
 	if wrapped(dialedAs("direct", "freedom")) {

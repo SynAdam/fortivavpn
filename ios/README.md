@@ -513,6 +513,15 @@ checks them by their sums.
   (`core/README.md`). A phone decides whether the core fits in the 50 MiB
   iOS gives the extension.
 - **The rating card** (`SKStoreReviewController`).
+- **Shadowsocks 2022 links.** Until Xray-core v26.9.30 they were built on
+  sing, which is GPL-3.0, so the iOS core was built without them. Since
+  v26.9.30 they are Xray-core's own code, under the Mozilla Public License
+  2.0, so iOS can have them. The iOS core is still built without them and
+  refuses such a link, and the app does not list, test or dial one on iOS
+  (`SharedLink.ss2022`). Giving them to iOS takes out
+  `core/patches/xray-nogpl-ss2022.patch` and the iOS refusals in
+  `windows/core/internal/link/ss2022.go` and `lib/utils/shared_link.dart`,
+  and needs a Shadowsocks 2022 server tested on a phone.
 - **Message checks and notifications while the app is closed.**
 - **Searching after the app is closed** (clients #753). iOS suspends an
   app that has no tunnel soon after it leaves the screen, so the search's
@@ -540,9 +549,6 @@ checks them by their sums.
 - **The backup network (Psiphon).** Psiphon's tunnel library is GPL-3.0 and
   the iOS app may hold no GPL code ([`LICENSING.md`](../LICENSING.md)), so
   iOS answers `connectPsiphon` as not implemented.
-- **Shadowsocks 2022 links.** Xray-core builds them on sing, which is
-  GPL-3.0, so the iOS core is built without them and refuses such a link.
-  The app does not list, test or dial one on iOS (`SharedLink.ss2022`).
 - **More than 224 TCP connections at once.** iOS ends the tunnel's
   extension when it uses more than 50 MiB, with no stop, and every open
   connection holds memory in the core: on a Mac, about 94 KiB on an

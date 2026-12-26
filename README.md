@@ -327,7 +327,7 @@ everyone who wrote and maintains them.
   an Android client. A few files of our Android native layer come from it.
 - [sing](https://github.com/SagerNet/sing) and
   [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks) by
-  SagerNet, Go libraries that Xray-core uses.
+  SagerNet, Go libraries that Xray-core used before version 26.9.30.
 - [BadVPN](https://github.com/ambrop72/badvpn) by ambrop72, whose tun2socks
   the Android app uses.
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) by

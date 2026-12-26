@@ -2,7 +2,7 @@
 #
 # Refuses when the Android core, the Windows tunnel (windows/core) or the iOS
 # core (windows/core built with ios/core's module file and -tags
-# fortiva_nogpl) contains code with a known vulnerability, or when a core
+# fortiva_nogpl,http2legacy) contains code with a known vulnerability, or when a core
 # cannot be checked. Run it
 # from anywhere in the repository:
 #

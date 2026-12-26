@@ -503,10 +503,10 @@ Android's for the same inputs, and lists every difference with its reason
 For the iOS build ("The iOS build", below):
 
 ```bash
-../../ios/core/stage.sh                                              # the iOS copy of the core
-go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl ./...   # every test, on the iOS core
-GOFLAGS=-tags=fortiva_nogpl ./check_ios_build.sh                     # builds and links the binding for iOS, exits 0
-../../ios/core/build.sh                                              # the framework itself
+../../ios/core/stage.sh                                                          # the iOS copy of the core
+go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy ./...   # every test, on the iOS core
+GOFLAGS=-tags=fortiva_nogpl,http2legacy ./check_ios_build.sh                       # builds and links the binding for iOS, exits 0
+../../ios/core/build.sh                                                          # the framework itself
 ```
 
 `check_ios_build.sh` compiles the binding and every package it runs for the
@@ -514,8 +514,10 @@ iPhone and the iOS simulator, with the iOS copy of the core, links the
 binding into a C archive for each, fails when the binding links a
 `main/distro` package of Xray-core or `net/http/pprof`, fails when a macOS
 file reaches the iOS build, and fails while a GPL module is in that build,
-naming the imports that bring it in. Without the tag it fails on sing and
-sing-shadowsocks, which the tag leaves out.
+naming the imports that bring it in. Before Xray-core v26.9.30 it failed
+without the tag on sing and sing-shadowsocks, which the tag left out. Since
+v26.9.30 Xray-core links neither, and without the tag it finds no GPL
+module either.
 
 The binding imports the Xray-core features listed in
 `internal/engine/features.go` and no `main/distro` package. `infra/conf`,
@@ -533,7 +535,7 @@ finalmask fragment. Each of those otherwise fails at connect, on a user's PC.
 which `tool/release.sh` runs before it tags, refuses when the two differ. It
 also scans this core's source for windows/amd64 and windows/arm64, and the
 iOS core built from it (ios/arm64, `ios/core/.src/go.ios.mod`,
-`-tags fortiva_nogpl`), and refuses while it calls code with a known
+`-tags fortiva_nogpl,http2legacy`), and refuses while it calls code with a known
 vulnerability. When it names a module on a Windows or iOS build, move that module here with `GOFLAGS= go get` and
 `GOFLAGS= go mod tidy`, after `./stage.sh`, then run `go test ./...`. See
 "Known vulnerabilities" in [`android/core/README.md`](../../android/core/README.md).
@@ -635,7 +637,9 @@ settings and the status. The app checks doors with the same framework.
   any other darwin file in the iOS build.
 - **No GPL code.** The build sets the `fortiva_nogpl` tag and uses the iOS
   copy of the core (`ios/core/.src/go.ios.mod`), whose patches leave
-  Shadowsocks 2022 out (sing and sing-shadowsocks are GPL-3.0), answer an
+  Shadowsocks 2022 out (built on sing and sing-shadowsocks, which are
+  GPL-3.0, until Xray-core v26.9.30, and Xray-core's own MPL-2.0 code
+  since), answer an
   IPv6 SYN with a reset, and close the descriptor copy when the tunnel
   closes. With the tag, the parity test sets the two Shadowsocks 2022
   inputs aside and checks that the iOS build refuses both.
@@ -760,7 +764,7 @@ each result says `"core":"full"`.
 cd windows/core
 ./stage.sh && ../../ios/core/stage.sh
 dir=$(mktemp -d)
-go build -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl -o "$dir/doorsweep" ./cmd/doorsweep
+go build -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy -o "$dir/doorsweep" ./cmd/doorsweep
 "$dir/doorsweep" ~/fortiva-doors.txt > "$dir/results.jsonl"
 "$dir/doorsweep" -table ~/fortiva-doors.txt
 "$dir/doorsweep" -nat64 64:ff9b::/96 ~/fortiva-doors.txt   # on an IPv6-only network with NAT64
@@ -780,7 +784,7 @@ server, never a test suite.
 ```bash
 # $server is the server's ssh destination, and $dir the folder from the Mac steps.
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -modfile=../../ios/core/.src/go.ios.mod \
-  -tags fortiva_nogpl -o "$dir/doorsweep-linux" ./cmd/doorsweep
+  -tags fortiva_nogpl,http2legacy -o "$dir/doorsweep-linux" ./cmd/doorsweep
 remote=$(ssh "$server" mktemp -d)
 scp "$dir/doorsweep-linux" .assets/geoip.dat .assets/geosite.dat "$server:$remote/"
 scp ~/fortiva-doors.txt "$server:$remote/doors.txt"

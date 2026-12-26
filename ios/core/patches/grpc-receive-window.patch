@@ -94,19 +94,19 @@ as the files it changes (google.golang.org/grpc's LICENSE).
  
 --- a/internal/transport/http2_client.go
 +++ b/internal/transport/http2_client.go
-@@ -15,6 +15,11 @@
-  * limitations under the License.
+@@ -16,6 +16,11 @@
   *
   */
-+
+ 
 +// Modified by The Fortiva Authors in 2026 for the Fortiva iOS app
 +// (ios/core/patches/grpc-receive-window.patch): a client that does not fix
 +// its windows grows each stream's window on its own
 +// (fortiva_receive_window.go).
- 
++
  package transport
  
-@@ -115,6 +120,9 @@
+ import (
+@@ -128,6 +133,9 @@
  	maxSendHeaderListSize *uint32
  
  	bdpEst *bdpEstimator
@@ -116,20 +116,20 @@ as the files it changes (google.golang.org/grpc's LICENSE).
  
  	maxConcurrentStreams  uint32
  	streamQuota           int64
-@@ -316,6 +324,12 @@
- 	icwz := int32(initialWindowSize)
+@@ -330,6 +338,12 @@
  	if opts.InitialConnWindowSize >= defaultWindowSize {
  		icwz = opts.InitialConnWindowSize
-+	}
+ 	}
 +	// Fortiva iOS (ios/core/patches/grpc-receive-window.patch): when the
 +	// client does not fix its windows, the connection's window is 16 MiB
 +	// from the start, and each stream's grows on its own.
 +	if !opts.StaticWindowSize {
 +		icwz = max(icwz, fortivaConnWindow)
- 	}
++	}
  	writeBufSize := opts.WriteBufferSize
  	readBufSize := opts.ReadBufferSize
-@@ -391,9 +405,15 @@
+ 	// The default header list size is moving from 16MB to 8KB. The 8KB limit
+@@ -405,9 +419,15 @@
  		t.initialWindowSize = opts.InitialWindowSize
  	}
  	if !opts.StaticWindowSize {
@@ -146,21 +146,21 @@ as the files it changes (google.golang.org/grpc's LICENSE).
  		}
  	}
  	if t.statsHandler != nil {
-@@ -948,6 +968,13 @@
- 		// happen simultaneously, wait for the first to finish.
+@@ -986,6 +1006,13 @@
  		<-s.done
  		return
-+	}
+ 	}
 +	// Fortiva iOS (ios/core/patches/grpc-receive-window.patch): an ended
 +	// stream gives its growth back, all but what data its reader has not
 +	// read yet uses. The reader reads that data before the end, until the
 +	// stream's context ends, which gives back the rest.
 +	if s.fc.fortivaForget() {
 +		context.AfterFunc(s.ctx, s.fc.fortivaDrop)
- 	}
++	}
  	// status and trailers can be updated here without any synchronization because the stream goroutine will
  	// only read it after it sees an io.EOF error from read or write and we'll write those errors
-@@ -1153,7 +1180,14 @@
+ 	// only after updating this.
+@@ -1190,7 +1217,14 @@
  // Window updates will be sent out when the cumulative quota
  // exceeds the corresponding threshold.
  func (t *http2Client) updateWindow(s *ClientStream, n uint32) {
@@ -176,7 +176,7 @@ as the files it changes (google.golang.org/grpc's LICENSE).
  		t.controlBuf.put(&outgoingWindowUpdate{streamID: s.id, increment: w})
  	}
  }
-@@ -1348,6 +1382,8 @@
+@@ -1388,6 +1422,8 @@
  		// Maybe it's a BDP ping.
  		if t.bdpEst != nil {
  			t.bdpEst.calculate(f.Data)
@@ -198,7 +198,7 @@ as the files it changes (google.golang.org/grpc's LICENSE).
  package transport
  
  import (
-@@ -3119,6 +3123,12 @@
+@@ -3221,6 +3225,12 @@
  			t.Errorf("Expected settings frame, got %v", fr)
  		}
  		fr, _ = sfr.ReadFrame()

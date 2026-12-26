@@ -12,7 +12,7 @@ writes <scan-dir>, then runs this. The folder holds:
 - for the Windows tunnel (windows/core), source-windows-amd64.json and
   source-windows-arm64.json;
 - for the iOS core (windows/core with the iOS module file and -tags
-  fortiva_nogpl), source-ios-arm64.json;
+  fortiva_nogpl,http2legacy), source-ios-arm64.json;
 - replaced.txt, which lists the modules a go.mod replaces with a folder, and
   for each one query-<n>.json (govulncheck -mode=query at the version go.mod
   requires);
@@ -356,7 +356,7 @@ def main(argv: list[str], today: dt.date | None = None) -> int:
         for line in distrust_out.splitlines():
             print(f"      {line}", file=sys.stderr)
         print("Move the toolchain line in android/core/go.mod and windows/core/go.mod, and\n"
-              "GO_VERSION and GO_SHA256 in android/core/Dockerfile, to go1.26.10 or later,\n"
+              "GO_VERSION and GO_SHA256 in android/core/Dockerfile, to go1.27.3 or later,\n"
               "then rebuild the Android core.\n", file=sys.stderr)
 
     if not blocking:

@@ -101,7 +101,7 @@ lists the SHA-256 of `dlc.dat`.
 In `windows/core/cmd/geobuild`, run on the iOS core:
 
 ```bash
-go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl ./cmd/geobuild -v
+go test -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy ./cmd/geobuild -v
 ```
 
 (`ios/core/stage.sh` stages that core.) They check that the core loads
@@ -196,7 +196,7 @@ downloads; block adult off), two runs each:
 
 ```bash
 XRAY_LOCATION_ASSET=$PWD/../../ios/core/geo FORTIVA_FOOTPRINT=1 go test \
-  -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl \
+  -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy \
   ./internal/engine -run '^TestFootprint$' -count=1 -v
 ```
 

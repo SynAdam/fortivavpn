@@ -101,7 +101,7 @@ Fortiva VPN は、次のオープンソースプロジェクトの成果をも�
 - [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)（2dust）：Android アプリから Xray-core を使えるようにするバインディングです。
 - [psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core)（Psiphon Inc.）：Psiphon のトンネルライブラリです。
 - [shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)：Android クライアントです。Fortiva の Android ネイティブ層の一部のファイルは、これに由来します。
-- [sing](https://github.com/SagerNet/sing) と [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks)（SagerNet）：Xray-core が使っている Go ライブラリです。
+- [sing](https://github.com/SagerNet/sing) と [sing-shadowsocks](https://github.com/SagerNet/sing-shadowsocks)（SagerNet）：Xray-core がバージョン 26.9.30 より前に使っていた Go ライブラリです。
 - [BadVPN](https://github.com/ambrop72/badvpn)（ambrop72）：Android アプリは、このプロジェクトの tun2socks を使っています。
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)（Loyalsoldier）：`geoip.dat` と `geosite.dat` のデータファイルです。
 - [MMKV](https://github.com/Tencent/MMKV)（Tencent）：Android ネイティブ層の設定を保存するキーバリューストアです。

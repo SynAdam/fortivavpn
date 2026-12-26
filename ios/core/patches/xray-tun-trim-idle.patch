@@ -33,12 +33,21 @@ connections and wants a new one to open after 12 s; without the watch it
 waits past 300 s.
 
 TCPCounts answers the TCP connections open now, the SYNs the stack
-dropped at the limit (gVisor's ForwardMaxInFlightDrop) and the
-connections the watch ended. The extension's memory reading carries them
-into its record and a drop's report (tcp_open, syn_refused,
+dropped at the limit (refused, which xray-tun-tcp-memory.patch counts)
+and the connections the watch ended. The extension's memory reading
+carries them into its record and a drop's report (tcp_open, syn_refused,
 limit_closed), so a report shows whether the limit was reached.
 
-Applied only to the iOS copy of the core (ios/core/stage.sh). It changes
+Since v26.11.9 the TUN inbound runs on Xray's own TCP/IP stack, whose
+connections carry their buffers to the outbound as they are (a
+buf.Reader and buf.Writer). A listed connection does the same, so the
+list adds no copy of what a connection carries. It hands them on one
+buffer (8 KiB) at a time: the stack gives up to 64 KiB in one read, and
+one that took longer than the 10 s to go out would count as activity only
+once, so the watch would end a connection in use.
+
+Applied only to the iOS copy of the core (ios/core/stage.sh), after
+xray-tun-tcp-memory.patch, whose limit and count it uses. It changes
 proxy/tun/handler.go and adds proxy/tun/handler_idle.go and its test,
 proxy/tun/handler_idle_test.go. Written for Fortiva. Mozilla Public
 License 2.0, as the file it changes.
@@ -54,22 +63,22 @@ License 2.0, as the file it changes.
 +	idle idleConns
  }
  
- // ConnectionHandler interface with the only method that stack is going to push new connections to
-@@ -148,6 +151,11 @@
+ type tunUDPStatsWriter struct {
+@@ -204,6 +207,11 @@
  
  	t.stack = tunStack
  	t.tun = tunInterface
 +	// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): the SYNs
 +	// the stack drops at its limit of connections at once, for TCPCounts.
-+	if g, ok := tunStack.(*stackGVisor); ok && g.stack != nil {
-+		t.idle.refused.Store(g.stack.Stats().TCP.ForwardMaxInFlightDrop)
++	if s, ok := tunStack.(*stack); ok {
++		t.idle.refused.Store(&s.refused)
 +	}
  
  	errors.LogInfo(t.ctx, tunName, " up")
  	return nil
-@@ -179,6 +187,14 @@
- 		}
- 	}
+@@ -221,6 +229,14 @@
+ 
+ 	source := net.DestinationFromAddr(conn.RemoteAddr())
  
 +	// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): a TCP
 +	// connection is listed while it is open, so CloseIdle can end it.
@@ -84,7 +93,7 @@ License 2.0, as the file it changes.
  		Tag:           t.tag,
 --- /dev/null
 +++ b/proxy/tun/handler_idle.go
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,287 @@
 +package tun
 +
 +// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): the TUN inbound
@@ -100,7 +109,7 @@ License 2.0, as the file it changes.
 +// The app on the phone sees its connection closed, and opens a new one
 +// when it needs one.
 +//
-+// The inbound also takes at most tcpMaxInFlight connections at once
++// The inbound also takes at most tcpInboundMost connections at once
 +// (xray-tun-tcp-memory.patch), and drops the SYN of one more. Open
 +// connections that carry nothing would hold every place until Xray's idle
 +// time ends them, 300 seconds by default, and 224 of them leave the core
@@ -115,9 +124,9 @@ License 2.0, as the file it changes.
 +	"sync/atomic"
 +	"time"
 +
++	"github.com/xtls/xray-core/common/buf"
 +	"github.com/xtls/xray-core/common/errors"
 +	"github.com/xtls/xray-core/common/net"
-+	"gvisor.dev/gvisor/pkg/tcpip"
 +)
 +
 +// idleConns is the TCP connections open through one TUN inbound.
@@ -131,16 +140,21 @@ License 2.0, as the file it changes.
 +	// watchClosed counts the connections watch ended.
 +	watchClosed atomic.Uint64
 +	// refused is the TCP stack's count of SYNs it dropped at its limit of
-+	// connections at once (ForwardMaxInFlightDrop), once the inbound has
-+	// started.
-+	refused atomic.Pointer[tcpip.StatCounter]
++	// connections at once (stack.refused), once the inbound has started.
++	refused atomic.Pointer[atomic.Uint64]
 +}
 +
-+// idleConn is one of them. last is when it last carried a byte either
-+// way, on idleClock. ended closes once its handling has returned. closing
-+// is set once a CloseIdle took it, so another does not take it again.
++// idleConn is one of them. reader and writer carry its buffers as the
++// connection does: the stack's own without a copy (tcp_lightweight.go).
++// last is when it last carried a byte either way, on idleClock. ended
++// closes once its handling has returned. closing is set once a CloseIdle
++// took it, so another does not take it again.
 +type idleConn struct {
 +	net.Conn
++	reader  buf.Reader
++	writer  buf.Writer
++	unread  buf.MultiBuffer // what reader gave and nobody took yet
++	readErr error           // what reader said with it
 +	cancel  context.CancelFunc
 +	last    atomic.Int64
 +	ended   chan struct{}
@@ -161,8 +175,8 @@ License 2.0, as the file it changes.
 +// extension's trim (the call "trimMemory" of
 +// windows/core/internal/binding), so a connection in use is never ended.
 +var idleMarks = watchMarks{
-+	at:    tcpMaxInFlight - 24,
-+	low:   tcpMaxInFlight - 48,
++	at:    tcpInboundMost - 24,
++	low:   tcpInboundMost - 48,
 +	every: time.Second,
 +	idle:  10 * time.Second,
 +}
@@ -174,6 +188,12 @@ License 2.0, as the file it changes.
 +func idleClock() int64 { return int64(time.Since(idleStart)) }
 +
 +func (c *idleConn) Read(b []byte) (int, error) {
++	if !c.unread.IsEmpty() { // left by ReadMultiBuffer
++		var n int
++		c.unread, n = buf.SplitBytes(c.unread, b)
++		c.last.Store(idleClock())
++		return n, nil
++	}
 +	n, err := c.Conn.Read(b)
 +	if n > 0 {
 +		c.last.Store(idleClock())
@@ -189,11 +209,56 @@ License 2.0, as the file it changes.
 +	return n, err
 +}
 +
++// ReadMultiBuffer gives one buffer at a time, 8 KiB at most. The stack
++// gives all that waits, up to 64 KiB, and the next read comes only when the
++// outbound took all of it. A slow upload would then look idle for as long as
++// 64 KiB take to leave, and the trim would end it while it is in use.
++func (c *idleConn) ReadMultiBuffer() (buf.MultiBuffer, error) {
++	if c.unread.IsEmpty() {
++		buf.ReleaseMulti(c.unread)
++		c.unread = nil
++		if err := c.readErr; err != nil {
++			c.readErr = nil
++			return nil, err
++		}
++		c.unread, c.readErr = c.reader.ReadMultiBuffer()
++	}
++	rest, b := buf.SplitFirst(c.unread)
++	c.unread = rest
++	if b == nil {
++		err := c.readErr
++		c.readErr = nil
++		return nil, err
++	}
++	c.last.Store(idleClock())
++	return buf.MultiBuffer{b}, nil
++}
++
++// WriteMultiBuffer writes one buffer at a time, for the same reason: a
++// write returns only when the app has room for all of it.
++func (c *idleConn) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	for {
++		rest, b := buf.SplitFirst(mb)
++		if b == nil {
++			return nil
++		}
++		mb = rest
++		empty := b.IsEmpty()
++		if err := c.writer.WriteMultiBuffer(buf.MultiBuffer{b}); err != nil {
++			buf.ReleaseMulti(mb)
++			return err
++		}
++		if !empty {
++			c.last.Store(idleClock())
++		}
++	}
++}
++
 +// track lists conn, whose handling cancel ends, until the function it
 +// returns is called once that handling has returned. A byte read or
 +// written through the connection it returns counts as activity.
 +func (l *idleConns) track(conn net.Conn, cancel context.CancelFunc) (net.Conn, func()) {
-+	c := &idleConn{Conn: conn, cancel: cancel, ended: make(chan struct{})}
++	c := &idleConn{Conn: conn, reader: buf.NewReader(conn), writer: buf.NewWriter(conn), cancel: cancel, ended: make(chan struct{})}
 +	c.last.Store(idleClock())
 +	l.mu.Lock()
 +	if l.conns == nil {
@@ -240,7 +305,7 @@ License 2.0, as the file it changes.
 +	open = len(t.idle.conns)
 +	t.idle.mu.Unlock()
 +	if c := t.idle.refused.Load(); c != nil {
-+		refused = c.Value()
++		refused = c.Load()
 +	}
 +	return open, refused, t.idle.watchClosed.Load()
 +}
@@ -269,7 +334,7 @@ License 2.0, as the file it changes.
 +		l.mu.Unlock()
 +		if closed, _ := l.closeIdle(marks.idle, open-marks.low); closed > 0 {
 +			l.watchClosed.Add(uint64(closed))
-+			errors.LogInfo(context.Background(), "closed ", closed, " idle connections of ", open, " open, near the limit of ", tcpMaxInFlight)
++			errors.LogInfo(context.Background(), "closed ", closed, " idle connections of ", open, " open, near the limit of ", tcpInboundMost)
 +		}
 +		<-tick.C
 +	}
@@ -318,7 +383,7 @@ License 2.0, as the file it changes.
 +}
 --- /dev/null
 +++ b/proxy/tun/handler_idle_test.go
-@@ -0,0 +1,367 @@
+@@ -0,0 +1,536 @@
 +package tun
 +
 +// Fortiva iOS (ios/core/patches/xray-tun-trim-idle.patch): CloseIdle ends
@@ -563,6 +628,175 @@ License 2.0, as the file it changes.
 +	case <-busyFailed:
 +		t.Fatal("the connection in use was ended")
 +	default:
++	}
++}
++
++// bufConn carries buffers, as a connection of the stack does
++// (tcp_lightweight.go), and refuses to copy bytes.
++type bufConn struct {
++	net.Conn
++	in, out chan buf.MultiBuffer
++}
++
++func (*bufConn) Read([]byte) (int, error)  { return 0, errors.New("read as bytes") }
++func (*bufConn) Write([]byte) (int, error) { return 0, errors.New("written as bytes") }
++
++func (c *bufConn) ReadMultiBuffer() (buf.MultiBuffer, error) { return <-c.in, nil }
++
++func (c *bufConn) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	c.out <- mb
++	return nil
++}
++
++// A listed connection of the stack carries its buffers as they are, and
++// they count as activity.
++func TestAListedConnectionCarriesTheStacksBuffers(t *testing.T) {
++	var l idleConns
++	c := &bufConn{in: make(chan buf.MultiBuffer, 1), out: make(chan buf.MultiBuffer, 1)}
++	conn, untrack := l.track(c, func() {})
++	defer untrack()
++	listed := conn.(*idleConn)
++	r, w := buf.NewReader(conn), buf.NewWriter(conn)
++
++	listed.last.Store(0)
++	c.in <- buf.MergeBytes(nil, []byte("up"))
++	mb, err := r.ReadMultiBuffer()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if mb.String() != "up" {
++		t.Fatalf("read %q", mb.String())
++	}
++	buf.ReleaseMulti(mb)
++	if listed.last.Load() == 0 {
++		t.Error("a read is not activity")
++	}
++
++	listed.last.Store(0)
++	if err := w.WriteMultiBuffer(buf.MergeBytes(nil, []byte("down"))); err != nil {
++		t.Fatal(err)
++	}
++	if mb := <-c.out; mb.String() != "down" {
++		t.Fatalf("wrote %q", mb.String())
++	}
++	if listed.last.Load() == 0 {
++		t.Error("a write is not activity")
++	}
++}
++
++// eight is as much as the stack gives in one read: 64 KiB in 8 buffers.
++func eight() buf.MultiBuffer {
++	mb := make(buf.MultiBuffer, 8)
++	for i := range mb {
++		mb[i] = buf.New()
++		mb[i].Extend(buf.Size)
++	}
++	return mb
++}
++
++// An upload the outbound takes slowly is activity for each buffer it takes,
++// not once for the 64 KiB the stack gives together. Else the trim would end
++// a connection in use.
++func TestASlowUploadIsActivityForEachBuffer(t *testing.T) {
++	var l idleConns
++	c := &bufConn{in: make(chan buf.MultiBuffer, 1)}
++	conn, untrack := l.track(c, func() {})
++	defer untrack()
++	listed := conn.(*idleConn)
++	r := buf.NewReader(conn)
++	c.in <- eight()
++	for i := range 8 {
++		listed.last.Store(0)
++		mb, err := r.ReadMultiBuffer()
++		if err != nil {
++			t.Fatal(err)
++		}
++		if mb.Len() != buf.Size {
++			t.Fatalf("read %d gave %d bytes, want one buffer of %d", i, mb.Len(), buf.Size)
++		}
++		buf.ReleaseMulti(mb)
++		if listed.last.Load() == 0 {
++			t.Fatalf("read %d is not activity", i)
++		}
++	}
++	// What a read as buffers left is there for a read as bytes.
++	c.in <- eight()
++	if mb, err := r.ReadMultiBuffer(); err != nil || mb.Len() != buf.Size {
++		t.Fatalf("read %d bytes, %v", mb.Len(), err)
++	}
++	if n, err := conn.Read(make([]byte, 100)); n != 100 || err != nil {
++		t.Fatalf("read %d bytes, %v", n, err)
++	}
++	if mb, err := r.ReadMultiBuffer(); err != nil || mb.Len() != buf.Size-100 {
++		t.Fatalf("read %d bytes, %v", mb.Len(), err)
++	}
++}
++
++// eachWrite tells of every write while it is under way.
++type eachWrite struct {
++	net.Conn
++	write func(buf.MultiBuffer)
++}
++
++func (*eachWrite) ReadMultiBuffer() (buf.MultiBuffer, error) { return nil, io.EOF }
++
++func (c *eachWrite) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	c.write(mb)
++	buf.ReleaseMulti(mb)
++	return nil
++}
++
++// A download the app takes slowly is activity for each buffer it takes.
++func TestASlowDownloadIsActivityForEachBuffer(t *testing.T) {
++	var l idleConns
++	var listed *idleConn
++	writes := 0
++	conn, untrack := l.track(&eachWrite{write: func(mb buf.MultiBuffer) {
++		if mb.Len() != buf.Size {
++			t.Errorf("write %d carried %d bytes, want one buffer of %d", writes, mb.Len(), buf.Size)
++		}
++		if listed.last.Load() == 0 {
++			t.Errorf("write %d was not activity", writes-1)
++		}
++		listed.last.Store(0)
++		writes++
++	}}, func() {})
++	defer untrack()
++	listed = conn.(*idleConn)
++	if err := buf.NewWriter(conn).WriteMultiBuffer(eight()); err != nil {
++		t.Fatal(err)
++	}
++	if writes != 8 || listed.last.Load() == 0 {
++		t.Fatalf("%d writes, the last one activity: %v", writes, listed.last.Load() != 0)
++	}
++}
++
++// lastRead gives its bytes together with the end of the stream.
++type lastRead struct {
++	net.Conn
++	mb buf.MultiBuffer
++}
++
++func (c *lastRead) ReadMultiBuffer() (buf.MultiBuffer, error) {
++	mb := c.mb
++	c.mb = nil
++	return mb, io.EOF
++}
++
++func (*lastRead) WriteMultiBuffer(buf.MultiBuffer) error { return nil }
++
++func TestBytesThatComeWithTheEndAreAllRead(t *testing.T) {
++	var l idleConns
++	conn, untrack := l.track(&lastRead{mb: eight()}, func() {})
++	defer untrack()
++	r := buf.NewReader(conn)
++	for i := range 8 {
++		if mb, err := r.ReadMultiBuffer(); err != nil || mb.Len() != buf.Size {
++			t.Fatalf("read %d: %d bytes, %v", i, mb.Len(), err)
++		}
++	}
++	if mb, err := r.ReadMultiBuffer(); err != io.EOF || !mb.IsEmpty() {
++		t.Fatalf("at the end: %d bytes, %v", mb.Len(), err)
 +	}
 +}
 +

@@ -1,19 +1,18 @@
-Xray-core: the darwin TUN inbound closes the descriptor it was given
+Xray-core: the darwin TUN inbound takes the descriptor it was given
 
 On iOS the TUN inbound takes the utun descriptor from the xray.tun.fd
-variable, wraps it in an os.File, and never closes it, because
-NetworkExtension owns it. But Go closes an os.File's descriptor when the
-file is collected, so after the inbound closed, the collector could close
-a descriptor number that NetworkExtension had given to the next tunnel in
-the same process. The read loop also stayed blocked on the old descriptor
-and could take the next tunnel's packets.
+variable. Fortiva hands it a copy (dup) made for it alone
+(windows/core/internal/engine/tunfd_darwin.go), because a closed tunnel
+must not leave the extension's own descriptor in a Go file, whose
+finalizer could close the number after NetworkExtension gave it to the
+next tunnel in the same process.
 
-Fortiva hands the inbound a copy of the descriptor (dup) made for it
-alone (windows/core/internal/engine/tunfd_darwin.go). The inbound now takes
-the copy: it clears the variable as it starts, so no later inbound reads
-the same number, closes the copy if it cannot set it up, and closes it in
-Close, which wakes the read loop so it ends. The extension's own
-descriptor is never wrapped in a Go file.
+Since v26.11.9 the inbound makes a copy of its own and closes that copy
+when it closes. A second copy would leave Fortiva's open: one descriptor
+lost for every tunnel. The inbound now takes the copy it is given in
+place of making one: it clears the variable as it starts, so no later
+inbound reads the same number, and closes the copy if it cannot set it
+up. Upstream's Close closes it, which wakes the read loop so it ends.
 
 Applied only to the iOS copy of the core (ios/core/stage.sh). The tests
 are windows/core/internal/engine/tunfd_darwin_test.go and
@@ -22,39 +21,25 @@ Public License 2.0, as the file it changes.
 
 --- a/proxy/tun/tun_darwin.go
 +++ b/proxy/tun/tun_darwin.go
-@@ -68,7 +68,19 @@
+@@ -154,12 +154,15 @@
  			return nil, err
  		}
  
+-		// duplicate NetworkExtension fd so Xray can close its own handle
+-		// without closing the original.
+-		fd, err := unix.FcntlInt(uintptr(providedFd), unix.F_DUPFD_CLOEXEC, 0)
+-		if err != nil {
+-			return nil, err
+-		}
 +		// Fortiva iOS (ios/core/patches/xray-tun-fd-close.patch): the
-+		// descriptor is a copy the caller made for this inbound alone
-+		// (dup). Take it: clear the variable, so no later inbound reads the
-+		// same number, and close it in Close, which also ends the read
-+		// loop. The extension's own descriptor is never wrapped in a Go
-+		// file, whose finalizer would close it after the inbound is gone,
-+		// when NetworkExtension may have given the number to another
-+		// tunnel.
++		// descriptor is already a copy the caller made for this inbound
++		// alone (dup). Take it, in place of a second copy, which would leave
++		// the caller's copy open: clear the variable, so no later inbound
++		// reads the same number, and close it in Close, which also ends the
++		// read loop.
 +		_ = os.Unsetenv(platform.TunFdKey)
 +		_ = os.Unsetenv(platform.NormalizeEnvName(platform.TunFdKey))
-+
++		fd := providedFd
+ 
  		if err = unix.SetNonblock(fd, true); err != nil {
-+			_ = unix.Close(fd)
- 			return nil, err
- 		}
- 
-@@ -135,11 +147,10 @@
- 		}
- 	})
- 	routeErr := t.unsetSystemRoutes()
--	if t.ownsFd {
--		return xerrors.Combine(routeErr, t.tunFile.Close())
--	}
--	// iOS: don't close the fd, it's owned by NetworkExtension
--	return routeErr
-+	// Fortiva iOS: a descriptor from the environment is a copy this
-+	// inbound took (NewTun), so it is closed too. That wakes the read loop
-+	// blocked on it, which then ends.
-+	return xerrors.Combine(routeErr, t.tunFile.Close())
- }
- 
- func (t *DarwinTun) monitorRouteChanges() {
+ 			_ = unix.Close(fd)

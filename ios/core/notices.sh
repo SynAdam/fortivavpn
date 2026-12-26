@@ -22,7 +22,7 @@ readonly HERE="$(cd "$(dirname "$0")" && pwd)"
 readonly ROOT="$HERE/../.."
 readonly CORE="$ROOT/windows/core"
 readonly MODFILE="$HERE/.src/go.ios.mod"
-readonly TAGS="fortiva_nogpl"
+readonly TAGS="fortiva_nogpl,http2legacy"
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 

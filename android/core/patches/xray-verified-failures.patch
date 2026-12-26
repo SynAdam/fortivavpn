@@ -115,7 +115,7 @@ What this does not do:
 
 No setting changes.
 
-Base:    github.com/xtls/xray-core v1.260327.1-0.20260728075948-5ca6f4b7d4dc
+Base:    github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0
          with xray-autoselect.patch, xray-failover-calm.patch and
          xray-stability-penalty.patch applied first.
 Licence: MPL-2.0, the same as Xray-core.
@@ -129,7 +129,7 @@ Licence: MPL-2.0, the same as Xray-core.
 
 Apply with: patch -p1 < xray-verified-failures.patch   (stage-xray.sh does this)
 
-diff -ruN xray-base/proxy/autoselect/conn.go xray-patched/proxy/autoselect/conn.go
+diff --color -ruN xray-base/proxy/autoselect/conn.go xray-patched/proxy/autoselect/conn.go
 --- xray-base/proxy/autoselect/conn.go
 +++ xray-patched/proxy/autoselect/conn.go
 @@ -9,6 +9,7 @@
@@ -637,18 +637,18 @@ diff -ruN xray-base/proxy/autoselect/conn.go xray-patched/proxy/autoselect/conn.
  	}
  	var deadline time.Time
  	if timeout >= 0 {
-@@ -608,6 +759,11 @@
- 	}
- 	for {
+@@ -610,6 +761,11 @@
  		if a.aborted.Load() {
-+			return nil, io.ErrClosedPipe
-+		}
+ 			return nil, io.ErrClosedPipe
+ 		}
 +		if a.mayStillAnswer() {
 +			// An end of the client's data would end it, and nobody would learn whether it answers.
 +			<-a.ctx.Done()
- 			return nil, io.ErrClosedPipe
- 		}
++			return nil, io.ErrClosedPipe
++		}
  		mb, err, ok, blocked := a.fromHistory()
+ 		if ok {
+ 			return mb, err
 @@ -665,6 +821,7 @@
  		mb = copyMulti(c.history[a.pos:])
  		a.pos = len(c.history)
@@ -717,7 +717,7 @@ diff -ruN xray-base/proxy/autoselect/conn.go xray-patched/proxy/autoselect/conn.
 +	}
  	return goerrors.Is(cause, io.EOF) || goerrors.Is(cause, io.ErrClosedPipe) || goerrors.Is(cause, context.Canceled)
  }
-diff -ruN xray-base/proxy/autoselect/group.go xray-patched/proxy/autoselect/group.go
+diff --color -ruN xray-base/proxy/autoselect/group.go xray-patched/proxy/autoselect/group.go
 --- xray-base/proxy/autoselect/group.go
 +++ xray-patched/proxy/autoselect/group.go
 @@ -54,6 +54,8 @@
@@ -1292,7 +1292,7 @@ diff -ruN xray-base/proxy/autoselect/group.go xray-patched/proxy/autoselect/grou
  		if m.state == stateDead {
  			m.probeFailStreak = 0
  		}
-diff -ruN xray-base/proxy/autoselect/integration_test.go xray-patched/proxy/autoselect/integration_test.go
+diff --color -ruN xray-base/proxy/autoselect/integration_test.go xray-patched/proxy/autoselect/integration_test.go
 --- xray-base/proxy/autoselect/integration_test.go
 +++ xray-patched/proxy/autoselect/integration_test.go
 @@ -25,9 +25,11 @@
@@ -1366,7 +1366,7 @@ diff -ruN xray-base/proxy/autoselect/integration_test.go xray-patched/proxy/auto
  // abandons a healthy stream at its budget and replays it elsewhere.
  func TestLongStreamThroughARealInboundIsNotAbandoned(t *testing.T) {
  	streamer, err := gonet.Listen("tcp", "127.0.0.1:0")
-diff -ruN xray-base/proxy/autoselect/member.go xray-patched/proxy/autoselect/member.go
+diff --color -ruN xray-base/proxy/autoselect/member.go xray-patched/proxy/autoselect/member.go
 --- xray-base/proxy/autoselect/member.go
 +++ xray-patched/proxy/autoselect/member.go
 @@ -56,6 +56,7 @@
@@ -1432,12 +1432,10 @@ diff -ruN xray-base/proxy/autoselect/member.go xray-patched/proxy/autoselect/mem
  	// Milliseconds the backend adds to this member's score (the penalties setting). Set with the
  	// member list, in refreshMembersLocked.
  	penalty float64
-@@ -127,12 +155,123 @@
- 	}
- 	m.recentFailures = append(kept, now)
+@@ -129,10 +157,121 @@
  	return len(m.recentFailures)
-+}
-+
+ }
+ 
 +// answeredSince reports whether m answered a real connection after t. With t unset nothing is known
 +// about when the connection in question began, so the answer is no.
 +func (m *member) answeredSince(t time.Time) bool {
@@ -1494,8 +1492,8 @@ diff -ruN xray-base/proxy/autoselect/member.go xray-patched/proxy/autoselect/mem
 +	}
 +	m.back(now)
 +	m.forget(now)
- }
- 
++}
++
 +// back marks the connections that hung on m while it was out of reach. They only go on once TCP sends
 +// again, and after an outage of 45 seconds that can take as long once more. See leftBehindLocked. An
 +// upload is left alone.
@@ -1575,7 +1573,7 @@ diff -ruN xray-base/proxy/autoselect/member.go xray-patched/proxy/autoselect/mem
  	if m.state == stateSuspect {
  		s += 1500
  	}
-diff -ruN xray-base/proxy/autoselect/monitor.go xray-patched/proxy/autoselect/monitor.go
+diff --color -ruN xray-base/proxy/autoselect/monitor.go xray-patched/proxy/autoselect/monitor.go
 --- xray-base/proxy/autoselect/monitor.go
 +++ xray-patched/proxy/autoselect/monitor.go
 @@ -29,69 +29,127 @@
@@ -1759,7 +1757,7 @@ diff -ruN xray-base/proxy/autoselect/monitor.go xray-patched/proxy/autoselect/mo
  		CheckRedirect: func(*http.Request, []*http.Request) error {
  			return http.ErrUseLastResponse
  		},
-diff -ruN xray-base/proxy/autoselect/owner_test.go xray-patched/proxy/autoselect/owner_test.go
+diff --color -ruN xray-base/proxy/autoselect/owner_test.go xray-patched/proxy/autoselect/owner_test.go
 --- xray-base/proxy/autoselect/owner_test.go
 +++ xray-patched/proxy/autoselect/owner_test.go
 @@ -0,0 +1,258 @@
@@ -2021,7 +2019,7 @@ diff -ruN xray-base/proxy/autoselect/owner_test.go xray-patched/proxy/autoselect
 +		t.Errorf("the door carried the connection and is blamed %d times", n)
 +	}
 +}
-diff -ruN xray-base/proxy/autoselect/settings.go xray-patched/proxy/autoselect/settings.go
+diff --color -ruN xray-base/proxy/autoselect/settings.go xray-patched/proxy/autoselect/settings.go
 --- xray-base/proxy/autoselect/settings.go
 +++ xray-patched/proxy/autoselect/settings.go
 @@ -10,8 +10,9 @@
@@ -2092,7 +2090,7 @@ diff -ruN xray-base/proxy/autoselect/settings.go xray-patched/proxy/autoselect/s
  	// Probe results older than this are trusted a little less than fresh ones.
  	staleAfter = 15 * time.Minute
  
-diff -ruN xray-base/proxy/autoselect/silence.go xray-patched/proxy/autoselect/silence.go
+diff --color -ruN xray-base/proxy/autoselect/silence.go xray-patched/proxy/autoselect/silence.go
 --- xray-base/proxy/autoselect/silence.go
 +++ xray-patched/proxy/autoselect/silence.go
 @@ -0,0 +1,226 @@
@@ -2322,7 +2320,7 @@ diff -ruN xray-base/proxy/autoselect/silence.go xray-patched/proxy/autoselect/si
 +	}
 +	return took, ok
 +}
-diff -ruN xray-base/proxy/autoselect/silence_test.go xray-patched/proxy/autoselect/silence_test.go
+diff --color -ruN xray-base/proxy/autoselect/silence_test.go xray-patched/proxy/autoselect/silence_test.go
 --- xray-base/proxy/autoselect/silence_test.go
 +++ xray-patched/proxy/autoselect/silence_test.go
 @@ -0,0 +1,1071 @@
@@ -3397,7 +3395,7 @@ diff -ruN xray-base/proxy/autoselect/silence_test.go xray-patched/proxy/autosele
 +	w.run(30 * time.Second)
 +	w.wantKept(c)
 +}
-diff -ruN xray-base/proxy/autoselect/verified_failures_integration_test.go xray-patched/proxy/autoselect/verified_failures_integration_test.go
+diff --color -ruN xray-base/proxy/autoselect/verified_failures_integration_test.go xray-patched/proxy/autoselect/verified_failures_integration_test.go
 --- xray-base/proxy/autoselect/verified_failures_integration_test.go
 +++ xray-patched/proxy/autoselect/verified_failures_integration_test.go
 @@ -0,0 +1,491 @@
@@ -3892,7 +3890,7 @@ diff -ruN xray-base/proxy/autoselect/verified_failures_integration_test.go xray-
 +		t.Errorf("the page took %v, which is less than the door may take: nothing was tested", took)
 +	}
 +}
-diff -ruN xray-base/proxy/autoselect/verified_failures_test.go xray-patched/proxy/autoselect/verified_failures_test.go
+diff --color -ruN xray-base/proxy/autoselect/verified_failures_test.go xray-patched/proxy/autoselect/verified_failures_test.go
 --- xray-base/proxy/autoselect/verified_failures_test.go
 +++ xray-patched/proxy/autoselect/verified_failures_test.go
 @@ -0,0 +1,666 @@
@@ -4562,10 +4560,10 @@ diff -ruN xray-base/proxy/autoselect/verified_failures_test.go xray-patched/prox
 +		}
 +	}
 +}
-diff -ruN xray-base/proxy/proxy.go xray-patched/proxy/proxy.go
+diff --color -ruN xray-base/proxy/proxy.go xray-patched/proxy/proxy.go
 --- xray-base/proxy/proxy.go
 +++ xray-patched/proxy/proxy.go
-@@ -736,6 +736,14 @@
+@@ -754,6 +754,14 @@
  	}
  	for _, ob := range outbounds {
  		if ob.CanSpliceCopy == 3 {

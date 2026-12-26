@@ -23,7 +23,8 @@
 # It refuses a framework that holds GPL code (sagernet/sing), a path of the
 # machine that built it, or a slice for the wrong platform, or that lacks
 # REALITY, Vision, the autoselect outbound, the TUN inbound, the finalmask
-# fragment or one of the four functions. It refuses a binding that links
+# fragment, x/net's own HTTP/2 Transport with the x-net patches, or one of
+# the four functions. It refuses a binding that links
 # main/distro/all or net/http/pprof, and a framework that calls
 # mach_vm_region or proc_regionfilename, which the iOS SDK does not declare
 # (patches/xray-metrics-no-pprof.patch). It also runs windows/core's Go
@@ -42,7 +43,11 @@ cd "$(dirname "$0")"
 readonly HERE="$PWD"
 readonly CORE="$HERE/../../windows/core"
 readonly MODFILE="$HERE/.src/go.ios.mod"
-readonly TAGS="fortiva_nogpl"
+# fortiva_nogpl: patches/xray-nogpl-ss2022.patch. http2legacy: from Go 1.27,
+# golang.org/x/net's HTTP/2 Transport wraps net/http's, which the x-net
+# patches do not change; with the tag x/net keeps its own Transport, the one
+# they patch (golang.org/x/net/http2/README.md).
+readonly TAGS="fortiva_nogpl,http2legacy"
 readonly MIN_IOS="17.0"
 readonly NAME="FortivaCore"
 readonly BUNDLE_ID="com.example.fortivavpn.FortivaCore"
@@ -137,7 +142,7 @@ log "testing the iOS copy of golang.org/x/net"
 xnet_copy=$(cd "$CORE" && go list -modfile="$MODFILE" -m -f '{{with .Replace}}{{.Path}}{{end}}' golang.org/x/net)
 [[ "$xnet_copy" == "../../ios/core/.src/x-net" ]] || \
   die "go.ios.mod builds golang.org/x/net from '$xnet_copy', not from ios/core/.src/x-net"
-(cd "$CORE" && go test -modfile="$MODFILE" -count=1 golang.org/x/net/http2) \
+(cd "$CORE" && go test -modfile="$MODFILE" -tags "$TAGS" -count=1 golang.org/x/net/http2) \
   || die "the iOS copy of golang.org/x/net fails its tests"
 # The gRPC patch's own tests, with the rest of gRPC's transport tests, on
 # the copy go.ios.mod builds the framework from.
@@ -145,7 +150,7 @@ log "testing the iOS copy of google.golang.org/grpc"
 grpc_copy=$(cd "$CORE" && go list -modfile="$MODFILE" -m -f '{{with .Replace}}{{.Path}}{{end}}' google.golang.org/grpc)
 [[ "$grpc_copy" == "../../ios/core/.src/grpc" ]] || \
   die "go.ios.mod builds google.golang.org/grpc from '$grpc_copy', not from ios/core/.src/grpc"
-(cd "$CORE" && go test -modfile="$MODFILE" -count=1 google.golang.org/grpc/internal/transport) \
+(cd "$CORE" && go test -modfile="$MODFILE" -tags "$TAGS" -count=1 google.golang.org/grpc/internal/transport) \
   || die "the iOS copy of google.golang.org/grpc fails its tests"
 
 # --- 3. the C interface on this Mac -------------------------------------------
@@ -250,6 +255,8 @@ EOF
   fi
   grep -qF "Shadowsocks 2022 is not in this build" "$dir/strings" || \
     die "$slice: built without the iOS core's patches (no fortiva_nogpl Shadowsocks)"
+  grep -qF "golang.org/x/net/http2.(*clientStream).fortivaRefill" "$dir/strings" || \
+    die "$slice: the core's HTTP/2 Transport is not x/net's own with the x-net patches (no http2legacy tag?)"
   for feature in realitySettings xtls-rprx-vision xray.proxy.autoselect xray.proxy.tun \
                  xray.transport.internet.finalmask.fragment FortivaAttachTun; do
     grep -qF -- "$feature" "$dir/strings" || die "$slice: the core has no '$feature'"

@@ -2,15 +2,16 @@ Xray-core: a lookup through the TUN inbound ends soon after its answer
 
 iOS ends a packet tunnel extension that uses more than 50 MiB. Each
 lookup a phone sends comes from a source port of its own, so the TUN
-inbound sees each one as a UDP flow of its own. A flow kept its
-goroutines, its queue of 1,024 packets and its outbound connection for
-the session's idle time after the answer: 300 s by default, and up to
-twice that, because the idle timer checks once per period. On a
-transport that keeps a write buffer for each stream, each held flow also
-held that buffer. In a test on a Mac with the extension's settings,
-steady browsing held several hundred lookup flows at once and the core
-passed 50 MiB within minutes. With no lookups, the same traffic stayed
-under 30 MiB.
+inbound sees each one as a UDP flow of its own. A flow keeps its
+goroutines and its outbound connection for the session's idle time after
+the answer: 300 s by default, and up to twice that, because the idle
+timer checks once per period. On a transport that keeps a write buffer
+for each stream, each held flow also holds that buffer. In a test on a
+Mac with the extension's settings and Xray-core v26.7.28, steady browsing
+held several hundred lookup flows at once and the core passed 50 MiB
+within minutes. With no lookups, the same traffic stayed under 30 MiB.
+Since v26.11.9 a flow's waiting packets take memory only while they
+wait, but the flow is still held for the idle time.
 
 A UDP flow to port 53 now counts its queries and answers. Once every
 query has an answer, the flow ends when it has had no packet either way
@@ -29,26 +30,24 @@ License 2.0, as the file it changes.
 
 --- a/proxy/tun/handler.go
 +++ b/proxy/tun/handler.go
-@@ -203,9 +203,17 @@
- 	})
+@@ -246,8 +246,15 @@
  	errors.LogInfo(ctx, "processing from ", source, " to ", destination)
  
-+	reader, writer := buf.NewReader(conn), buf.NewWriter(conn)
+ 	// both kinds of connection are buf.Reader and buf.Writer, what they carry is counted on the way
+-	reader := &buf.TimeoutWrapperReader{Reader: buf.NewReader(conn), Counter: t.uplinkCounter}
+-	writer := buf.NewWriter(conn)
++	inner, writer := buf.NewReader(conn), buf.NewWriter(conn)
 +	// Fortiva iOS (ios/core/patches/xray-tun-lookup-flows.patch): a lookup
 +	// ends soon after its last answer, not after the idle time.
 +	if isLookup(destination) {
 +		var stop func()
-+		reader, writer, stop = endLookupAfterAnswer(ctx, cancel, reader, writer)
++		inner, writer, stop = endLookupAfterAnswer(ctx, cancel, inner, writer)
 +		defer stop()
 +	}
- 	link := &transport.Link{
--		Reader: &buf.TimeoutWrapperReader{Reader: buf.NewReader(conn)},
--		Writer: buf.NewWriter(conn),
-+		Reader: &buf.TimeoutWrapperReader{Reader: reader},
-+		Writer: writer,
- 	}
- 	if err := t.dispatcher.DispatchLink(ctx, destination, link); err != nil {
- 		errors.LogError(ctx, errors.New("connection closed").Base(err))
++	reader := &buf.TimeoutWrapperReader{Reader: inner, Counter: t.uplinkCounter}
+ 	if destination.Network != net.Network_UDP {
+ 		writer = &TCPWriter{Writer: writer, Counter: t.downlinkCounter}
+ 	} else if t.downlinkCounter != nil {
 --- /dev/null
 +++ b/proxy/tun/handler_lookup.go
 @@ -0,0 +1,131 @@
@@ -185,7 +184,7 @@ License 2.0, as the file it changes.
 +}
 --- /dev/null
 +++ b/proxy/tun/handler_lookup_test.go
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,419 @@
 +package tun
 +
 +// Fortiva iOS (ios/core/patches/xray-tun-lookup-flows.patch): a UDP flow to
@@ -344,8 +343,10 @@ License 2.0, as the file it changes.
 +}
 +
 +func (lt *lookupTest) query(srcPort, dstPort int, payload string) {
++	b := buf.New()
++	b.Write([]byte(payload))
 +	lt.udp.HandlePacket(xnet.UDPDestination(lookupPhone, xnet.Port(srcPort)),
-+		xnet.UDPDestination(lookupResolver, xnet.Port(dstPort)), []byte(payload))
++		xnet.UDPDestination(lookupResolver, xnet.Port(dstPort)), b)
 +}
 +
 +// handle runs a connection that is not UDP through the handler.

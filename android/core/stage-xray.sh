@@ -16,8 +16,8 @@ cd "$(dirname "$0")"
 # The version AndroidLibXrayLite requires. Bumping the core changes it: update
 # both values, then check that every patch still applies and its tests pass
 # (README.md, "Patches").
-readonly XRAY_VERSION="v1.260327.1-0.20260728075948-5ca6f4b7d4dc"
-readonly XRAY_SUM="h1:fkOkmgHWbF2Q8MdV9VxrsyxRz4OndcrUXUkh1ANBTg0="
+readonly XRAY_VERSION="v1.260327.1-0.20261109052709-676eaf66f8f0"
+readonly XRAY_SUM="h1:p2uoadP+ulClbJ9dn+QioF2SfBqRly6VoKJosHqwcRo="
 readonly DEST=".src/xray-core"
 readonly STAMP="$DEST/.fortiva-stamp"
 

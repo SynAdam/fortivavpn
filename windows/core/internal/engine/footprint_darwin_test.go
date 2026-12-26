@@ -48,7 +48,7 @@ import (
 //
 //	FORTIVA_FOOTPRINT=1 go test ./internal/engine -run '^TestFootprint$' -count=1 -v
 //
-// Add -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl for the
+// Add -modfile=../../ios/core/.src/go.ios.mod -tags fortiva_nogpl,http2legacy for the
 // iOS core, whose patches change the TCP buffers. A Mac is not a phone:
 // the system libraries and the extension's own Swift are not here, and
 // the page size and the allocator differ. The phone's reading decides.
@@ -311,7 +311,8 @@ func TestFootprintUnderTheConnectionLimit(t *testing.T) {
 	// What the closed connections held is free: their goroutines ended,
 	// and the Go heap and stacks in use fell. The footprint falls less at
 	// once, because the runtime gives back only whole free pages, and
-	// gVisor keeps each closed connection a while (TIME_WAIT).
+	// the TUN inbound's stack keeps a closed connection until the app
+	// closes its side.
 	if full.gos-trimmed.gos < 3*int64(closed) || trimmed.heap+trimmed.stacks >= full.heap+full.stacks {
 		t.Errorf("trimMemory freed too little: %d goroutines and %.1f MiB of heap and stacks before, %d and %.1f after",
 			full.gos, mib(full.heap+full.stacks), trimmed.gos, mib(trimmed.heap+trimmed.stacks))
