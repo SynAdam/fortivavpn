@@ -1,0 +1,7 @@
+- New Premium page on Google Play: the full price, and less for your first month or year.
+- New on Android: a country's sites without the VPN. Your internet provider can see these visits.
+- It starts off, so Iranian sites go through Fortiva until you pick Iran.
+- More locations for Premium. Your pick stays picked.
+- Now in Bengali.
+- Fewer slow starts, freezes and crashes. Connects better on some networks. Stuck videos recover sooner.
+- Windows and Mac: the app stays on when its window closes.
