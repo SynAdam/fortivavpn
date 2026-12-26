@@ -140,9 +140,9 @@ class InstallReferrer {
   ///
   /// It is read as the backend reads a code. The prefix counts in any case,
   /// as in [withoutCreator], so a link the install source leaves out still
-  /// gives its code. Spaces, dashes and underscores are removed and Persian
-  /// and Arabic digits read as 0-9. What is left must be 4 to 32 letters and
-  /// digits.
+  /// gives its code. Spaces, dashes and underscores are removed and the
+  /// digits of other scripts read as 0-9 (InviteCode.toAscii). What is left
+  /// must be 4 to 32 letters and digits.
   @visibleForTesting
   static String? parseCreatorCode(String? raw) {
     if (raw == null || raw.isEmpty) return null;
@@ -150,7 +150,7 @@ class InstallReferrer {
     if (source == null || !source.toLowerCase().startsWith(_creatorPrefix)) {
       return null;
     }
-    final code = InviteCode.foldDigits(
+    final code = InviteCode.toAscii(
       source.substring(_creatorPrefix.length),
     ).replaceAll(_creatorCodeGaps, '').toUpperCase();
     return _creatorCodeShape.hasMatch(code) ? code : null;

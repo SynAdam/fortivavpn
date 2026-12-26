@@ -25,9 +25,9 @@ import 'quota_card.dart';
 /// a promo code, and says which it was.
 ///
 /// The field takes 4 to 32 characters of letters, digits, dashes and
-/// spaces, so a key can be typed in groups or pasted as shown. Digits
-/// typed on a Persian or Arabic keyboard become Latin ones. The backend
-/// normalises the rest.
+/// spaces, so a key can be typed in groups or pasted as shown. Digits of
+/// other scripts and full-width letters become plain ones
+/// (InviteCode.toAscii). The backend normalises the rest.
 ///
 /// On success BillingState hands the new allowance to DedicatedState and
 /// refreshes it, so the quota card shows Unlimited at once. The dialog
@@ -115,19 +115,8 @@ String redeemSuccessText(BuildContext context, RedeemResult result) {
 /// The most characters the field takes.
 const _longestCode = 32;
 
-/// Persian and Arabic-Indic digits to Latin ones.
-String _latinDigits(String text) => String.fromCharCodes([
-  for (final c in text.runes)
-    if (c >= 0x06F0 && c <= 0x06F9)
-      c - 0x06F0 + 0x30
-    else if (c >= 0x0660 && c <= 0x0669)
-      c - 0x0660 + 0x30
-    else
-      c,
-]);
-
-/// Persian and Arabic-Indic digits to Latin ones, then upper case.
-String _folded(String text) => _latinDigits(text).toUpperCase();
+/// What a keyboard typed, in ASCII and upper case.
+String _folded(String text) => InviteCode.toAscii(text).toUpperCase();
 
 final _codeFormatter = TextInputFormatter.withFunction(
   (_, next) => next.copyWith(text: _folded(next.text)),
@@ -137,23 +126,26 @@ final _codeFormatter = TextInputFormatter.withFunction(
 final _codeRun = RegExp(r'[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*');
 
 /// The code in [text], such as a message a key was pasted from, with
-/// digits folded to Latin and letters in capitals, or null when no run of
+/// digits made Latin and letters in capitals, or null when no run of
 /// letters and digits is long enough to send. Used by the Paste button,
 /// which fills the field and sends nothing.
 ///
-/// A run with a digit or a dash looks most like a code, then a run written
-/// all in capitals, then any other; the longest wins within the first kind
-/// found. So "your code is WELCOME" gives WELCOME, not the longest word.
+/// A run of letters with a digit or a dash looks most like a code, then a
+/// run written all in capitals, then a number, then any other; the longest
+/// wins within the first kind found. So "your code is WELCOME" gives
+/// WELCOME, not the longest word, and "Code ALIHADI: ... until 31 Jan
+/// 2027" gives ALIHADI, not the year.
 String? redeemCodeIn(String text) {
   int kind(String run) {
-    if (run.contains(RegExp(r'[0-9-]'))) return 0;
-    if (run == run.toUpperCase()) return 1;
-    return 2;
+    final letters = run.contains(RegExp(r'[A-Za-z]'));
+    if (letters && run.contains(RegExp(r'[0-9-]'))) return 0;
+    if (letters && run == run.toUpperCase()) return 1;
+    return letters ? 3 : 2;
   }
 
   String? best;
-  var bestKind = 3;
-  for (final match in _codeRun.allMatches(_latinDigits(text))) {
+  var bestKind = 4;
+  for (final match in _codeRun.allMatches(InviteCode.toAscii(text))) {
     final run = match.group(0)!;
     if (run.replaceAll('-', '').length < _shortestCode) continue;
     final k = kind(run);

@@ -305,8 +305,8 @@ through "Buy on the website" in the code sheet, below.
 
 Under the button are the location row, the allowance, and "Enter a code",
 which opens a sheet with the app's code field: letters, digits, dashes and
-spaces, up to 32, in capitals, with Persian and Arabic digits made Latin
-(`cleanCode`). The language is in the header, as in the app. While the
+spaces, up to 32, in capitals, with the digits of other scripts and
+full-width letters made plain (`cleanCode`). The language is in the header, as in the app. While the
 first answer is on its way, the location and the allowance show
 placeholders; when the backend cannot be reached, they are left out.
 

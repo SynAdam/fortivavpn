@@ -190,15 +190,20 @@ export function flagOf(region) {
 
 // The code field takes what the app's does (lib/widgets/redeem_code_dialog.dart):
 // letters, digits, dashes and spaces, up to 32 of them, in capitals, with
-// Persian and Arabic digits made Latin. A key may be typed in groups or
+// digits of other scripts and full-width letters made plain. A key may be typed in groups or
 // pasted as shown; the backend reads the rest.
 export const LONGEST_CODE = 32;
 const SHORTEST_CODE = 4;
+// The digits of Arabic, Persian, Hindi and Bengali, and each script's zero,
+// in the order of their code points.
+const LOCAL_DIGITS = /[٠-٩۰-۹०-९০-৯]/g;
+const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6];
 
 export function cleanCode(text) {
   return String(text || '')
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
+    .replace(LOCAL_DIGITS, (d) => String(d.charCodeAt(0) - ZEROS.find((z) => d.charCodeAt(0) - z < 10)))
     .toUpperCase()
     .replace(/[^A-Z0-9\- ]/g, '')
     .slice(0, LONGEST_CODE);

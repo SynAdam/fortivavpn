@@ -23,7 +23,7 @@ import 'redeem_code_dialog.dart'
 /// pasting the code has to stay available on every platform.
 ///
 /// A friend usually pastes the whole message they were sent. The field
-/// finds the code in it (InviteCode.find), Persian and Arabic digits
+/// finds the code in it (InviteCode.find), the digits of other scripts
 /// included, and the Paste button reads the clipboard only when tapped.
 /// The dialog never loads the referral status, because the first load
 /// mints an invite code for this device.
@@ -275,7 +275,7 @@ class _InviteCodeDialogState extends State<_InviteCodeDialog> {
   }
 }
 
-/// The code field's formatter. Persian and Arabic digits become 0-9 and
+/// The code field's formatter. Digits of other scripts become 0-9 and
 /// letters upper case. The alphabet has no punctuation, so the field
 /// rejects the rest rather than let the backend do it, and a typed code
 /// keeps to [InviteCode.maxTyped] characters.
@@ -304,7 +304,7 @@ class InviteCodeFormatter extends TextInputFormatter {
         selection: TextSelection.collapsed(offset: text.length),
       );
     }
-    var text = InviteCode.foldDigits(
+    var text = InviteCode.toAscii(
       newValue.text,
     ).toUpperCase().replaceAll(_notAllowed, '');
     if (text.length > InviteCode.maxTyped) {

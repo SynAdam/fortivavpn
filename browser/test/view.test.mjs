@@ -300,6 +300,8 @@ test('the code field keeps what the app\'s field keeps', () => {
   assert.equal(cleanCode('k7qd-3mwx 9tzb'), 'K7QD-3MWX 9TZB');
   // Persian and Arabic digits become Latin ones.
   assert.equal(cleanCode('abc-۱۲۳-٤٥٦'), 'ABC-123-456');
+  assert.equal(cleanCode('०९-০৯-０９'), '09-09-09');
+  assert.equal(cleanCode('ＡＢ３－ｄ７ｋ　Ｚ'), 'AB3-D7K Z');
   assert.equal(cleanCode('a_b.c/d!'), 'ABCD');
   assert.equal(cleanCode('x'.repeat(40)).length, 32);
   assert.equal(codeReady('K7Q'), false);

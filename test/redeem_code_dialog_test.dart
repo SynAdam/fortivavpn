@@ -440,6 +440,13 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'K7QD-3MWX 9TZBH2CF',
       );
+      // And the digits of a Hindi and a Bengali keyboard.
+      await tester.enterText(find.byType(TextField), 'k७qd-৩mwx');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'K7QD-3MWX',
+      );
     });
 
     testWidgets('takes at most 32 characters', (tester) async {
@@ -639,6 +646,18 @@ void main() {
     test('is a run that looks like a code before a longer word', () {
       expect(redeemCodeIn('Congratulations, your code is WELCOME'), 'WELCOME');
       expect(redeemCodeIn('Congratulations! Use SPRING24 today'), 'SPRING24');
+      // The line a creator copies from the backend, and a number alone.
+      expect(
+        redeemCodeIn(
+          'Code ALIHADI: 1 GB more a day for 30 days and 30% off your first 3 months, until 31 Jan 2027.',
+        ),
+        'ALIHADI',
+      );
+      expect(
+        redeemCodeIn('আপনার কোড WELCOME, ৩১ ডিসেম্বর ২০২৬ পর্যন্ত'),
+        'WELCOME',
+      );
+      expect(redeemCodeIn('your code is 14050101'), '14050101');
       expect(redeemCodeIn('Welcome aboard: ab-cd'), 'AB-CD');
       // With nothing like a code, still the longest run.
       expect(redeemCodeIn('please welcome'), 'WELCOME');

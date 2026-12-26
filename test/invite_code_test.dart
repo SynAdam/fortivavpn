@@ -53,13 +53,22 @@ void main() {
   });
 
   group('InviteCode.find', () {
-    test('folds Persian and Arabic digits', () {
+    test('folds the digits of other scripts', () {
       expect(InviteCode.find('کد دعوت من: AB۳D۷K'), code);
       expect(InviteCode.find('رمز دعوتي: AB٣D٧K'), code);
       expect(
-        InviteCode.foldDigits('۰۱۲۳۴۵۶۷۸۹ ٠١٢٣٤٥٦٧٨٩'),
+        InviteCode.toAscii('۰۱۲۳۴۵۶۷۸۹ ٠١٢٣٤٥٦٧٨٩'),
         '0123456789 0123456789',
       );
+      // Hindi, Bengali and full width.
+      expect(InviteCode.find('AB३D७K'), code);
+      expect(InviteCode.find('AB৩D৭K'), code);
+      expect(
+        InviteCode.toAscii('०१२३४५६७८९ ০১২৩৪৫৬৭৮৯ ０１２３４５６７８９'),
+        '0123456789 0123456789 0123456789',
+      );
+      expect(InviteCode.find('ＡＢ３Ｄ７Ｋ'), code);
+      expect(InviteCode.toAscii('ａＺ－　日本 é'), 'aZ- 日本 é');
     });
 
     test('a bare link, with a query or a fragment', () {

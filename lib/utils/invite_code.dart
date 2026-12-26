@@ -22,23 +22,27 @@ class InviteCode {
   );
   static final _link = RegExp(r'/i/([^/?#\s]+)');
 
-  /// Persian (۰-۹) and Arabic (٠-٩) digits as 0-9. Nothing else changes.
-  static String foldDigits(String text) {
-    final out = StringBuffer();
-    for (final rune in text.runes) {
-      if (rune >= 0x06F0 && rune <= 0x06F9) {
-        out.writeCharCode(0x30 + rune - 0x06F0);
-      } else if (rune >= 0x0660 && rune <= 0x0669) {
-        out.writeCharCode(0x30 + rune - 0x0660);
-      } else {
-        out.writeCharCode(rune);
+  /// The zeros of the digits a phone's keyboard may type: Arabic, Persian,
+  /// Hindi and Bengali.
+  static const _zeros = [0x0660, 0x06F0, 0x0966, 0x09E6];
+
+  /// What a keyboard typed, in ASCII: the digits of those scripts as 0-9,
+  /// and the full-width letters, digits, marks and space of a Japanese or
+  /// Chinese keyboard as plain ones. Nothing else changes.
+  static String toAscii(String text) {
+    int ascii(int rune) {
+      if (rune >= 0xFF01 && rune <= 0xFF5E) return rune - 0xFEE0;
+      if (rune == 0x3000) return 0x20;
+      for (final zero in _zeros) {
+        if (rune >= zero && rune <= zero + 9) return 0x30 + rune - zero;
       }
+      return rune;
     }
-    return out.toString();
+
+    return String.fromCharCodes([for (final rune in text.runes) ascii(rune)]);
   }
 
-  /// The code in [text], or null when none is found. After the digits are
-  /// folded:
+  /// The code in [text], or null when none is found. After [toAscii]:
   ///
   /// 1. the path segment after "/i/" in a link, if it is a valid code. The
   ///    segment ends at the first "/", "?", "#" or space, so
@@ -51,7 +55,7 @@ class InviteCode {
   ///    Crockford's read-alikes (I and L to 1, O to 0, U to V), if that
   ///    makes a valid code.
   static String? find(String text) {
-    final folded = foldDigits(text);
+    final folded = toAscii(text);
 
     for (final m in _link.allMatches(folded)) {
       final segment = m.group(1)!.toUpperCase();
