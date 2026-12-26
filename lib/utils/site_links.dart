@@ -3,13 +3,11 @@
 ///
 /// The site names some languages by region: the app's ar is ar-ae, fr is
 /// fr-fr, pt is pt-br and zh is zh-hans. An address under any other prefix,
-/// such as /ar/privacy, is a 404.
-///
-/// Bengali is not here yet: the site has no Bengali pages, so Bengali opens
-/// the English ones. Add 'bn': 'bn' once /bn/, /bn/privacy, /bn/premium and
-/// /bn/terms answer.
+/// such as /ar/privacy, is a 404. Add a language here only once its home
+/// page, privacy policy, Premium page and terms answer.
 const _sitePrefixes = {
   'ar': 'ar-ae',
+  'bn': 'bn',
   'de': 'de',
   'es': 'es',
   'fa': 'fa',
@@ -32,7 +30,8 @@ const _sitePrefixes = {
 /// [_sitePrefixes]: the home page and the privacy policy, which answered
 /// under every prefix on 2026-12-05, the Premium page the Windows and Mac
 /// apps buy on (StoreRules.buysOnWebsite), which did on 2026-12-17, and the
-/// terms the first run links, which did on 2026-12-22.
+/// terms the first run links, which did on 2026-12-22. In Bengali all four
+/// did on 2026-12-26.
 /// Before adding a page here, check that it does.
 const _pagesInEveryLanguage = {'/', '/privacy', '/premium', '/terms'};
 

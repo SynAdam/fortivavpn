@@ -30,10 +30,10 @@ Fortiva তৈরি হয়েছে এমন নেটওয়ার্ক
 ## ডাউনলোড
 
 - **APK (ফোন ও Android TV-এর জন্য):** [সরাসরি ডাউনলোড করুন](https://fortivavpn.com/apk), অথবা এই রিপোজিটরির [Releases](https://github.com/SynAdam/fortivavpn/releases/latest) পেজ থেকে নিন। [Lite APK](https://fortivavpn.com/apk/lite) ছোট ডাউনলোড। এটি ৩২-বিট ফোনের জন্য, আর বেশিরভাগ ৬৪-বিট ফোনেও চলে।
-- **Windows ১০ ও ১১:** [ইনস্টলার সরাসরি ডাউনলোড করুন](https://fortivavpn.com/windows), অথবা এই রিপোজিটরির [Releases](https://github.com/SynAdam/fortivavpn/releases) পেজ থেকে নিন। ইনস্টলারটি সাইন করা নয়, তাই চালু হওয়ার আগে Windows সতর্কবার্তা দেখাতে পারে। তখন More info বেছে নিন, তারপর Run anyway।
+- **Windows 10 ও 11:** [ইনস্টলার সরাসরি ডাউনলোড করুন](https://fortivavpn.com/windows), অথবা এই রিপোজিটরির [Releases](https://github.com/SynAdam/fortivavpn/releases) পেজ থেকে নিন। ইনস্টলারটি সাইন করা নয়, তাই চালু হওয়ার আগে Windows সতর্কবার্তা দেখাতে পারে। তখন More info বেছে নিন, তারপর Run anyway।
 - **ব্রাউজার এক্সটেনশন:** Chrome, Brave ও Opera-র জন্য [Chrome Web Store](https://chromewebstore.google.com/detail/opmbgchifnghmfdacglecdagbflbcdha), Firefox-এর জন্য [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/fortiva-vpn/)। শুধু ব্রাউজার Fortiva দিয়ে যায়, কম্পিউটারের অন্য অ্যাপগুলো আপনার সাধারণ ইন্টারনেট ব্যবহার করে।
 - **Google Play:** [Fortiva VPN](https://play.google.com/store/apps/details?id=com.vpn.fortivavpn&hl=bn&referrer=utm_source%3Dgithub)
-- **ওয়েবসাইট:** [fortivavpn.com](https://fortivavpn.com)
+- **ওয়েবসাইট:** [fortivavpn.com/bn/](https://fortivavpn.com/bn/)
 - **Telegram:** খবর আর নতুন ভার্সন আমাদের ইংরেজি চ্যানেলে পোস্ট হয়, [t.me/fortivavpn](https://t.me/fortivavpn)।
 
 অন্য কোথাও থেকে পাওয়া APK ইনস্টল করার আগে দেখে নিন যে সেটি সত্যিই আমাদের।
