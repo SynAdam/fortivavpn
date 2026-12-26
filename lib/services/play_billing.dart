@@ -247,9 +247,8 @@ class PlayIntro {
   ///
   /// The Premium screen shows it only while the backend's savings switch
   /// is on (BillingState.showSavings), which alone decides. Play's
-  /// `show-savings` offer tag plays no part. Apps 2.6.0 to 2.8.0 read that
-  /// tag and show "Save N%" when it is there, with no backend switch, so
-  /// the tag stays off the offers in Play Console.
+  /// `show-savings` offer tag plays no part, and no released app ever read
+  /// it: builds before 2.9.0 drop every offer.
   final int? savingsPercent;
 
   /// The whole offer: [cycles] periods of [billingPeriod], or null when
