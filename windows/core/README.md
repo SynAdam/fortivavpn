@@ -859,6 +859,15 @@ go through it too (`API.TunnelDial`) while it is up.
   link token, and the website does not sell the creator's price yet
   (clients #729). The Mac app and the browser extension wait for the
   same.
+- Dropping a core crash report as Android does (root README, "A crash of
+  the tunnel core"). On Android a waiting report is removed when Share
+  connection diagnostics is turned off or on, and a report of another app
+  version or older than 7 days is never sent. The service keeps
+  `Options.CoreCrash` (`internal/calls/calls.go`) for the first tunnel
+  start of its run, with no version or age check. So a crash from a time
+  the switch was off goes out with the first connect after the switch is
+  turned on, if no tunnel started in between. Nothing is sent while the
+  switch is off. The same holds on macOS, whose daemon runs this core.
 - Trying `blockAdult` (see "Blocking adult content" in the root README) on a
   Windows PC. The Go tests refuse a listed site through a real door, with
   the TUN inbound's sniffing but without the adapter.

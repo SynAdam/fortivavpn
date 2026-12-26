@@ -13,7 +13,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('the crash summary', () {
-    // What iOS, Windows and macOS answer after a crash of the tunnel core.
+    // What Android, iOS, Windows and macOS answer after a crash of the
+    // tunnel core.
     const native = MethodChannel('test/crash-native');
     const answer = {
       'network': 'wifi',

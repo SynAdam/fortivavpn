@@ -8,6 +8,7 @@ import com.vpn.fortivavpn.AppConfig.MSG_MEASURE_CONFIG_CANCEL
 import com.vpn.fortivavpn.AppConfig.MSG_MEASURE_CONFIG_SUCCESS
 import com.vpn.fortivavpn.dto.EConfigType
 import com.vpn.fortivavpn.extension.serializable
+import com.vpn.fortivavpn.handler.CoreCrash
 import com.vpn.fortivavpn.handler.MmkvManager
 import com.vpn.fortivavpn.handler.SpeedtestManager
 import com.vpn.fortivavpn.handler.V2rayConfigManager
@@ -35,6 +36,9 @@ class V2RayTestService : Service() {
         Seq.setContext(this)
         SettingsManager.initAssets(this, assets)
         Libv2ray.initCoreEnv(Utils.userAssetPath(this), Utils.getDeviceIdForXUDPBaseKey())
+        // This runs in the tunnel's process too, and may be its first use
+        // of the core: a crash of a real ping leaves its trace (CoreCrash).
+        CoreCrash.keep(filesDir)
     }
 
     /**

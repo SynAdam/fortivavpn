@@ -526,7 +526,8 @@ class AccountService {
   /// On Android, the VPN core's log of the last few minutes is kept in a
   /// private file for connection reports, and it names the sites the
   /// phone opened. The deletion erases it with the rest of what the phone
-  /// keeps about its connections (CoreLog.erase).
+  /// keeps about its connections (CoreLog.erase), and the trace of the
+  /// core's last crash with it (CoreCrash.erase).
   ///
   /// Never throws, as [_forgetTunnelLink].
   static Future<void> _eraseCoreLog() async {

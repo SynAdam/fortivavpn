@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -26,6 +27,10 @@ import (
 const directConfig = `{"log":{"loglevel":"none"},"outbounds":[{"protocol":"freedom","tag":"proxy"}]}`
 
 func TestMain(m *testing.M) {
+	// The process that crashes for crash_test.go.
+	if dir := os.Getenv(crashDirEnv); dir != "" {
+		crashChild(dir)
+	}
 	// xray's own race in core.New (see coreNewLock), kept out of the race
 	// detector's way so it reports this package's races only.
 	coreNewLock = &sync.Mutex{}

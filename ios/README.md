@@ -421,6 +421,15 @@ checks them by their sums.
 
 ## Not done yet
 
+- **Dropping a core crash report as Android does.** On Android a waiting
+  crash report is removed when Share connection diagnostics is turned off
+  or on, and a report of another app version or older than 7 days is
+  never sent (root README, "A crash of the tunnel core"). The extension
+  keeps its flag (`lastCrash` in `ios/Shared/TunnelRecord.swift`) until
+  the next tunnel start, with no version or age check. So a crash from a
+  time the switch was off goes out with the first connect after the
+  switch is turned on, if no tunnel started in between. Nothing is sent
+  while the switch is off.
 - **A phone has not run the new tunnel.** Everything above is tested on the
   simulator and on the Mac. The device tests of clients issue #497 come
   first. The team's checklist is in its research notes, and

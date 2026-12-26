@@ -32,6 +32,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import com.vpn.fortivavpn.handler.AngConfigManager
+import com.vpn.fortivavpn.handler.CoreCrash
 import com.vpn.fortivavpn.handler.CoreLog
 import com.vpn.fortivavpn.handler.DoorCheck
 import com.vpn.fortivavpn.handler.DoorChecks
@@ -738,9 +739,32 @@ class MainActivity : FlutterActivity() {
                 }
                 "eraseCoreLog" -> {
                     // The account was deleted: the core's lines on this
-                    // phone go with it (CoreLog).
+                    // phone go with it (CoreLog), and so does the trace of
+                    // its last crash (CoreCrash).
                     CoroutineScope(Dispatchers.IO).launch {
                         CoreLog.erase(CoreLog.file(this@MainActivity))
+                        CoreCrash.erase(filesDir)
+                        runOnUiThread { result.success(null) }
+                    }
+                }
+                "coreCrashTold" -> {
+                    // An event the app queued carried the core's last crash,
+                    // so its report goes and the next event does not say it
+                    // again (CoreCrash.told, VpnEventReporter).
+                    CoroutineScope(Dispatchers.IO).launch {
+                        CoreCrash.told(filesDir)
+                        runOnUiThread { result.success(null) }
+                    }
+                }
+                "coreCrashSharing" -> {
+                    // Share connection diagnostics was turned on or off
+                    // (VpnEventReporter.setSharing): the report of the
+                    // core's last crash goes either way, and while it is off
+                    // the tunnel's process keeps none (CoreCrash.sharing).
+                    // A call without "on" counts as off.
+                    val on = call.argument<Boolean>("on") == true
+                    CoroutineScope(Dispatchers.IO).launch {
+                        CoreCrash.sharing(filesDir, on)
                         runOnUiThread { result.success(null) }
                     }
                 }
@@ -2173,6 +2197,9 @@ class MainActivity : FlutterActivity() {
         out["device"] = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
         out["sdk_int"] = Build.VERSION.SDK_INT
         out["core_log"] = coreLogTail()
+        // Whether the core crashed since an event last said so, from the
+        // tunnel's process (CoreCrash), with the crash's short summary.
+        out.putAll(CoreCrash.diagnostics(filesDir))
         return out
     }
 

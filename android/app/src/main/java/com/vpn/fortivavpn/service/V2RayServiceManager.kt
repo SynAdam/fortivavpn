@@ -16,6 +16,7 @@ import com.vpn.fortivavpn.R
 import com.vpn.fortivavpn.dto.ConfigResult
 import com.vpn.fortivavpn.dto.EConfigType
 import com.vpn.fortivavpn.dto.ProfileItem
+import com.vpn.fortivavpn.handler.CoreCrash
 import com.vpn.fortivavpn.handler.CoreLog
 import com.vpn.fortivavpn.handler.LocalPorts
 import com.vpn.fortivavpn.handler.LocalSocks
@@ -84,6 +85,10 @@ object V2RayServiceManager {
             // late and every geoip:/geosite: rule gets stripped instead.
             service?.let { SettingsManager.initAssets(it, it.assets) }
             Libv2ray.initCoreEnv(Utils.userAssetPath(service), Utils.getDeviceIdForXUDPBaseKey())
+            // A crash of the core from here on leaves its trace on the
+            // phone, and one of the process's last run is kept for the
+            // next tunnel start's diagnostics (CoreCrash).
+            service?.let { CoreCrash.keep(it.filesDir) }
         }
 
     /**

@@ -110,8 +110,8 @@ class ConnectDiagnostics {
 
   /// The keys of the platform's report that hold the short summary of the
   /// tunnel core's last crash: its first line, with addresses and hosts
-  /// taken out, and the function it stopped in. iOS, Windows and macOS
-  /// answer them beside `core_crash`.
+  /// taken out, and the function it stopped in. Android, iOS, Windows and
+  /// macOS answer them beside `core_crash`.
   static const crashSummaryKeys = ['core_crash_line', 'core_crash_func'];
 
   /// Only the platform's report: carrier, network type and so on. Cheap

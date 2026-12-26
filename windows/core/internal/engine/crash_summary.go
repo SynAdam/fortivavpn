@@ -5,6 +5,10 @@ package engine
 // Windows and macOS service give it to the app beside the crash flag, and
 // the app sends it only while the backend's crash_summary switch is on
 // (#627). The trace itself stays on the device.
+//
+// The Android core has a copy, android/core/fortivacore/crash_summary.go,
+// because its module cannot import this one. Its test fails when the two
+// differ, so change both together.
 
 import (
 	"io"

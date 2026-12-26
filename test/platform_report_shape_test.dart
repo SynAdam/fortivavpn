@@ -17,11 +17,13 @@ void main() {
   }
 
   // The carrier and network come from TunnelProbe, which the keeper's run
-  // reads as well; the rest is filled in MainActivity.
+  // reads as well, and a crash of the core from CoreCrash; the rest is
+  // filled in MainActivity.
   Set<String> androidKeys() => {
     for (final path in [
       'android/app/src/main/java/com/vpn/fortivavpn/MainActivity.kt',
       'android/app/src/main/java/com/vpn/fortivavpn/handler/TunnelProbe.kt',
+      'android/app/src/main/java/com/vpn/fortivavpn/handler/CoreCrash.kt',
     ])
       ...keysIn(path, RegExp(r'''out\["([a-z0-9_]+)"\]\s*=''')),
   };
@@ -49,15 +51,6 @@ void main() {
     // highest since the start. iOS ends an extension above 50 MiB, and
     // Android's VPN service has no such limit.
     'footprint_peak_mib',
-    // The tunnel core ended the extension's last run with a crash. On
-    // Android the tunnel runs in the app's own process, whose crashes the
-    // system reports.
-    'core_crash',
-    // That crash's short summary, its first line and the function it
-    // stopped in, sent only while the backend's crash_summary switch is
-    // on. Android keeps no record of a crash of its core yet (#627).
-    'core_crash_line',
-    'core_crash_func',
     // Where the last start failed, as step:reason, when the extension
     // does not answer. The desktop core sends the same key.
     'failure',
@@ -66,6 +59,7 @@ void main() {
   test('the scan finds both maps, so an empty result is not a pass', () {
     expect(androidKeys(), contains('carrier'));
     expect(androidKeys(), contains('core_log'));
+    expect(androidKeys(), contains('core_crash'));
     expect(androidKeys().length, greaterThanOrEqualTo(12));
     expect(iosKeys(), contains('network'));
     expect(iosKeys().length, greaterThanOrEqualTo(8));

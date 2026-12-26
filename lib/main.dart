@@ -122,6 +122,10 @@ void main() async {
   // On Android, the background check for messages runs in this engine
   // while it lives without a screen (AppNoticeCheck).
   AppNoticeCheck.instance.listen();
+  // While Share connection diagnostics is off, Android's tunnel process
+  // keeps no report of a crash of its core. Told at every start, so a
+  // switch turned off by an earlier version counts too. Not awaited.
+  unawaited(VpnEventReporter.tellCrashSharingIfOff());
 
   runApp(FortivaVpnApp(localeState: localeState));
 }

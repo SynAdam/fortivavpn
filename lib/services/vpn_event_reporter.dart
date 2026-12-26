@@ -21,6 +21,7 @@ import 'network_types.dart';
 import 'path_finder.dart';
 import 'report_queue.dart';
 import 'stored_from_background.dart';
+import 'tunnel_channels.dart';
 
 /// What happened to the tunnel, as the backend wants to hear it.
 ///
@@ -193,6 +194,7 @@ class VpnEventReporter {
     Future<void> Function()? register,
     Future<Map<String, Object>> Function()? linkFacts,
     List<ReportQueue>? queues,
+    Future<void> Function()? crashTold,
   }) : _send =
            send ??
            _postEvents(
@@ -208,6 +210,7 @@ class VpnEventReporter {
        _osVersion = osVersion ?? _defaultOsVersion(),
        _networkType = networkType ?? currentNetworkType,
        _linkFacts = linkFacts ?? LinkFacts().read,
+       _crashTold = crashTold ?? _tellCrashTold,
        _clock = clock ?? DateTime.now,
        _register =
            register ?? (() async => await DeviceService().registerDevice()),
@@ -254,9 +257,15 @@ class VpnEventReporter {
   /// Door checks can wait up to [closedProbesKeptFor] and are tried on a
   /// timer and on every network change, so they would otherwise keep going
   /// out for hours.
+  ///
+  /// Android's report of a crash of its tunnel core goes when the switch
+  /// is turned off and when it is turned on ([tellCrashSharing]): one kept
+  /// before it went off must not go out after it, and one kept while it
+  /// was off must not go out once it is on again.
   static Future<void> setSharing(bool on) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(sharePrefKey, on);
+    await _crashSharing(on);
     if (on) return;
     await _serialized(() async {
       await prefs.remove(storageKey);
@@ -264,6 +273,52 @@ class VpnEventReporter {
     });
     await ReportQueue.clear(ReportQueue.allKeys);
     await prefs.remove(ConnectTraces.heldKey);
+  }
+
+  /// The method Android's MainActivity answers when Share connection
+  /// diagnostics is turned on or off, with `on` (CoreCrash.sharing in
+  /// handler/CoreCrash.kt). It removes the report of the core's last
+  /// crash, and while the switch is off the tunnel's process keeps none.
+  static const crashSharingMethod = 'coreCrashSharing';
+
+  /// Tells Android whether Share connection diagnostics is on
+  /// ([crashSharingMethod]). Nothing on the other platforms, whose crash
+  /// flag lasts one tunnel start. Tests replace it.
+  @visibleForTesting
+  static Future<void> Function(bool on) tellCrashSharing = _tellCrashSharing;
+
+  static Future<void> _tellCrashSharing(bool on) async {
+    if (!Platform.isAndroid) return;
+    await TunnelChannels.method.invokeMethod<void>(crashSharingMethod, {
+      'on': on,
+    });
+  }
+
+  /// [tellCrashSharing], waiting at most [crashToldTimeout]. Never throws:
+  /// with no activity there is nothing to answer, and the switch still
+  /// changes.
+  static Future<void> _crashSharing(bool on) async {
+    try {
+      await tellCrashSharing(on).timeout(crashToldTimeout);
+    } catch (e) {
+      debugPrint('VpnEventReporter: the core was not told about sharing: $e');
+    }
+  }
+
+  /// Tells Android, at the app's start, when Share connection diagnostics
+  /// is off ([tellCrashSharing]), so the tunnel's process keeps no report
+  /// of a crash also when the switch was turned off by a version before
+  /// this one, or the call when it was turned off got no answer. Nothing
+  /// when it is on, because that call would remove a crash no event has
+  /// carried yet. Never throws.
+  static Future<void> tellCrashSharingIfOff() async {
+    try {
+      if (await _sharing()) return;
+    } catch (e) {
+      debugPrint('VpnEventReporter: the switch could not be read: $e');
+      return;
+    }
+    await _crashSharing(false);
   }
 
   /// Whether the user lets the app send reports. Unset means yes. Read
@@ -387,6 +442,49 @@ class VpnEventReporter {
   /// 2026-10-06 a phone whose register call was cut kept its failed connect
   /// and its door checks for an hour, and the backend refused them all.
   final Future<void> Function() _register;
+
+  /// Tells the platform that an event in the queue carries the core's last
+  /// crash ([crashToldMethod]). Tests replace it.
+  final Future<void> Function() _crashTold;
+
+  /// The method Android's MainActivity answers by removing the report of
+  /// the core's last crash (CoreCrash.told in handler/CoreCrash.kt).
+  static const crashToldMethod = 'coreCrashTold';
+
+  /// The longest [record] waits for the platform to hear [crashToldMethod].
+  static const crashToldTimeout = Duration(seconds: 3);
+
+  /// Android keeps the report of a crash of its tunnel core until an event
+  /// has carried it (`core_crash` in diag), and then removes it, so the
+  /// crash is sent once. It does not tie the report to a tunnel start,
+  /// because many starts file no event: Android's own restart of the
+  /// tunnel after its process crashed, always-on, the tile and the widget
+  /// (clients #627). iOS, Windows and macOS keep the flag for one tunnel
+  /// start, so they are not told. While Share connection diagnostics is
+  /// off no event is queued, so nothing is told, and the switch itself
+  /// removes the report ([setSharing]).
+  static Future<void> _tellCrashTold() async {
+    if (!Platform.isAndroid) return;
+    await TunnelChannels.method.invokeMethod<void>(crashToldMethod);
+  }
+
+  /// Whether [event] says the tunnel core crashed.
+  static bool _carriesCrash(Map<String, dynamic> event) {
+    final diag = event['diag'];
+    return diag is Map && diag['core_crash'] == true;
+  }
+
+  /// [_crashTold], once [event] is in the queue. Never throws: when the
+  /// platform does not hear it, the report stays and the next event
+  /// carries the crash again.
+  Future<void> _toldIfCrash(Map<String, dynamic> event) async {
+    if (!_carriesCrash(event)) return;
+    try {
+      await _crashTold().timeout(crashToldTimeout);
+    } catch (e) {
+      debugPrint('VpnEventReporter: the crash was not marked as sent: $e');
+    }
+  }
 
   /// Whether this app's own requests leave through the tunnel, which is not
   /// the same question as whether the tunnel is up: Android excludes this
@@ -1138,6 +1236,10 @@ class VpnEventReporter {
   /// backend as the door's fault (monitoring.verdict), also when the phone
   /// had no internet at all, so failures are still recorded once complete.
   /// Never throws.
+  ///
+  /// A held row never tells the platform about a crash of the core
+  /// ([_toldIfCrash]): the row that fills it in reads the diagnostics
+  /// later, and must still find the crash.
   HeldEvent hold(
     VpnEventType type, {
     String? serverHost,
@@ -1389,6 +1491,7 @@ class VpnEventReporter {
         networkNow: networkNow,
       );
       if (event == null) return true;
+      var queued = false;
       await _serialized(() async {
         final queue = await _load();
         if (held != null) {
@@ -1403,7 +1506,11 @@ class VpnEventReporter {
           queue.removeAt(0);
         }
         await _store(queue);
+        queued = true;
       });
+      // Only once the event is stored, so a crash is never marked as sent
+      // while no event holds it.
+      if (queued) await _toldIfCrash(event);
     } catch (e) {
       debugPrint('VpnEventReporter: could not queue event: $e');
       return false;

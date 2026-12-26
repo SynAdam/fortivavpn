@@ -457,6 +457,12 @@ them.
   router needs the same two calls in the agent, the terms on the LuCI
   page, and "Your code" from `GET .../codes`. The LuCI page is in English
   only (below), so the terms would show in English there.
+- Dropping a core crash of another version, or one older than 7 days, as
+  Android does (root README, "A crash of the tunnel core"). The agent
+  reports a crash with the first `connected` event of the next run
+  (`crashUntold` in `internal/agent/agent.go`), whatever version crashed
+  and however long ago. A restart of the router empties `/tmp`, so the
+  age matters only while the router stays up.
 - Trying `block_adult` on a router. The Go tests load its rules on the
   trimmed data with the real core, and refuse a listed site through a real
   door. `test/e2e.sh` does not turn it on yet, and nobody has tried it on
@@ -557,7 +563,7 @@ them.
   the backend reads any `diag` of a failure into a verdict, so only the
   first `connected` event after a crash says it.
 - The core crash's short summary (`core_crash_line` and
-  `core_crash_func`), which the apps on iOS, Windows and macOS send beside
+  `core_crash_func`), which the apps on Android, iOS, Windows and macOS send beside
   `core_crash` while the backend's `crash_summary` switch is on (root
   README, "A crash of the tunnel core"). The agent reads only the relays
   from `/api/v1/app/config` (`appConfig` in `internal/agent/agent.go`),

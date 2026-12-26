@@ -16,8 +16,8 @@
 ///   beside `core_crash` in the diagnostics: the crash's first line with
 ///   addresses and hosts taken out, and the function it stopped in
 ///   (`core_crash_line` and `core_crash_func`, ConnectDiagnostics). Stays
-///   off until the privacy policy and the App Store privacy answers say
-///   the app sends it.
+///   off until the privacy policy, the App Store privacy answers and
+///   Google Play's Data safety form say the app sends it.
 ///
 /// Every number comes from the backend. A block that is missing, or a
 /// value that cannot be read, turns that part off: the app has no period,

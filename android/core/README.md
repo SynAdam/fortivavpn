@@ -505,7 +505,12 @@ Other things to know:
    At v2.0.44 this finds `SetGCPercent` and `GOMAXPROCS`, which
    `restoreRuntime()` undoes, and `SetPanicOnFault`, `SetTraceback` and
    `SetCrashOutput`, which Psiphon resets itself or which only run in calls
-   the app does not make. The same as at v2.0.41.
+   the app does not make. The same as at v2.0.41. `SetCrashOutput` is only
+   in `psi.ConfigureCrashHandling` and `psi.ResetCrashHandling`. The app
+   must never call them, because they would move or turn off the crash
+   file that `keepCrash()` sets (`CoreCrashTest` checks that no app code
+   calls them). If a new version calls `SetCrashOutput` anywhere else,
+   call `keepCrash()` again after that call.
 7. Test the fallback end to end against our own `psiphond` in Docker. Do not
    connect to Psiphon's network until Psiphon has given us partner IDs.
 8. Commit `go.mod`, `go.sum`, `stage-psiphon.sh`, the patch,
@@ -547,6 +552,21 @@ From `fortivacore/`, our own package bound next to AndroidLibXrayLite:
   `fortivacore/runtime.go`). The tunnel's process calls it on every path that
   ends a Psiphon session, after `Psi.stop()` returns, and also after a
   `Psi.start` that threw.
+- `Fortivacore.keepCrash(dir)`: points the Go runtime's crash output at
+  `core-crash-tunnel.txt` in `dir`, the app's files folder, so the trace of
+  a crash stays on the phone (#627). A non-empty one that the process's
+  last run left is moved to `core-crash-tunnel-last.txt` first. It answers
+  JSON `{crash, line?, func?, kept}`: whether the last run ended on a
+  crash, that crash's short summary, and whether this run's crash output
+  is set. The summary is the trace's first line without any address, host,
+  link or path, and the Go function it stopped in, each at most 120
+  characters (`fortivacore/crash_summary.go`, a copy of `CrashSummary` in
+  `windows/core/internal/engine/crash_summary.go`, whose test fails when
+  the two differ). `fortivacore/crash.go` is a port of `CrashOutput` in
+  `windows/core/internal/engine/crash.go`. The tunnel's process calls it
+  right after each `Libv2ray.initCoreEnv` (`CoreCrash.keep`). Tests:
+  `go test -race ./fortivacore/`, which crashes a child process and reads
+  its trace back.
 
 From `psi/`, Psiphon's package (see [Psiphon](#psiphon)), at v2.0.44:
 
