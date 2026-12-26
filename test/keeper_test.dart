@@ -119,6 +119,7 @@ void main() {
             .toIso8601String(),
         'moves': 2,
         'failovers': 1,
+        'sample': 'failed',
       }),
       Keeper.startTimeKey: now
           .subtract(const Duration(minutes: 21))
@@ -252,6 +253,10 @@ void main() {
     expect(dropped.diag, containsPair('carrier', 'MCI'));
     expect(dropped.diag, containsPair('stall_online', 'control'));
     expect(dropped.diag, containsPair('stall_probes', Keeper.checks + 1));
+    // What the app's data test said goes on the row that ends the session,
+    // never on a heartbeat of the keeper's.
+    expect(dropped.diag, containsPair('sample', 'failed'));
+    expect(recorder.events.first.diag!.containsKey('sample'), isFalse);
     expect(dropped.diag!.containsKey('stall_offline_skips'), isFalse);
     // The checks, then one more once the phone showed it is online.
     expect(probesMade, Keeper.checks + 1);

@@ -549,6 +549,12 @@ them.
   router takes no throughput sample, and its standby doors are the doors
   after the one it connects through, in the backend's order (`Held` in
   `internal/agent/doors.go`).
+- Saying whether the tunnel carried data 30 seconds after a connect. The
+  app sends the result of its data test: a heartbeat with `sample` in its
+  `diag` when the test brought nothing back, and `sample` on the event that
+  ends a session (`_reportSample` and `_sampleFact` in
+  `lib/services/vpn_service.dart`). The router has no data test, so it
+  sends no `sample`.
 - Trying IPv6 and Cloudflare doors first after an IPv4 REALITY door's
   tunnel came up and carried nothing, as the app does (`_anotherOwnDoor`
   and `_reality4Last` in `lib/core/state/connect_flow.dart`). The app does

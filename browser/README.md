@@ -813,6 +813,12 @@ do (above):
   Until then the backend orders a browser's servers by what phones on the
   same network report. The extension can report only on its own proxies,
   because a browser cannot dial a server's other doors.
+- A data test 30 seconds after a connect, and its result. The app
+  downloads up to 1 MB through the tunnel and tells the backend whether
+  data came back (`sample` in the `diag` of a heartbeat and of the event
+  that ends a session, `_sampleThroughput` in
+  `lib/services/vpn_service.dart`). The extension has no such test, so it
+  sends no `sample`.
 - The same first server as the apps. The backend does not yet pick the
   extension's first server by all the rules it uses for the apps. The
   extension keeps the order it is given.

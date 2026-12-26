@@ -522,6 +522,7 @@ class VpnService extends ChangeNotifier {
     bool? ios,
     @visibleForTesting bool? serviceEndsStarts,
     @visibleForTesting bool? reportsToService,
+    @visibleForTesting bool? sampler,
     @visibleForTesting Future<bool> Function()? trafficCheck,
     @visibleForTesting TunnelEndStore? tunnelEnds,
     @visibleForTesting DateTime Function()? now,
@@ -540,6 +541,11 @@ class VpnService extends ChangeNotifier {
        _ios = ios ?? Platform.isIOS,
        _serviceEndsStarts = serviceEndsStarts ?? DesktopCore.active,
        _reportsToService = reportsToService ?? DesktopCore.active,
+       _hasSampler =
+           sampler ??
+           (android ?? Platform.isAndroid) ||
+               (ios ?? Platform.isIOS) ||
+               DesktopCore.active,
        _events = events ?? VpnEventReporter(),
        _diagnostics =
            diagnostics ?? ConnectDiagnostics(channel: _methodChannel),
@@ -1670,6 +1676,11 @@ class VpnService extends ChangeNotifier {
       if (newStatus == VpnStatus.connected && _runUnknown) {
         unawaited(_saveConnectionInfo(onlyIfKept: true));
       }
+      // iOS says at launch that a tunnel ended while the app was closed,
+      // before it says that another one is up.
+      if (_ios && newStatus == VpnStatus.disconnected && dropReason != null) {
+        _savedTunnelEnded = true;
+      }
       return;
     }
 
@@ -1691,6 +1702,11 @@ class VpnService extends ChangeNotifier {
 
     final oldStatus = _status;
     _status = newStatus;
+
+    // A start this app did not make, as [connect] says "connecting" itself:
+    // the last data test was about another tunnel. iOS says "connecting"
+    // first when it starts the tunnel again by itself.
+    if (oldStatus == VpnStatus.disconnected) _sample = _SessionSample();
 
     if (newStatus == VpnStatus.connected && oldStatus == VpnStatus.connecting) {
       _mark('tunnel_ms');
@@ -1765,6 +1781,7 @@ class VpnService extends ChangeNotifier {
                 strategy: _currentStrategy,
                 serverHost: host,
                 duration: duration,
+                diag: _sampleFact(),
               ),
             );
           }
@@ -2441,6 +2458,7 @@ class VpnService extends ChangeNotifier {
     final uri = _currentUri;
     final duration = _currentConnection?.duration;
     final stats = _stallStats;
+    final sample = _sampleFact();
     final diag = await diagnose(host, uri) ?? <String, dynamic>{};
     await _events.record(
       VpnEventType.dropped,
@@ -2454,6 +2472,7 @@ class VpnService extends ChangeNotifier {
         ...diag,
         if (stats != null) ..._networkOf(stats),
         ...finding.facts,
+        ...sample,
         'drop_reason': dropReasonStalled,
       },
     );
@@ -2565,6 +2584,12 @@ class VpnService extends ChangeNotifier {
   /// backend's event type is a fixed set and a beat already means "still
   /// connected, and this is what it carried".
   ///
+  /// A sample that brought nothing back, or whose page refused, is sent the
+  /// same way with `sample` in its diag ([_reportSample]), once per session
+  /// this app started ([_keepSample]). A tunnel that went down, was found
+  /// dead or changed doors during the sample sends no such row. The row that
+  /// ends the session says what the sample found ([_sampleFact]).
+  ///
   /// A sample through one of this device's own doors that got no rate
   /// starts the stall watch's checks at once (StallWatch.sampleFailed).
   /// Not through a shared or community link or the backup network, not
@@ -2581,6 +2606,7 @@ class VpnService extends ChangeNotifier {
     if (speedTestRunning?.call() ?? false) return;
 
     _throughputTaken = true;
+    final session = _sample;
     // The platform answers with nothing at all when the tunnel is not up,
     // so this is the liveness check as well as the counters the beat
     // needs. Read before the download, because it is what says how much
@@ -2593,16 +2619,32 @@ class VpnService extends ChangeNotifier {
     // now, and stays on it when the core moves.
     final onDoor = activeDoor;
     final door = onDoor?.pathKey;
+    final place = (_doorIndex, _moves);
 
     final metered = facts['metered'] == true;
-    final (:kbps, :tells) = await _measureThroughput(
+    final (:kbps, :result) = await _measureThroughput(
       metered ? throughputBytesMetered : throughputBytes,
     );
+    final nothing =
+        result == _SampleResult.failed || result == _SampleResult.refused;
+    if (nothing && isConnected && !await _platformUp()) return;
     // The download can take ten seconds, and a tunnel that went down in
-    // the middle of it must not send a beat saying it is still up. The
-    // bytes read above stay carried for the next beat.
-    if (!isConnected) return;
-    if (onDoor != null && tells && !onPsiphon) {
+    // the middle of it must not send a beat saying it is still up, nor one
+    // that was replaced. The bytes read above stay carried for the next
+    // beat.
+    if (!isConnected || !identical(session, _sample)) return;
+    // Nothing back through a door the core has left says nothing about the
+    // door the tunnel is on now.
+    final moved = place != (_doorIndex, _moves);
+    final first = !(nothing && moved) && _keepSample(result);
+    // Queued before the checks below can queue what they find. A tunnel
+    // found dead meanwhile has ended on the backend's books.
+    final row = nothing && first && _stall == null
+        ? _reportSample(result, facts)
+        : null;
+    if (onDoor != null &&
+        (kbps != null || result == _SampleResult.failed) &&
+        !onPsiphon) {
       _tellSampled(onDoor, carried: kbps != null);
       // No rate through one of this device's own doors: the stall watch
       // checks the tunnel now rather than a minute or more from now, and
@@ -2611,7 +2653,7 @@ class VpnService extends ChangeNotifier {
         unawaited(_stallWatch.sampleFailed());
       }
     }
-    if (kbps == null) return;
+    if (kbps == null) return row;
     // Not when a read meanwhile found the core on another door: what that
     // door carried is counted from then on.
     if (activeDoor?.pathKey == door) _countDoor(sampled: true);
@@ -2633,6 +2675,82 @@ class VpnService extends ChangeNotifier {
     );
   }
 
+  // ── what the sample said ────────────────────────────────────────────
+
+  /// Whether this platform can take the sample. Without it no row says
+  /// anything about one.
+  bool _hasSampler;
+
+  /// What the sample of the session up now said. Replaced when another
+  /// session begins, so a sample still on its way then can tell that its
+  /// tunnel is gone.
+  _SessionSample _sample = _SessionSample();
+
+  /// `sample` for the row that ends the session, and for the saved attempt:
+  /// `passed`, `failed`, `refused` or `not_run`. Empty where the platform
+  /// has no sampler, and, until this run has sampled it, for a tunnel this
+  /// app did not start or whose start it does not know.
+  Map<String, dynamic> _sampleFact() => {
+    if (_hasSampler) 'sample': ?_sample.word,
+  };
+
+  /// Whether the tunnel the saved attempt is about ended while the app was
+  /// closed, as iOS says. The tunnel up since still gets the rest of that
+  /// attempt ([_restoreAttempt]), but not its sample. On Android the run id
+  /// tells the two apart ([SavedTunnel.isFor]).
+  bool _savedTunnelEnded = false;
+
+  /// Keeps [result] as the session's, when it has none yet. True when it
+  /// did. An app reopened over the tunnel samples it again, and the first
+  /// result stands, so a session sends at most one row of [_reportSample].
+  /// Nothing is saved for a tunnel started outside the app, so there each
+  /// run of the app can send one.
+  bool _keepSample(_SampleResult result) {
+    if (!_hasSampler || result == _SampleResult.notRun || _sample.taken) {
+      return false;
+    }
+    _sample.word = result.wire;
+    unawaited(_saveConnectionInfo(onlyIfKept: true));
+    return true;
+  }
+
+  /// The heartbeat that says the sample brought nothing back (`sample`:
+  /// `failed`), or that its page answered with another status than 200
+  /// (`refused`). Called only while the tunnel is on the door the sample
+  /// ran on, so the row names that door, with the bytes owed to the next
+  /// beat as every beat. A keeper job waits for it, as for a finding.
+  Future<void> _reportSample(_SampleResult result, Map<String, dynamic> facts) {
+    final (up, down) = _takeCarried();
+    final row = _events.record(
+      VpnEventType.heartbeat,
+      door: _currentDoor,
+      attemptId: _currentAttemptId,
+      strategy: _currentStrategy,
+      serverHost: _currentServerHost,
+      duration: _currentConnection?.duration,
+      bytesUp: up,
+      bytesDown: down,
+      diag: {'sample': result.wire, ..._beatFacts(facts)},
+    );
+    _recordFinding(row);
+    return row;
+  }
+
+  /// Whether the platform still says the tunnel is up. Asked when a sample
+  /// brought nothing back: a tunnel stopped outside the app, or by the
+  /// system, cuts the sample's connection, and its "disconnected" can reach
+  /// the app after the sample's answer. No answer counts as up.
+  Future<bool> _platformUp() async {
+    try {
+      final status = await _methodChannel
+          .invokeMethod<String>('getStatus')
+          .timeout(const Duration(seconds: 2));
+      return status == null || status == 'connected';
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Told when the throughput sample ran through one of this device's own
   /// doors, with the door and whether the sample got a rate through it.
   /// Not when the sample page itself refused, or on a platform with no
@@ -2651,16 +2769,32 @@ class VpnService extends ChangeNotifier {
     }
   }
 
-  /// Kilobits per second through the tunnel, or null when the platform
-  /// could not measure it. [tells] is whether the reading says something
-  /// about the tunnel: false when the sample page answered with another
-  /// status than 200 (StallWatch.downloadPassed reads it the same way), or
-  /// the platform has no sampler.
+  /// The longest a sample may take, all its waits together. The connection
+  /// and the answer before the bytes have their own limits
+  /// (MainActivity.throughputSample).
+  static const _sampleTimeout = Duration(seconds: 25);
+
+  /// A sample with no answer after this long was not only slow: the phone
+  /// held the app meanwhile, as iOS does in the background, and that ends a
+  /// download through any tunnel.
+  static const _sampleHeld = Duration(seconds: 35);
+
+  /// Kilobits per second through the tunnel, or null when no rate came, and
+  /// what the sample said ([_SampleResult]).
   ///
   /// The platform does the download, because on Android this app is
   /// excluded from its own tunnel and a request from here would time the
   /// bare carrier and call it the tunnel's speed.
-  Future<({int? kbps, bool tells})> _measureThroughput(int bytes) async {
+  Future<({int? kbps, _SampleResult result})> _measureThroughput(
+    int bytes,
+  ) async {
+    final asked = _now();
+    ({int? kbps, _SampleResult result}) nothing() => (
+      kbps: null,
+      result: _now().difference(asked) > _sampleHeld
+          ? _SampleResult.notRun
+          : _SampleResult.failed,
+    );
     try {
       // The app's own download through the tunnel ([_ownTraffic]).
       final raw = await _ownTraffic(
@@ -2669,25 +2803,28 @@ class VpnService extends ChangeNotifier {
               'bytes': bytes,
               'capMs': throughputCap.inMilliseconds,
             })
-            // The connection and the answer before the bytes have their
-            // own limits (MainActivity.throughputSample).
-            .timeout(throughputCap * 2 + const Duration(seconds: 5)),
+            .timeout(_sampleTimeout),
       );
-      if (raw == null) return (kbps: null, tells: true);
+      if (raw == null) return nothing();
+      // Before the bytes: iOS also counts those of a page that refused
+      // (StallWatch.downloadPassed reads it the same way).
       final status = (raw['status'] as num?)?.toInt();
-      final tells = status == null || status == 200;
+      if (status != null && status != 200) {
+        return (kbps: null, result: _SampleResult.refused);
+      }
       // Since the headers arrived, so the rate is the tunnel's, without the
       // connection's setup (MainActivity.throughputSample).
       final read = (raw['bytes'] as num?)?.toInt() ?? 0;
       final ms = (raw['ms'] as num?)?.toInt() ?? 0;
-      if (read <= 0 || ms <= 0) return (kbps: null, tells: tells);
-      return (kbps: (read * 8) ~/ ms, tells: tells);
+      if (read <= 0 || ms <= 0) return nothing();
+      return (kbps: (read * 8) ~/ ms, result: _SampleResult.passed);
     } on MissingPluginException {
-      return (kbps: null, tells: false); // a platform with no sampler
+      _hasSampler = false;
+      return (kbps: null, result: _SampleResult.notRun);
     } on TimeoutException {
-      return (kbps: null, tells: true);
+      return nothing();
     } catch (_) {
-      return (kbps: null, tells: false);
+      return (kbps: null, result: _SampleResult.notRun);
     }
   }
 
@@ -4086,6 +4223,7 @@ class VpnService extends ChangeNotifier {
     final door = _currentDoor;
     final attemptId = _currentAttemptId;
     final strategy = _currentStrategy;
+    final sample = _sampleFact();
     // On iOS, what the extension's record says about the tunnel: iOS's stop
     // code, its memory and when it last ran. Taken before the diagnosis,
     // while it is still this drop's.
@@ -4104,7 +4242,7 @@ class VpnService extends ChangeNotifier {
       serverHost: host,
       duration: duration,
       error: why,
-      diag: {...diag, ...?await end, 'drop_reason': why},
+      diag: {...diag, ...?await end, ...sample, 'drop_reason': why},
     );
   }
 
@@ -4318,6 +4456,7 @@ class VpnService extends ChangeNotifier {
             strategy: _currentStrategy,
             serverHost: _currentServerHost,
             duration: _currentConnection?.duration,
+            diag: _sampleFact(),
           ),
         );
       }
@@ -4381,6 +4520,7 @@ class VpnService extends ChangeNotifier {
     _moves = 0;
     _failovers = 0;
     _currentAttemptId = attemptId ?? newAttemptId();
+    _sample = _SessionSample(_SampleResult.notRun.wire);
     _communityHeld = false;
     _keptCommunity = const {};
     _keptShared = const {};
@@ -5027,6 +5167,7 @@ class VpnService extends ChangeNotifier {
     'verified_at': ?_verifiedAt?.toUtc().toIso8601String(),
     'moves': _moves,
     'failovers': _failovers,
+    ..._sampleFact(),
     if (_communityHeld || _doors.any((d) => d.isCommunity))
       'community_held': true,
     if (_communityDoors().isNotEmpty)
@@ -5140,6 +5281,10 @@ class VpnService extends ChangeNotifier {
       // the window is closed again.
       if (_restoreAttempt(prefs.getString(_prefAttempt))) {
         unawaited(_readDoor().then((_) => _reportAs()));
+        // Out of the record too: the next launch does not hear of that end.
+        if (_savedTunnelEnded) {
+          unawaited(_saveConnectionInfo(onlyIfKept: true));
+        }
       }
     }
   }
@@ -5186,6 +5331,7 @@ class VpnService extends ChangeNotifier {
     _verifiedAt = DateTime.tryParse(text('verified_at') ?? '');
     _moves = whole('moves');
     _failovers = whole('failovers');
+    _sample = _SessionSample(_savedTunnelEnded ? null : text('sample'));
     _communityHeld = facts['community_held'] == true;
     _keptCommunity = _readCommunityDoors(facts['community_doors']);
     _keptShared = _readPositions(facts['shared_doors']);
@@ -5203,6 +5349,38 @@ class VpnService extends ChangeNotifier {
     await prefs.remove(_prefAttempt);
     await prefs.remove(_prefRun);
   }
+}
+
+/// What came of one throughput sample (VpnService._sampleThroughput).
+enum _SampleResult {
+  /// Data came back through the tunnel.
+  passed('passed'),
+
+  /// The sample ran through the tunnel and brought nothing back.
+  failed('failed'),
+
+  /// The page answered with another status than 200, which says nothing
+  /// about the tunnel.
+  refused('refused'),
+
+  /// No sample was taken, or it could not be.
+  notRun('not_run');
+
+  const _SampleResult(this.wire);
+
+  /// As the backend reads it, in `sample`.
+  final String wire;
+}
+
+/// What the throughput sample of one session said (VpnService._sample).
+class _SessionSample {
+  _SessionSample([this.word]);
+
+  /// A [_SampleResult.wire], or null when the app cannot tell.
+  String? word;
+
+  /// Whether the session has a result already.
+  bool get taken => word != null && word != _SampleResult.notRun.wire;
 }
 
 /// One move between doors, as the core recorded it.

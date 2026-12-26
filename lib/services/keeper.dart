@@ -542,6 +542,9 @@ class Keeper {
         if (skips > 0) 'stall_offline_skips': skips,
         'stall_up_bytes': up,
         'stall_down_bytes': down,
+        // What the app's data test of this session said, or that it never
+        // ran, as the app saved it (VpnService._sampleFact).
+        'sample': ?attempt['sample'],
         'drop_reason': 'stalled',
         'keeper': true,
       },
