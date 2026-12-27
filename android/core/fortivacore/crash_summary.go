@@ -39,37 +39,79 @@ const crashRemoved = "<removed>"
 var crashRemovals = []struct {
 	re   *regexp.Regexp
 	with string
+	// keep says a match stays as it is. Nil keeps none.
+	keep func(match string) bool
 }{
 	// A file's path, which can hold the person's account name, and a
 	// name can hold spaces. A path in double quotes, as %q writes it,
 	// goes to its closing quote, and a link in them goes the same way.
 	// Any other path goes to the ": " in front of the error, else to the
 	// end of the line: a drive's (C:\ or C:/), a share's (\\), a file:
-	// link, or one that starts with / or ~/. These come before links,
-	// which stop at a space.
-	{regexp.MustCompile(`(?i)"(?:[a-z][a-z0-9+.-]*:[\\/]|\\\\|~?/)(?:[^"\\]|\\.)*"`), `"` + crashRemoved + `"`},
-	{regexp.MustCompile(`(?i)(?:\b(?:[a-z]|file):[\\/]|\\\\|(^|[^\p{L}\p{N}_.~:/\\-])~?/\S).*?(:\s|$)`), "${1}" + crashRemoved + "${2}"},
+	// link, one in the folder of the accounts, or one that starts with
+	// /, \, ~, ./ or ../, right after a colon too. The slashes of a link
+	// are not one. These come before links, which stop at a space.
+	{regexp.MustCompile(`(?i)"(?:[a-z][a-z0-9+.-]*:[\\/]|\\\\|~?/)(?:[^"\\]|\\.)*"`), `"` + crashRemoved + `"`, nil},
+	{regexp.MustCompile(`(?i)(?:\b(?:[a-z]|file):[\\/]|\\\\|\b(?:users|home)[\\/]|(^|[^\p{L}\p{N}_.~/\\])(?:~[^\s:/\\]*|\.{1,2})?[\\/][^\s/\\]).*?(:\s|$)`), "${1}" + crashRemoved + "${2}", nil},
 	// A URL or a link, a door's included, to the next space.
-	{regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://\S*`), crashRemoved},
+	{regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://\S*`), crashRemoved, nil},
+	// A word with percent codes, such as a link or an email address
+	// inside another link.
+	{regexp.MustCompile(`(?i)\S*%[0-9a-f]{2}\S*`), crashRemoved, nil},
 	// An email address, or a user in front of a host.
-	{regexp.MustCompile(`[^\s@]+@\S+`), crashRemoved},
-	// A UUID, such as a door's user id.
-	{regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`), crashRemoved},
+	{regexp.MustCompile(`[^\s@]+@\S+`), crashRemoved, nil},
+	// A UUID, such as a door's user id, with or without its hyphens. A
+	// longer run of such digits, such as a key, goes whole.
+	{regexp.MustCompile(`(?i)[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12,}`), crashRemoved, nil},
 	// An IPv6 address in brackets, with its zone and port.
-	{regexp.MustCompile(`\[[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*(?:%[^\]\s]*)?\](?::\d{1,5})?`), crashRemoved},
-	// An IPv4 address with its port. Before IPv6, so the IPv4 end of an
-	// address such as ::ffff:192.0.2.1 goes whole.
-	{regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b`), crashRemoved},
+	{regexp.MustCompile(`\[[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*(?:%[^\]\s]*)?\](?::\d{1,5})?`), crashRemoved, nil},
+	// An IPv4 address with its port and what follows a slash. Before
+	// IPv6, so the IPv4 end of an address such as ::ffff:192.0.2.1 goes
+	// whole.
+	{regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?:/\S*)?`), crashRemoved, nil},
 	// An IPv6 address: five groups or more, so a clock time never
 	// matches, or any with "::".
-	{regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?:%[\w.-]+)?`), crashRemoved},
-	{regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?:%[\w.-]+)?`), crashRemoved},
+	{regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?:%[\w.-]+)?`), crashRemoved, nil},
+	{regexp.MustCompile(`(?i)(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?:%[\w.-]+)?`), crashRemoved, nil},
+	// A link with no scheme: a host name with a path after it. A Go
+	// package's name has the same form and keeps its path.
+	{regexp.MustCompile(`(?:[\p{L}\p{N}](?:[\p{L}\p{N}]|-+[\p{L}\p{N}])*\.)+\p{L}(?:[\p{L}\p{N}]|-+[\p{L}\p{N}])+(?::\d{1,5})?/\S*`), crashRemoved, goPackage},
 	// A host name with its port. The last label starts with a letter and
 	// has two characters or more. A Go name such as net.OpError has the
 	// same form and goes too.
-	{regexp.MustCompile(`(?:[\p{L}\p{N}](?:[\p{L}\p{N}]|-+[\p{L}\p{N}])*\.)+\p{L}(?:[\p{L}\p{N}]|-+[\p{L}\p{N}])+(?::\d{1,5})?`), crashRemoved},
+	{regexp.MustCompile(`(?:[\p{L}\p{N}](?:[\p{L}\p{N}]|-+[\p{L}\p{N}])*\.)+\p{L}(?:[\p{L}\p{N}]|-+[\p{L}\p{N}])+(?::\d{1,5})?`), crashRemoved, nil},
+	// What is left of a link with a query when its host is out.
+	{regexp.MustCompile(crashRemoved + `/[^\s?]*\?\S*`), crashRemoved, nil},
+	// A name of one label that a resolver was asked for.
+	{regexp.MustCompile(`(\blookup )[^\s:]+`), "${1}" + crashRemoved, nil},
 	// A port with nothing in front of it, as in "listen tcp :1080".
-	{regexp.MustCompile(`(^|[\s(=,]):\d{1,5}\b`), "${1}"},
+	{regexp.MustCompile(`(^|[\s(=,]):\d{1,5}\b`), "${1}", nil},
+}
+
+// crashModules are the hosts a Go module of the core can start with. A path
+// after one names a package, and says nothing about the person.
+var crashModules = []string{
+	"github.com/",
+	"go.opentelemetry.io/",
+	"go.uber.org/",
+	"go4.org/",
+	"golang.org/",
+	"golang.zx2c4.com/",
+	"google.golang.org/",
+	"gopkg.in/",
+	"gvisor.dev/",
+	"h12.io/",
+	"layeh.com/",
+	"lukechampine.com/",
+}
+
+// goPackage says a host name with a path is a package of one of crashModules.
+func goPackage(link string) bool {
+	for _, m := range crashModules {
+		if len(link) > len(m) && strings.EqualFold(link[:len(m)], m) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -139,7 +181,16 @@ func crashLine(l string, cut bool) string {
 		}
 	}
 	for _, r := range crashRemovals {
-		l = r.re.ReplaceAllString(l, r.with)
+		if r.keep == nil {
+			l = r.re.ReplaceAllString(l, r.with)
+			continue
+		}
+		l = r.re.ReplaceAllStringFunc(l, func(m string) string {
+			if r.keep(m) {
+				return m
+			}
+			return r.with
+		})
 	}
 	l = strings.Join(strings.Fields(l), " ")
 	if r := []rune(l); len(r) > crashSummaryMax {
