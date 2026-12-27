@@ -49,7 +49,6 @@ class DedicatedState extends ChangeNotifier {
     })?
     provision,
     @visibleForTesting DeviceService? deviceService,
-    @visibleForTesting Duration registerWait = DedicatedState.registerWait,
     @visibleForTesting Duration Function()? giftEndWait,
     @visibleForTesting Duration Function()? refillWait,
   }) : _prefs = prefs ?? SharedPreferences.getInstance,
@@ -57,18 +56,22 @@ class DedicatedState extends ChangeNotifier {
        _fetch = fetch,
        _provision = provision,
        _deviceService = deviceService ?? DeviceService(),
-       _registerWait = registerWait,
        _giftEndWait = giftEndWait ?? _randomGiftEndWait,
        _refillWait = refillWait ?? _randomRefillWait;
 
   /// How long a new install's first server list call waits for its
-  /// register (DeviceService.registerFirst). After that the call goes out
-  /// and a 404 is recovered from as before. Without a limit, a phone the
-  /// backend already knows (a reinstall: the flag and the kept servers are
-  /// gone, the id is the same) and a line that cuts our API would both get
-  /// their list later than when the two calls went out together.
+  /// register (DeviceService.registerFirst). After that the call goes out,
+  /// and a 404 is recovered from ([_fetchProvisioning]). Without a limit, a
+  /// phone the backend already knows (a reinstall: the flag and the kept
+  /// servers are gone, the id is the same) and a line that cuts our API
+  /// would both get their list later than when the two calls went out
+  /// together.
+  ///
+  /// The time counts from the refresh, also on a phone that takes longer
+  /// than this to say its id. The two calls then leave together. A phone
+  /// the backend knows gets its list at once. A new one gets a 404 at about
+  /// the time its register is answered, and asks again then.
   static const registerWait = Duration(seconds: 2);
-  final Duration _registerWait;
 
   /// The longest wait, after a taken gift's event ends, before the servers
   /// are asked for again (_watchGiftEnd). Each phone waits a random part
@@ -505,7 +508,7 @@ class DedicatedState extends ChangeNotifier {
         // A new install: see _fetchProvisioning. The register goes on
         // after the wait ends.
         await _deviceService.registerFirst().timeout(
-          _registerWait,
+          registerWait,
           onTimeout: () {},
         );
         // An account deletion started meanwhile: no call for the old id.
@@ -709,9 +712,11 @@ class DedicatedState extends ChangeNotifier {
   /// phone knows the backend has the device, [_refresh] first waits for a
   /// register that does not wait for the install source
   /// (DeviceService.registerFirst). A 404 that comes all the same, because
-  /// that register failed or the backend lost the device, is recovered from
-  /// rather than reported: it costs the app the servers it connects
-  /// through.
+  /// that register took longer than [registerWait] or failed, or because the
+  /// backend lost the device, is recovered from rather than reported: it
+  /// costs the app the servers it connects through. The servers are asked
+  /// for once more at the first answer to a register since the call left,
+  /// whichever register it is for (DeviceService.registerAfter404).
   Future<DedicatedConfigs> _fetchProvisioning(
     String deviceId, {
     bool? viaTunnel,
@@ -719,6 +724,7 @@ class DedicatedState extends ChangeNotifier {
   }) async {
     final generation = _generation;
     final provision = _provision ?? ConfigService().getDedicatedConfigs;
+    final registers = _deviceService.registersAnswered;
     try {
       return await provision(
         deviceId,
@@ -731,9 +737,9 @@ class DedicatedState extends ChangeNotifier {
       // register a device that is being deleted, or servers would be
       // provisioned for an id nobody can name or delete again.
       if (_forgetting || generation != _generation) rethrow;
-      // The connect button can be waiting on this, so it does not wait for
-      // the install source too.
-      await _deviceService.registerDevice(waitForSource: false);
+      await _deviceService.registerAfter404(registers);
+      // The deletion can have started during the register too.
+      if (_forgetting || generation != _generation) rethrow;
       return provision(
         deviceId,
         viaTunnel: viaTunnel,

@@ -108,6 +108,9 @@ class _Device implements DeviceService {
   Future<void> registerFirst() async {}
 
   @override
+  int get registersAnswered => 0;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

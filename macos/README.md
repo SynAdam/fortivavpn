@@ -263,19 +263,13 @@ It also keeps each tunnel's end for the app to file at its next launch
 
 - **Moving a tunnel off a shared link that stood in for the device's own
   servers** once they arrive (`ConnectFlow.moveOffStandIn`, root README,
-  "Which server"). The app does not run the move on a Mac, because its
-  door checks while the tunnel is up can go through the tunnel
-  (`DoorSweep.measuresRealNetwork` is false on the desktop). The core is
-  the Windows one, so it takes what Windows takes
-  ([windows/core README](../windows/core/README.md), "Not done yet"), and
-  a try on a Mac.
-- **A creator's price on the website.** With a creator's code, Android
-  sells the creator's price on Google Play. On a Mac, "Buy on the
-  website" opens the website's Premium page as before, with nothing that
-  names this computer, because the backend has no call yet that gives the
-  app its link token, and the website does not sell the creator's price
-  yet (clients #729). Windows and the browser extension wait for the
-  same.
+  "Which server"). The app runs the move only while the daemon says
+  `checksAroundTunnel`, as the Windows service does, and the daemon does
+  not say it yet: nobody has seen its door checks go around a tunnel that
+  is up on a Mac
+  ([windows/core README](../windows/core/README.md), "Checks around the
+  tunnel"). Until then the tunnel stays on the link until the next tap.
+  Once the daemon says it, the move needs a try on a Mac.
 - **Dropping a core crash report as Android does**: removed when Share
   connection diagnostics is turned off or on, and never sent from another
   app version or after 7 days. The daemon's core is the Windows one

@@ -862,12 +862,15 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 	if picked > 0 {
 		body["picked_server_id"] = picked
 	}
-	if err := a.o.API.Post(ctx, "/api/v1/configs/dedicated", body, &c, aroundTunnel); err != nil {
-		var apiErr *APIError
-		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
-			// An unknown device: register before the next try.
-			_ = a.register(ctx)
-		}
+	err := a.o.API.Post(ctx, "/api/v1/configs/dedicated", body, &c, aroundTunnel)
+	if answered(err, http.StatusNotFound) && a.register(ctx) == nil {
+		// An unknown device: the register before this call was lost, or the
+		// backend lost the device. Known again, it asks once more, as the
+		// app does (DedicatedState). Without this a new router waited
+		// RetryMin for its first doors.
+		err = a.o.API.Post(ctx, "/api/v1/configs/dedicated", body, &c, aroundTunnel)
+	}
+	if err != nil {
 		a.noteRefusal(err)
 		return err
 	}

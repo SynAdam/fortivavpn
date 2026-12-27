@@ -841,24 +841,14 @@ go through it too (`API.TunnelDial`) while it is up.
 
 ## Not done yet
 
-- Moving a tunnel off a shared link that stood in for the device's own
-  servers once they arrive (`ConnectFlow.moveOffStandIn`, root README,
-  "Which server"). The app does not run the move on Windows, because its
-  door checks while the tunnel is up can go through the tunnel. The
-  service binds their sockets to the physical network, but it looks door
-  host names up with the system resolver, which goes through the tunnel,
-  and the app has no word from the service that its checks go around the
-  tunnel (`DoorSweep.measuresRealNetwork` is false on the desktop). It
-  needs the service to look those names up on the physical network and to
-  tell the app so, and then a try on a Windows PC. Until then the tunnel
-  stays on the link until the next tap.
-- A creator's price on the website. With a creator's code, Android sells
-  the creator's price on Google Play. On Windows, "Buy on the website"
-  opens the website's Premium page as before, with nothing that names
-  this PC, because the backend has no call yet that gives the app its
-  link token, and the website does not sell the creator's price yet
-  (clients #729). The Mac app and the browser extension wait for the
-  same.
+- Trying the move off a stand-in link on a Windows PC: a first connect on
+  a shared link, then the device's own servers arriving
+  (`ConnectFlow.moveOffStandIn`, root README, "Which server"). The app runs
+  the move on Windows while the service says `checksAroundTunnel` ("Checks
+  around the tunnel"), because the doors are then checked around the
+  tunnel, as on Android. It was tried on an Android emulator and in the
+  Dart tests, not on a PC. With a service that does not say it, the tunnel
+  stays on the link until the next tap. The Mac's does not say it yet.
 - Dropping a core crash report as Android does (root README, "A crash of
   the tunnel core"). On Android a waiting report is removed when Share
   connection diagnostics is turned off or on, and a report of another app

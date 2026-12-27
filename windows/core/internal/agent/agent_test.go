@@ -466,7 +466,12 @@ type backend struct {
 	// hold, when set, keeps the answer to such a call waiting until the
 	// channel it returns is closed, if it returns one.
 	hold func(body map[string]any) <-chan struct{}
-	down atomic.Bool
+	// failRegisters is how many registers are answered 500 before one is
+	// taken. unknown answers a /configs/dedicated call 404 until then, as
+	// the backend does for a device it has never seen.
+	failRegisters int
+	unknown       bool
+	down          atomic.Bool
 	// conns counts the connections the router opened to the backend.
 	conns atomic.Int32
 	// holdEvents keeps every events call waiting until release is closed.
@@ -556,6 +561,12 @@ func (b *backend) handler(t *testing.T) http.Handler {
 		switch {
 		case r.URL.Path == "/api/v1/devices/register":
 			b.registers = append(b.registers, body)
+			if b.failRegisters > 0 {
+				b.failRegisters--
+				http.Error(w, `{"detail":"no"}`, http.StatusInternalServerError)
+				return
+			}
+			b.unknown = false
 			_, _ = io.WriteString(w, `{}`)
 		case r.URL.Path == "/api/v1/app/config":
 			b.configIDs = append(b.configIDs, r.Header.Get(DeviceHeader))
@@ -567,6 +578,10 @@ func (b *backend) handler(t *testing.T) http.Handler {
 		case r.URL.Path == "/api/v1/configs/dedicated":
 			b.fetches = append(b.fetches, time.Now())
 			b.asked = append(b.asked, body)
+			if b.unknown {
+				http.Error(w, `{"detail":"Device not found"}`, http.StatusNotFound)
+				return
+			}
 			answer := map[string]any{"configs": []string{}, "paths": b.paths, "quota": b.quota}
 			if b.more != nil {
 				for k, v := range b.more(body) {
@@ -1422,6 +1437,49 @@ func TestEventsWaitWhateverTheBackendAnswersButA422(t *testing.T) {
 	if got := b.registerCount(); got != 0 {
 		t.Fatalf("the router registered %d times, though no call was answered 404", got)
 	}
+}
+
+func TestA404ForTheDoorsRegistersTheRouterAndAsksOnceMore(t *testing.T) {
+	doors := []Path{path(1, 1, "a")}
+	quota := Quota{LimitBytes: 1 << 30, RemainingBytes: 1 << 30}
+	ctx := context.Background()
+
+	b := &backend{paths: doors, quota: quota, unknown: true}
+	ag, _ := testAgent(t, b, "", t.TempDir())
+	if err := ag.fetch(ctx, true); err != nil {
+		t.Fatalf("the doors did not come after the router registered: %v", err)
+	}
+	if got := len(ag.currentConfigs().Usable()); got != 1 {
+		t.Fatalf("%d doors after the 404, want 1", got)
+	}
+	if calls, registers := len(b.fetchTimes()), b.registerCount(); calls != 2 || registers != 1 {
+		t.Fatalf("%d calls for the doors and %d registers, want 2 and 1", calls, registers)
+	}
+
+	// A register that fails too: no second call for the doors, which the
+	// backend would answer 404 again.
+	b = &backend{paths: doors, quota: quota, unknown: true, failRegisters: 1}
+	ag, _ = testAgent(t, b, "", t.TempDir())
+	if err := ag.fetch(ctx, true); !answered(err, http.StatusNotFound) {
+		t.Fatalf("the fetch ended with %v, want the 404", err)
+	}
+	if calls, registers := len(b.fetchTimes()), b.registerCount(); calls != 1 || registers != 1 {
+		t.Fatalf("%d calls for the doors and %d registers, want 1 and 1", calls, registers)
+	}
+}
+
+func TestANewRouterWhoseFirstRegisterIsLostGetsItsDoorsWithNoWait(t *testing.T) {
+	b := &backend{
+		paths:         []Path{path(1, 1, "a")},
+		quota:         Quota{LimitBytes: 1 << 30, RemainingBytes: 1 << 30},
+		unknown:       true,
+		failRegisters: 1,
+	}
+	ag, _ := testAgent(t, b, "", t.TempDir(), func(o *Options) {
+		o.RetryMin, o.RetryMax = time.Hour, time.Hour
+	})
+	start(t, ag)
+	waitFor(t, "the doors are here", func() bool { return ag.currentConfigs() != nil })
 }
 
 func TestA404RegistersTheRouterAndSendsTheSameEventsOnceMore(t *testing.T) {

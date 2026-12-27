@@ -75,6 +75,15 @@ class DeviceService {
   /// The last register sent that has no answer yet.
   Future<Device>? _inFlight;
 
+  /// How many registers the backend has answered with a device in this run.
+  /// A call that notes it before it leaves can tell, when it comes back 404,
+  /// whether the backend has learned of the device since ([registerAfter404]).
+  int get registersAnswered => _answers;
+  int _answers = 0;
+
+  /// Completes at the next such answer, whichever register it is for.
+  Completer<void> _nextAnswer = Completer<void>();
+
   /// Resolve the persistent device ID.
   ///
   /// Delegates to [DeviceIdentity], which prefers a value that survives a
@@ -146,9 +155,14 @@ class DeviceService {
   }) async {
     if (_deleting) throw _deletionRuns();
     final sendsBefore = _sends;
-    // Started first so they run alongside the reads below. None throws.
+    // Started first so they run alongside the reads below. None throws. On a
+    // first run the id is the slow one: Android makes the key of the secure
+    // storage before that answers. The register then leaves as soon as the
+    // id is known.
     final testLab = _testLab.read();
     final facts = _facts.read();
+    Map<String, dynamic>? place;
+    final placeRead = _place.read().then((found) => place = found);
     final installSource = waitForSource ? _readSource() : null;
     final deviceId = await getDeviceId();
     final choice = await _readSharing();
@@ -176,8 +190,12 @@ class DeviceService {
       'push_token': ?pushToken,
       'language': ?language,
       // Where the phone is, so the backend does not count a user behind
-      // another VPN in that VPN's country. See DevicePlace.
-      'place': ?await _place.read(),
+      // another VPN in that VPN's country. See DevicePlace. The first read
+      // of it began before the switch was read above, and the id can take
+      // seconds to come. So a place read before the user turned sharing off
+      // is dropped here.
+      if (sharing)
+        'place': ?(place ?? await _firstPlace(placeRead, _place.read())),
       // Only Google's pre-launch test devices send this, so the backend can
       // leave them out of operator views and alerts. See TestLab.
       if (await testLab) 'test_lab': true,
@@ -205,6 +223,33 @@ class DeviceService {
       if (_deleting) throw _deletionRuns();
     }
     return _send(body, deviceId, withSource: source != null);
+  }
+
+  /// The first place that [early] or [now] brings, or null once both have
+  /// brought none.
+  ///
+  /// [early] began with the register and gives up after a second
+  /// (DevicePlace.timeout), which a phone busy with its first start can take
+  /// to answer. [now] begins when the rest of the body is known, so such a
+  /// phone still sends its place, and no register waits longer for it than
+  /// that one read.
+  static Future<Map<String, dynamic>?> _firstPlace(
+    Future<Map<String, dynamic>?> early,
+    Future<Map<String, dynamic>?> now,
+  ) {
+    final first = Completer<Map<String, dynamic>?>();
+    var left = 2;
+    for (final read in [early, now]) {
+      // DevicePlace.read never throws.
+      unawaited(
+        read.then((place) {
+          left--;
+          if (first.isCompleted) return;
+          if (place != null || left == 0) first.complete(place);
+        }),
+      );
+    }
+    return first.future;
   }
 
   /// Status 0, as for no answer: every caller keeps what it was sending
@@ -253,12 +298,17 @@ class DeviceService {
     return device;
   }
 
-  /// Keep that the backend knows this install ([prefRegistered]). Not for
-  /// an answer that lands while an account deletion runs, or after one gave
-  /// the install a new id: that answer is about the old id. Never throws.
+  /// Keep that the backend knows this install ([prefRegistered]), and tell
+  /// the calls that wait for it ([_nextAnswer]). Not for an answer that
+  /// lands while an account deletion runs, or after one gave the install a
+  /// new id: that answer is about the old id. Never throws.
   Future<void> _noteRegistered(String deviceId) async {
     try {
       if (_deleting || await getDeviceId() != deviceId) return;
+      _answers++;
+      final answer = _nextAnswer;
+      _nextAnswer = Completer<void>();
+      answer.complete();
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(prefRegistered) != true) {
         await prefs.setBool(prefRegistered, true);
@@ -276,8 +326,9 @@ class DeviceService {
   /// in this run or an earlier one. Otherwise it waits for the register in
   /// flight, or sends one. That register never waits for the install
   /// source: the launch register waits for it, up to [sourceWait], and that
-  /// would hold the server list back further. Never throws. A call that
-  /// still gets its 404 registers again then.
+  /// would hold the server list back further. When the backend answers
+  /// another register first, the wait ends there. Never throws. A call that
+  /// still gets its 404 goes on with [registerAfter404].
   ///
   /// The first server list call used to go out beside the launch register.
   /// On 2026-11-27, 2,384 of 3,743 new phones that connected got a 404 on
@@ -291,20 +342,48 @@ class DeviceService {
     } catch (_) {
       // Unknown, so it registers: at worst one register more.
     }
+    final answered = _nextAnswer.future;
     final inFlight = _inFlight;
     if (inFlight != null) {
       // Sent already, so it waits for no source.
-      await inFlight.then((_) {}, onError: (Object _) {});
+      await Future.any([
+        answered,
+        inFlight.then<void>((_) {}, onError: (Object _) {}),
+      ]);
       return;
     }
     // Two calls at once send one register: the second waits for the
     // first's (see registerDevice).
-    await registerDevice(waitForSource: false).then<void>(
-      (_) {},
-      onError: (Object e) {
-        debugPrint('DeviceService: register before the servers failed ($e)');
-      },
-    );
+    await Future.any([
+      answered,
+      registerDevice(waitForSource: false).then<void>(
+        (_) {},
+        onError: (Object e) {
+          debugPrint('DeviceService: register before the servers failed ($e)');
+        },
+      ),
+    ]);
+  }
+
+  /// Make the backend know this device after it answered a call with 404.
+  /// [answeredBefore] is [registersAnswered] from before that call left.
+  ///
+  /// A register the call did not wait out often lands at about the same
+  /// time as the 404. When the backend has answered one since the call
+  /// left, this returns at once. Otherwise it sends another register, and
+  /// returns at the first answer to any of them: the one on its way can be
+  /// stuck on a route that loses answers, and the new one can be behind it.
+  /// Throws what the new register throws, when that fails first.
+  ///
+  /// The connect button can be waiting on this, so the register does not
+  /// wait for the install source.
+  Future<void> registerAfter404(int answeredBefore) async {
+    if (_deleting) throw _deletionRuns();
+    if (_answers > answeredBefore) return;
+    await Future.any<void>([
+      _nextAnswer.future,
+      registerDevice(waitForSource: false),
+    ]);
   }
 
   /// The install source, or null when there is none or it did not come
