@@ -269,6 +269,10 @@ object AppConfig {
     // heartbeat does, while the app's own engine is gone. Its asks do not
     // count as the app's (Keeper.noteAppAsked).
     const val TRAFFIC_KEEPER = "keeper"
+    // Content TRAFFIC_VERIFY says a verify that gave up asks. It is answered
+    // with 0 bytes when nothing was counted yet, where the others get no
+    // answer (service/CounterReads).
+    const val TRAFFIC_VERIFY = "verify"
     // Each question carries its number as a Long extra (TrafficQuestions),
     // and the answer carries it back, with when the tunnel got the question
     // and when it sent the answer, on SystemClock.elapsedRealtime, which

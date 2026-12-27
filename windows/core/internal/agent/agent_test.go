@@ -452,8 +452,11 @@ type backend struct {
 	registers []map[string]any
 	events    []map[string]any
 	redeemed  []string
-	// configIDs is the device header of each /app/config call.
-	configIDs []string
+	// configIDs is the device header of each /app/config call, and
+	// connectionData the connection_data block it is answered with, none
+	// when empty.
+	configIDs      []string
+	connectionData string
 	// fetches is when each /configs/dedicated call arrived, and asked what
 	// it said.
 	fetches []time.Time
@@ -556,6 +559,10 @@ func (b *backend) handler(t *testing.T) http.Handler {
 			_, _ = io.WriteString(w, `{}`)
 		case r.URL.Path == "/api/v1/app/config":
 			b.configIDs = append(b.configIDs, r.Header.Get(DeviceHeader))
+			if b.connectionData != "" {
+				_, _ = io.WriteString(w, `{"api_relays":[],"connection_data":`+b.connectionData+`}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"api_relays":[]}`)
 		case r.URL.Path == "/api/v1/configs/dedicated":
 			b.fetches = append(b.fetches, time.Now())
@@ -897,6 +904,102 @@ func TestTheRunAfterACrashSaysSoOnceWhenItConnects(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A door that answers its check and then carries nothing the connect can use
+// is a verify_failed. It says how much came back and through which door only
+// while the backend's failed_bytes switch is true (#591), and is otherwise
+// the event it always was, with no diag.
+func TestAFailedVerifySaysWhatCameBackOnlyWhileTheBackendAsks(t *testing.T) {
+	cases := []struct {
+		block string
+		on    bool
+	}{
+		{"", false},
+		{`null`, false},
+		{`"on"`, false},
+		{`{"timed_checks":true}`, false},
+		{`{"failed_bytes":false}`, false},
+		{`{"failed_bytes":"true"}`, false},
+		{`{"failed_bytes":1}`, false},
+		{`{"timed_checks":true,"failed_bytes":true}`, true},
+	}
+	for _, c := range cases {
+		t.Run(c.block, func(t *testing.T) {
+			// The door's own check gets its answer, and the connect's gets a
+			// page that is not one.
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/check" {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				http.Error(w, strings.Repeat("no", 400), http.StatusServiceUnavailable)
+			}))
+			t.Cleanup(srv.Close)
+			addr := srv.Listener.Addr().String()
+			_, port, _ := net.SplitHostPort(addr)
+			page := "http://" + probeHost + ":" + port
+			b := &backend{
+				paths:          []Path{{ServerID: 1, InboundID: 1, Door: "xhttp-reality-b", URI: door(t, addr)}},
+				quota:          Quota{Unlimited: true},
+				connectionData: c.block,
+			}
+			ag, _ := testAgent(t, b, page, t.TempDir(), func(o *Options) {
+				o.Tunnel = engine.New(engine.Options{
+					VerifyURLs: []string{page + "/generate_204"}, PingURL: page + "/check", VerifyTimeout: 5 * time.Second,
+					Resolve: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no lookups here") },
+				})
+			})
+			start(t, ag)
+			waitFor(t, "the failed verify is reported", func() bool { return contains(b.eventTypes(), "verify_failed") })
+			for _, e := range b.eventList() {
+				if e["type"] != "verify_failed" {
+					if e["diag"] != nil {
+						t.Errorf("a %v event has diag %v, want none", e["type"], e["diag"])
+					}
+					continue
+				}
+				if e["door"] != "xhttp-reality-b" || e["attempt_id"] == nil || e["error"] == "" {
+					t.Errorf("verify_failed %v", e)
+				}
+				if !c.on {
+					if _, ok := e["diag"]; ok {
+						t.Errorf("block %s: diag %v, want none", c.block, e["diag"])
+					}
+					continue
+				}
+				diag, _ := e["diag"].(map[string]any)
+				if down, _ := diag["verify_bytes"].(float64); down < 800 || diag["verify_door"] != "xhttp-reality-b" || len(diag) != 2 {
+					t.Errorf("diag %v, want the page's bytes and the door", e["diag"])
+				}
+			}
+		})
+	}
+}
+
+// What the core cannot say is left out, never sent as 0.
+func TestAFailedVerifyLeavesOutWhatTheCoreCannotSay(t *testing.T) {
+	doors := []Path{{Door: "tcp-reality"}, {Door: "ws-tls"}, {}}
+	on, off := &Agent{failedBytes: true}, &Agent{}
+	for _, c := range []struct {
+		end  *engine.VerifyEnd
+		want map[string]any
+	}{
+		{nil, map[string]any{}},
+		{&engine.VerifyEnd{Down: 0, Door: 0}, map[string]any{"verify_bytes": int64(0), "verify_door": "tcp-reality"}},
+		{&engine.VerifyEnd{Down: 5200, Door: 1}, map[string]any{"verify_bytes": int64(5200), "verify_door": "ws-tls"}},
+		{&engine.VerifyEnd{Down: 5200, Door: -1}, map[string]any{"verify_bytes": int64(5200)}},
+		{&engine.VerifyEnd{Down: -1, Door: 1}, map[string]any{"verify_door": "ws-tls"}},
+		{&engine.VerifyEnd{Down: -1, Door: 2}, map[string]any{}},
+		{&engine.VerifyEnd{Down: -1, Door: 3}, map[string]any{}},
+	} {
+		if got := on.verifyDiag(c.end, doors); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%+v: diag %v, want %v", c.end, got, c.want)
+		}
+		if got := off.verifyDiag(c.end, doors); got != nil {
+			t.Errorf("%+v with the switch off: diag %v, want none", c.end, got)
+		}
 	}
 }
 

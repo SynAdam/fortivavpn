@@ -22,6 +22,7 @@ import (
 
 	xlog "github.com/xtls/xray-core/common/log"
 	"github.com/xtls/xray-core/features/stats"
+	"github.com/xtls/xray-core/proxy/autoselect"
 
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/config"
 	"github.com/fortiva/fortiva-vpn-clients/windows/core/internal/control"
@@ -532,6 +533,10 @@ func TestDeadDoorFails(t *testing.T) {
 	if st.State != Failed || st.Reason != ReasonVerify {
 		t.Errorf("state %s reason %q, want failed/verify", st.State, st.Reason)
 	}
+	// Nothing came back, and the core can say so (#591).
+	if end := st.VerifyEnd; end == nil || *end != (VerifyEnd{Down: 0, Door: 0}) {
+		t.Errorf("verify end %+v, want 0 bytes on door 0", end)
+	}
 
 	detail := e.RealPingDetail(context.Background(), dead)
 	if detail["ms"] != int64(-1) || detail["tcp"] != "refused" {
@@ -539,6 +544,118 @@ func TestDeadDoorFails(t *testing.T) {
 	}
 	if detail["error"] == "" || detail["error"] == nil {
 		t.Errorf("a failed check should say why: %v", detail)
+	}
+}
+
+// A door that carries an answer nobody can use fails with the bytes that
+// came back, and which door of the group they came through (#591). The app
+// and the status page never see either: the status carries them for the
+// agent alone.
+func TestAFailedVerifySaysWhatCameBack(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, strings.Repeat("no", 400), http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	standby, closeStandby := door(t, addr)
+	defer closeStandby()
+	_, port, _ := net.SplitHostPort(addr)
+	e := testEngine("http://" + probeHost + ":" + port + "/generate_204")
+
+	for _, alternates := range [][]string{nil, {standby}} {
+		st, err := e.Connect(config.Request{Link: link, Alternates: alternates})
+		if err != nil {
+			t.Fatal(err)
+		}
+		st = settle(t, e, st.Seq)
+		if st.State != Failed || st.Reason != ReasonVerify {
+			t.Fatalf("state %s reason %q, want failed/verify", st.State, st.Reason)
+		}
+		end := st.VerifyEnd
+		if end == nil || end.Down < 800 || end.Door < 0 || end.Door > len(alternates) {
+			t.Errorf("with %d alternates the verify ended with %+v, want at least the page's 800 bytes, and a door", len(alternates), end)
+		}
+		if raw, _ := json.Marshal(st); strings.Contains(strings.ToLower(string(raw)), "verifyend") {
+			t.Errorf("the status says it to the app: %s", raw)
+		}
+		// The next status says nothing of it.
+		if st = e.Disconnect(); st.VerifyEnd != nil {
+			t.Errorf("after a disconnect the status still has %+v", st.VerifyEnd)
+		}
+	}
+}
+
+// When the group is on a standby door as the verify gives up, that is the
+// door named, and the bytes are still those of all doors together: here the
+// page came through the first one (#591).
+func TestAFailedVerifyNamesTheStandbyTheGroupIsOn(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !autoselect.PinMember(config.ProxyTag, config.MemberTag(1)) {
+			t.Error("the group did not take the standby door")
+		}
+		http.Error(w, strings.Repeat("no", 400), http.StatusServiceUnavailable)
+	}))
+	// As in quietWeb: the group's own probes do not end during the test. A
+	// first door they had found dead would be chosen again once this page
+	// came through it.
+	srv.Listener = heldTLS{srv.Listener}
+	srv.Start()
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	standby, closeStandby := door(t, addr)
+	defer closeStandby()
+	_, port, _ := net.SplitHostPort(addr)
+	e := testEngine("http://" + probeHost + ":" + port + "/generate_204")
+
+	st, err := e.Connect(config.Request{Link: link, Alternates: []string{standby}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st = settle(t, e, st.Seq)
+	if st.State != Failed || st.Reason != ReasonVerify {
+		t.Fatalf("state %s reason %q, want failed/verify", st.State, st.Reason)
+	}
+	if end := st.VerifyEnd; end == nil || end.Door != 1 || end.Down < 800 {
+		t.Errorf("the verify ended with %+v, want door 1 and at least the page's 800 bytes", end)
+	}
+}
+
+// The engine checks the doors before the tunnel is up, and the counters
+// hold those bytes. Every read says how many, so the app can tell them from
+// what came down since (#591).
+func TestTheStatsSayWhatCameDownBeforeTheTunnelWasUp(t *testing.T) {
+	url, addr, _ := web(t)
+	link, closeDoor := door(t, addr)
+	defer closeDoor()
+	e := testEngine(url)
+	for _, sample := range []int64{0, 1000} {
+		st, err := e.Connect(config.Request{Link: link, SessionSampleMs: sample, SessionStallMs: 3 * sample})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st = settle(t, e, st.Seq); st.State != Connected {
+			t.Fatalf("state %s (%s: %s), want connected", st.State, st.Reason, st.Error)
+		}
+		if sample > 0 {
+			// A read takes a fresh reading only a second after the last one.
+			time.Sleep(1100 * time.Millisecond)
+		}
+		first := e.TunnelStats()
+		before, _ := first["down_before_up"].(int64)
+		if down, _ := first["bytes_down"].(int64); before <= 0 || down != before {
+			t.Errorf("sample %d: %d bytes down, %d of them before the tunnel was up: want the same, above 0", sample, down, before)
+		}
+		if code, err := through(t, e, "example.com", false); code != http.StatusNoContent {
+			t.Fatalf("no page through the tunnel: HTTP %d, %v", code, err)
+		}
+		if again := e.TunnelStats(); again["down_before_up"] != before {
+			t.Errorf("sample %d: a later read says %v before the tunnel was up, want %d again", sample, again["down_before_up"], before)
+		}
+		e.Disconnect()
 	}
 }
 

@@ -4287,35 +4287,36 @@ final class MemoryRecordTests: XCTestCase {
 }
 
 final class ThroughputSampleTests: XCTestCase {
-    /// Android's shape: nil without headers; the status, the bytes and the
-    /// time since the headers otherwise.
+    /// Android's shape: failed_bytes alone without headers; the status, the
+    /// bytes and the time since the headers otherwise.
     func testTheAnswersShape() {
         let headers = Date(timeIntervalSince1970: 100)
-        XCTAssertNil(ThroughputSample.result(status: 200, bytes: 10, headersAt: nil, now: headers))
+        let none = ThroughputSample.result(status: nil, bytes: 0, headersAt: nil, now: headers)
+        XCTAssertEqual(none as? [String: Int], ["failed_bytes": 0])
         let ok = ThroughputSample.result(status: 200, bytes: 65_536, headersAt: headers, now: headers.addingTimeInterval(1.5))
-        XCTAssertEqual(ok?["status"] as? Int, 200)
-        XCTAssertEqual(ok?["bytes"] as? Int, 65_536)
-        XCTAssertEqual(ok?["ms"] as? Int, 1500)
+        XCTAssertEqual(ok["status"] as? Int, 200)
+        XCTAssertEqual(ok["bytes"] as? Int, 65_536)
+        XCTAssertEqual(ok["ms"] as? Int, 1500)
         let refused = ThroughputSample.result(status: 403, bytes: 0, headersAt: headers, now: headers)
-        XCTAssertEqual(refused?["status"] as? Int, 403)
-        XCTAssertEqual(refused?["ms"] as? Int, 1, "never 0 ms, which Dart reads as no reading")
+        XCTAssertEqual(refused["status"] as? Int, 403)
+        XCTAssertEqual(refused["ms"] as? Int, 1, "never 0 ms, which Dart reads as no reading")
     }
 
-    /// A 200 body that stopped, with no byte for capMs, answers nil, as
+    /// A 200 body that stopped, with no byte for capMs, gives no reading, as
     /// Android's read timeout does, so the stall watch checks the tunnel on
-    /// both (clients #781). Until then iOS answered with the bytes that had
-    /// come. A page that refused still says so.
-    func testABodyThatStoppedAnswersNil() {
+    /// both (clients #781). It says in failed_bytes what had come (#591). A
+    /// page that refused still says so.
+    func testABodyThatStoppedGivesNoReading() {
         let headers = Date(timeIntervalSince1970: 100)
         let stopped = ThroughputSample.result(status: 200, bytes: 16_384, headersAt: headers,
                                               now: headers.addingTimeInterval(3.5), stalled: true)
-        XCTAssertNil(stopped)
+        XCTAssertEqual(stopped as? [String: Int], ["failed_bytes": 16_384])
         let slow = ThroughputSample.result(status: 200, bytes: 20_480, headersAt: headers,
                                            now: headers.addingTimeInterval(2), stalled: false)
-        XCTAssertEqual(slow?["bytes"] as? Int, 20_480)
+        XCTAssertEqual(slow["bytes"] as? Int, 20_480)
         let refused = ThroughputSample.result(status: 503, bytes: 1_000, headersAt: headers,
                                               now: headers.addingTimeInterval(4), stalled: true)
-        XCTAssertEqual(refused?["status"] as? Int, 503)
+        XCTAssertEqual(refused["status"] as? Int, 503)
     }
 
     /// Only the session's idle limit is a stall. A connection lost part way

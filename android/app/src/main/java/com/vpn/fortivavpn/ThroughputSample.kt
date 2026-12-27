@@ -28,12 +28,16 @@ internal object ThroughputSample {
      *
      * A body that stops, with no byte for capMs, makes a read throw at the
      * socket's timeout, which the caller sets to capMs, and the caller
-     * answers null. The iOS sampler answers such a body with nil too
+     * answers [failed]. The iOS sampler answers such a body the same way
      * (ios/Runner/NetworkFacts.swift, ThroughputSample).
+     *
+     * [received] is told the bytes of the body so far after each read, for
+     * that answer.
      */
     fun take(
         capMs: Int,
         now: () -> Long,
+        received: (Long) -> Unit = {},
         respond: () -> Pair<Int, InputStream?>,
     ): HashMap<String, Any>? {
         val asked = now()
@@ -50,6 +54,7 @@ internal object ThroughputSample {
                 val n = input.read(buffer)
                 if (n < 0) break
                 read += n
+                received(read)
                 if (now() - start >= capMs) break
             }
         }
@@ -59,4 +64,12 @@ internal object ThroughputSample {
         val ms = (now() - start).coerceAtLeast(1L)
         return hashMapOf("bytes" to read, "ms" to ms)
     }
+
+    /**
+     * The answer of a download that gave no reading: how many bytes of the
+     * page had come when it gave up, 0 when the page never answered. It has
+     * no `bytes`, so the app reads it as it reads null. VpnService sends the
+     * count only while the backend's failed_bytes switch is on.
+     */
+    fun failed(received: Long): HashMap<String, Any> = hashMapOf("failed_bytes" to received)
 }

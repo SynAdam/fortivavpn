@@ -73,6 +73,23 @@ type Status struct {
 	Since int64 `json:"since"`
 	// Doors is how many doors the running tunnel holds.
 	Doors int `json:"doors,omitempty"`
+	// VerifyEnd is what the doors had carried when a start failed with
+	// ReasonVerify, and nil otherwise. It is for the agent, which reports
+	// that failure, and it is in no answer to the app or the status page.
+	VerifyEnd *VerifyEnd `json:"-"`
+}
+
+// VerifyEnd is what the doors of a start had carried when nothing answered
+// through them, read before they closed.
+type VerifyEnd struct {
+	// Down is the bytes that came back through all the doors together
+	// since they started, the group's own probes of the standby doors
+	// included, or -1 when the counters cannot be read. It is not the count
+	// of Door alone.
+	Down int64
+	// Door is the position in the connect request of the door in use (0 is
+	// its link), or -1 when the core cannot say.
+	Door int
 }
 
 // Binder keeps the core's own connections on the physical network while the
@@ -178,6 +195,9 @@ type Engine struct {
 	tally  *byteTally
 	watch  *selfWatch
 	runCtx context.Context
+	// downBeforeUp is the bytes the doors had brought back when the tunnel
+	// came up: the engine's own check of them.
+	downBeforeUp int64
 	// release takes away what the Guard put around inst.
 	release func()
 	// held is a tunnel Prepare started, waiting for Attach.
@@ -411,6 +431,23 @@ func (p *prepared) close() {
 	}
 }
 
+// verifyEnd reads what p's doors have carried and which one is in use. The
+// counters are read, not reset, and nothing here waits.
+func (p *prepared) verifyEnd() *VerifyEnd {
+	end := &VerifyEnd{Down: -1, Door: -1}
+	feature := p.inst.GetFeature(stats.ManagerType())
+	if manager, ok := feature.(stats.Manager); ok && manager != nil {
+		end.Down = downOf(p.tally.total(feature))
+	}
+	if tag := doorInUse(p.built.Doors); tag == "" {
+		// A door alone is always the request's link (config.addDoors).
+		end.Door = 0
+	} else if i, ok := config.MemberIndex(tag); ok {
+		end.Door = i
+	}
+	return end
+}
+
 // attemptRun is what one attempt has started and not yet handed on, so
 // that cleanUp can close it after a panic. Each step records what it
 // starts, and clears what it hands to the engine (hold, commit) or closes
@@ -541,6 +578,11 @@ func (e *Engine) cleanUp(run *attemptRun, r any) {
 
 // failAttempt reports attempt id as failed, unless a newer one replaced it.
 func (e *Engine) failAttempt(id uint64, reason string, err error) {
+	e.failWith(id, reason, err, nil)
+}
+
+// failWith is failAttempt with what the doors had carried (VerifyEnd).
+func (e *Engine) failWith(id uint64, reason string, err error, end *VerifyEnd) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.attempt == id {
@@ -548,6 +590,8 @@ func (e *Engine) failAttempt(id uint64, reason string, err error) {
 		// did; with no tunnel now, that goes too.
 		e.hostDownLocked()
 		e.setLocked(Failed, reason, err.Error())
+		// Still under the lock, so a watcher reads it with the failure.
+		e.status.VerifyEnd = end
 	}
 }
 
@@ -616,9 +660,11 @@ func (e *Engine) prepare(ctx context.Context, req config.Request, run *attemptRu
 
 	took, err := verify(ctx, inst, e.opts.VerifyURLs, e.opts.VerifyTimeout)
 	if err != nil {
+		// Read first: closing the doors ends the counters and the group.
+		end := p.verifyEnd()
 		p.close()
 		run.p = nil
-		e.failAttempt(id, ReasonVerify, err)
+		e.failWith(id, ReasonVerify, err, end)
 		return false
 	}
 	e.opts.Logs.Printf("[engine] doors answered in %v", took.Round(time.Millisecond))
@@ -716,7 +762,9 @@ func (e *Engine) commit(run *attemptRun) error {
 	e.inst, e.doors, e.release = p.inst, p.built.Doors, release
 	e.session, e.closesCopy, e.tunCopy = p.sess, p.closesCopy, p.tunCopy
 	e.tally, e.runCtx = p.tally, p.ctx
-	e.watch = newSelfWatch(e.opts.Clock, p.tally.total(p.inst.GetFeature(stats.ManagerType())))
+	carried := p.tally.total(p.inst.GetFeature(stats.ManagerType()))
+	e.watch = newSelfWatch(e.opts.Clock, carried)
+	e.downBeforeUp = downOf(carried)
 	run.p, run.release = nil, nil
 	if len(p.built.Doors) > 1 {
 		e.back = startMoveBack(p.built.MoveBack, e.opts.Logs)
@@ -875,6 +923,8 @@ type tunnel struct {
 	watch    *selfWatch
 	// ctx ends when the tunnel stops or is replaced.
 	ctx context.Context
+	// downBeforeUp: see Engine.
+	downBeforeUp int64
 }
 
 // running returns the tunnel, with a nil instance when it is not up.
@@ -883,7 +933,7 @@ func (e *Engine) running() tunnel {
 	defer e.mu.Unlock()
 	return tunnel{
 		inst: e.inst, doors: e.doors, session: e.session, moveBack: e.back,
-		tally: e.tally, watch: e.watch, ctx: e.runCtx,
+		tally: e.tally, watch: e.watch, ctx: e.runCtx, downBeforeUp: e.downBeforeUp,
 	}
 }
 

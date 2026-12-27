@@ -81,6 +81,9 @@ func (e *Engine) stats(beat, fromApp bool) map[string]any {
 			out["door_status"] = report
 		}
 	}
+	// The app takes these off for what came down since the tunnel came up
+	// (verify_bytes, VpnService). It never sends them on.
+	out["down_before_up"] = run.downBeforeUp
 	if e.opts.Binder != nil {
 		if network := e.opts.Binder.Network(); network != "" {
 			out["network"] = network

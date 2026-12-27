@@ -279,17 +279,19 @@ struct ScopedInterfaces: Equatable {
 ///   from then, so the rate is the download's and not the setup's. After
 ///   capMs the next byte ends the download, as Android's read loop ends at
 ///   the first read that returns after capMs.
-/// - A 200 body that stops, with no byte for capMs, answers nil. The
-///   session's idle limit (timeoutIntervalForRequest) is capMs, as
-///   Android's read timeout (soTimeout) is, and Android answers null when
-///   it fires. Before clients #781 this answered with the bytes that had
-///   come, so a path that stopped each download after a few KB gave a low
-///   rate on iOS and no rate on Android, and only Android's stall watch
-///   checked the tunnel at once (StallWatch.sampleFailed).
+/// - A 200 body that stops, with no byte for capMs, answers
+///   `failed_bytes` alone: the bytes that had come, which is no reading.
+///   The session's idle limit (timeoutIntervalForRequest) is capMs, as
+///   Android's read timeout (soTimeout) is, and Android answers the same
+///   when it fires. Before clients #781 this answered with the bytes that
+///   had come as `bytes`, so a path that stopped each download after a few
+///   KB gave a low rate on iOS and no rate on Android, and only Android's
+///   stall watch checked the tunnel at once (StallWatch.sampleFailed).
 /// - A body cut short by a closed connection answers with the bytes that
 ///   came, as Android's read loop ends at the end of the stream.
 /// - The answer carries the page's `status`.
-/// - No answer at all is nil.
+/// - No answer at all is `failed_bytes` 0. Dart sends the count only while
+///   the backend's failed_bytes switch is on.
 final class ThroughputSample: NSObject, URLSessionDataDelegate {
     private let capMs: Int
     private let want: Int
@@ -327,14 +329,14 @@ final class ThroughputSample: NSObject, URLSessionDataDelegate {
         }
     }
 
-    /// The shape of the answer: nil without headers, and nil for a 200 body
-    /// that stopped (`stalled`: no byte came for capMs), as Android answers
-    /// when its read times out; otherwise the status, the bytes read and the
-    /// milliseconds since the headers came.
+    /// The shape of the answer: `failed_bytes` alone without headers, and
+    /// for a 200 body that stopped (`stalled`: no byte came for capMs), as
+    /// Android answers when its read times out; otherwise the status, the
+    /// bytes read and the milliseconds since the headers came.
     static func result(status: Int?, bytes: Int, headersAt: Date?, now: Date,
-                       stalled: Bool = false) -> [String: Any]? {
-        guard let headersAt = headersAt else { return nil }
-        if stalled && (status ?? 200) == 200 { return nil }
+                       stalled: Bool = false) -> [String: Any] {
+        guard let headersAt = headersAt else { return ["failed_bytes": bytes] }
+        if stalled && (status ?? 200) == 200 { return ["failed_bytes": bytes] }
         let ms = max(1, Int(now.timeIntervalSince(headersAt) * 1000))
         var sample: [String: Any] = ["bytes": bytes, "ms": ms]
         if let status = status { sample["status"] = status }

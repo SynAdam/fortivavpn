@@ -86,11 +86,12 @@ object TrafficQuestions {
 
     /**
      * Asks the tunnel for its counters. [kind] is the question's content:
-     * AppConfig.TRAFFIC_BEAT, AppConfig.TRAFFIC_KEEPER or "" (see
-     * AppConfig.MSG_MEASURE_TRAFFIC). [askedAt] is when the Dart side asked,
-     * on SystemClock.elapsedRealtime. [answer] hears exactly once: with the
-     * answer as StatsPayload.parse reads it, with kept answers, or with null.
-     * Returns the question's number, for [drop], or 0 when it was not asked.
+     * AppConfig.TRAFFIC_BEAT, AppConfig.TRAFFIC_KEEPER,
+     * AppConfig.TRAFFIC_VERIFY or "" (see AppConfig.MSG_MEASURE_TRAFFIC).
+     * [askedAt] is when the Dart side asked, on SystemClock.elapsedRealtime.
+     * [answer] hears exactly once: with the answer as StatsPayload.parse
+     * reads it, with kept answers, or with null. Returns the question's
+     * number, for [drop], or 0 when it was not asked.
      */
     fun ask(context: Context, kind: String, askedAt: Long, answer: (Map<String, Any?>?) -> Unit): Long {
         val now = SystemClock.elapsedRealtime()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -68,7 +69,8 @@ type Options struct {
 	// diagnosis says it for the first tunnel start after a crash of its
 	// core. The connects after a drop do not. Failures do not either: the
 	// router sends them without a diagnosis, and the backend reads any
-	// diag of a failure into a verdict.
+	// diag of a failure into a verdict. The one diag a failure carries is
+	// verifyDiag's, while the backend asks for it.
 	CoreCrash bool
 
 	// Timings, shortened by tests.
@@ -233,6 +235,9 @@ type Agent struct {
 	// crashUntold is true in a run after a crash (Options.CoreCrash) until
 	// a connected event has said core_crash.
 	crashUntold bool
+	// failedBytes is the backend's failed_bytes switch, from the answer
+	// that brings the relays (appConfig). False until one says true.
+	failedBytes bool
 	// refused is the backend's refusal of this program, until the wait
 	// after it ends (waitRefused), or nil.
 	refused *Refusal
@@ -754,16 +759,23 @@ func (a *Agent) register(ctx context.Context) error {
 	return err
 }
 
-// appConfig reads the backend's relays, which replace the built-in ones.
-// The call names the router, so the backend places it by its own country
-// rather than by the network it calls from, as the app's call does.
+// appConfig reads the backend's relays, which replace the built-in ones,
+// and its failed_bytes switch. The call names the router, so the backend
+// places it by its own country rather than by the network it calls from, as
+// the app's call does.
 func (a *Agent) appConfig(ctx context.Context) {
 	var out struct {
 		Relays []Relay `json:"api_relays"`
+		// Read apart (failedBytesOn), so a block that cannot be read never
+		// costs the relays.
+		ConnectionData json.RawMessage `json:"connection_data"`
 	}
 	if err := a.o.API.GetAs(ctx, "/api/v1/app/config", a.DeviceID(), &out, false); err != nil {
 		return
 	}
+	a.mu.Lock()
+	a.failedBytes = failedBytesOn(out.ConnectionData)
+	a.mu.Unlock()
 	if relays := ValidRelays(out.Relays); len(relays) > 0 {
 		a.o.API.SetRelays(relays)
 		a.mu.Lock()
@@ -771,6 +783,40 @@ func (a *Agent) appConfig(ctx context.Context) {
 		a.mu.Unlock()
 		a.saveMemory()
 	}
+}
+
+// failedBytesOn is failed_bytes of the backend's connection_data block. A
+// missing block or key, and any value but true, is off, as in the app
+// (ConnectionData.failedBytes).
+func failedBytesOn(block json.RawMessage) bool {
+	var data map[string]any
+	if json.Unmarshal(block, &data) != nil {
+		return false
+	}
+	on, _ := data["failed_bytes"].(bool)
+	return on
+}
+
+// verifyDiag is what a verify_failed event says about the doors that did
+// not answer, in the app's keys (VpnService): the bytes that came back
+// through them (verify_bytes), and the key of the door in use
+// (verify_door). doors is the doors of the request. It is nil while the
+// backend's switch is off, and leaves out what the core could not say.
+func (a *Agent) verifyDiag(end *engine.VerifyEnd, doors []Path) map[string]any {
+	a.mu.Lock()
+	on := a.failedBytes
+	a.mu.Unlock()
+	if !on || end == nil {
+		return nil
+	}
+	diag := map[string]any{}
+	if end.Down >= 0 {
+		diag["verify_bytes"] = end.Down
+	}
+	if end.Door >= 0 && end.Door < len(doors) && doors[end.Door].Door != "" {
+		diag["verify_door"] = doors[end.Door].Door
+	}
+	return diag
 }
 
 // fetch asks the backend for the router's doors. aroundTunnel sends the
@@ -957,7 +1003,13 @@ func (a *Agent) connect(ctx context.Context, cfg *Configs) bool {
 			}
 		}
 		a.noteFailed(p.Key())
-		a.event(reason, map[string]any{"door": p.Door, "server_host": p.Host(), "error": text, "attempt_id": attempt})
+		failed := map[string]any{"door": p.Door, "server_host": p.Host(), "error": text, "attempt_id": attempt}
+		if reason == "verify_failed" {
+			if diag := a.verifyDiag(st.VerifyEnd, doors); len(diag) > 0 {
+				failed["diag"] = diag
+			}
+		}
+		a.event(reason, failed)
 		chosen = nextOpen(results, chosen)
 	}
 	return false

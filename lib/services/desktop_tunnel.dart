@@ -588,22 +588,28 @@ class DesktopTunnel {
   ///   first round trip through the tunnel does not count against them.
   ///   After capMs the next byte ends the download, as Android's read loop
   ///   ends at the first read that returns after capMs.
-  /// - null for a 200 body that stops, with no byte for [capMs]. Android's
-  ///   read times out then (its soTimeout is capMs) and answers null, and
-  ///   iOS answers nil (ThroughputSample in ios/Runner/NetworkFacts.swift).
-  ///   Before clients #781 this answered with the bytes that had come, so
-  ///   a path that stopped each download after some KB gave a rate here,
-  ///   and the stall watch did not check the tunnel at once
-  ///   (StallWatch.sampleFailed), as it does on a phone.
+  /// - {failed_bytes} for a 200 body that stops, with no byte for [capMs].
+  ///   Android's read times out then (its soTimeout is capMs), and iOS's
+  ///   too (ThroughputSample in ios/Runner/NetworkFacts.swift), and both
+  ///   answer the same. It is no reading: before clients #781 this answered
+  ///   with the bytes that had come as `bytes`, so a path that stopped each
+  ///   download after some KB gave a rate here, and the stall watch did not
+  ///   check the tunnel at once (StallWatch.sampleFailed), as it does on a
+  ///   phone.
   /// - {bytes: 0, ms, status} for any other status, with ms the wait for
   ///   the headers. The page refusing says nothing about the tunnel, so the
   ///   stall watch falls back to its older check.
-  /// - null for no answer, or a 200 that brought nothing.
+  /// - {failed_bytes} for no answer, or a 200 that brought nothing.
+  ///
+  /// `failed_bytes` is how many bytes of the page had come when the download
+  /// gave up, 0 when the page never answered. VpnService sends it only while
+  /// the backend's failed_bytes switch is on.
   ///
   /// The connection and the wait for the headers get [capMs] each.
   @visibleForTesting
-  static Future<Map<String, int>?> downloadSample(Uri page, int capMs) async {
+  static Future<Map<String, int>> downloadSample(Uri page, int capMs) async {
     final timeout = Duration(milliseconds: capMs);
+    var read = 0;
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final asked = Stopwatch()..start();
@@ -618,7 +624,6 @@ class DesktopTunnel {
       }
       // The headers are in. From here on, only the bytes.
       final watch = Stopwatch()..start();
-      var read = 0;
       var stalled = false;
       final done = Completer<void>();
       void stop() {
@@ -661,13 +666,13 @@ class DesktopTunnel {
         idle?.cancel();
         unawaited(body.cancel());
       }
-      if (stalled || read <= 0) return null;
+      if (stalled || read <= 0) return {'failed_bytes': read};
       // A body that was already in with the headers takes no time on a
       // millisecond clock. It still counts as one.
       return {'bytes': read, 'ms': max(1, watch.elapsedMilliseconds)};
     } catch (e) {
       debugPrint('DesktopTunnel: throughput sample failed ($e)');
-      return null;
+      return {'failed_bytes': read};
     } finally {
       client.close(force: true);
     }

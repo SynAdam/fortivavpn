@@ -430,6 +430,13 @@ checks them by their sums.
   time the switch was off goes out with the first connect after the
   switch is turned on, if no tunnel started in between. Nothing is sent
   while the switch is off.
+- **Saying what came back when a start failed** (root README, "How many
+  bytes a failed connection brought back"). The core checks its doors
+  before the tunnel is up. When none answers, the app sends
+  `connect_failed` without `verify_bytes` and `verify_door`, where Android
+  and the router send `verify_failed` with both. The core already has the
+  two values, and what is missing is in the
+  [windows/core README](../windows/core/README.md), "Not done yet".
 - **A phone has not run the new tunnel.** Everything above is tested on the
   simulator and on the Mac. The device tests of clients issue #497 come
   first. The team's checklist is in its research notes, and

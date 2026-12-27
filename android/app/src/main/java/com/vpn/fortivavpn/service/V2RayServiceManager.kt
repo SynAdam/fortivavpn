@@ -49,7 +49,7 @@ object V2RayServiceManager {
     private var autoSelectDoors = 0
 
     /**
-     * Whether the core has ever answered a traffic query with figures.
+     * Whether the core's answers to a traffic query can be trusted.
      *
      * An empty answer means either "no counters" or "nothing moved", and the
      * two must not be confused: reporting a core that is not counting as zero
@@ -57,7 +57,7 @@ object V2RayServiceManager {
      * has arrived the counters exist, and an empty one after that is the
      * finding rather than a gap.
      */
-    private var sawTrafficStats = false
+    private val counterReads = CounterReads()
 
     /** What every read took from each door's counters since the core started. */
     private val doorTally = DoorTally()
@@ -287,7 +287,10 @@ object V2RayServiceManager {
         }
 
         currentConfig = config
-        sawTrafficStats = false
+        // Every config this app builds turns the counters on
+        // (V2rayConfigManager.enableOutboundCounters). A custom one is run as
+        // it came.
+        counterReads.started(counting = config.configType != EConfigType.CUSTOM)
         doorTally.clear()
 
         autoSelectDoors = 0
@@ -405,20 +408,21 @@ object V2RayServiceManager {
      * runs in another, so the answer goes back over the same broadcast
      * channel the status messages use. Nothing is sent when the figures
      * cannot be had: the caller would rather skip a beat than record a
-     * healthy tunnel as one carrying nothing.
+     * healthy tunnel as one carrying nothing. [verify] says a verify that
+     * gave up asks, which gets its 0 when nothing was counted (CounterReads).
      *
      * The answer carries the question's [number] back, with when the
      * question came ([gotAt]) and when the answer left, so the app hands it
      * only to that question (TrafficPairing).
      */
-    private fun reportTraffic(beat: Boolean, number: Long, gotAt: Long) {
+    private fun reportTraffic(beat: Boolean, verify: Boolean, number: Long, gotAt: Long) {
         val service = getService() ?: return
         if (!coreController.isRunning) return
         meter?.let {
-            reportFromMeter(service, it, beat, number, gotAt)
+            reportFromMeter(service, it, beat, verify, number, gotAt)
             return
         }
-        val (up, down) = proxyTraffic() ?: return
+        val (up, down) = proxyTraffic(verify) ?: return
         // When the core holds several doors, the one in use rides along as a
         // third field, so the app can say which one carried these bytes, and
         // what the group knows about all of them as a fourth. The fourth is
@@ -452,11 +456,18 @@ object V2RayServiceManager {
      * second ago (see SessionSettings.MIN_SAMPLE_MS). One JSON object goes
      * back instead of the comma-separated text (StatsPayload).
      */
-    private fun reportFromMeter(service: Service, meter: SessionMeter, beat: Boolean, number: Long, gotAt: Long) {
+    private fun reportFromMeter(
+        service: Service,
+        meter: SessionMeter,
+        beat: Boolean,
+        verify: Boolean,
+        number: Long,
+        gotAt: Long,
+    ) {
         if (meter.readingDue()) readMeter(meter)
         // As in proxyTraffic: before the core has counted anything, an empty
         // answer cannot be told from a core that is not counting.
-        if (!sawTrafficStats) return
+        if (!counterReads.answers(verify)) return
         val doors = doorStatus()
         val payload = StatsPayload.encode(
             meter.report(beat),
@@ -697,7 +708,7 @@ object V2RayServiceManager {
 
     /**
      * Bytes up and down through the proxy outbound since this was last asked,
-     * or null when the core is not counting.
+     * or null when that cannot be told (CounterReads.answers).
      *
      * queryAllOutboundTrafficStats resets every counter it reports, so each
      * answer is exactly the delta since the previous one, which is what a
@@ -706,16 +717,16 @@ object V2RayServiceManager {
      * The wire format is `tag,direction,value;` repeated
      * (SessionMeter.parseTraffic).
      */
-    private fun proxyTraffic(): Pair<Long, Long>? {
+    private fun proxyTraffic(verify: Boolean): Pair<Long, Long>? {
         val doors = readDoors() ?: return null
-        if (!sawTrafficStats) return null
+        if (!counterReads.answers(verify)) return null
         return doors.values.sumOf { it.up } to doors.values.sumOf { it.down }
     }
 
     /**
      * Bytes each door moved since the counters were last read, by the
      * door's position, or null when the query failed. An empty answer is
-     * an empty map; [sawTrafficStats] says whether that can be trusted.
+     * an empty map; [counterReads] says whether that can be trusted.
      * Resets the counters, like everything that reads them (see
      * [proxyTraffic]), and keeps what it took in [doorTally].
      */
@@ -724,11 +735,10 @@ object V2RayServiceManager {
             coreController.queryAllOutboundTrafficStats()
         } catch (e: Exception) {
             if (logFailure) Log.w(AppConfig.TAG, "[stats] traffic query failed", e)
+            counterReads.failed()
             return null
         }
-        if (raw.isNullOrBlank()) return emptyMap()
-        sawTrafficStats = true
-        return SessionMeter.parseTraffic(raw).also { doorTally.add(it) }
+        return counterReads.took(raw).also { doorTally.add(it) }
     }
 
     /**
@@ -874,6 +884,7 @@ object V2RayServiceManager {
                     if (content == AppConfig.TRAFFIC_KEEPER) Keeper.noteKeeperAsked() else Keeper.noteAppAsked()
                     reportTraffic(
                         content == AppConfig.TRAFFIC_BEAT || content == AppConfig.TRAFFIC_KEEPER,
+                        content == AppConfig.TRAFFIC_VERIFY,
                         intent.getLongExtra(AppConfig.TRAFFIC_NUMBER, 0L),
                         gotAt,
                     )

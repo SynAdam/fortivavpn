@@ -334,8 +334,9 @@ object AppEngine {
      * (TrafficQuestions). The counters reset on every read, which is exactly
      * what a heartbeat wants and why nothing else may ask. [beat] says the
      * heartbeat asks: while the session readings run, only its answer
-     * carries the session block. The answer gets the network facts read
-     * with the question.
+     * carries the session block. [verify] says a verify that gave up asks,
+     * which is told 0 bytes when nothing came back (CounterReads). The
+     * answer gets the network facts read with the question.
      *
      * Each question has a number, and only its own answer is handed to it.
      * One that comes late is kept, and its bytes and its session block go
@@ -349,7 +350,7 @@ object AppEngine {
      * the tunnel carried nothing, which is a finding, and it must never be
      * manufactured out of a lost message.
      */
-    fun tunnelStats(context: Context, result: MethodChannel.Result, beat: Boolean) {
+    fun tunnelStats(context: Context, result: MethodChannel.Result, beat: Boolean, verify: Boolean) {
         if (!shown) {
             result.success(null)
             return
@@ -382,7 +383,11 @@ object AppEngine {
                 // with null. Its answer, when it comes, is kept: the tunnel
                 // may have read and reset the counters for it already.
                 TrafficQuestions.drop(pendingStats)
-                val kind = if (beat) AppConfig.TRAFFIC_BEAT else ""
+                val kind = when {
+                    beat -> AppConfig.TRAFFIC_BEAT
+                    verify -> AppConfig.TRAFFIC_VERIFY
+                    else -> ""
+                }
                 pendingStats = TrafficQuestions.ask(context, kind, askedAt) { stats ->
                     // The facts were read with the question, off the main
                     // thread, because they are binder calls.

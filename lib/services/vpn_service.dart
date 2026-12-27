@@ -531,8 +531,12 @@ class VpnService extends ChangeNotifier {
     @visibleForTesting Future<void> Function()? clearStalled,
     @visibleForTesting Future<String?> Function()? phoneReach,
     @visibleForTesting Duration? runRetryAfter,
+    @visibleForTesting Duration? verifySettleDelay,
+    @visibleForTesting Duration? verifyDeadline,
   }) : _android = android ?? Platform.isAndroid,
        _runRetryAfter = runRetryAfter ?? runRetryDelay,
+       _settleDelay = verifySettleDelay ?? _verifySettleDelay,
+       _giveUpAfter = verifyDeadline ?? _verifyDeadline,
        _now = now ?? DateTime.now,
        _appInFront = appInFront ?? _resumed,
        _tellStalled = tellStalled ?? AppKeeperBeat.instance.tellStalled,
@@ -1252,6 +1256,11 @@ class VpnService extends ChangeNotifier {
   /// resets them, so these are owed to the next beat.
   int _carriedUp = 0;
   int _carriedDown = 0;
+
+  /// Every byte down this app has read from the counters since the connect,
+  /// the ones a heartbeat already took included, for `verify_bytes`
+  /// ([_verifyCarried]).
+  int _readDown = 0;
 
   /// Bytes down through the door the tunnel is on since it came to that
   /// door: at the connect, or at the core's latest move ([_followDoor]).
@@ -2622,7 +2631,7 @@ class VpnService extends ChangeNotifier {
     final place = (_doorIndex, _moves);
 
     final metered = facts['metered'] == true;
-    final (:kbps, :result) = await _measureThroughput(
+    final (:kbps, :result, :received) = await _measureThroughput(
       metered ? throughputBytesMetered : throughputBytes,
     );
     final nothing =
@@ -2640,7 +2649,7 @@ class VpnService extends ChangeNotifier {
     // Queued before the checks below can queue what they find. A tunnel
     // found dead meanwhile has ended on the backend's books.
     final row = nothing && first && _stall == null
-        ? _reportSample(result, facts)
+        ? _reportSample(result, facts, received)
         : null;
     if (onDoor != null &&
         (kbps != null || result == _SampleResult.failed) &&
@@ -2719,7 +2728,17 @@ class VpnService extends ChangeNotifier {
   /// (`refused`). Called only while the tunnel is on the door the sample
   /// ran on, so the row names that door, with the bytes owed to the next
   /// beat as every beat. A keeper job waits for it, as for a finding.
-  Future<void> _reportSample(_SampleResult result, Map<String, dynamic> facts) {
+  ///
+  /// While the backend's `failed_bytes` switch is on, a failed sample also
+  /// says how many bytes it had [received] when it gave up
+  /// (`sample_bytes`), left out when the platform could not say.
+  Future<void> _reportSample(
+    _SampleResult result,
+    Map<String, dynamic> facts,
+    int? received,
+  ) {
+    final says =
+        result == _SampleResult.failed && ConnectionData.current.failedBytes;
     final (up, down) = _takeCarried();
     final row = _events.record(
       VpnEventType.heartbeat,
@@ -2730,7 +2749,11 @@ class VpnService extends ChangeNotifier {
       duration: _currentConnection?.duration,
       bytesUp: up,
       bytesDown: down,
-      diag: {'sample': result.wire, ..._beatFacts(facts)},
+      diag: {
+        'sample': result.wire,
+        if (says) 'sample_bytes': ?received,
+        ..._beatFacts(facts),
+      },
     );
     _recordFinding(row);
     return row;
@@ -2779,21 +2802,26 @@ class VpnService extends ChangeNotifier {
   /// download through any tunnel.
   static const _sampleHeld = Duration(seconds: 35);
 
-  /// Kilobits per second through the tunnel, or null when no rate came, and
-  /// what the sample said ([_SampleResult]).
+  /// Kilobits per second through the tunnel, or null when no rate came,
+  /// what the sample said ([_SampleResult]), and the bytes a sample that
+  /// failed had received, null when the platform did not say
+  /// ([_receivedOf]).
   ///
   /// The platform does the download, because on Android this app is
   /// excluded from its own tunnel and a request from here would time the
   /// bare carrier and call it the tunnel's speed.
-  Future<({int? kbps, _SampleResult result})> _measureThroughput(
+  Future<({int? kbps, _SampleResult result, int? received})> _measureThroughput(
     int bytes,
   ) async {
     final asked = _now();
-    ({int? kbps, _SampleResult result}) nothing() => (
+    ({int? kbps, _SampleResult result, int? received}) nothing([
+      int? received,
+    ]) => (
       kbps: null,
       result: _now().difference(asked) > _sampleHeld
           ? _SampleResult.notRun
           : _SampleResult.failed,
+      received: received,
     );
     try {
       // The app's own download through the tunnel ([_ownTraffic]).
@@ -2810,22 +2838,35 @@ class VpnService extends ChangeNotifier {
       // (StallWatch.downloadPassed reads it the same way).
       final status = (raw['status'] as num?)?.toInt();
       if (status != null && status != 200) {
-        return (kbps: null, result: _SampleResult.refused);
+        return (kbps: null, result: _SampleResult.refused, received: null);
       }
       // Since the headers arrived, so the rate is the tunnel's, without the
       // connection's setup (MainActivity.throughputSample).
       final read = (raw['bytes'] as num?)?.toInt() ?? 0;
       final ms = (raw['ms'] as num?)?.toInt() ?? 0;
-      if (read <= 0 || ms <= 0) return nothing();
-      return (kbps: (read * 8) ~/ ms, result: _SampleResult.passed);
+      if (read <= 0 || ms <= 0) return nothing(_receivedOf(raw));
+      return (
+        kbps: (read * 8) ~/ ms,
+        result: _SampleResult.passed,
+        received: null,
+      );
     } on MissingPluginException {
       _hasSampler = false;
-      return (kbps: null, result: _SampleResult.notRun);
+      return (kbps: null, result: _SampleResult.notRun, received: null);
     } on TimeoutException {
       return nothing();
     } catch (_) {
-      return (kbps: null, result: _SampleResult.notRun);
+      return (kbps: null, result: _SampleResult.notRun, received: null);
     }
+  }
+
+  /// The bytes of the page a sample that got no rate had received, from the
+  /// platform's answer: `failed_bytes` when the download gave up, or
+  /// `bytes` for a page that ended with nothing in it. Null when the
+  /// platform gave neither, which is not 0.
+  static int? _receivedOf(Map<Object?, Object?> raw) {
+    final received = raw['failed_bytes'] ?? raw['bytes'];
+    return received is int && received >= 0 ? received : null;
   }
 
   /// The tunnel process's memory, which the iOS extension sends in
@@ -3212,6 +3253,7 @@ class VpnService extends ChangeNotifier {
     final down = (stats['bytes_down'] as num?)?.toInt() ?? 0;
     _carriedUp += (stats['bytes_up'] as num?)?.toInt() ?? 0;
     _carriedDown += down;
+    _readDown += down;
     // A read that finds the core on another door holds bytes of both
     // doors, so neither door gets them.
     final index = (stats['door_index'] as num?)?.toInt();
@@ -3504,6 +3546,11 @@ class VpnService extends ChangeNotifier {
   @visibleForTesting
   void debugFailVerification(String reason) => _failVerification(reason);
 
+  /// The same from the deadline itself, with the reading before it
+  /// ([_verifyGaveUp]).
+  @visibleForTesting
+  Future<void> debugVerifyGaveUp() => _verifyGaveUp(_attemptRun);
+
   /// One move the core made, with the reason it gave and when it made it.
   Future<void> _reportMove(
     _DoorMove move,
@@ -3617,8 +3664,24 @@ class VpnService extends ChangeNotifier {
   /// nobody waiting. Each read resets the core's counters, so those bytes
   /// were lost from the heartbeats. The stall watch reads every minute, which
   /// made two at once likely enough to matter.
-  Future<Map<String, dynamic>?> _tunnelStats({bool beat = false}) =>
-      _countersRead(beat: beat).then((read) => read?.stats);
+  ///
+  /// [verify] is a verify that gave up asking ([_verifyCarried]). Android
+  /// answers it with 0 bytes when nothing was counted yet, and answers no
+  /// other read then (CounterReads.kt).
+  ///
+  /// [wanted] is asked when this read's turn comes. False gives null and
+  /// asks the platform nothing, for a caller that stopped waiting: the
+  /// tunnel up by then can be another one, and the read would take its
+  /// bytes.
+  Future<Map<String, dynamic>?> _tunnelStats({
+    bool beat = false,
+    bool verify = false,
+    bool Function()? wanted,
+  }) => _countersRead(
+    beat: beat,
+    verify: verify,
+    wanted: wanted,
+  ).then((read) => read?.stats);
 
   /// [_tunnelStats], and whether the read may hold bytes of the app's own
   /// traffic through the tunnel ([_ownTraffic]): some ran, or began, since
@@ -3626,11 +3689,14 @@ class VpnService extends ChangeNotifier {
   /// read takes all of what ended before it was asked.
   Future<({Map<String, dynamic> stats, bool own})?> _countersRead({
     bool beat = false,
+    bool verify = false,
+    bool Function()? wanted,
   }) {
     final read = _statsQueue.then((_) async {
+      if (wanted != null && !wanted()) return null;
       final started = _ownStarted;
       final settled = _ownRunning == 0;
-      final stats = await _readTunnelStats(beat: beat);
+      final stats = await _readTunnelStats(beat: beat, verify: verify);
       if (stats == null) return null;
       final own = !settled || _ownStarted != _ownCounted;
       if (settled) _ownCounted = started;
@@ -3640,12 +3706,19 @@ class VpnService extends ChangeNotifier {
     return read;
   }
 
-  Future<Map<String, dynamic>?> _readTunnelStats({bool beat = false}) async {
+  Future<Map<String, dynamic>?> _readTunnelStats({
+    bool beat = false,
+    bool verify = false,
+  }) async {
     try {
       final raw = await _methodChannel
           .invokeMethod<Map<Object?, Object?>>(
             'tunnelStats',
-            beat ? const {'beat': true} : null,
+            beat
+                ? const {'beat': true}
+                : verify
+                ? const {'verify': true}
+                : null,
           )
           .timeout(_statsTimeout);
       if (raw == null) return null;
@@ -3674,6 +3747,10 @@ class VpnService extends ChangeNotifier {
   /// before the error appears; a healthy one usually passes on the first
   /// try, about a second after the settle delay.
   static const _verifyDeadline = Duration(seconds: 16);
+
+  /// [_verifySettleDelay] and [_verifyDeadline], which tests shorten.
+  final Duration _settleDelay;
+  final Duration _giveUpAfter;
   static const _verifyRetryGap = Duration(milliseconds: 1500);
   static const _verifyRequestTimeout = Duration(seconds: 4);
 
@@ -3702,14 +3779,14 @@ class VpnService extends ChangeNotifier {
     // the flag alone would let this check carry on as if it were the new
     // attempt's. A disposed service must not tell its listeners.
     final run = _attemptRun;
-    bool gone() => _disposed || run != _attemptRun || !_isVerifying;
+    bool gone() => _verifyOver(run);
     _isVerifying = true;
     _trafficMisses = 0;
     notifyListeners();
 
-    await Future.delayed(_verifySettleDelay);
+    await Future.delayed(_settleDelay);
 
-    final deadline = DateTime.now().add(_verifyDeadline);
+    final deadline = DateTime.now().add(_giveUpAfter);
     while (true) {
       if (gone()) return;
 
@@ -3747,7 +3824,79 @@ class VpnService extends ChangeNotifier {
     }
 
     if (gone()) return;
-    _failVerification('Server not working, try another');
+    await _verifyGaveUp(run);
+  }
+
+  /// Whether the verify of attempt [run] no longer matters: the user
+  /// stopped the attempt, a new one started, or the service is disposed.
+  bool _verifyOver(int run) => _disposed || run != _attemptRun || !_isVerifying;
+
+  /// Fails attempt [run], whose verify got no answer.
+  ///
+  /// What the tunnel carried is read here and not in the report: the tunnel
+  /// is still up, and the next dial starts only once the failure is told.
+  /// While the backend's `failed_bytes` switch is off nothing is read and
+  /// nothing waits. A dial that files no row is not read either
+  /// ([moveDial]).
+  Future<void> _verifyGaveUp(int run) async {
+    var carried = const <String, dynamic>{};
+    if (ConnectionData.current.failedBytes && !_moveAttempt) {
+      carried = await _verifyCarried();
+      if (_verifyOver(run)) return;
+    }
+    _failVerification('Server not working, try another', carried);
+  }
+
+  /// The longest a failed verify waits for the counters before it tells the
+  /// failure ([_verifyCarried]). The teardown and the next dial wait with
+  /// it, so this is also the most the reading can delay them.
+  @visibleForTesting
+  static const verifyReadTimeout = Duration(milliseconds: 500);
+
+  /// What a verify_failed event says about the tunnel whose verify gave up,
+  /// read while it is still up:
+  ///
+  /// - `verify_bytes`: the bytes that came down the tunnel since it came
+  ///   up, through all its doors together. The app's own checks are in
+  ///   them, and the probes the core's door group sends through the standby
+  ///   doors. The TLS or REALITY handshake of a door over TCP is not. Left
+  ///   out when the platform gives no reading within [verifyReadTimeout].
+  /// - `verify_door`: the door key of the door the core was on, when it is
+  ///   one of this device's own doors ([_verifyDoor]). The event's `door`
+  ///   stays the one dialled. With standby doors `verify_bytes` is not this
+  ///   door's count: another door may have brought them.
+  ///
+  /// The core of iOS, Windows and macOS checks its doors before the tunnel
+  /// comes up, and its counters hold those bytes too. It says how many
+  /// (`down_before_up`), and they are taken off here.
+  ///
+  /// The reading moves no door and keeps no bytes for a heartbeat: the
+  /// tunnel comes down next, and gets none.
+  Future<Map<String, dynamic>> _verifyCarried() async {
+    var waiting = true;
+    final stats = await _tunnelStats(
+      verify: true,
+      wanted: () => waiting,
+    ).timeout(verifyReadTimeout, onTimeout: () => null);
+    waiting = false;
+    final down = stats?['bytes_down'];
+    final before = stats?['down_before_up'];
+    return {
+      if (down is int)
+        'verify_bytes': max(0, _readDown + down - (before is int ? before : 0)),
+      'verify_door': ?_verifyDoor(stats),
+    };
+  }
+
+  /// The door key (Server.door) of the door the tunnel is on by [stats].
+  /// Null for a link that is not one of this device's own doors, and when
+  /// the core holds several doors and did not say which one it is on.
+  String? _verifyDoor(Map<String, dynamic>? stats) {
+    final said = stats?['door_index'];
+    final index = _doors.length == 1 ? 0 : (said is int ? said : -1);
+    if (index < 0 || index >= _doors.length) return null;
+    final door = _doors[index];
+    return door.isDedicated ? door.door : null;
   }
 
   /// One pass of the traffic check, for a screen that has to know whether a
@@ -3833,8 +3982,12 @@ class VpnService extends ChangeNotifier {
   }
 
   /// Handle verification failure: show the error, tear the tunnel down, and
-  /// report what the network looked like once it is down.
-  void _failVerification(String reason) {
+  /// report what the network looked like once it is down. [carried] is what
+  /// the tunnel had carried ([_verifyCarried]).
+  void _failVerification(
+    String reason, [
+    Map<String, dynamic> carried = const {},
+  ]) {
     final host = _currentServerHost;
     final uri = _currentUri;
     _cancelConnectWatchdog();
@@ -3852,7 +4005,7 @@ class VpnService extends ChangeNotifier {
     notifyListeners();
 
     _verdictReady = Completer<FailureVerdict?>();
-    unawaited(reportVerifyFailure(host, uri, reason));
+    unawaited(reportVerifyFailure(host, uri, reason, carried: carried));
   }
 
   /// Tear the tunnel down, then diagnose, then report. That order matters.
@@ -3863,12 +4016,16 @@ class VpnService extends ChangeNotifier {
   /// the disconnect first means every probe runs on the real network, which
   /// is the same thing Android measures and the only thing the verdict rules
   /// can read.
+  ///
+  /// [carried] was read while the tunnel was up ([_verifyCarried]), and
+  /// goes in the event's diag as it is.
   @visibleForTesting
   Future<void> reportVerifyFailure(
     String? host,
     String? uri,
-    String reason,
-  ) async {
+    String reason, {
+    Map<String, dynamic> carried = const {},
+  }) async {
     // Read before the first await. The connect flow dials the next door as
     // soon as this attempt fails, and that overwrites all four; read after
     // the teardown and the diagnosis, a failed shared link was reported
@@ -3909,7 +4066,9 @@ class VpnService extends ChangeNotifier {
       strategy: strategy,
       serverHost: host,
       error: reason,
-      diag: timeline == null ? diag : {...?diag, 'timeline': timeline},
+      diag: timeline == null && carried.isEmpty
+          ? diag
+          : {...?diag, 'timeline': ?timeline, ...carried},
     );
   }
 
@@ -4515,6 +4674,7 @@ class VpnService extends ChangeNotifier {
     _groupState = null;
     _carriedUp = 0;
     _carriedDown = 0;
+    _readDown = 0;
     _countDoorFromNow();
     _verifiedAt = null;
     _moves = 0;

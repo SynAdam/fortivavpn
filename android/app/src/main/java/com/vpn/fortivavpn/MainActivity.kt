@@ -653,8 +653,14 @@ class MainActivity : FlutterActivity() {
                 }
                 "tunnelStats" -> {
                     // A heartbeat asks with beat: true, which also closes
-                    // the session readings' interval in the daemon.
-                    AppEngine.tunnelStats(this, result, call.argument<Boolean>("beat") == true)
+                    // the session readings' interval in the daemon. A verify
+                    // that gave up asks with verify: true.
+                    AppEngine.tunnelStats(
+                        this,
+                        result,
+                        beat = call.argument<Boolean>("beat") == true,
+                        verify = call.argument<Boolean>("verify") == true,
+                    )
                 }
                 // The system reads below make no network request, but each
                 // is a binder call into system_server, which can take
@@ -1632,9 +1638,10 @@ class MainActivity : FlutterActivity() {
      */
     /**
      * Download a fixed-size object through the tunnel and say how long it
-     * took. Returns {bytes, ms}, or null when nothing could be measured,
-     * or {bytes: 0, ms, status} when the page answered with a status
-     * other than 200, which the stall watch reads as no word on the tunnel.
+     * took. Returns {bytes, ms}, or {failed_bytes} when nothing could be
+     * measured ([ThroughputSample.failed]), or {bytes: 0, ms, status} when
+     * the page answered with a status other than 200, which the stall watch
+     * reads as no word on the tunnel.
      *
      * Through the core's own SOCKS proxy, for the same reason the
      * connection test goes that way: this app is excluded from its own
@@ -1653,6 +1660,7 @@ class MainActivity : FlutterActivity() {
     private fun throughputSample(bytes: Int, capMs: Int, result: MethodChannel.Result) {
         CoroutineScope(Dispatchers.IO).launch {
             var sample: HashMap<String, Any>? = null
+            var received = 0L
             try {
                 // Through the core's SOCKS port with the credentials of this
                 // start (LocalSocks), then TLS to the page and one GET.
@@ -1667,7 +1675,7 @@ class MainActivity : FlutterActivity() {
                         tls.startHandshake()
                         // The page itself refusing says nothing about the
                         // tunnel: the stall watch falls back to its older check.
-                        sample = ThroughputSample.take(capMs, SystemClock::elapsedRealtime) {
+                        sample = ThroughputSample.take(capMs, SystemClock::elapsedRealtime, { received = it }) {
                             val (code, body) = LocalSocks.httpGet(tls, host, "/__down?bytes=$bytes")
                             code to (if (code == HttpURLConnection.HTTP_OK) body else null)
                         }
@@ -1676,7 +1684,8 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) {
                 Log.e(TAG, "throughput sample failed: ${e.message}")
             }
-            runOnUiThread { result.success(sample) }
+            val answer = sample ?: ThroughputSample.failed(received)
+            runOnUiThread { result.success(answer) }
         }
     }
 

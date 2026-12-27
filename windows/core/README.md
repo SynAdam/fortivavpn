@@ -199,7 +199,7 @@ Where a call has a twin on the app's mobile channel
 | `watch` | `{after, timeoutMs}` | the status once `seq` passes `after`, or the current one at the timeout (25 s at most) |
 | `connect` | `{link, alternates?, exits?, penalties?, dns?, blockAdult?, doorOutbounds?, ownDoors?, moveBackEverySec?, sessionSampleMs?, sessionStallMs?, sessionBusyBytes?}` | the status, `connecting`; the outcome arrives through `watch` |
 | `disconnect` | `{reason?}`, the app's word for why | the status; `user`, the person's own stop, is kept with the tunnel's end as `user_stop` (below) |
-| `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link, and `in_use_down`: the bytes down the door in use carried since the tunnel started, whoever read the counters), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
+| `tunnelStats` | `{beat?}` | Android's shape: `bytes_up`, `bytes_down` (since the last call), `door_index`, `door_status` (with `move_backs` behind a community link, and `in_use_down`: the bytes down the door in use carried since the tunnel started, whoever read the counters), `down_before_up` (the bytes down the doors had carried when the tunnel came up, which the first read's `bytes_down` holds too; the app takes them off for `verify_bytes`), `network`, and with `beat` and the session readings on, `session`; `null` without a tunnel |
 | `realPing` | `{link, doorOutbound?, splitter?, timeoutMs?, url?}` | milliseconds, or -1 |
 | `realPingDetail` | `{link, doorOutbound?, splitter?, timeoutMs?, timed?, url?}` | `{ms, elapsedMs, error?, tcp?, tcpMs?}`; with `timed`, also Android's `timed`, `phase` and timeline: `bootMs`, `coldMs`, `dnsMs`, `dialMs`, `firstByteMs`, `tlsMs`, `replyMs`, `bytesOut`, `bytesIn`, `dials`, `dialFails`, each when known |
 | `reach` | `{urls, timeoutMs?, answer?}` | `{ok, ms, url?}`: the app's control fetch, as the iOS core's `reach` takes and answers it. All `urls` (8 at most, http or https) are asked at once, each for `timeoutMs` (4 s, held between 1 and 20 s); `url` is the first whose answer counts: a 204 or a 200 with `answer` `ok`, the default, only a 204 with `204`, any answer with `any`. A request it cannot make is refused with `BAD_REQUEST` |
@@ -868,6 +868,15 @@ go through it too (`API.TunnelDial`) while it is up.
   the switch was off goes out with the first connect after the switch is
   turned on, if no tunnel started in between. Nothing is sent while the
   switch is off. The same holds on macOS, whose daemon runs this core.
+- Saying what came back when a start failed (root README, "How many bytes a
+  failed connection brought back"). The core checks its doors before the
+  tunnel is up. When none answers, the app sends `connect_failed` without
+  `verify_bytes` and `verify_door`, where Android and the router send
+  `verify_failed` with both. The core already has the two values
+  (`Status.VerifyEnd` in `internal/engine/engine.go`) and gives them to the
+  router's agent alone. The apps and the backend agreed on the two keys
+  for `verify_failed` only, so sending them needs that to change first
+  (clients #591). The same holds on iOS and macOS, which run this core.
 - Trying `blockAdult` (see "Blocking adult content" in the root README) on a
   Windows PC. The Go tests refuse a listed site through a real door, with
   the TUN inbound's sniffing but without the adapter.

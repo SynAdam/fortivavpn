@@ -222,6 +222,18 @@ It holds two parts.
   while the backend is out of reach still connects. Calls to the backend go
   direct first, then through the API relays, as the app's calls do.
 
+  When a tunnel's doors start and nothing answers through them, the agent
+  sends `verify_failed`. While the backend's `failed_bytes` switch is on,
+  its `diag` says the bytes that came back through the doors since they
+  started (`verify_bytes`) and the door key of the one in use
+  (`verify_door`), as the app's does (root README, "How many bytes a failed
+  connection brought back"). The bytes are those of all the doors together,
+  the door group's probes of the standby doors included, so they are not
+  the count of `verify_door` alone. The engine reads both before it closes the
+  doors (`verifyEnd` in `internal/engine/engine.go`), and the switch comes
+  in the answer that brings the relays (`appConfig` in
+  `internal/agent/agent.go`). While it is off, the event has no `diag`.
+
   The door that last carried a tunnel goes first at the next connect, as
   on a phone. The backend can mark a server `busy` or `drain` on its doors.
   When the door that last worked is on a marked server and the backend's
@@ -584,7 +596,14 @@ them.
   `diag` when the test brought nothing back, and `sample` on the event that
   ends a session (`_reportSample` and `_sampleFact` in
   `lib/services/vpn_service.dart`). The router has no data test, so it
-  sends no `sample`.
+  sends no `sample`, and no `sample_bytes` (root README, "How many bytes a
+  failed connection brought back").
+- Hearing of the `failed_bytes` switch while the program runs. The agent
+  asks `/api/v1/app/config` once, when it starts, so a switch turned on
+  later reaches a router at its program's next start, which can be weeks
+  away. The apps ask at each launch, and again when their last answer is
+  old. A switch turned off holds at once, because the backend then drops
+  the counts.
 - Trying IPv6 and Cloudflare doors first after an IPv4 REALITY door's
   tunnel came up and carried nothing, as the app does (`_anotherOwnDoor`
   and `_reality4Last` in `lib/core/state/connect_flow.dart`). The app does
@@ -601,12 +620,11 @@ them.
 - The core crash's short summary (`core_crash_line` and
   `core_crash_func`), which the apps on Android, iOS, Windows and macOS send beside
   `core_crash` while the backend's `crash_summary` switch is on (root
-  README, "A crash of the tunnel core"). The agent reads only the relays
-  from `/api/v1/app/config` (`appConfig` in `internal/agent/agent.go`),
-  not the `connection_data` block that holds the switch, so it cannot
-  tell whether the switch is on, and it sends nothing the backend cannot
-  turn off. Its first `connected` event after a crash says `core_crash`
-  alone.
+  README, "A crash of the tunnel core"). From the `connection_data` block
+  of `/api/v1/app/config` that holds the switch, the agent reads only
+  `failed_bytes` (`appConfig` in `internal/agent/agent.go`), and it sends
+  nothing the backend cannot turn off. Its first `connected` event after a
+  crash says `core_crash` alone.
 
 ## What the router cannot do that phones do
 

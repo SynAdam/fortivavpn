@@ -280,6 +280,10 @@ It also keeps each tunnel's end for the app to file at its next launch
   connection diagnostics is turned off or on, and never sent from another
   app version or after 7 days. The daemon's core is the Windows one
   ([windows/core README](../windows/core/README.md), "Not done yet").
+- **Saying what came back when a start failed.** A start whose doors do not
+  answer the core's own check is a `connect_failed` without `verify_bytes`
+  and `verify_door`, as on Windows
+  ([windows/core README](../windows/core/README.md), "Not done yet").
 - **Trying the automatic update on a Mac**: the swap of an app in
   Applications by a release that has it, from one that has it too.
 - **Trying the switch that blocks adult content on a Mac.** The Go tests

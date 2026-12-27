@@ -455,6 +455,15 @@ func (t *byteTally) addLocked(index int, b doorBytes) {
 	t.doors[index] = kept
 }
 
+// downOf is the bytes down of every door in carried together.
+func downOf(carried map[int]doorBytes) int64 {
+	var down int64
+	for _, b := range carried {
+		down += b.down
+	}
+	return down
+}
+
 // total is every door's bytes since the tunnel started, by position:
 // what the readers took and what the counters hold now. The counters are
 // read, not reset.

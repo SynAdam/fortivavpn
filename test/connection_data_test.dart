@@ -56,6 +56,26 @@ void main() {
     expect(ConnectionData.fromJson(jsonDecode(jsonEncode(on.toJson()))), on);
   });
 
+  test('failed bytes are sent only when the block says true', () {
+    expect(ConnectionData.off.failedBytes, isFalse);
+    expect(
+      ConnectionData.fromJson({'crash_summary': true}).failedBytes,
+      isFalse,
+    );
+    for (final value in [false, 'true', 1, null]) {
+      final off = ConnectionData.fromJson({'failed_bytes': value});
+      expect(off.failedBytes, isFalse, reason: '$value');
+      expect(off, ConnectionData.off, reason: '$value');
+      expect(off.toJson(), isEmpty, reason: '$value');
+    }
+    final on = ConnectionData.fromJson({'failed_bytes': true});
+    expect(on.failedBytes, isTrue);
+    expect(on.crashSummary, isFalse);
+    expect(on, isNot(ConnectionData.off));
+    expect(on.hashCode, isNot(ConnectionData.off.hashCode));
+    expect(ConnectionData.fromJson(jsonDecode(jsonEncode(on.toJson()))), on);
+  });
+
   test('session readings need both a period and a stall length', () {
     expect(
       ConnectionData.fromJson({'session_sample_ms': 2000}).sessionReadings,

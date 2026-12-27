@@ -46,9 +46,9 @@ void main() {
   test('a page that brings every byte passes', () async {
     answer = (response) => send(response, 1, Duration.zero);
     final sample = await DesktopTunnel.downloadSample(url(), 2000);
-    expect(sample?['bytes'], want);
-    expect(sample?['ms'], greaterThanOrEqualTo(1));
-    expect(sample?.containsKey('status'), isFalse);
+    expect(sample['bytes'], want);
+    expect(sample['ms'], greaterThanOrEqualTo(1));
+    expect(sample.containsKey('status'), isFalse);
     expect(StallWatch.downloadPassed(sample, want), isTrue);
   });
 
@@ -61,8 +61,8 @@ void main() {
         await response.close();
       };
       final sample = await DesktopTunnel.downloadSample(url(), 2000);
-      expect(sample?['status'], status);
-      expect(sample?['bytes'], 0);
+      expect(sample['status'], status);
+      expect(sample['bytes'], 0);
       expect(StallWatch.downloadPassed(sample, want), isNull);
     }
   });
@@ -76,7 +76,7 @@ void main() {
       await send(response, 8, const Duration(milliseconds: 100));
     };
     final sample = await DesktopTunnel.downloadSample(url(), 1500);
-    expect(sample?['bytes'], want);
+    expect(sample['bytes'], want);
     expect(StallWatch.downloadPassed(sample, want), isTrue);
   });
 
@@ -86,15 +86,16 @@ void main() {
       await send(response, 1, Duration.zero);
     };
     final sample = await DesktopTunnel.downloadSample(url(), 2000);
-    expect(sample?['bytes'], want);
-    expect(sample?['ms'], lessThan(400));
+    expect(sample['bytes'], want);
+    expect(sample['ms'], lessThan(400));
   });
 
-  // Android's read times out with no byte for capMs and answers null, and
-  // iOS answers nil. Before clients #781 the desktop answered with the
-  // bytes that had come, so a path that stopped each download after some
-  // KB gave a rate here, and the stall watch did not check the tunnel at
-  // once (StallWatch.sampleFailed).
+  // Android's read times out with no byte for capMs, and iOS's too. Before
+  // clients #781 the desktop answered with the bytes that had come as its
+  // reading, so a path that stopped each download after some KB gave a rate
+  // here, and the stall watch did not check the tunnel at once
+  // (StallWatch.sampleFailed). They go in failed_bytes, which is no reading
+  // (#591).
   test(
     'a body that stops coming is no sample, as on Android and iOS',
     () async {
@@ -112,7 +113,7 @@ void main() {
         url(),
         500,
       ).timeout(const Duration(seconds: 3));
-      expect(sample, isNull);
+      expect(sample, {'failed_bytes': want ~/ 4});
       expect(took.elapsedMilliseconds, greaterThanOrEqualTo(500));
       expect(StallWatch.downloadPassed(sample, want), isFalse);
     },
@@ -128,11 +129,25 @@ void main() {
       url(),
       1000,
     ).timeout(const Duration(seconds: 4));
-    expect(sample, isNotNull);
-    expect(sample?['bytes'], greaterThan(0));
-    expect(sample?['bytes'], lessThan(want));
-    expect(sample?['ms'], greaterThanOrEqualTo(1000));
-    expect(sample?.containsKey('status'), isFalse);
+    expect(sample.containsKey('failed_bytes'), isFalse);
+    expect(sample['bytes'], greaterThan(0));
+    expect(sample['bytes'], lessThan(want));
+    expect(sample['ms'], greaterThanOrEqualTo(1000));
+    expect(sample.containsKey('status'), isFalse);
+    expect(StallWatch.downloadPassed(sample, want), isFalse);
+  });
+
+  // A connection that broke part way, before the length the page named.
+  test('a body cut off part way is no sample, and says what came', () async {
+    answer = (response) async {
+      final socket = await response.detachSocket(writeHeaders: false);
+      socket.write('HTTP/1.1 200 OK\r\nContent-Length: $want\r\n\r\n');
+      socket.add(List<int>.filled(want ~/ 8, 0));
+      await socket.flush();
+      await socket.close();
+    };
+    final sample = await DesktopTunnel.downloadSample(url(), 2000);
+    expect(sample, {'failed_bytes': want ~/ 8});
     expect(StallWatch.downloadPassed(sample, want), isFalse);
   });
 
@@ -141,9 +156,13 @@ void main() {
       response.contentLength = 0;
       await response.close();
     };
-    expect(await DesktopTunnel.downloadSample(url(), 2000), isNull);
+    final empty = await DesktopTunnel.downloadSample(url(), 2000);
+    expect(empty, {'failed_bytes': 0});
+    expect(StallWatch.downloadPassed(empty, want), isFalse);
     final gone = url();
     await page.close(force: true);
-    expect(await DesktopTunnel.downloadSample(gone, 2000), isNull);
+    final none = await DesktopTunnel.downloadSample(gone, 2000);
+    expect(none, {'failed_bytes': 0});
+    expect(StallWatch.downloadPassed(none, want), isFalse);
   });
 }
