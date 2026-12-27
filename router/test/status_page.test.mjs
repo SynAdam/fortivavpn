@@ -2,8 +2,8 @@
 // document, and checks the list of locations: what it offers, how it names
 // them, and what it does when someone chooses one. Then the notice of a
 // used-up allowance, the Premium part, the links to the website, the line
-// under the status that going on agrees to the Terms, and an event's gift
-// card.
+// under the status that going on agrees to the Terms, an event's gift card,
+// and the terms of a creator's code.
 //
 //   node --test router/test/status_page.test.mjs
 
@@ -108,7 +108,12 @@ async function page(status, answer = { ok: true }, storage = new Storage()) {
   const globals = {
     view: { extend: (o) => o },
     fs,
-    ui: { createHandlerFn: (self, f) => (ev) => f.call(self, ev), addNotification: (_, node) => p.said.push(node.textContent) },
+    ui: {
+      createHandlerFn: (self, f) => (ev) => f.call(self, ev),
+      addNotification: (_, node) => p.said.push(node.textContent),
+      showModal: (title, children) => (p.modal = { title, box: new Node('div', {}, children) }),
+      hideModal: () => (p.modal = null),
+    },
     uci: { load: async () => {} },
     form: { Map: FormMap },
     poll: { add: (f) => (p.poll = f) },
@@ -600,4 +605,134 @@ test('the allowance names the gift in it apart, and the program may run the gift
   const acl = JSON.parse(readFileSync(new URL('../files/usr/share/rpcd/acl.d/luci-app-fortiva.json', import.meta.url), 'utf8'));
   assert.deepEqual(acl['luci-app-fortiva'].write.file['/usr/bin/fortiva gift'], ['exec']);
   assert.equal(acl['luci-app-fortiva'].read.file['/usr/bin/fortiva gift'], undefined);
+});
+
+// The day n days from now, as the page writes days.
+const dayIn = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
+const LATER = new Date(Date.now() + 20 * 864e5).toISOString();
+const NEXT = new Date(Date.now() + 9 * 864e5).toISOString();
+const words = (key, values = {}) => Object.entries(values).reduce((t, [k, v]) => t.replace(`{${k}}`, v), APP[key]);
+// The backend's preview of a creator's code (service.preview there).
+const preview = (o = {}) => ({
+  code: 'SARA', state: 'active', mode: 'on', already_used: false,
+  terms: {
+    version: 1, until: LATER, not_here: [],
+    benefits: [
+      { kind: 'data_gift', mb_per_day: 2048, days: 30 },
+      { kind: 'discount', pct: 30, periods: { monthly: 3 }, claim_days: 14, new_subscribers_only: true },
+    ],
+  },
+  next: null, ends_at: LATER, can_use: true, reason: null, ...o,
+});
+// Types a code and presses Apply code.
+async function type(p, code) {
+  const input = p.root.all('input')[0];
+  input.value = code;
+  const row = p.root.all('div').find((d) => d.children.includes(input));
+  await row.children[2].on.click();
+  return input;
+}
+const modalLines = (p) => p.modal.box.all('p').map((n) => n.textContent);
+
+test('a creator\'s code shows its terms in the app\'s words, and only the button under them applies it', async () => {
+  const p = await page(CONNECTED, { ok: false, preview: preview(), confirm: 'run it with --yes' });
+  const input = await type(p, ' sara ');
+  assert.deepEqual(p.asked, ['redeem sara']);
+  assert.equal(p.modal.title, words('codeTermsTitle', { code: 'SARA' }));
+  assert.deepEqual(modalLines(p), [
+    '2 GB more data a day, for 30 days',
+    words('codeDiscountLine', { percent: '30' }),
+    words('codeBuyBy', { date: dayIn(14) }),
+    APP.codeNewSubscribers,
+    words('codeUntil', { date: dayIn(20) }),
+  ]);
+  assert.deepEqual(p.said, []);
+  const [close, apply] = p.modal.box.all('button');
+  assert.deepEqual([close.textContent, apply.textContent], ['Close', APP.redeemApply]);
+  p.answer = { ok: true, creator: true, result: { code: 'SARA', mode: 'on', gift: { bytes_per_day: 2 ** 31, until: LATER }, discount: null } };
+  await apply.on.click();
+  assert.deepEqual(p.asked, ['redeem sara', 'redeem sara --yes']);
+  assert.equal(p.modal, null);
+  assert.deepEqual(p.said, [words('codeAppliedGift', { amount: '2 GB', date: dayIn(20) })]);
+  assert.equal(input.value, '');
+});
+
+test('closing the terms applies nothing', async () => {
+  const p = await page(CONNECTED, { ok: false, preview: preview() });
+  await type(p, 'SARA');
+  p.modal.box.all('button')[0].on.click();
+  assert.equal(p.modal, null);
+  assert.deepEqual(p.asked, ['redeem SARA']);
+  assert.deepEqual(p.said, []);
+});
+
+test('the terms say what a code gives here, what changes next, and why it cannot be used', async () => {
+  const one = (kind, o) => ({ terms: { until: LATER, benefits: [{ kind, ...o }] } });
+  const until = words('codeUntil', { date: dayIn(20) });
+  for (const [given, lines] of [
+    [one('data_gift', { mb_per_day: 500, days: 1 }), ['500.0 MB more data a day, for 1 day', until]],
+    [one('data_gift', { mb_per_day: 1024, days: null }), [words('codeGiftDaily', { amount: '1 GB' }), until]],
+    [one('discount', { pct: 20 }), [words('codeDiscountLine', { percent: '20' }), until]],
+    [{ terms: { until: LATER, benefits: [] } }, [APP.codeNothingHere, until]],
+    // In shadow the backend records a use and gives nothing, so the page
+    // promises nothing.
+    [{ mode: 'shadow' }, [until]],
+    [{ terms: null, ends_at: null, next: { from: NEXT } }, [APP.codeNothingHere, words('codeTermsChange', { date: dayIn(9) })]],
+    [{ terms: null, state: 'ended', can_use: false, reason: 'ended', next: { from: NEXT } }, [APP.codeEnded]],
+    [{ terms: null, state: 'paused', can_use: false, reason: 'paused' }, [until, APP.codePaused]],
+    [{ terms: null, state: 'not_started', can_use: false, reason: null }, [until, APP.codeNotStarted]],
+    [{ ...one('discount', { pct: 20 }), can_use: false, reason: 'already_used' }, [words('codeDiscountLine', { percent: '20' }), until, APP.codeAlreadyUsed]],
+    [{ terms: null, can_use: false, reason: 'one_code_only' }, [until, APP.codeOneOnly]],
+    [{ terms: null, can_use: false, reason: 'not_eligible' }, [until, APP.codeNotEligible]],
+    [{ terms: null, can_use: false, reason: 'new_reason' }, [until, 'The code was not accepted. Check it and try again.']],
+  ]) {
+    const p = await page(CONNECTED, { ok: false, preview: preview(given) });
+    await type(p, 'SARA');
+    assert.deepEqual(modalLines(p), lines, JSON.stringify(given));
+    assert.equal(p.modal.box.all('button').length, given.can_use === false ? 1 : 2, JSON.stringify(given));
+  }
+});
+
+test('a Premium key is applied at once, and a refusal says why', async () => {
+  let p = await page(CONNECTED, { ok: true, result: { premium: true } });
+  await type(p, 'ABCD-1234-ABCD-1234');
+  assert.deepEqual([p.asked, p.said, p.modal], [['redeem ABCD-1234-ABCD-1234'], ['The code was applied to this router.'], undefined]);
+  for (const [answer, said] of [
+    [{ ok: false, status: 429, reason: 'too_many' }, APP.redeemRateLimited],
+    [{ ok: false, status: 409, reason: 'one_code_only' }, APP.codeOneOnly],
+    [{ ok: false, status: 422, detail: '{}' }, 'The code was not accepted. Check it and try again.'],
+    [new Error('no program'), 'The code could not be sent. Try again in a minute.'],
+  ]) {
+    p = await page(CONNECTED, answer);
+    const input = await type(p, 'SARA');
+    assert.deepEqual(p.said, [said]);
+    assert.equal(input.value, 'SARA');
+  }
+  for (const [result, said] of [
+    [{ mode: 'on', gift: null, discount: { pct: 30, open_until: LATER } }, words('codeAppliedDiscount', { percent: '30', date: dayIn(20) })],
+    [{ mode: 'on', gift: null, discount: null }, APP.codeApplied],
+    [{ mode: 'shadow', gift: { bytes_per_day: 5, until: LATER } }, APP.codeApplied],
+  ]) {
+    p = await page(CONNECTED, { ok: true, creator: true, result });
+    await type(p, 'SARA');
+    assert.deepEqual(p.said, [said]);
+  }
+});
+
+test('under the code field, the page names the creator\'s code in use', async () => {
+  const lines = async (your_code) => (await page({ ...CONNECTED, your_code })).root.find('fortiva-code').children.map((c) => c.textContent);
+  assert.deepEqual(await lines(undefined), []);
+  assert.deepEqual(await lines({ code: 'SARA', gift: { bytes_per_day: 2 ** 31, until: LATER }, discount: { pct: 30, open_until: LATER } }), [
+    words('yourCodeTitle', { code: 'SARA' }),
+    words('yourCodeGift', { amount: '2 GB', date: dayIn(20) }),
+    words('yourCodeDiscount', { percent: '30', date: dayIn(20) }),
+  ]);
+  assert.deepEqual(await lines({ code: 'SARA' }), [words('yourCodeTitle', { code: 'SARA' }), APP.yourCodeSupports]);
+  // It is drawn once, however often the status is read.
+  const p = await page({ ...CONNECTED, your_code: { code: 'SARA' } });
+  await p.poll();
+  assert.equal(p.root.find('fortiva-code').children.length, 2);
+  p.status = null;
+  await p.poll();
+  assert.equal(p.root.find('fortiva-code').children.length, 0);
 });

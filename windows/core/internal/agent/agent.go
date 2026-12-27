@@ -194,6 +194,8 @@ type Status struct {
 	// an answer came, and after a call that failed.
 	BuyOnWebsite bool       `json:"buy_on_website,omitempty"`
 	PremiumUntil *time.Time `json:"premium_until,omitempty"`
+	// YourCode is the creator's code this device uses, or left out.
+	YourCode *YourCode `json:"your_code,omitempty"`
 	// Gift is the event's gift of the last answer, with the backend's keys,
 	// while its event lasts. Claimed is true once the router took it
 	// ("fortiva gift").
@@ -256,6 +258,9 @@ type Agent struct {
 
 	// billing is the last answer about Premium, or nil (readBilling).
 	billing *Billing
+	// codes is the last answer about the creators' codes this device used,
+	// asked with every call about Premium, or nil.
+	codes *codesAnswer
 	// billingAt is when the last call for it began. billingQueued is true
 	// from an ask until its call begins, and billingOne holds one token while
 	// a call is under way. billingCalls counts the calls not ended yet, and
@@ -308,6 +313,7 @@ func (a *Agent) Status() Status {
 	}
 	st.BuyOnWebsite = a.billing.buyOnWebsite()
 	st.PremiumUntil = a.billing.until()
+	st.YourCode = a.codes.yours(now)
 	st.Gift = a.configs.giftAt(now, a.giftGone, a.giftRefused, a.giftClaimed)
 	var inUse Location
 	if st.Door = a.inUse(); st.Door != nil {

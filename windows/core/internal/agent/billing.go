@@ -58,8 +58,9 @@ func (b *Billing) extendedTo(at string) *Billing {
 	return &next
 }
 
-// readBilling asks the backend about Premium in the background, so nothing
-// waits for it, a connect least of all. The calls go one at a time, and one
+// readBilling asks the backend about Premium, and then about the creators'
+// codes this device used, in the background, so nothing waits for it, a
+// connect least of all. The calls go one at a time, and one
 // asked for while another is under way starts after it, so an answer from
 // before a Premium code never comes last. Unless now is set, it asks at most
 // once every BillingEvery. A call that fails leaves no answer, so the page
@@ -100,6 +101,18 @@ func (a *Agent) readBilling(now bool) {
 		if err != nil {
 			a.o.Logf("[agent] billing: %s", describe(err))
 		}
+		// The backend answers 404 while it has creators' codes off, and the
+		// status then names none.
+		codes := &codesAnswer{}
+		if err := a.o.API.Get(ctx, a.codesPath(), codes, false); err != nil {
+			codes = nil
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		a.mu.Lock()
+		a.codes = codes
+		a.mu.Unlock()
 	}()
 }
 

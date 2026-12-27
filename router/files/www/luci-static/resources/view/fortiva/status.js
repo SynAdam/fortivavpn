@@ -500,6 +500,80 @@ function giftAmount(n) {
 	return bytes(n);
 }
 
+// A creator's code, in the app's words (lib/features/codes/code_terms.dart).
+// Why the backend does not take one, by its reason.
+var CODE_REFUSALS = {
+	ended: _('This code has ended.'),
+	paused: _('This code is paused. Try again later.'),
+	not_started: _('This code has not started yet.'),
+	already_used: _('This device already uses this code.'),
+	one_code_only: _('This device already uses another creator\'s code.'),
+	not_eligible: _('This code is only for people new to Fortiva.'),
+	too_many: _('Too many tries. Wait a little and try again.')
+};
+var CODE_REFUSED = _('The code was not accepted. Check it and try again.');
+
+// The terms of a creator's code from the backend's facts, a sentence each:
+// what it gives, until when it can be entered, what changes next, and why
+// it cannot be used. While the backend gives nothing (any mode but "on"),
+// no gift and no discount.
+function codeTerms(preview, now) {
+	var lines = [], terms = preview.terms || {}, live = preview.mode === 'on';
+	var benefits = live && Array.isArray(terms.benefits) ? terms.benefits : [];
+	var find = function(kind) { return benefits.filter(function(b) { return b && b.kind === kind; })[0]; };
+	var gift = find('data_gift'), discount = find('discount');
+	if (gift && gift.mb_per_day > 0) {
+		var amount = giftAmount(gift.mb_per_day * 1048576);
+		lines.push(gift.days > 1 ? _('%s more data a day, for %d days').format(amount, gift.days)
+			: gift.days === 1 ? _('%s more data a day, for 1 day').format(amount)
+			: _('%s more data a day').format(amount));
+	}
+	if (discount && discount.pct > 0) {
+		lines.push(_('%s off Premium').format(discount.pct + '%'));
+		if (discount.claim_days > 0)
+			lines.push(_('Buy Premium by %s to get the discount.').format(day(new Date(now + discount.claim_days * 86400000).toISOString())));
+		if (discount.new_subscribers_only)
+			lines.push(_('Only if you never had Premium.'));
+	}
+	if (!lines.length && preview.can_use && live)
+		lines.push(_('This code adds nothing on this device. Entering it supports its creator.'));
+	var until = day(preview.ends_at || terms.until), next = day(preview.next && preview.next.from);
+	if (preview.state !== 'ended') {
+		if (until)
+			lines.push(_('You can enter this code until %s.').format(until));
+		if (next)
+			lines.push(_('Its terms change on %s.').format(next));
+	}
+	if (!preview.can_use)
+		lines.push(CODE_REFUSALS[preview.reason || preview.state] || CODE_REFUSED);
+	return lines;
+}
+
+// What the page says once a creator's code was applied.
+function codeApplied(result) {
+	var live = result && result.mode === 'on', gift = live && result.gift, discount = live && result.discount;
+	if (gift && gift.bytes_per_day > 0 && day(gift.until))
+		return _('Code applied. %s more data a day until %s.').format(giftAmount(gift.bytes_per_day), day(gift.until));
+	if (discount && discount.pct > 0 && day(discount.open_until))
+		return _('Code applied. %s off Premium until %s.').format(discount.pct + '%', day(discount.open_until));
+	return _('Code applied.');
+}
+
+// The creator's code this router uses, as the app's Settings show it: the
+// code, its gift while it runs, and its discount while it can be bought.
+function yourCode(code) {
+	if (!code)
+		return [];
+	var lines = [ _('Your code: %s').format(code.code) ];
+	if (code.gift)
+		lines.push(_('%s more data a day until %s').format(giftAmount(code.gift.bytes_per_day), day(code.gift.until)));
+	if (code.discount)
+		lines.push(_('%s off Premium until %s').format(code.discount.pct + '%', day(code.discount.open_until)));
+	if (lines.length === 1)
+		lines.push(_('You support this code\'s creator.'));
+	return lines;
+}
+
 // When the event ends, on this computer's clock: the day as the page
 // writes days, then the time on the 24 hour clock.
 function giftEnd(iso) {
@@ -681,20 +755,40 @@ return view.extend({
 			.catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ]), 'error'); });
 	},
 
-	redeem: function(input) {
-		var code = (input.value || '').trim();
+	// "fortiva redeem" applies a Premium key or a gift code at once. For a
+	// creator's code it answers with the terms, and only the button under
+	// them sends the code again with --yes.
+	redeem: function(input, seen) {
+		var self = this, code = seen || (input.value || '').trim();
 		if (!code)
 			return Promise.resolve();
-		return fs.exec_direct('/usr/bin/fortiva', [ 'redeem', code ], 'json').then(function(res) {
-			if (res && res.ok) {
+		return fs.exec_direct('/usr/bin/fortiva', seen ? [ 'redeem', code, '--yes' ] : [ 'redeem', code ], 'json').then(function(res) {
+			if (res && res.preview) {
+				self.showCode(input, code, res.preview);
+			} else if (res && res.ok) {
 				input.value = '';
-				ui.addNotification(null, E('p', {}, [ _('The code was applied to this router.') ]), 'info');
+				ui.addNotification(null, E('p', {}, [ res.creator ? codeApplied(res.result) : _('The code was applied to this router.') ]), 'info');
 			} else {
-				ui.addNotification(null, E('p', {}, [ _('The code was not accepted. Check it and try again.') ]), 'warning');
+				ui.addNotification(null, E('p', {}, [ CODE_REFUSALS[res && res.reason] || CODE_REFUSED ]), 'warning');
 			}
 		}).catch(function() {
 			ui.addNotification(null, E('p', {}, [ _('The code could not be sent. Try again in a minute.') ]), 'error');
 		}).then(L.bind(this.refresh, this));
+	},
+
+	showCode: function(input, code, preview) {
+		var self = this, buttons = [ E('button', { 'class': 'btn cbi-button', 'click': ui.hideModal }, [ _('Close') ]) ];
+		if (preview.can_use)
+			buttons.push(' ', E('button', {
+				'class': 'btn cbi-button cbi-button-action important',
+				'click': ui.createHandlerFn(this, function() {
+					ui.hideModal();
+					return self.redeem(input, code);
+				})
+			}, [ _('Apply') ]));
+		ui.showModal(_('Code %s').format(preview.code || code), codeTerms(preview, Date.now()).map(function(line) {
+			return E('p', {}, [ line ]);
+		}).concat([ E('div', { 'class': 'right' }, buttons) ]));
 	},
 
 	choose: function(select) {
@@ -832,6 +926,12 @@ return view.extend({
 		var buy = document.getElementById('fortiva-buy');
 		if (buy)
 			buy.style.display = st && st.buy_on_website === true ? '' : 'none';
+		var mine = document.getElementById('fortiva-code');
+		if (mine) {
+			while (mine.firstChild)
+				mine.removeChild(mine.firstChild);
+			yourCode(st && st.your_code).forEach(function(line) { mine.appendChild(E('p', {}, [ line ])); });
+		}
 		this.paintLocations(st);
 	},
 
@@ -929,6 +1029,8 @@ return view.extend({
 			E('h3', {}, [ _('Premium') ]),
 			E('p', {}, [ _('A Premium code from Fortiva works on this router the same way it works on a phone.') ]),
 			E('div', {}, [ codeInput, ' ', codeButton ]),
+			// The creator's code in use (paint).
+			E('div', { 'id': 'fortiva-code' }),
 			// The app's button and the line under it (premiumBuyOnWebsite,
 			// premiumBuyOnWebsiteHint).
 			E('div', { 'id': 'fortiva-buy', 'style': 'display:none' }, [

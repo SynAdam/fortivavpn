@@ -500,6 +500,12 @@ type backend struct {
 	claims      []map[string]any
 	claimStatus int
 	claimBody   string
+	// creators answers the calls about creators' codes, by the method and
+	// the path after /codes, with a status and a body. nil answers 404, as
+	// a backend with creators' codes off. codeCalls is each call but the
+	// reads of the codes in use, with its body.
+	creators  func(call string) (int, string)
+	codeCalls []string
 }
 
 // redeemedUntil is the day the fake backend's Premium ends after a code.
@@ -606,6 +612,20 @@ func (b *backend) handler(t *testing.T) http.Handler {
 				}
 			}
 			_ = json.NewEncoder(w).Encode(answer)
+		case strings.Contains(r.URL.Path, "/codes"):
+			_, after, _ := strings.Cut(r.URL.Path, "/codes")
+			call := r.Method + " " + after
+			if after != "" {
+				said, _ := json.Marshal(body)
+				b.codeCalls = append(b.codeCalls, call+" "+string(said))
+			}
+			if b.creators == nil {
+				http.NotFound(w, r)
+				return
+			}
+			status, answer := b.creators(call)
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, answer)
 		case strings.HasSuffix(r.URL.Path, "/billing/redeem"):
 			b.redeemed = append(b.redeemed, body["code"].(string))
 			b.quota = Quota{Unlimited: true}

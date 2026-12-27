@@ -93,7 +93,8 @@ fortiva-terminal connect         # on again
 fortiva-terminal location        # the locations, as JSON, and the one chosen
 fortiva-terminal location ID     # choose one by its number in that list
 fortiva-terminal location auto   # no choice: the first one that works
-fortiva-terminal redeem CODE     # a Premium key or a gift code
+fortiva-terminal redeem CODE     # a Premium key or a gift code; a creator's code shows its terms
+fortiva-terminal redeem CODE --yes   # apply a creator's code after reading its terms
 fortiva-terminal gift            # take the gift of the event the backend offers
 fortiva-terminal version         # what it was built from
 ```
@@ -106,6 +107,13 @@ Support is at https://fortivavpn.com/support.
 `status` says `refused` with the reason when the preview is closed or the
 code is not valid. The program then asks again an hour later, or at once
 after `fortiva-terminal connect`.
+
+A creator's code is not applied at once. `redeem` prints what it gives in
+`preview`, such as the data a day (`mb_per_day`), for how many `days`, and
+the discount (`pct`), with `ok: false`. When this computer can use the code
+there is a `confirm` line too, and the same command with `--yes` applies it.
+`status` then names the code in `your_code`, with its gift and its discount
+while they last.
 
 During an event, `status` can show the event's gift in `gift_event`, as
 the router's does (`router/README.md`). `fortiva-terminal gift` takes it

@@ -16,7 +16,8 @@
 //	fortiva-terminal connect         turn the tunnel on (it stays on across restarts)
 //	fortiva-terminal disconnect      turn the tunnel off (it stays off across restarts)
 //	fortiva-terminal location [ID]   list the locations, or go through one ("auto" for automatic)
-//	fortiva-terminal redeem CODE     apply a Premium code to this computer
+//	fortiva-terminal redeem CODE     apply a Premium code to this computer; a creator's code
+//	                                 shows its terms, and --yes applies it
 //	fortiva-terminal gift            take the gift of the event in the last answer
 //	fortiva-terminal version         what it was built from
 //	fortiva-terminal call M [JSON]   send any control call and print the answer
@@ -88,7 +89,7 @@ const (
 	codeName   = "preview-code"
 )
 
-const usage = "usage: fortiva-terminal run [flags] | env | status | connect | disconnect | location [ID|auto] | redeem CODE | gift | version | call METHOD [JSON]"
+const usage = "usage: fortiva-terminal run [flags] | env | status | connect | disconnect | location [ID|auto] | redeem CODE [--yes] | gift | version | call METHOD [JSON]"
 
 func main() {
 	cmd := "help"
@@ -108,12 +109,10 @@ func main() {
 	case "disconnect":
 		err = call([]string{"pause"})
 	case "redeem":
-		if len(os.Args) < 3 {
-			err = errors.New("redeem needs a code")
-			break
+		var params string
+		if params, err = agent.CodeParams(os.Args[2:]); err == nil {
+			err = call([]string{"redeem", params})
 		}
-		params, _ := json.Marshal(map[string]string{"code": strings.TrimSpace(os.Args[2])})
-		err = call([]string{"redeem", string(params)})
 	case "location":
 		var params string
 		if params, err = locationParams(os.Args[2:]); err == nil {
@@ -455,21 +454,18 @@ func handler(eng *engine.Engine, ag *agent.Agent, logs *engine.LogSink, port pro
 		case "redeem":
 			var p struct {
 				Code string `json:"code"`
+				Yes  bool   `json:"yes"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil || strings.TrimSpace(p.Code) == "" {
 				return nil, control.Errorf(control.CodeBadRequest, "redeem needs {\"code\": ...}")
 			}
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			out, err := ag.Redeem(ctx, strings.TrimSpace(p.Code))
+			out, err := ag.ApplyCode(ctx, strings.TrimSpace(p.Code), p.Yes)
 			if err != nil {
-				var apiErr *agent.APIError
-				if errors.As(err, &apiErr) {
-					return map[string]any{"ok": false, "status": apiErr.Status, "detail": apiErr.Body}, nil
-				}
 				return nil, control.Errorf(control.CodeTimeout, "%v", err)
 			}
-			return map[string]any{"ok": true, "result": out}, nil
+			return out, nil
 		case "gift":
 			// {"ok": true, "until": ...} or {"error": reason}, and the doors
 			// are fetched again (agent.ClaimGift), as on the router.

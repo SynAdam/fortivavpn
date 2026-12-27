@@ -312,6 +312,56 @@ func TestTheBannerNamesTheTermsAndThePrivacyPolicy(t *testing.T) {
 	}
 }
 
+// The control call "redeem" ("fortiva-terminal redeem CODE") shows a creator's
+// code's terms first, and applies it only with --yes.
+func TestTheRedeemCallShowsACreatorsCodeFirst(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_, after, _ := strings.Cut(r.URL.Path, "/codes")
+		switch {
+		case strings.HasSuffix(after, "/preview"):
+			asked = append(asked, "preview")
+			_, _ = io.WriteString(w, `{"code":"SARA","can_use":true}`)
+		case after == "/redeem":
+			asked = append(asked, "apply "+string(body))
+			_, _ = io.WriteString(w, `{"code":"SARA","mode":"on"}`)
+		}
+	}))
+	defer srv.Close()
+	store, err := agent.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag := agent.New(agent.Options{Store: store, API: &agent.API{Base: srv.URL, Platform: "terminal"}, Tunnel: engine.New(engine.Options{})})
+	h := handler(nil, ag, nil, proxyPort{})
+	redeem := func(typed ...string) string {
+		t.Helper()
+		params, err := agent.CodeParams(typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := h(context.Background(), "redeem", json.RawMessage(params))
+		if err != nil {
+			t.Fatalf("redeem: %v", err)
+		}
+		data, _ := json.Marshal(out)
+		return string(data)
+	}
+	if got := redeem("SARA"); !strings.HasPrefix(got, `{"confirm":"Not applied yet.`) || !strings.Contains(got, `"preview":{"can_use":true,"code":"SARA"}`) {
+		t.Fatalf("the terms: %s", got)
+	}
+	if got := redeem("SARA", "--yes"); got != `{"creator":true,"ok":true,"result":{"code":"SARA","mode":"on"}}` {
+		t.Fatalf("applied: %s", got)
+	}
+	if got := strings.Join(asked, ", "); got != `preview, apply {"code":"SARA","source":"typed"}` {
+		t.Fatalf("the backend was asked %s", got)
+	}
+	if _, err := h(context.Background(), "redeem", json.RawMessage(`{"yes":true}`)); err == nil || !strings.Contains(err.Error(), control.CodeBadRequest) {
+		t.Fatalf("no code: %v, want a bad request", err)
+	}
+}
+
 // The control call "gift" ("fortiva-terminal gift") takes the gift of the
 // event in the last answer and says so in JSON, or says why not, as the
 // router's does.

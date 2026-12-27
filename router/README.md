@@ -57,7 +57,8 @@ fortiva connect         # on again
 fortiva location        # the locations, as JSON, and the one chosen
 fortiva location ID     # choose one by its number in that list
 fortiva location auto   # no choice: the first one that works
-fortiva redeem CODE     # a Premium key or a gift code
+fortiva redeem CODE     # a Premium key or a gift code; a creator's code shows its terms
+fortiva redeem CODE --yes   # apply a creator's code after reading its terms
 fortiva gift            # take the gift of the event the backend offers
 fortiva uninstall       # take Fortiva off the router
 ```
@@ -243,7 +244,23 @@ It holds two parts.
   (`premium.until`). The status says `buy_on_website` when the first two
   are true, as the Windows and Mac apps then show "Buy on the website", and
   `premium_until` (RFC 3339) while Premium is on and has an end. Until an
-  answer comes, and after a call that fails, it says neither.
+  answer comes, and after a call that fails, it says neither. After each of
+  these calls the agent asks which creator's code the router uses
+  (`GET /devices/{id}/codes`), and the status names it in `your_code`, with
+  its gift while it runs and its discount while it can be bought. The
+  backend answers 404 while it has creators' codes off, and the status then
+  names none.
+
+  A code goes to the backend as the app's code box sends it (`ApplyCode` in
+  `internal/agent/codes.go`). A key, four groups of four, goes to
+  `billing/redeem` at once. Any other code is first asked for its terms
+  (`GET .../codes/{code}/preview`). When it is a creator's, nothing is
+  applied: `fortiva redeem` prints the terms in `preview`, with `confirm`
+  when this router can use the code, and the LuCI page shows them in the
+  app's words with an Apply button. Only `fortiva redeem CODE --yes`, which
+  that button runs, sends it to `POST .../codes/redeem`. A code the backend
+  does not know as a creator's, or any code while creators' codes are off,
+  goes on to `billing/redeem`.
 
   Choosing a location (`SetLocation` in `internal/agent/agent.go`) saves the
   server's number with the saved doors. When that server's doors are here,
@@ -392,7 +409,9 @@ saved doors when the backend is out of reach, a used-up allowance, no
 doors while data is left, pausing, a Premium code, choosing a location,
 and the billing state: what the status says for each answer and for a
 call that fails, the ask after a Premium code, and a call that hangs while
-the router connects. They also check an event's gift: the call for the
+the router connects. They check that a creator's code is applied only with
+`--yes`, that every other code still goes to `billing/redeem`, and what the
+status says of the code in use. They also check an event's gift: the call for the
 doors asks for it in English, a gift that cannot be one costs no doors,
 `fortiva status` shows it while its event lasts, and `fortiva gift` takes
 it, fetches the doors again, and says why when it was not added. For
@@ -415,7 +434,10 @@ pictures, the team's words only in English, one claim per press, the
 added line, try again after a failure, the card gone after a refusal,
 close with the waiting line kept in the browser, the Gift row, and the
 ACL entry for `fortiva gift`. For Premium days it checks the card's words,
-and the added line with the new end of Premium under it.
+and the added line with the new end of Premium under it. For a creator's
+code it checks each line of the terms against the app's words, that only
+the Apply button sends the code with `--yes`, what the page says after it,
+and "Your code".
 It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend
@@ -465,18 +487,6 @@ them.
 
 ## Not done yet
 
-- Showing a creator's code's terms before it is applied, and a "Your
-  code" line. The LuCI page and `fortiva redeem` send every code to
-  `billing/redeem` (`Redeem` in `internal/agent/agent.go`). Once the
-  backend takes creators' codes, that call applies a creator's code at
-  once, so the router applies one without showing what it gives first:
-  the extra data, the discount, the last day to enter it, and that a
-  device takes one creator's code only. The app and the browser extension
-  ask `GET .../codes/{code}/preview` first, show the terms, and apply the
-  code with `POST .../codes/redeem` only after Apply (clients #729). The
-  router needs the same two calls in the agent, the terms on the LuCI
-  page, and "Your code" from `GET .../codes`. The LuCI page is in English
-  only (below), so the terms would show in English there.
 - Dropping a core crash of another version, or one older than 7 days, as
   Android does (root README, "A crash of the tunnel core"). The agent
   reports a crash with the first `connected` event of the next run
