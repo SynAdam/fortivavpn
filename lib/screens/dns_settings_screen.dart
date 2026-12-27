@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/design_system.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/core_resolvers.dart';
+import '../widgets/arrows_leave_field.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/ui/section_label.dart';
 
@@ -273,51 +274,55 @@ class _DnsSettingsScreenState extends State<DnsSettingsScreen> {
         // on the right in a right to left language. The hint keeps the
         // same direction. Its words come first and its address after them
         // either way, so only where it sits changes.
-        TextField(
-          controller: controller,
-          style: text.bodyLarge,
-          textDirection: TextDirection.ltr,
-          textAlign: Directionality.of(context) == TextDirection.rtl
-              ? TextAlign.right
-              : TextAlign.left,
-          keyboardType: ios
-              ? const TextInputType.numberWithOptions(
-                  signed: true,
-                  decimal: true,
-                )
-              : const TextInputType.numberWithOptions(decimal: true),
-          textInputAction: !ios
-              ? null
-              : last
-              ? TextInputAction.done
-              : TextInputAction.next,
-          autocorrect: ios ? false : null,
-          enableSuggestions: !ios,
-          onTapOutside: ios ? (_) => FocusScope.of(context).unfocus() : null,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintTextDirection: TextDirection.ltr,
-            hintStyle: text.bodyLarge?.copyWith(color: AppDesign.textTertiary),
-            filled: true,
-            fillColor: AppDesign.surfaceLow,
-            border: OutlineInputBorder(
-              borderRadius: shape,
-              borderSide: const BorderSide(color: AppDesign.outlineVariant),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: shape,
-              borderSide: const BorderSide(color: AppDesign.outlineVariant),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: shape,
-              borderSide: const BorderSide(
-                color: AppDesign.steelLight,
-                width: 1.5,
+        ArrowsLeaveField(
+          child: TextField(
+            controller: controller,
+            style: text.bodyLarge,
+            textDirection: TextDirection.ltr,
+            textAlign: Directionality.of(context) == TextDirection.rtl
+                ? TextAlign.right
+                : TextAlign.left,
+            keyboardType: ios
+                ? const TextInputType.numberWithOptions(
+                    signed: true,
+                    decimal: true,
+                  )
+                : const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: !ios
+                ? null
+                : last
+                ? TextInputAction.done
+                : TextInputAction.next,
+            autocorrect: ios ? false : null,
+            enableSuggestions: !ios,
+            onTapOutside: ios ? (_) => FocusScope.of(context).unfocus() : null,
+            decoration: InputDecoration(
+              hintText: hint,
+              hintTextDirection: TextDirection.ltr,
+              hintStyle: text.bodyLarge?.copyWith(
+                color: AppDesign.textTertiary,
               ),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
+              filled: true,
+              fillColor: AppDesign.surfaceLow,
+              border: OutlineInputBorder(
+                borderRadius: shape,
+                borderSide: const BorderSide(color: AppDesign.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: shape,
+                borderSide: const BorderSide(color: AppDesign.outlineVariant),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: shape,
+                borderSide: const BorderSide(
+                  color: AppDesign.steelLight,
+                  width: 1.5,
+                ),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 16,
+              ),
             ),
           ),
         ),

@@ -14,6 +14,7 @@ import '../features/codes/codes_state.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/invite_code.dart';
 import '../utils/number_localizer.dart';
+import 'arrows_leave_field.dart';
 import 'quota_card.dart';
 
 /// Ask for a code and redeem it: a Premium key (K7QD-3MWX-9TZB-H2CF) or a
@@ -171,6 +172,9 @@ class _RedeemCodeDialog extends StatefulWidget {
 
 class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
   final TextEditingController _controller = TextEditingController();
+
+  /// Apply's, so a TV remote's Down goes from the field to it.
+  final FocusNode _applyFocus = FocusNode(debugLabel: 'code apply');
   String? _error;
   bool _busy = false;
 
@@ -187,6 +191,7 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
   @override
   void dispose() {
     _controller.dispose();
+    _applyFocus.dispose();
     super.dispose();
   }
 
@@ -403,35 +408,38 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
               ),
               const SizedBox(height: AppDesign.space16),
               LayoutBuilder(
-                builder: (context, constraints) => TextField(
-                  controller: _controller,
-                  autofocus: true,
-                  // Read only while the code is sent, not disabled, so the
-                  // field keeps focus.
-                  readOnly: _busy,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  // A code is Latin letters and digits, so it is typed left to
-                  // right in every language, in the middle of the field. The
-                  // label and the error follow the app's language.
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.center,
-                  textCapitalization: TextCapitalization.characters,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                  inputFormatters: [
-                    _codeFormatter,
-                    FilteringTextInputFormatter.allow(RegExp(r'[A-Z0-9\- ]')),
-                    LengthLimitingTextInputFormatter(_longestCode),
-                  ],
-                  style: codeFieldStyle,
-                  decoration: codeFieldDecoration(
-                    context,
-                    width: constraints.maxWidth,
-                    label: l10n.redeemHint,
-                    error: _error,
-                    pasteKey: const Key('redeem-paste'),
-                    onPaste: _paste,
+                builder: (context, constraints) => ArrowsLeaveField(
+                  below: _applyFocus,
+                  child: TextField(
+                    controller: _controller,
+                    autofocus: true,
+                    // Read only while the code is sent, not disabled, so the
+                    // field keeps focus.
+                    readOnly: _busy,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    // A code is Latin letters and digits, so it is typed left to
+                    // right in every language, in the middle of the field. The
+                    // label and the error follow the app's language.
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.center,
+                    textCapitalization: TextCapitalization.characters,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                    inputFormatters: [
+                      _codeFormatter,
+                      FilteringTextInputFormatter.allow(RegExp(r'[A-Z0-9\- ]')),
+                      LengthLimitingTextInputFormatter(_longestCode),
+                    ],
+                    style: codeFieldStyle,
+                    decoration: codeFieldDecoration(
+                      context,
+                      width: constraints.maxWidth,
+                      label: l10n.redeemHint,
+                      error: _error,
+                      pasteKey: const Key('redeem-paste'),
+                      onPaste: _paste,
+                    ),
                   ),
                 ),
               ),
@@ -448,6 +456,7 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
           child: Text(l10n.redeemCancel),
         ),
         FilledButton(
+          focusNode: _applyFocus,
           onPressed: ready ? _submit : null,
           style: FilledButton.styleFrom(minimumSize: const Size(88, 48)),
           child: _busy ? const CodeSendingSpinner() : Text(l10n.redeemApply),

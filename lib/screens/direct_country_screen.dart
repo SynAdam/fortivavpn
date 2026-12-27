@@ -7,6 +7,7 @@ import '../services/device_place.dart';
 import '../services/direct_country.dart';
 import '../utils/countries.dart';
 import '../utils/country_order.dart';
+import '../widgets/arrows_leave_field.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/server_title.dart';
 import '../widgets/ui/pressable.dart';
@@ -171,56 +172,62 @@ class _DirectCountryScreenState extends State<DirectCountryScreen> {
         children: [
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
-            child: TextField(
-              controller: _search,
-              onChanged: (value) => setState(() => _query = value),
-              style: AppDesign.textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: l10n.directCountrySearch,
-                hintStyle: AppDesign.textTheme.bodyLarge?.copyWith(
-                  color: AppDesign.textTertiary,
-                ),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: AppDesign.textTertiary,
-                  size: 20,
-                ),
-                suffixIcon: searching
-                    ? IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).clearButtonTooltip,
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: AppDesign.textTertiary,
-                          size: 18,
-                        ),
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _query = '');
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: AppDesign.surfaceLow,
-                border: OutlineInputBorder(
-                  borderRadius: AppDesign.borderRadiusMedium,
-                  borderSide: const BorderSide(color: AppDesign.outlineVariant),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: AppDesign.borderRadiusMedium,
-                  borderSide: const BorderSide(color: AppDesign.outlineVariant),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: AppDesign.borderRadiusMedium,
-                  borderSide: const BorderSide(
-                    color: AppDesign.steelLight,
-                    width: 1.5,
+            child: ArrowsLeaveField(
+              child: TextField(
+                controller: _search,
+                onChanged: (value) => setState(() => _query = value),
+                style: AppDesign.textTheme.bodyLarge,
+                decoration: InputDecoration(
+                  hintText: l10n.directCountrySearch,
+                  hintStyle: AppDesign.textTheme.bodyLarge?.copyWith(
+                    color: AppDesign.textTertiary,
                   ),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppDesign.textTertiary,
+                    size: 20,
+                  ),
+                  suffixIcon: searching
+                      ? IconButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).clearButtonTooltip,
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppDesign.textTertiary,
+                            size: 18,
+                          ),
+                          onPressed: () {
+                            _search.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: AppDesign.surfaceLow,
+                  border: OutlineInputBorder(
+                    borderRadius: AppDesign.borderRadiusMedium,
+                    borderSide: const BorderSide(
+                      color: AppDesign.outlineVariant,
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: AppDesign.borderRadiusMedium,
+                    borderSide: const BorderSide(
+                      color: AppDesign.outlineVariant,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: AppDesign.borderRadiusMedium,
+                    borderSide: const BorderSide(
+                      color: AppDesign.steelLight,
+                      width: 1.5,
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                 ),
               ),
             ),

@@ -8,6 +8,7 @@ import '../core/state/referral_state.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../utils/invite_code.dart';
 import '../utils/number_localizer.dart';
+import 'arrows_leave_field.dart';
 import 'redeem_code_dialog.dart'
     show
         CodeSendingSpinner,
@@ -69,11 +70,15 @@ class _InviteCodeDialog extends StatefulWidget {
 
 class _InviteCodeDialogState extends State<_InviteCodeDialog> {
   final TextEditingController _controller = TextEditingController();
+
+  /// Apply's, so a TV remote's Down goes from the field to it.
+  final FocusNode _applyFocus = FocusNode(debugLabel: 'code apply');
   String? _error;
 
   @override
   void dispose() {
     _controller.dispose();
+    _applyFocus.dispose();
     super.dispose();
   }
 
@@ -212,35 +217,38 @@ class _InviteCodeDialogState extends State<_InviteCodeDialog> {
               ),
               const SizedBox(height: AppDesign.space16),
               LayoutBuilder(
-                builder: (context, constraints) => TextField(
-                  key: const Key('invite-code-field'),
-                  controller: _controller,
-                  autofocus: true,
-                  // Read only while a claim runs, not disabled: a disabled
-                  // field drops the keyboard's or a TV remote's focus.
-                  readOnly: claiming,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  // A code is Latin letters and digits, typed left to right in
-                  // every language, in the middle of the field. Paste stays at
-                  // the end of the field in the app's direction.
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.center,
-                  textCapitalization: TextCapitalization.characters,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                  inputFormatters: [InviteCodeFormatter(onPaste: _pasted)],
-                  style: codeFieldStyle,
-                  // Paste is never disabled while a claim runs, as a disabled
-                  // button loses a TV remote's focus: the tap is ignored
-                  // instead.
-                  decoration: codeFieldDecoration(
-                    context,
-                    width: constraints.maxWidth,
-                    label: l10n.inviteEnterCodeHint,
-                    error: _error,
-                    pasteKey: const Key('invite-paste'),
-                    onPaste: _paste,
+                builder: (context, constraints) => ArrowsLeaveField(
+                  below: _applyFocus,
+                  child: TextField(
+                    key: const Key('invite-code-field'),
+                    controller: _controller,
+                    autofocus: true,
+                    // Read only while a claim runs, not disabled: a disabled
+                    // field drops the keyboard's or a TV remote's focus.
+                    readOnly: claiming,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    // A code is Latin letters and digits, typed left to right in
+                    // every language, in the middle of the field. Paste stays at
+                    // the end of the field in the app's direction.
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.center,
+                    textCapitalization: TextCapitalization.characters,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                    inputFormatters: [InviteCodeFormatter(onPaste: _pasted)],
+                    style: codeFieldStyle,
+                    // Paste is never disabled while a claim runs, as a disabled
+                    // button loses a TV remote's focus: the tap is ignored
+                    // instead.
+                    decoration: codeFieldDecoration(
+                      context,
+                      width: constraints.maxWidth,
+                      label: l10n.inviteEnterCodeHint,
+                      error: _error,
+                      pasteKey: const Key('invite-paste'),
+                      onPaste: _paste,
+                    ),
                   ),
                 ),
               ),
@@ -262,6 +270,7 @@ class _InviteCodeDialogState extends State<_InviteCodeDialog> {
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _controller,
           builder: (context, value, _) => FilledButton(
+            focusNode: _applyFocus,
             onPressed: value.text.trim().isEmpty ? null : _submit,
             style: FilledButton.styleFrom(minimumSize: const Size(88, 48)),
             child: claiming

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/billing_service.dart';
@@ -803,6 +804,77 @@ void main() {
       expect(dedicated.quota?.limitBytes, 2147483648);
       expect(find.byType(AlertDialog), findsNothing);
     });
+
+    testWidgets(
+      'a TV remote gets from the field to the terms and applies them',
+      (tester) async {
+        Future<void> press(LogicalKeyboardKey key) async {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+        }
+
+        final heard = <http.Request>[];
+        final client = _backend({
+          'GET $_codes/ALIHADI/preview': (200, _preview()),
+          'POST $_codes/redeem': (200, _redeemAnswer),
+          'GET $_codes': (200, {'mode': 'on', 'codes': <Object?>[]}),
+        }, heard);
+        final dedicated = DedicatedState();
+        final codes = CodesState(
+          service: CodesService(client: client),
+          deviceId: () async => 'DEV-1',
+          adoptQuota: dedicated.adoptQuota,
+          linkCode: () async => null,
+          linkAnswered: () async {},
+        )..adoptForTest();
+        final billing = BillingState(
+          service: BillingService(client: client),
+          playBilling: () => null,
+          deviceId: () async => 'DEV-1',
+        );
+        await tester.pumpWidget(
+          _app(
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showRedeemCodeDialog(context),
+                child: const Text('open'),
+              ),
+            ),
+            providers: [
+              ChangeNotifierProvider<BillingState>.value(value: billing),
+              ChangeNotifierProvider<CodesState>.value(value: codes),
+            ],
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'ALIHADI');
+        await tester.pump();
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.select);
+
+        // The terms, and nothing applied yet.
+        expect(find.text('Code ALIHADI'), findsOneWidget);
+        expect(find.byKey(const Key('code-terms')), findsOneWidget);
+        expect(heard.where((r) => r.method == 'POST'), isEmpty);
+
+        // OK pressed twice does not apply terms nobody has read.
+        await press(LogicalKeyboardKey.select);
+        expect(heard.where((r) => r.method == 'POST'), isEmpty);
+        expect(find.byKey(const Key('code-terms')), findsOneWidget);
+
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.arrowRight);
+        await press(LogicalKeyboardKey.select);
+
+        final post = heard.singleWhere((r) => r.method == 'POST');
+        expect(post.url.path, '$_codes/redeem');
+        expect(jsonDecode(post.body), {'code': 'ALIHADI', 'source': 'typed'});
+        expect(dedicated.quota?.limitBytes, 2147483648);
+        expect(find.byType(AlertDialog), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
 
     // With codes on, a channel code is asked about as a creator's first.
     // A preview that does not know it sends it on to /billing/redeem.
