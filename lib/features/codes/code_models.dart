@@ -482,6 +482,20 @@ class CreatorOffer {
     return null;
   }
 
+  static final _token = RegExp(r'^[A-Za-z0-9_-]{16,24}$');
+
+  /// `offers.creator.link`: the token that names this device to the
+  /// website, so its page gives the code's price. The backend sends it only
+  /// where Premium is bought on the website and only while the discount is
+  /// open. Null at every other time, and for a value that is no token.
+  static String? websiteToken(Object? offers) {
+    if (offers is! Map) return null;
+    final json = offers['creator'];
+    if (json is! Map) return null;
+    final token = readText(json['link']);
+    return token != null && _token.hasMatch(token) ? token : null;
+  }
+
   /// `offers.creator`, or null when it is missing or cannot be used.
   static CreatorOffer? fromOffers(Object? offers) {
     if (offers is! Map) return null;

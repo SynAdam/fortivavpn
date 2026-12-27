@@ -389,6 +389,36 @@ void main() {
       expect(_info().creatorOffer, isNull);
     });
 
+    test('offers.creator.link is the token for the website\'s page', () {
+      const token = 'a_test-token_1234567';
+      String? of(Object? link) => _info(
+        offers: {
+          'creator': {'rail': 'crypto', 'pct': 30, 'plans': [], 'link': link},
+        },
+      ).websiteToken;
+      expect(of(token), token);
+      for (final bad in [
+        null,
+        '',
+        'short',
+        'x' * 25,
+        'a token&more=12345',
+        7,
+      ]) {
+        expect(of(bad), isNull, reason: '$bad');
+      }
+      // A store's offer has none, and neither has an answer without offers.
+      expect(_info(offers: _offers).websiteToken, isNull);
+      expect(_info().websiteToken, isNull);
+      // It is no Google Play offer.
+      expect(
+        CreatorOffer.fromOffers({
+          'creator': {'rail': 'crypto', 'pct': 30, 'plans': [], 'link': token},
+        }),
+        isNull,
+      );
+    });
+
     test('the code box reads a creator answer from /billing/redeem', () {
       final r = RedeemResult.fromJson(_redeemAnswer);
       expect(r.creator!.code, 'ALIHADI');

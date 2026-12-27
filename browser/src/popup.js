@@ -410,10 +410,14 @@ function renderTerms() {
   $('termsAfter').textContent = after;
 }
 
+// What the website's Premium page opens with, after its address.
+let pageToken = '';
+
 // "Buy on the website" in the code sheet, with its hint, while the
 // backend's last answer about Premium says the website sells keys
 // (buysOnWebsite). Hidden with no answer.
 function renderBuy(billing) {
+  pageToken = billing && billing.token ? `#link=${billing.token}` : '';
   $('buy').hidden = !buysOnWebsite(billing);
   $('buyText').textContent = t(lang, 'premiumBuyOnWebsite');
   $('buyHint').textContent = t(lang, 'premiumBuyOnWebsiteHint');
@@ -722,7 +726,7 @@ $('codeForm').addEventListener('submit', async (ev) => {
 // One of the website's pages in the popup's language, in a new tab. A test
 // sets siteBase in storage to a website on this computer; nothing else is
 // taken (onThisComputer).
-async function openSite(path) {
+async function openSite(path, after = '') {
   let base = SITE_BASE;
   try {
     const { siteBase } = await ext.storage.local.get(['siteBase']);
@@ -731,7 +735,7 @@ async function openSite(path) {
     // The website itself.
   }
   try {
-    await ext.tabs.create({ url: sitePage(path, lang, base) });
+    await ext.tabs.create({ url: sitePage(path, lang, base) + after });
     window.close();
   } catch {
     // Nothing opened, and the popup stays.
@@ -739,8 +743,9 @@ async function openSite(path) {
 }
 
 // The website's Premium page, as the Windows and Mac apps open it. It
-// sells a key for the field above.
-$('buyButton').addEventListener('click', () => openSite('/premium'));
+// sells a key for the field above. With a creator's code whose discount is
+// open, the page opens with the token that gives it (billingOf).
+$('buyButton').addEventListener('click', () => openSite('/premium', pageToken));
 
 // The Terms, as the app's first run opens them.
 $('termsLink').addEventListener('click', (ev) => {

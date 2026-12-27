@@ -1120,8 +1120,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
         // The Windows and Mac apps: the website sells a key for this box.
         FilledButton.icon(
           key: PremiumScreen.websiteButtonKey,
-          onPressed: () =>
-              openOutside(sitePage('/premium', appLanguage(context))),
+          onPressed: () => openOutside(
+            premiumPage(appLanguage(context), token: billing.websiteToken),
+          ),
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
           label: Text(l10n.premiumBuyOnWebsite),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),

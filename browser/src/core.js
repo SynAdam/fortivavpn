@@ -223,13 +223,18 @@ function premiumOf(p) {
 // billingOf is what is kept of the backend's billing answer: whether
 // Premium is on sale here (enabled), whether the backend takes keys
 // (rails.codes), and this browser's Premium. The key itself
-// (premium.code) and the plans are not kept. null for no answer.
+// (premium.code) and the plans are not kept. null for no answer. token,
+// only while a creator's code gives this browser a discount, is what the
+// website's Premium page opens with to give it (offers.creator.link).
 export function billingOf(data) {
   if (!data || typeof data !== 'object') return null;
+  const creator = data.offers && typeof data.offers === 'object' ? data.offers.creator : null;
+  const token = creator && typeof creator.link === 'string' && /^[A-Za-z0-9_-]{16,24}$/.test(creator.link) ? creator.link : '';
   return {
     enabled: data.enabled === true,
     codes: !!data.rails && data.rails.codes === true,
     premium: premiumOf(data.premium),
+    ...(token && { token }),
   };
 }
 

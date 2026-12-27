@@ -41,8 +41,10 @@ BillingInfo _info({
   Rails rails = const Rails(googlePlay: true, codes: true),
   Upsell? upsell,
   Premium premium = Premium.none,
+  String? websiteToken,
 }) => BillingInfo(
   enabled: enabled,
+  websiteToken: websiteToken,
   premium: premium,
   plans: const [_plan],
   rails: rails,
@@ -191,6 +193,22 @@ void main() {
       await tester.tap(find.byKey(PremiumScreen.websiteButtonKey));
       await tester.pump();
       expect(launched, ['https://fortivavpn.com/fa/premium']);
+    }, variant: _desktops);
+
+    testWidgets('with a creator\'s discount the page opens with the token', (
+      tester,
+    ) async {
+      final launched = _recordLaunches();
+      final billing = _FixedBilling(
+        _info(websiteToken: 'a_test-token_1234567'),
+      );
+      await tester.pumpWidget(_app(billing, locale: 'fa'));
+      await tester.pump();
+      await tester.tap(find.byKey(PremiumScreen.websiteButtonKey));
+      await tester.pump();
+      expect(launched, [
+        'https://fortivavpn.com/fa/premium#link=a_test-token_1234567',
+      ]);
     }, variant: _desktops);
 
     testWidgets('no button while sales are off or no code is taken', (

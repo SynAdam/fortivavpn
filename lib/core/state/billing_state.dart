@@ -600,6 +600,11 @@ class BillingState extends ChangeNotifier {
   /// The creator's price this device may buy, or null.
   CreatorOffer? get creatorOffer => _info.creatorOffer;
 
+  /// The token the website's Premium page opens with, or null. Only where
+  /// the app buys on the website ([buysOnWebsite]): a copy from a store
+  /// never opens that page.
+  String? get websiteToken => buysOnWebsite ? _info.websiteToken : null;
+
   /// The Google Play offer the backend names for [plan] now, or null. Only
   /// while Play sells here, and never after its end.
   PlayDiscount? playDiscountFor(Plan plan) {

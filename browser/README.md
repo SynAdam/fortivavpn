@@ -532,8 +532,11 @@ To Fortiva's backend:
   leave (below).
 - Nothing new when the popup asks about Premium (`devices/{id}/billing`):
   the call carries only the device id and the headers every call carries.
-  "Buy on the website" sends nothing either: it opens the website's page in
-  a new tab, and the address names only the language.
+  "Buy on the website" opens the website's page in a new tab, and the
+  address names only the language. While a creator's code gives this browser
+  a discount, the address also ends in `#link=` and a token from the
+  backend's answer, which names this browser to our website so its page
+  gives the code's price.
 - The server of the location the person chose, with every call for the
   proxies while one is chosen (`picked_server_id`), so the backend keeps
   that location in the list. It is sent with or without the leave below.
@@ -800,11 +803,6 @@ do (above):
 - Invite codes: entering a friend's code, and the invite screen with the
   data a person's invites earn. The code sheet takes Premium keys, gift
   codes and creators' codes, not invite codes.
-- A creator's price on the website. "Buy on the website" opens the
-  website's Premium page as before, with nothing that names this browser,
-  because the backend has no call yet that gives the extension its link
-  token, and the website does not sell the creator's price yet (backend
-  #1015, "Not done yet"). The same holds for the Windows and Mac apps.
 - Blocking adult content, the app's switch in Settings. The proxy rules see
   the name of every site, so they can refuse one by answering with a proxy
   that leads nowhere (`pacScript`, `firefoxProxies`). It needs the list in

@@ -1931,6 +1931,12 @@ test('the Premium answer keeps whether keys are sold and the day Premium ends, a
   // Google Play is not a way this browser can pay.
   assert.deepEqual(billingOf({ enabled: true, rails: { google_play: true } }), { enabled: true, codes: false, premium: { active: false, until: '' } });
   assert.deepEqual(billingOf({ enabled: 'yes', rails: { codes: 1 }, premium: { active: true, until: 'soon' } }), { enabled: false, codes: false, premium: { active: true, until: '' } });
+  // The token of a creator's open discount, and nothing that is no token.
+  const link = 'a_test-token_1234567';
+  assert.equal(billingOf({ enabled: true, rails: { codes: true }, offers: { creator: { rail: 'crypto', pct: 30, link } } }).token, link);
+  for (const bad of [undefined, null, '', 'short', `${link}&more`, 7]) {
+    assert.equal('token' in billingOf({ enabled: true, offers: { creator: { link: bad } } }), false, String(bad));
+  }
   assert.equal(billingOf(null), null);
   assert.equal(billingOf('enabled'), null);
 });

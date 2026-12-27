@@ -494,6 +494,7 @@ class BillingInfo {
     this.campaignEndsAt,
     this.discounts = const [],
     this.creatorOffer,
+    this.websiteToken,
   });
 
   /// Nothing on sale and no Premium: what a phone shows before the backend
@@ -541,6 +542,11 @@ class BillingInfo {
   /// exactly the offer it names and never picks a creator offer itself.
   final CreatorOffer? creatorOffer;
 
+  /// What "Buy on the website" adds to the page's address, so the website
+  /// gives a creator's price to this computer
+  /// (CreatorOffer.websiteToken). Null while there is none.
+  final String? websiteToken;
+
   /// While sales are off, the plans, rails, the upsell block, the savings
   /// switch, the campaign and the discounts are dropped whatever the
   /// backend sent, so nothing can be offered by mistake. The Premium
@@ -575,6 +581,7 @@ class BillingInfo {
       campaignEndsAt: _readEndsAt(json['campaign']),
       discounts: _readDiscounts(json['discounts']),
       creatorOffer: CreatorOffer.fromOffers(json['offers']),
+      websiteToken: CreatorOffer.websiteToken(json['offers']),
     );
   }
 
@@ -630,6 +637,7 @@ class BillingInfo {
     campaignEndsAt: campaignEndsAt,
     discounts: discounts,
     creatorOffer: creatorOffer,
+    websiteToken: websiteToken,
   );
 }
 

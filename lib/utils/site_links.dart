@@ -51,6 +51,15 @@ Uri sitePage(String path, String languageCode) {
   );
 }
 
+/// The website's Premium page. With [token] (BillingState.websiteToken) the
+/// page gives this computer the price of the creator's code it applied. The
+/// token is after the #, which a browser never sends in an address; the
+/// page itself asks for the price with it.
+Uri premiumPage(String languageCode, {String? token}) {
+  final page = sitePage('/premium', languageCode);
+  return token == null ? page : page.replace(fragment: 'link=$token');
+}
+
 /// What a TV types into the Downloader app to install the newest APK.
 ///
 /// The website redirects it to the newest public APK, which the bot puts
