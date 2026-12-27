@@ -343,7 +343,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .giftline[data-tone="waiting"] { color: var(--text-2); }
 .giftline[data-tone="error"] { color: var(--error); }
 .giftline svg { flex: none; width: 16px; height: 16px; }
-.giftline > span { flex: 1; min-width: 0; }
+/* A line break in the words is a second row (giftPremiumEnd). */
+.giftline > span { flex: 1; min-width: 0; white-space: pre-line; }
 .giftline button {
   position: relative; flex: none; padding: 2px 0; border: 0; background: transparent;
   color: var(--protected-bright); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;

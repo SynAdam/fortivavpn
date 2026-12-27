@@ -1926,6 +1926,9 @@ class SUz extends S {
   String get premiumSourceManual => 'Fortiva jamoasidan sovgʻa';
 
   @override
+  String get premiumSourceEvent => 'Tadbir sovgʻasi';
+
+  @override
   String get premiumYourKey => 'Kalitingiz';
 
   @override
@@ -3141,6 +3144,31 @@ class SUz extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '$amount kunlik sovgʻa bilan';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days kun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$days Premium oling. U joriy Premium tugagandan keyin boshlanadi. Sovgʻani $date gacha olish mumkin.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Sovgʻa qoʻshildi: $days Premium.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Premium endi $date gacha amal qiladi.';
   }
 
   @override

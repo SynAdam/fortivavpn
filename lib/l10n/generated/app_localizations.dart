@@ -3161,6 +3161,12 @@ abstract class S {
   /// **'A gift from the Fortiva team'**
   String get premiumSourceManual;
 
+  /// Under the Premium status, in place of premiumSourceKey: this device's Premium days now are a gift the team gave in an event, such as New Year, taken from Home's gift card. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'A gift from an event'**
+  String get premiumSourceEvent;
+
   /// No description provided for @premiumYourKey.
   ///
   /// In en, this message translates to:
@@ -4756,6 +4762,30 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Includes a {amount} daily gift'**
   String eventGiftQuotaPart(String amount);
+
+  /// A gift of Premium days as a length of time, in the words of the gift card. It stands inside eventGiftPremiumBody and eventGiftPremiumAdded and in the team's own sentences, so write it as it reads after a verb such as "get".
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, one{{days} day} other{{days} days}}'**
+  String eventGiftDays(int days);
+
+  /// Body of Home's gift card, under eventGiftTitle, on a device that already has Premium. The gift is more Premium days, which start when the Premium the user has now ends. Nothing is added before the tap (eventGiftButton). Used when the backend sent no body in this language. Name no price.
+  ///
+  /// In en, this message translates to:
+  /// **'Get {days} of Premium, added after your current Premium ends. Take the gift by {date}.'**
+  String eventGiftPremiumBody(String days, String date);
+
+  /// Line on Home after a gift of Premium days was added, until the event ends. eventGiftPremiumUntil stands under it. Used when the backend sent no such line in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift added: {days} of Premium.'**
+  String eventGiftPremiumAdded(String days);
+
+  /// Second line on Home after a gift of Premium days was added: when the user's Premium ends now, with the gift in it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Premium now runs until {date}.'**
+  String eventGiftPremiumUntil(String date);
 
   /// Title of the dialog that shows a creator's code's terms before the person applies it. {code} is the code in Latin letters, such as ALIHADI.
   ///

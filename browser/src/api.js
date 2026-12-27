@@ -39,6 +39,12 @@ export class ApiError extends Error {
   }
 }
 
+// giftBody names an event's gift. A gift of data is named by its event
+// alone, as before Premium days.
+function giftBody(eventId, premiumDays) {
+  return { event_id: eventId, ...(premiumDays && { gift: 'premium_days' }) };
+}
+
 export class Api {
   // fetchImpl, base and timeZone are for tests.
   constructor({ version, fetchImpl = globalThis.fetch.bind(globalThis), base = API_BASE, timeoutMs = TIMEOUT_MS, timeZone = localTimeZone }) {
@@ -115,15 +121,18 @@ export class Api {
 
   // The proxies this browser may use, its credentials and its allowance.
   // offers says that this version reads spare, locations and pick
-  // (core.js), and event_gifts that it shows an event's gift card
-  // (gift_event). pickedServerId is the server of the location the person
-  // chose, left out while there is none. lang is the popup's language, so
-  // the card's words come in it; left out when there is none.
+  // (core.js), event_gifts that it shows an event's gift card (gift_event),
+  // and event_gifts_premium that it also shows the one that gives Premium
+  // days to a browser with Premium. pickedServerId is the server of the
+  // location the person chose, left out while there is none. lang is the
+  // popup's language, so the card's words come in it; left out when there
+  // is none.
   async browserConfigs(deviceId, pickedServerId = 0, lang = '') {
     const data = await this.post('/api/v1/configs/browser', {
       device_id: deviceId,
       offers: true,
       event_gifts: true,
+      event_gifts_premium: true,
       ...(pickedServerId > 0 && { picked_server_id: pickedServerId }),
       ...(typeof lang === 'string' && lang !== '' && { lang }),
     });
@@ -134,16 +143,20 @@ export class Api {
   }
 
   // Takes the gift of an event for this browser: extra data every day
-  // until the event ends. The answer holds the allowance with the gift in
-  // it (quota). A refusal says why in its reason (giftOutcome in core.js).
-  claimGift(deviceId, eventId) {
-    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/event-gift/claim`, { event_id: eventId });
+  // until the event ends, or with premiumDays the Premium days its card
+  // offered. The backend gives the gift the card showed or refuses. The
+  // answer holds the allowance with the gift in it (quota), and for Premium
+  // days when Premium ends with them (premium_until). A refusal says why in
+  // its reason (giftOutcome in core.js).
+  claimGift(deviceId, eventId, premiumDays = false) {
+    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/event-gift/claim`, giftBody(eventId, premiumDays));
   }
 
   // That the event's card was in the popup, once an event, for the team's
-  // count. Only with the leave for technical data (core.js, giftShown).
-  giftSeen(deviceId, eventId) {
-    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/event-gift/seen`, { event_id: eventId });
+  // count, and with premiumDays that it offered Premium days. Only with the
+  // leave for technical data (core.js, giftShown).
+  giftSeen(deviceId, eventId, premiumDays = false) {
+    return this.post(`/api/v1/devices/${encodeURIComponent(deviceId)}/event-gift/seen`, giftBody(eventId, premiumDays));
   }
 
   redeem(deviceId, code) {

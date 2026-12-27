@@ -1478,6 +1478,7 @@ class _StatusCard extends StatelessWidget {
     'google_play' => l10n.premiumSourceGooglePlay,
     'manual' => l10n.premiumSourceManual,
     'referral' => l10n.premiumSourceInvite,
+    'event_gift' => l10n.premiumSourceEvent,
     _ => null,
   };
 

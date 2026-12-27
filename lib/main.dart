@@ -200,12 +200,6 @@ class FortivaVpnApp extends StatelessWidget {
         // phone until the config turns the guide on.
         ChangeNotifierProvider(create: (_) => ApnGuide()),
         ChangeNotifierProvider(create: (_) => DedicatedState()),
-        // Home's gift card during an event. It reads the event from the
-        // device's servers answer, and takes the gift on a tap.
-        ChangeNotifierProvider(
-          create: (ctx) =>
-              EventGiftState(dedicated: ctx.read<DedicatedState>()),
-        ),
         // The shared invite link opens the invite page in the app's language.
         ChangeNotifierProvider(
           create: (_) => ReferralState(
@@ -216,6 +210,16 @@ class FortivaVpnApp extends StatelessWidget {
         // it is handed the device's servers state, listed above.
         ChangeNotifierProvider(
           create: (ctx) => BillingState(dedicated: ctx.read<DedicatedState>()),
+        ),
+        // Home's gift card during an event. It reads the event from the
+        // device's servers answer, and takes the gift on a tap. A gift of
+        // Premium days moves the end of Premium, so it is handed the
+        // payments, listed above.
+        ChangeNotifierProvider(
+          create: (ctx) => EventGiftState(
+            dedicated: ctx.read<DedicatedState>(),
+            premiumExtended: ctx.read<BillingState>().premiumExtended,
+          ),
         ),
         // Creators' codes. A gift changes the allowance the quota card shows,
         // and a discount what Premium sells, so it is handed both.

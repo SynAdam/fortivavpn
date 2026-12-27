@@ -1918,6 +1918,9 @@ class SUr extends S {
   String get premiumSourceManual => 'Fortiva ٹیم کی طرف سے تحفہ';
 
   @override
+  String get premiumSourceEvent => 'ایونٹ کا تحفہ';
+
+  @override
   String get premiumYourKey => 'آپ کی کلید';
 
   @override
@@ -3104,6 +3107,31 @@ class SUr extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '$amount روزانہ تحفہ شامل ہے';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days دن',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$days کا پریمیم حاصل کریں۔ یہ آپ کا موجودہ پریمیم ختم ہونے کے بعد شروع ہوگا۔ تحفہ $date تک لیں۔';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'تحفہ شامل ہو گیا: $days کا پریمیم۔';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'آپ کا پریمیم اب $date تک چلے گا۔';
   }
 
   @override

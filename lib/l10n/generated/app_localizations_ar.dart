@@ -1946,6 +1946,9 @@ class SAr extends S {
   String get premiumSourceManual => 'هدية من فريق Fortiva';
 
   @override
+  String get premiumSourceEvent => 'هدية من فعالية';
+
+  @override
   String get premiumYourKey => 'مفتاحك';
 
   @override
@@ -3240,6 +3243,35 @@ class SAr extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'تشمل هدية يومية بقيمة $amount';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days يوم',
+      many: '$days يومًا',
+      few: '$days أيام',
+      two: 'يومين',
+      one: 'يوم واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'احصل على $days من بريميوم بعد انتهاء بريميوم الحالي. يمكنك أخذ الهدية حتى $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'تمت إضافة الهدية: $days من بريميوم.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'بريميوم مستمر الآن حتى $date.';
   }
 
   @override

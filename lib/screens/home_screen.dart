@@ -2220,7 +2220,8 @@ class _HomeScreenState extends State<HomeScreen> {
           buttonFocus: _giftFocus,
           onClaim: () => unawaited(_claimGift(gifts)),
           onClose: () => _closeGift(gifts),
-          onShown: () => unawaited(gifts.shown(gift.id)),
+          onShown: () =>
+              unawaited(gifts.shown(gift.id, premiumDays: gift.givesPremium)),
           margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
         ),
 
@@ -2414,7 +2415,13 @@ class _HomeScreenState extends State<HomeScreen> {
           onClaim: () => unawaited(_claimGift(gifts)),
         )
       else if (gifts != null && gift != null && gifts.showsAdded)
-        EventGiftLine(kind: EventGiftLineKind.added, event: gift)
+        EventGiftLine(
+          kind: EventGiftLineKind.added,
+          event: gift,
+          premiumUntil: billing != null && billing.premium.active
+              ? billing.premium.until
+              : null,
+        )
       else if (quota != null && quota.hasEventGift && !dedicated.isBlocked)
         EventGiftLine(
           kind: EventGiftLineKind.part,

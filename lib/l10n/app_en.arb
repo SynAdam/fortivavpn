@@ -1714,6 +1714,10 @@
   "@premiumSourceManual": {
     "description": "How Premium was paid: the team gave it by hand."
   },
+  "premiumSourceEvent": "A gift from an event",
+  "@premiumSourceEvent": {
+    "description": "Under the Premium status, in place of premiumSourceKey: this device's Premium days now are a gift the team gave in an event, such as New Year, taken from Home's gift card. Short."
+  },
   "premiumYourKey": "Your key",
   "premiumKeyHint": "Keep this key safe. Enter it on another phone to move Premium there.",
   "premiumKeyHintDevices": "Keep this key safe. It works on {count, plural, one{{count} device} other{{count} devices}} at once: enter it on each of them.",
@@ -3064,6 +3068,52 @@
         "type": "String",
         "example": "3 GB",
         "description": "The gift's extra data for one day, from the backend, in the app's byte format."
+      }
+    }
+  },
+  "eventGiftDays": "{days, plural, one{{days} day} other{{days} days}}",
+  "@eventGiftDays": {
+    "description": "A gift of Premium days as a length of time, in the words of the gift card. It stands inside eventGiftPremiumBody and eventGiftPremiumAdded and in the team's own sentences, so write it as it reads after a verb such as \"get\".",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "eventGiftPremiumBody": "Get {days} of Premium, added after your current Premium ends. Take the gift by {date}.",
+  "@eventGiftPremiumBody": {
+    "description": "Body of Home's gift card, under eventGiftTitle, on a device that already has Premium. The gift is more Premium days, which start when the Premium the user has now ends. Nothing is added before the tap (eventGiftButton). Used when the backend sent no body in this language. Name no price.",
+    "placeholders": {
+      "days": {
+        "type": "String",
+        "example": "7 days",
+        "description": "The gift's Premium days with their unit, from eventGiftDays."
+      },
+      "date": {
+        "type": "String",
+        "example": "Jan 2, 2027 20:30",
+        "description": "When the event ends, the last moment to take the gift: date and time on the user's own clock, in the app's language."
+      }
+    }
+  },
+  "eventGiftPremiumAdded": "Gift added: {days} of Premium.",
+  "@eventGiftPremiumAdded": {
+    "description": "Line on Home after a gift of Premium days was added, until the event ends. eventGiftPremiumUntil stands under it. Used when the backend sent no such line in this language.",
+    "placeholders": {
+      "days": {
+        "type": "String",
+        "example": "7 days",
+        "description": "The gift's Premium days with their unit, from eventGiftDays."
+      }
+    }
+  },
+  "eventGiftPremiumUntil": "Your Premium now runs until {date}.",
+  "@eventGiftPremiumUntil": {
+    "description": "Second line on Home after a gift of Premium days was added: when the user's Premium ends now, with the gift in it.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Feb 1, 2027"
       }
     }
   },

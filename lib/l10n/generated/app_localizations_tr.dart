@@ -1903,6 +1903,9 @@ class STr extends S {
   String get premiumSourceManual => 'Fortiva ekibinden bir hediye';
 
   @override
+  String get premiumSourceEvent => 'Etkinlik hediyesi';
+
+  @override
   String get premiumYourKey => 'Anahtarınız';
 
   @override
@@ -3100,6 +3103,31 @@ class STr extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '$amount günlük hediye dahil';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days gün',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$days Premium alın. Mevcut Premium süreniz bitince başlar. Hediyeyi $date tarihine kadar alabilirsiniz.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Hediye eklendi: $days Premium.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Premium süreniz artık $date tarihine kadar.';
   }
 
   @override

@@ -1975,6 +1975,9 @@ class SRu extends S {
   String get premiumSourceManual => 'Подарок от команды Fortiva';
 
   @override
+  String get premiumSourceEvent => 'Подарок по акции';
+
+  @override
   String get premiumYourKey => 'Ваш ключ';
 
   @override
@@ -3273,6 +3276,34 @@ class SRu extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'Включая ежедневный подарок $amount';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days дня',
+      many: '$days дней',
+      few: '$days дня',
+      one: '$days день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'Получите $days Премиума в подарок. Он начнётся, когда закончится ваш текущий Премиум. Забрать можно до $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Подарок добавлен: $days Премиума.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Теперь Премиум действует до $date.';
   }
 
   @override

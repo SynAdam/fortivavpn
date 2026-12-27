@@ -1940,6 +1940,9 @@ class SPt extends S {
   String get premiumSourceManual => 'Um presente da equipe Fortiva';
 
   @override
+  String get premiumSourceEvent => 'Um presente de um evento';
+
+  @override
   String get premiumYourKey => 'Sua chave';
 
   @override
@@ -3168,6 +3171,32 @@ class SPt extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'Inclui um presente diário de $amount';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days dias',
+      one: '$days dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'Ganhe $days de Premium para depois que o seu Premium atual terminar. Pegue o presente até $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Presente adicionado: $days de Premium.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Seu Premium agora vai até $date.';
   }
 
   @override

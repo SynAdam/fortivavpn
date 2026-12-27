@@ -24,7 +24,8 @@ enum GiftPicture {
 ///
 /// Any of the four may be empty: the app then uses its own words for that
 /// part, in the app's language. [body] and [added] may hold `{amount}` and
-/// `{date}`, which the app fills from the backend's numbers.
+/// `{date}`, or `{days}` and `{date}` on a gift of Premium days, which the
+/// app fills from the backend's numbers.
 class GiftEventText {
   const GiftEventText({
     required this.language,
@@ -64,13 +65,15 @@ class GiftEventText {
 }
 
 /// An event's gift, as the backend offers it to this device: extra data for
-/// every day until [endsAt], added only once the user taps the card's
-/// button (EventGiftState.claim). Every number here is the backend's.
+/// every day until [endsAt], or, on a device with Premium, [premiumDays]
+/// more days of it. Added only once the user taps the card's button
+/// (EventGiftState.claim). Every number here is the backend's.
 class GiftEvent {
   const GiftEvent({
     required this.id,
     required this.endsAt,
     required this.bytesPerDay,
+    this.premiumDays = 0,
     this.picture = GiftPicture.gift,
     this.claimed = false,
     this.text,
@@ -79,11 +82,20 @@ class GiftEvent {
   /// The backend's id of the event. The claim names it.
   final int id;
 
-  /// When the event and its gift end, in UTC.
+  /// When the event ends, in UTC, and a gift of data with it. Premium days
+  /// can be taken until then, and do not end there.
   final DateTime endsAt;
 
-  /// The extra data the gift adds to each day.
+  /// The extra data the gift adds to each day. 0 for a gift of Premium days.
   final int bytesPerDay;
+
+  /// The Premium days the tap adds after this device's Premium ends, and
+  /// once [claimed] the days it added. 0 for a gift of data.
+  final int premiumDays;
+
+  /// Whether the gift is Premium days, not data. The claim and the seen
+  /// report say which one the card showed (EventGiftService).
+  bool get givesPremium => premiumDays > 0;
   final GiftPicture picture;
 
   /// Whether this device has already taken the gift. The card then shows
@@ -97,22 +109,31 @@ class GiftEvent {
   final GiftEventText? text;
 
   /// Null for a missing key and for anything that cannot be a gift: no
-  /// positive id, no end time, or no positive amount. Never throws, so a
-  /// malformed key never costs the rest of the answer.
+  /// positive id, no end time, or neither a positive amount nor Premium
+  /// days. Never throws, so a malformed key never costs the rest of the
+  /// answer.
   static GiftEvent? fromJson(Object? json) {
     if (json is! Map) return null;
     final id = json['id'];
     final bytes = json['bytes_per_day'];
+    final days = json['premium_days'];
     final ends = json['ends_at'];
     if (id is! int || id <= 0) return null;
-    if (bytes is! num || !bytes.isFinite || bytes <= 0) return null;
+    // A card with Premium days gives no data: its bytes_per_day is 0.
+    final premiumDays = days is int && days > 0 ? days : 0;
+    var bytesPerDay = 0;
+    if (premiumDays == 0) {
+      if (bytes is! num || !bytes.isFinite || bytes <= 0) return null;
+      bytesPerDay = bytes.toInt();
+    }
     if (ends is! String) return null;
     final endsAt = DateTime.tryParse(ends);
     if (endsAt == null) return null;
     return GiftEvent(
       id: id,
       endsAt: endsAt.toUtc(),
-      bytesPerDay: bytes.toInt(),
+      bytesPerDay: bytesPerDay,
+      premiumDays: premiumDays,
       picture: GiftPicture.fromName(json['picture']),
       claimed: json['claimed'] == true,
       text: GiftEventText.fromJson(json['text']),
@@ -126,6 +147,7 @@ class GiftEvent {
           id: id,
           endsAt: endsAt,
           bytesPerDay: bytesPerDay,
+          premiumDays: premiumDays,
           picture: picture,
           claimed: true,
           text: text,

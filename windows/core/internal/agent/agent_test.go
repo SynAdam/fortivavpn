@@ -483,9 +483,10 @@ type backend struct {
 	// A Premium code makes it say Premium until redeemedUntil. While
 	// holdBilling is set, those calls wait until it is closed before they
 	// answer, and billingHeld counts the ones waiting.
-	billing     map[string]any
-	holdBilling chan struct{}
-	billingHeld atomic.Int32
+	billing      map[string]any
+	billingCalls int
+	holdBilling  chan struct{}
+	billingHeld  atomic.Int32
 	// forbid, while set, is the body of the 403 the backend answers
 	// register and /configs/dedicated with, as when it refuses a preview
 	// build. codes is the preview code each call carried.
@@ -494,7 +495,8 @@ type backend struct {
 	refused int
 	// claims is the body of each event gift claim, and claimStatus and
 	// claimBody the answer they get: a 200 with the quota when claimStatus
-	// is 0.
+	// is 0, and for a claim of Premium days with extendedUntil, which then
+	// is the end in the answer about Premium too.
 	claims      []map[string]any
 	claimStatus int
 	claimBody   string
@@ -502,6 +504,10 @@ type backend struct {
 
 // redeemedUntil is the day the fake backend's Premium ends after a code.
 const redeemedUntil = "2027-01-30T10:00:00Z"
+
+// extendedUntil is the day the fake backend's Premium ends once an event's
+// Premium days were taken.
+const extendedUntil = "2027-03-08T08:30:00Z"
 
 func (b *backend) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -592,7 +598,14 @@ func (b *backend) handler(t *testing.T) http.Handler {
 				http.Error(w, b.claimBody, b.claimStatus)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"claimed": true, "event_id": body["event_id"], "until": "2027-01-20T20:30:00Z", "quota": b.quota})
+			answer := map[string]any{"claimed": true, "event_id": body["event_id"], "until": "2027-01-20T20:30:00Z", "quota": b.quota}
+			if body["gift"] == "premium_days" {
+				answer["bytes_per_day"], answer["premium_days"], answer["premium_until"] = 0, 7, extendedUntil
+				if b.billing != nil {
+					b.billing["premium"] = map[string]any{"active": true, "until": extendedUntil, "source": "event_gift"}
+				}
+			}
+			_ = json.NewEncoder(w).Encode(answer)
 		case strings.HasSuffix(r.URL.Path, "/billing/redeem"):
 			b.redeemed = append(b.redeemed, body["code"].(string))
 			b.quota = Quota{Unlimited: true}
@@ -601,6 +614,7 @@ func (b *backend) handler(t *testing.T) http.Handler {
 			}
 			_, _ = io.WriteString(w, `{"premium":true}`)
 		case strings.HasSuffix(r.URL.Path, "/billing"):
+			b.billingCalls++
 			// The answer is what was true when the call came, so a call
 			// held past a Premium code still answers from before it.
 			var answer []byte

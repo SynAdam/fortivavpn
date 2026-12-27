@@ -10,19 +10,27 @@ import '../../data/models/gift_event.dart';
 import '../../services/vpn_event_reporter.dart';
 import 'dedicated_state.dart';
 
-/// Takes an event's gift for a device.
+/// Takes an event's gift for a device. premiumDays says that its card
+/// offered Premium days (GiftEvent.givesPremium).
 typedef GiftClaimCall =
-    Future<GiftClaim> Function(String deviceId, int eventId);
+    Future<GiftClaim> Function(
+      String deviceId,
+      int eventId, {
+      bool premiumDays,
+    });
 
-/// Says that a device's gift card was on screen.
-typedef GiftSeenCall = Future<void> Function(String deviceId, int eventId);
+/// Says that a device's gift card was on screen. premiumDays as on
+/// [GiftClaimCall].
+typedef GiftSeenCall =
+    Future<void> Function(String deviceId, int eventId, {bool premiumDays});
 
 /// What Home's gift card shows, and the tap that takes the gift.
 ///
 /// The event comes from the backend's answer for this device's servers
 /// (DedicatedState.giftEvent). Nothing is added before the user taps the
 /// card's button ([claim]): the backend adds the gift then, for every day
-/// left until the event ends. The app writes no amount, date or gift of its
+/// left until the event ends, or as Premium days after the ones a device
+/// with Premium already has. The app writes no amount, date or gift of its
 /// own.
 ///
 /// Kept on the phone, by event id: the cards the user closed, so a closed
@@ -35,12 +43,14 @@ class EventGiftState extends ChangeNotifier {
     required DedicatedState dedicated,
     GiftClaimCall? claim,
     GiftSeenCall? seen,
+    Future<void> Function(DateTime? until)? premiumExtended,
     Future<String> Function()? deviceId,
     Future<bool> Function()? sharing,
     Future<SharedPreferences> Function()? prefs,
   }) : _dedicated = dedicated,
        _claim = claim ?? EventGiftService().claim,
        _seen = seen ?? EventGiftService().seen,
+       _premiumExtended = premiumExtended,
        _deviceId = deviceId ?? DeviceIdentity.instance.resolve,
        _sharingCheck = sharing,
        _prefs = prefs ?? SharedPreferences.getInstance {
@@ -65,6 +75,11 @@ class EventGiftState extends ChangeNotifier {
   final DedicatedState _dedicated;
   final GiftClaimCall _claim;
   final GiftSeenCall _seen;
+
+  /// Told when a gift of Premium days is this device's, with the new end of
+  /// its Premium when the claim's answer named it
+  /// (BillingState.premiumExtended).
+  final Future<void> Function(DateTime? until)? _premiumExtended;
   final Future<String> Function() _deviceId;
   final Future<bool> Function()? _sharingCheck;
   final Future<SharedPreferences> Function() _prefs;
@@ -160,7 +175,7 @@ class EventGiftState extends ChangeNotifier {
     GiftClaim result;
     try {
       final id = await _deviceId();
-      result = await _claim(id, gift.id);
+      result = await _claim(id, gift.id, premiumDays: gift.givesPremium);
     } catch (e) {
       debugPrint('EventGiftState: claim failed ($e)');
       result = const GiftClaim(GiftClaimOutcome.failed);
@@ -174,11 +189,14 @@ class EventGiftState extends ChangeNotifier {
     switch (result.outcome) {
       case GiftClaimOutcome.added:
         _took(gift.id);
-        final quota = result.quota;
+        // Premium days add nothing to the day's data.
+        final quota = gift.givesPremium ? null : result.quota;
         if (quota != null) _dedicated.adoptQuota(quota);
+        if (gift.givesPremium) unawaited(_extendPremium(result.premiumUntil));
         unawaited(_dedicated.refreshAfter());
       case GiftClaimOutcome.already:
         _took(gift.id);
+        if (gift.givesPremium) unawaited(_extendPremium(null));
         unawaited(_dedicated.refreshAfter());
       case GiftClaimOutcome.ended:
         _gone.add(gift.id);
@@ -189,6 +207,14 @@ class EventGiftState extends ChangeNotifier {
         _failedFor = gift.id;
     }
     _notify();
+  }
+
+  Future<void> _extendPremium(DateTime? until) async {
+    try {
+      await _premiumExtended?.call(until);
+    } catch (e) {
+      debugPrint('EventGiftState: could not load Premium again ($e)');
+    }
   }
 
   /// [id]'s gift is this device's. Answers to calls sent before now may
@@ -221,16 +247,17 @@ class EventGiftState extends ChangeNotifier {
     _notify();
   }
 
-  /// The card of [eventId] is on screen. Reported once per event, and only
-  /// while the user shares diagnostics, as message receipts are.
-  Future<void> shown(int eventId) async {
+  /// The card of [eventId] is on screen, offering Premium days when
+  /// [premiumDays]. Reported once per event, and only while the user shares
+  /// diagnostics, as message receipts are.
+  Future<void> shown(int eventId, {bool premiumDays = false}) async {
     if (!_loaded) await ready;
     if (_seenIds.contains(eventId) || !_seenSending.add(eventId)) return;
     final account = _account;
     try {
       if (!await _sharing()) return;
       final id = await _deviceId();
-      await _seen(id, eventId);
+      await _seen(id, eventId, premiumDays: premiumDays);
       if (account == _account) _remember(seenKey, _seenIds, eventId);
     } catch (e) {
       debugPrint('EventGiftState: could not report the card seen ($e)');

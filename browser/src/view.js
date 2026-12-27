@@ -4,7 +4,7 @@
 // event's gift card.
 
 import { codesGive, outOfData } from './core.js';
-import { cityName, formatBytes, formatDate, isRtl, localizeDigits, resetText, t } from './i18n.js';
+import { cityName, formatBytes, formatDate, isRtl, localizeDigits, resetText, t, tn } from './i18n.js';
 import { COUNTRIES } from './countries.gen.js';
 import { SITE } from './strings.gen.js';
 
@@ -305,21 +305,36 @@ export function giftEnd(endsAt, lang) {
 // without the leave for technical data names no language (fetchConfigs in
 // core.js), and the backend then sends the event's English words, which a
 // popup in another language leaves out. {amount} and {date} are filled
-// from the backend's numbers, each kept whole in a right to left line.
+// from the backend's numbers, each kept whole in a right to left line. A
+// gift of Premium days has {days} in place of {amount}: the number with its
+// unit ("7 days").
 export function giftWords(gift, lang) {
   const text = gift.text && gift.text.language === lang ? gift.text : null;
   const rtl = isRtl(lang);
   const dir = rtl ? 'rtl' : 'ltr';
-  const amount = isolated(giftAmount(gift.bytesPerDay, lang), rtl);
+  const premium = gift.premiumDays > 0;
   const date = isolated(giftEnd(gift.endsAt, lang), rtl);
-  const pick = (words, own) => ({ text: words ? words.replaceAll('{amount}', amount).replaceAll('{date}', date) : own, dir });
-  const params = { amount, date };
+  const params = premium
+    ? { days: isolated(tn(lang, 'eventGiftDays', gift.premiumDays), rtl), date }
+    : { amount: isolated(giftAmount(gift.bytesPerDay, lang), rtl), date };
+  const fill = (words) => Object.entries(params).reduce((s, [name, value]) => s.replaceAll(`{${name}}`, value), words);
+  const pick = (words, own) => ({ text: words ? fill(words) : own, dir });
   return {
     title: pick(text && text.title, t(lang, 'eventGiftTitle')),
-    body: pick(text && text.body, t(lang, 'eventGiftBody', params)),
+    body: pick(text && text.body, t(lang, premium ? 'eventGiftPremiumBody' : 'eventGiftBody', params)),
     button: pick(text && text.button, t(lang, 'eventGiftButton')),
-    added: pick(text && text.added, t(lang, 'eventGiftAdded', params)),
+    added: pick(text && text.added, t(lang, premium ? 'eventGiftPremiumAdded' : 'eventGiftAdded', params)),
   };
+}
+
+// giftPremiumEnd is the row under the "gift added" line of a gift of
+// Premium days: when this browser's Premium ends now, from the backend's
+// last answer about Premium. '' for a gift of data, and with no such answer.
+export function giftPremiumEnd(gift, billing, lang) {
+  const premium = billing && billing.premium;
+  if (!gift || !(gift.premiumDays > 0) || !premium || premium.active !== true) return '';
+  const date = formatDate(premium.until, lang);
+  return date && t(lang, 'eventGiftPremiumUntil', { date: isolated(date, isRtl(lang)) });
 }
 
 // giftPart is the line in the allowance that names the event's gift in it

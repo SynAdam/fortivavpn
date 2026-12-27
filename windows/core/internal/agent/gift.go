@@ -28,14 +28,17 @@ type GiftText struct {
 
 // GiftEvent is an event's gift as the backend offers it to this router
 // (gift_event in the configs answer): BytesPerDay of extra data every day
-// until EndsAt, added only once the person takes it ("fortiva gift"), as
-// the app reads it (GiftEvent in lib/data/models/gift_event.dart). Every
-// number is the backend's.
+// until EndsAt, or, for a router with Premium, PremiumDays more days of it,
+// added only once the person takes it ("fortiva gift"), as the app reads it
+// (GiftEvent in lib/data/models/gift_event.dart). Every number is the
+// backend's. EndsAt is the event's end: Premium days can be taken until
+// then, and do not end there.
 type GiftEvent struct {
 	ID          int       `json:"id"`
 	Picture     string    `json:"picture"`
 	EndsAt      time.Time `json:"ends_at"`
 	BytesPerDay int64     `json:"bytes_per_day"`
+	PremiumDays int       `json:"premium_days,omitempty"`
 	Claimed     bool      `json:"claimed"`
 	Text        *GiftText `json:"text,omitempty"`
 }
@@ -43,21 +46,25 @@ type GiftEvent struct {
 // UnmarshalJSON never fails, so a bad key never costs the router its
 // doors. Anything that cannot be a gift, a key of the wrong type included,
 // leaves the gift empty (ID 0), which nothing shows: no positive whole id,
-// no amount of a byte or more, or no end time.
+// neither an amount of a byte or more nor Premium days, or no end time.
 func (g *GiftEvent) UnmarshalJSON(data []byte) error {
 	*g = GiftEvent{}
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(data, &raw) != nil {
 		return nil
 	}
-	var id int
+	var id, days int
 	var bytes float64
 	var ends string
 	if json.Unmarshal(raw["id"], &id) != nil || id <= 0 {
 		return nil
 	}
-	if json.Unmarshal(raw["bytes_per_day"], &bytes) != nil || bytes < 1 || bytes > 1<<62 {
-		return nil
+	// A card with Premium days gives no data: its bytes_per_day is 0.
+	if json.Unmarshal(raw["premium_days"], &days) != nil || days <= 0 {
+		days = 0
+		if json.Unmarshal(raw["bytes_per_day"], &bytes) != nil || bytes < 1 || bytes > 1<<62 {
+			return nil
+		}
 	}
 	if json.Unmarshal(raw["ends_at"], &ends) != nil {
 		return nil
@@ -75,7 +82,7 @@ func (g *GiftEvent) UnmarshalJSON(data []byte) error {
 	if v, ok := raw["claimed"]; ok {
 		_ = claimed.UnmarshalJSON(v)
 	}
-	*g = GiftEvent{ID: id, Picture: picture, EndsAt: at.UTC(), BytesPerDay: int64(bytes), Claimed: bool(claimed), Text: giftTextOf(raw["text"])}
+	*g = GiftEvent{ID: id, Picture: picture, EndsAt: at.UTC(), BytesPerDay: int64(bytes), PremiumDays: days, Claimed: bool(claimed), Text: giftTextOf(raw["text"])}
 	return nil
 }
 
@@ -229,9 +236,13 @@ func giftRefusal(err error) (reason string, already bool, until string) {
 // card does (EventGiftState.claim), and fetches the doors again so the
 // allowance holds it. It answers {"ok": true, "until": ...} once the gift
 // is the router's, also when it was before ("already": true), and
-// {"error": reason} otherwise (the Gift reasons above). For ended the
-// gift is left out of the status until the program starts again. For
-// not_eligible and off it is left out until an answer to a later call
+// {"error": reason} otherwise (the Gift reasons above). A gift of Premium
+// days answers with "premium_days" too, and with "premium_until", when the
+// router's Premium ends with them, when the backend said so. The claim
+// names that gift, because the backend gives the one the card showed or
+// refuses, and the agent asks about Premium again for its new end. For
+// ended the gift is left out of the status until the program starts again.
+// For not_eligible and off it is left out until an answer to a later call
 // names the event again (hearGift).
 func (a *Agent) ClaimGift(ctx context.Context) map[string]any {
 	a.mu.Lock()
@@ -241,9 +252,14 @@ func (a *Agent) ClaimGift(ctx context.Context) map[string]any {
 		return map[string]any{"error": GiftNone}
 	}
 	var out struct {
-		Until word `json:"until"`
+		Until        word `json:"until"`
+		PremiumUntil word `json:"premium_until"`
 	}
-	err := a.o.API.Post(ctx, "/api/v1/devices/"+a.DeviceID()+"/event-gift/claim", map[string]any{"event_id": gift.ID}, &out, false)
+	body := map[string]any{"event_id": gift.ID}
+	if gift.PremiumDays > 0 {
+		body["gift"] = "premium_days"
+	}
+	err := a.o.API.Post(ctx, "/api/v1/devices/"+a.DeviceID()+"/event-gift/claim", body, &out, false)
 	until, already, reason := string(out.Until), false, ""
 	if err != nil {
 		reason, already, until = giftRefusal(err)
@@ -271,12 +287,25 @@ func (a *Agent) ClaimGift(ctx context.Context) map[string]any {
 		a.giftClaimed = map[int]int{}
 	}
 	a.giftClaimed[gift.ID] = a.fetches
+	premiumUntil := string(out.PremiumUntil)
+	if gift.PremiumDays > 0 {
+		a.billing = a.billing.extendedTo(premiumUntil)
+	}
 	a.mu.Unlock()
 	a.Refresh()
+	if gift.PremiumDays > 0 {
+		a.readBilling(true)
+	}
 	if until == "" {
 		until = gift.EndsAt.Format(time.RFC3339)
 	}
 	answer := map[string]any{"ok": true, "until": until}
+	if gift.PremiumDays > 0 {
+		answer["premium_days"] = gift.PremiumDays
+		if premiumUntil != "" {
+			answer["premium_until"] = premiumUntil
+		}
+	}
 	if already {
 		answer["already"] = true
 	}

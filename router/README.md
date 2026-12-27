@@ -125,6 +125,22 @@ it", which takes the gift. `fortiva status` has the gift in `gift_event`,
 with the backend's keys, while its event lasts. The router sends no
 report that the card was seen (see "Not done yet").
 
+A router that has Premium gets Premium days in place of data. The router
+says on every call for the doors that it shows that card too
+(`"event_gifts_premium": true`), and the backend then sends the gift with
+`premium_days` above 0 and `bytes_per_day` 0. A gift with neither is not
+shown. The card says "Get 7 days of Premium, added after your current
+Premium ends.", and the last moment to take it. In the team's words, the
+number with its unit fills `{days}`. The claim names this gift
+(`"gift": "premium_days"`), because the backend gives the gift the card
+showed or refuses. `fortiva gift` then also prints `premium_days` and,
+when the router did not have the gift before, `premium_until`, the day
+Premium ends with the days in it. The status has that end at once, and the
+program asks the backend about Premium again. Taken, the card turns into
+"Gift added: 7 days of Premium." with "Your Premium now runs until <date>."
+under it, from `premium_until` in the status. The gift adds nothing to the
+allowance.
+
 Its Premium part takes a key. While the backend sells Premium and takes
 keys, it also shows "Buy on the website", a link to
 https://fortivavpn.com/premium, which sells a key, with the app's line
@@ -379,7 +395,10 @@ call that fails, the ask after a Premium code, and a call that hangs while
 the router connects. They also check an event's gift: the call for the
 doors asks for it in English, a gift that cannot be one costs no doors,
 `fortiva status` shows it while its event lasts, and `fortiva gift` takes
-it, fetches the doors again, and says why when it was not added.
+it, fetches the doors again, and says why when it was not added. For
+Premium days they check that the claim names them, that the status has the
+new end of Premium at once, that the backend is asked about Premium again,
+and that the allowance stays as it was.
 
 `node --test router/test/status_page.test.mjs` runs the LuCI page's script
 with a stand-in for LuCI, and checks the list of locations: what it shows,
@@ -395,7 +414,8 @@ status with the app's English words and the browser extension's
 pictures, the team's words only in English, one claim per press, the
 added line, try again after a failure, the card gone after a refusal,
 close with the waiting line kept in the browser, the Gift row, and the
-ACL entry for `fortiva gift`.
+ACL entry for `fortiva gift`. For Premium days it checks the card's words,
+and the added line with the new end of Premium under it.
 It needs Node and nothing else.
 
 `test/e2e.sh` runs the package on OpenWrt 24.10 in Docker: a fake backend

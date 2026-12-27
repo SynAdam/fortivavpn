@@ -790,9 +790,11 @@ func (a *Agent) fetch(ctx context.Context, aroundTunnel bool) error {
 		// This build reads spare, locations and pick.
 		"offers": true,
 		// It shows an event's gift card (gift_event), in English: the LuCI
-		// page is English only.
-		"event_gifts": true,
-		"lang":        "en",
+		// page is English only. It also shows the card that gives Premium
+		// days to a router with Premium.
+		"event_gifts":         true,
+		"event_gifts_premium": true,
+		"lang":                "en",
 	}
 	if picked > 0 {
 		body["picked_server_id"] = picked

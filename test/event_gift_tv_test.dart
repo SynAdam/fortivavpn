@@ -10,7 +10,7 @@ import 'helpers/gift_home.dart';
 
 /// The gift card on a TV: the remote still starts on the power button, the
 /// card never takes the focus by itself, and the remote reaches the card's
-/// button and presses it.
+/// button and presses it. The card with Premium days works the same.
 
 /// A TV's screen: 1920 by 1080 pixels, 960 by 540 in logical pixels.
 void _tvScreen(WidgetTester tester) {
@@ -101,6 +101,77 @@ void main() {
     expect(find.textContaining('Gift added:'), findsOneWidget);
     expect(focusedOn(tester, find.byType(PowerButton)), isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Premium days: the remote starts on the power button, reaches '
+      'the gift button and presses it', (tester) async {
+    _tvScreen(tester);
+    final backend = GiftBackend();
+    await pumpGiftHome(
+      tester,
+      dedicated: GiftDedicated(gift: premiumGiftEvent(), quota: unlimitedQuota),
+      backend: backend,
+      billing: GiftBilling(until: DateTime(2027, 2, 7, 12)),
+    );
+    final button = find.byKey(EventGiftCard.buttonKey);
+    expect(focusedOn(tester, find.byType(PowerButton)), isTrue);
+    expect(
+      tester.getRect(find.byKey(EventGiftCard.cardKey)).bottom,
+      lessThanOrEqualTo(540),
+    );
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    for (var i = 0; i < 6 && !focusedOn(tester, button); i++) {
+      await press(tester, LogicalKeyboardKey.arrowUp);
+    }
+    for (var i = 0; i < 6 && !focusedOn(tester, button); i++) {
+      await press(tester, LogicalKeyboardKey.arrowDown);
+    }
+    expect(focusedOn(tester, button), isTrue);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(backend.claims, [7]);
+    expect(backend.premiumClaims, [true]);
+    backend.answer(
+      GiftClaim(
+        GiftClaimOutcome.added,
+        premiumUntil: DateTime(2027, 2, 14, 12).toUtc(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(Duration.zero);
+    expect(find.byKey(EventGiftCard.cardKey), findsNothing);
+    expect(find.text('Gift added: 7 days of Premium.'), findsOneWidget);
+    expect(
+      find.text('Your Premium now runs until Feb 14, 2027.'),
+      findsOneWidget,
+    );
+    expect(focusedOn(tester, find.byType(PowerButton)), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Premium days: the remote reaches the close button', (
+    tester,
+  ) async {
+    _tvScreen(tester);
+    await pumpGiftHome(
+      tester,
+      dedicated: GiftDedicated(gift: premiumGiftEvent(), quota: unlimitedQuota),
+      backend: GiftBackend(),
+      billing: GiftBilling(until: DateTime(2027, 2, 7, 12)),
+    );
+    final close = find.byKey(EventGiftCard.closeKey);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    for (var i = 0; i < 8 && !focusedOn(tester, close); i++) {
+      await press(tester, LogicalKeyboardKey.arrowUp);
+    }
+    for (var i = 0; i < 4 && !focusedOn(tester, close); i++) {
+      await press(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(focusedOn(tester, close), isTrue);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(find.byKey(EventGiftCard.cardKey), findsNothing);
+    expect(find.byKey(EventGiftLine.getItKey), findsOneWidget);
+    await tester.pump(Duration.zero);
+    expect(focusedOn(tester, find.byType(PowerButton)), isTrue);
   });
 
   testWidgets('the remote reaches the close button, and then the row that '

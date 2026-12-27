@@ -53,12 +53,17 @@ export const FROM_APP = [
   'eventGiftTitle', 'eventGiftBody', 'eventGiftButton', 'eventGiftAdded',
   'eventGiftWaiting', 'eventGiftGetIt', 'eventGiftTryAgain', 'eventGiftClose',
   'eventGiftQuotaPart',
+  'eventGiftPremiumBody', 'eventGiftPremiumAdded', 'eventGiftPremiumUntil',
   'codeTermsTitle', 'yourCodeGift', 'codeDiscountLine', 'codeBuyBy',
   'codeNewSubscribers', 'codeNothingHere', 'codeUntil', 'codeTermsChange',
   'codeEnded', 'codePaused', 'codeNotStarted', 'codeAlreadyUsed',
   'codeOneOnly', 'codeNotEligible', 'codeApplied', 'codeAppliedGift',
   'codeAppliedDiscount', 'yourCodeTitle', 'yourCodeDiscount', 'yourCodeSupports',
 ];
+
+// The app's plural messages the extension uses. The popup has no ICU
+// messages, so plurals() takes each one apart into its forms.
+export const PLURALS_FROM_APP = ['eventGiftDays'];
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 
@@ -93,6 +98,38 @@ export function build() {
     out[lang] = Object.fromEntries(keys.map((k) => [k, table[k]]));
   }
   if (problems.length) throw new Error('strings:\n  ' + problems.join('\n  '));
+  return out;
+}
+
+// plurals reads PLURALS_FROM_APP: each message's forms by language and
+// CLDR category ({one: '{days} day', other: '{days} days'}), which tn in
+// src/i18n.js picks from. A message is one plural of one number and nothing
+// more. This refuses any other shape, an exact form such as =1, which tn
+// does not read, and a language without the form "other".
+export function plurals() {
+  const out = {};
+  const problems = [];
+  for (const lang of LANGUAGES) {
+    const arb = JSON.parse(readFileSync(join(root, 'lib', 'l10n', `app_${lang}.arb`), 'utf8'));
+    out[lang] = {};
+    for (const key of PLURALS_FROM_APP) {
+      const message = /^\{(\w+), plural,((?: (?:zero|one|two|few|many|other)\{(?:[^{}]|\{\w+\})+\})+)\}$/.exec(arb[key] || '');
+      if (!message) {
+        problems.push(`${lang}: ${key} is not a plural this can read`);
+        continue;
+      }
+      const forms = {};
+      for (const [, category, text] of message[2].matchAll(/ (\w+)\{((?:[^{}]|\{\w+\})+)\}/g)) {
+        forms[category] = text;
+        for (const name of placeholders(text).split(',')) {
+          if (name && name !== message[1]) problems.push(`${lang}: ${key} has the placeholder {${name}}`);
+        }
+      }
+      if (!forms.other) problems.push(`${lang}: ${key} has no form "other"`);
+      out[lang][key] = forms;
+    }
+  }
+  if (problems.length) throw new Error('plurals:\n  ' + problems.join('\n  '));
   return out;
 }
 
@@ -187,6 +224,7 @@ export function site() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const strings = build();
+  const forms = plurals();
   const cities = places();
   const { prefixes, pages } = site();
   const body =
@@ -194,6 +232,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     '// lib/data/place_names.dart and lib/utils/site_links.dart. Do not edit;\n' +
     '// run the tool.\n' +
     `export const STRINGS = ${JSON.stringify(strings, null, 1)};\n` +
+    `export const PLURALS = ${JSON.stringify(forms, null, 1)};\n` +
     `export const PLACES = ${JSON.stringify(cities, null, 1)};\n` +
     `export const SITE = ${JSON.stringify({ prefixes, pages }, null, 1)};\n`;
   writeFileSync(join(browser, 'src', 'strings.gen.js'), body);

@@ -146,6 +146,8 @@ const backend = {
   gift: null,
   giftBytes: 0,
 };
+// When Premium ends once an event's Premium days were taken.
+const PREMIUM_LATER = '2027-01-28T12:00:00Z';
 // The bodies of the gift claims and seen reports it took, with their route.
 const giftCalls = [];
 // The session events it took.
@@ -173,6 +175,13 @@ const api = http.createServer((req, res) => {
       giftCalls.push({ route: giftRoute[1], ...data });
       if (giftRoute[1] === 'seen') return send({ accepted: true });
       backend.gift = { ...backend.gift, claimed: true };
+      if (data.gift === 'premium_days') {
+        backend.billing = { ...backend.billing, premium: { active: true, until: PREMIUM_LATER, source: 'event_gift' } };
+        return send({
+          claimed: true, event_id: data.event_id, bytes_per_day: 0, until: backend.gift.ends_at, premium_days: backend.gift.premium_days,
+          premium_until: PREMIUM_LATER, quota: { unlimited: true, limit_bytes: 0, used_bytes: 0, remaining_bytes: 0, blocked: false },
+        });
+      }
       backend.giftBytes = backend.gift.bytes_per_day;
       return send({ claimed: true, event_id: data.event_id, until: backend.gift.ends_at, quota: { unlimited: false, limit_bytes: GB20, used_bytes: 0, remaining_bytes: GB20, blocked: false, event_gift_bytes: backend.giftBytes } });
     }
@@ -683,6 +692,45 @@ try {
   fail(`with Premium, the allowance says ${await text('#quotaLine')}`);
 }
 if (shots) await popup.screenshot({ path: join(shots, 'popup-premium-en.png'), fullPage: true });
+
+// An event on a browser with Premium: the card offers Premium days and no
+// data. Taken, the line under the allowance has a second row with the new
+// end, and the allowance names that end too.
+backend.gift = { id: 21, picture: 'tree', ends_at: giftEnds, bytes_per_day: 0, premium_days: 7, claimed: false };
+{
+  const gp = await giftPopup('an event with Premium');
+  const body = await giftText(gp, '#giftBody');
+  if (!/^Get 7 days of Premium, added after your current Premium ends\. Take the gift by [A-Z][a-z]{2} \d{1,2}, \d{4} \d\d:\d\d\.$/.test(body)) fail(`the card with Premium days says ${body}`);
+  if (shots) await gp.screenshot({ path: join(shots, 'popup-gift-premium-en.png'), fullPage: true });
+  await gp.click('#giftButton');
+  const added = 'Gift added: 7 days of Premium.\nYour Premium now runs until Jan 28, 2027.';
+  try {
+    await gp.waitForFunction((want) => document.querySelector('#giftLineText').innerText === want, added, { timeout: 15000 });
+  } catch {
+    fail(`Premium days taken, the line says ${JSON.stringify(await gp.evaluate(() => document.querySelector('#giftLineText').innerText))}`);
+  }
+  try {
+    await gp.waitForFunction(() => document.querySelector('#quotaLine').textContent === 'Unlimited data until Jan 28, 2027', null, { timeout: 15000 });
+  } catch {
+    fail(`Premium days taken, the allowance says ${await giftText(gp, '#quotaLine')}`);
+  }
+  if (!(await gp.isHidden('#quotaGift'))) fail(`Premium days taken, the allowance names a gift of data: ${await giftText(gp, '#quotaGift')}`);
+  const mine = giftCalls.filter((c) => c.event_id === 21).map((c) => `${c.route} ${c.gift}`).sort();
+  if (mine.join() !== 'claim premium_days,seen premium_days') fail(`the calls for Premium days were ${JSON.stringify(mine)}`);
+  if (shots) await gp.screenshot({ path: join(shots, 'popup-gift-premium-added-en.png'), fullPage: true });
+  // The two rows keep apart in every language, and run right to left in
+  // Persian.
+  await worker.evaluate(() => chrome.storage.local.set({ language: 'fa' }));
+  await gp.reload();
+  await gp.waitForFunction(() => /[؀-ۿ]/.test(document.querySelector('#giftLineText').textContent), null, { timeout: 15000 });
+  const rows = await gp.evaluate(() => document.querySelector('#giftLineText').innerText.split('\n').length);
+  if (rows !== 2) fail(`in Persian the line about Premium days has ${rows} rows`);
+  if ((await gp.getAttribute('#giftLineText', 'dir')) !== 'rtl') fail('in Persian the line about Premium days does not run right to left');
+  if (shots) await gp.screenshot({ path: join(shots, 'popup-gift-premium-added-fa.png'), fullPage: true });
+  await worker.evaluate(() => chrome.storage.local.remove('language'));
+  await gp.close();
+}
+backend.gift = null;
 backend.premium = false;
 backend.billing = { ...backend.billing, premium: { active: false, until: null } };
 

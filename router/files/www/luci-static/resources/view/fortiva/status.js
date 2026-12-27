@@ -454,6 +454,13 @@ var GIFT_GET_IT = _('Get it');
 var GIFT_TRY_AGAIN = _('The gift was not added. Try again.');
 var GIFT_CLOSE = _('Close');
 var GIFT_PART = _('Includes a %s daily gift');
+// The gift of Premium days for a router with Premium (eventGiftPremium* and
+// eventGiftDays).
+var GIFT_PREMIUM_BODY = _('Get %s of Premium, added after your current Premium ends. Take the gift by %s.');
+var GIFT_PREMIUM_ADDED = _('Gift added: %s of Premium.');
+var GIFT_PREMIUM_UNTIL = _('Your Premium now runs until %s.');
+var GIFT_DAY = _('%d day');
+var GIFT_DAYS = _('%d days');
 
 // What "fortiva gift" says when the gift cannot be had: the card goes
 // (ClaimGift in windows/core/internal/agent/gift.go). For the first two it
@@ -505,17 +512,28 @@ function giftEnd(iso) {
 
 // The card's words: the team's when they came in English, part by part,
 // and otherwise the app's. {amount} and {date} are filled from the
-// backend's numbers.
+// backend's numbers. A gift of Premium days has {days} in place of
+// {amount}: the number with its unit ("7 days").
 function giftWords(g) {
 	var text = g.text && g.text.language === 'en' ? g.text : {};
-	var amount = giftAmount(g.bytes_per_day), end = giftEnd(g.ends_at);
-	var fill = function(s) { return s.replace(/\{amount\}/g, amount).replace(/\{date\}/g, end); };
+	var days = g.premium_days > 0 ? g.premium_days : 0;
+	var gift = days ? (days === 1 ? GIFT_DAY : GIFT_DAYS).format(days) : giftAmount(g.bytes_per_day);
+	var end = giftEnd(g.ends_at);
+	var fill = function(s) { return s.replace(days ? /\{days\}/g : /\{amount\}/g, gift).replace(/\{date\}/g, end); };
 	return {
 		title: text.title ? fill(text.title) : GIFT_TITLE,
-		body: text.body ? fill(text.body) : GIFT_BODY.format(amount, end),
+		body: text.body ? fill(text.body) : (days ? GIFT_PREMIUM_BODY : GIFT_BODY).format(gift, end),
 		button: text.button ? fill(text.button) : GIFT_BUTTON,
-		added: text.added ? fill(text.added) : GIFT_ADDED.format(amount, end)
+		added: text.added ? fill(text.added) : (days ? GIFT_PREMIUM_ADDED : GIFT_ADDED).format(gift, end)
 	};
+}
+
+// When the router's Premium ends now, under the line of a gift of Premium
+// days that was taken. '' for a gift of data, and while the status names no
+// end.
+function giftPremiumEnd(g, st) {
+	var until = g.premium_days > 0 ? day(st && st.premium_until) : '';
+	return until ? GIFT_PREMIUM_UNTIL.format(until) : '';
 }
 
 // The pictures of the gift card, as the app draws them (EventPicturePainter
@@ -725,8 +743,9 @@ return view.extend({
 
 	// The gift of the status, in the place the app gives it: the card until
 	// it is taken or closed, then a line that says it waits, with "Get it",
-	// or that it was added, until the event ends. Drawn again only when that
-	// changed, so a button in use stays as it is.
+	// or that it was added, until the event ends. Under a gift of Premium
+	// days that was added, a second line says when Premium ends now. Drawn
+	// again only when that changed, so a button in use stays as it is.
 	paintGift: function(st) {
 		var self = this, box = document.getElementById('fortiva-gift');
 		if (!box)
@@ -740,7 +759,8 @@ return view.extend({
 		var claimed = g.claimed === true || !!this.giftTaken[g.id];
 		var view = claimed ? 'added' : closedGifts().indexOf(g.id) >= 0 ? 'waiting' : 'card';
 		var claiming = this.giftClaiming === g.id, failed = !claiming && this.giftFailed === g.id;
-		var drawn = JSON.stringify([ g, view, claiming, failed ]);
+		var premiumEnd = view === 'added' ? giftPremiumEnd(g, st) : '';
+		var drawn = JSON.stringify([ g, view, claiming, failed, premiumEnd ]);
 		box.style.display = '';
 		if (box.dataset.drawn === drawn)
 			return;
@@ -777,6 +797,8 @@ return view.extend({
 			box.appendChild(E('p', { 'role': failed ? 'status' : null }, [ failed ? GIFT_TRY_AGAIN : GIFT_WAITING, ' ', take('fortiva-gift-get-it', GIFT_GET_IT) ]));
 		} else {
 			box.appendChild(E('p', {}, [ E('strong', {}, [ words.added ]) ]));
+			if (premiumEnd)
+				box.appendChild(E('p', {}, [ premiumEnd ]));
 		}
 	},
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// What Home's gift card shows, and the tap that takes the gift: nothing is
 /// added before the tap, a gift is taken once, a failure keeps the way to
 /// try again, a closed card keeps a way to take it, and the card is
-/// reported as seen once, only while the user shares diagnostics.
+/// reported as seen once, only while the user shares diagnostics. A gift of
+/// Premium days adds no data, and moves the end of Premium.
 
 final _ends = DateTime.now().toUtc().add(const Duration(days: 3));
 
@@ -27,6 +29,16 @@ GiftEvent _event({int id = 7, bool claimed = false, DateTime? ends}) =>
       picture: GiftPicture.snow,
       claimed: claimed,
     );
+
+/// The same event on a device with Premium.
+GiftEvent _premiumEvent({int id = 7, bool claimed = false}) => GiftEvent(
+  id: id,
+  endsAt: _ends,
+  bytesPerDay: 0,
+  premiumDays: 7,
+  picture: GiftPicture.snow,
+  claimed: claimed,
+);
 
 const _withGift = QuotaStatus(
   unlimited: false,
@@ -59,6 +71,9 @@ class _Dedicated extends DedicatedState {
 void main() {
   late List<(String, int)> claims;
   late List<(String, int)> seen;
+  late List<bool> premiumClaims;
+  late List<bool> premiumSeen;
+  late List<DateTime?> extended;
   late List<GiftClaim> answers;
   late bool sharing;
 
@@ -67,6 +82,9 @@ void main() {
     ServerClock.resetForTest();
     claims = [];
     seen = [];
+    premiumClaims = [];
+    premiumSeen = [];
+    extended = [];
     answers = [];
     sharing = true;
   });
@@ -78,12 +96,17 @@ void main() {
     final state = EventGiftState(
       dedicated: dedicated,
       deviceId: () async => 'DEV-1',
-      claim: (device, event) async {
+      claim: (device, event, {bool premiumDays = false}) async {
         claims.add((device, event));
+        premiumClaims.add(premiumDays);
         if (answer != null) return answer();
         return answers.removeAt(0);
       },
-      seen: (device, event) async => seen.add((device, event)),
+      seen: (device, event, {bool premiumDays = false}) async {
+        seen.add((device, event));
+        premiumSeen.add(premiumDays);
+      },
+      premiumExtended: (until) async => extended.add(until),
       sharing: () async => sharing,
     );
     addTearDown(state.dispose);
@@ -122,6 +145,9 @@ void main() {
     );
     await state.claim();
     expect(claims, [('DEV-1', 7)]);
+    // A gift of data is claimed as before, and leaves Premium alone.
+    expect(premiumClaims, [false]);
+    expect(extended, isEmpty);
     expect(dedicated.adopted.single.eventGiftBytes, 3 << 30);
     expect(dedicated.refreshes, 1);
     expect(state.showsCard, isFalse);
@@ -144,11 +170,11 @@ void main() {
     final made2 = EventGiftState(
       dedicated: _Dedicated(_event()),
       deviceId: () async => 'DEV-1',
-      claim: (device, event) {
+      claim: (device, event, {bool premiumDays = false}) {
         claims.add((device, event));
         return gate.future;
       },
-      seen: (_, _) async {},
+      seen: (_, _, {bool premiumDays = false}) async {},
       sharing: () async => true,
     );
     addTearDown(made2.dispose);
@@ -174,6 +200,124 @@ void main() {
     expect(state.showsAdded, isTrue);
     expect(dedicated.adopted, isEmpty);
     expect(dedicated.refreshes, 1);
+    expect(extended, isEmpty);
+  });
+
+  group('a gift of Premium days', () {
+    final premiumEnd = DateTime.utc(2027, 2, 14, 9);
+
+    test('a tap takes it as Premium days: Premium ends later, the day\'s '
+        'data is left alone, and the servers are asked for again', () async {
+      final dedicated = _Dedicated(_premiumEvent());
+      final state = await made(dedicated);
+      expect(state.showsCard, isTrue);
+      expect(claims, isEmpty);
+      answers.add(
+        // The backend sends the allowance too, Unlimited as before.
+        GiftClaim(
+          GiftClaimOutcome.added,
+          quota: _withGift,
+          until: _ends,
+          premiumUntil: premiumEnd,
+        ),
+      );
+      await state.claim();
+      expect(claims, [('DEV-1', 7)]);
+      expect(premiumClaims, [true]);
+      expect(dedicated.adopted, isEmpty);
+      expect(extended, [premiumEnd]);
+      expect(dedicated.refreshes, 1);
+      expect(state.showsCard, isFalse);
+      expect(state.showsAdded, isTrue);
+      expect(state.event!.claimed, isTrue);
+      expect(state.event!.premiumDays, 7);
+
+      // Taken once: another tap asks nothing.
+      await state.claim();
+      expect(claims, hasLength(1));
+    });
+
+    test('already taken shows the line, and asks for Premium and the '
+        'servers again', () async {
+      final dedicated = _Dedicated(_premiumEvent());
+      final state = await made(dedicated);
+      answers.add(GiftClaim(GiftClaimOutcome.already, until: _ends));
+      await state.claim();
+      expect(state.showsAdded, isTrue);
+      expect(dedicated.adopted, isEmpty);
+      expect(extended, [null]);
+      expect(dedicated.refreshes, 1);
+    });
+
+    for (final outcome in [
+      GiftClaimOutcome.ended,
+      GiftClaimOutcome.notEligible,
+      GiftClaimOutcome.off,
+    ]) {
+      test('${outcome.name}: the card goes away, and Premium is not asked '
+          'about', () async {
+        final state = await made(_Dedicated(_premiumEvent()));
+        answers.add(GiftClaim(outcome));
+        await state.claim();
+        expect(state.event, isNull);
+        expect(state.showsCard, isFalse);
+        expect(state.showsWaiting, isFalse);
+        expect(state.showsAdded, isFalse);
+        expect(extended, isEmpty);
+      });
+    }
+
+    test('a failure keeps the card, and Premium is not asked about', () async {
+      final state = await made(_Dedicated(_premiumEvent()));
+      answers.add(const GiftClaim(GiftClaimOutcome.failed));
+      await state.claim();
+      expect(state.failed, isTrue);
+      expect(state.showsCard, isTrue);
+      expect(extended, isEmpty);
+    });
+
+    test('a Premium that cannot be loaded again costs nothing', () async {
+      final dedicated = _Dedicated(_premiumEvent());
+      final state = EventGiftState(
+        dedicated: dedicated,
+        deviceId: () async => 'DEV-1',
+        claim: (_, _, {bool premiumDays = false}) async =>
+            GiftClaim(GiftClaimOutcome.added, premiumUntil: premiumEnd),
+        seen: (_, _, {bool premiumDays = false}) async {},
+        premiumExtended: (_) async => throw StateError('boom'),
+        sharing: () async => true,
+      );
+      addTearDown(state.dispose);
+      await state.ready;
+      await state.claim();
+      await pumpEventQueue();
+      expect(state.showsAdded, isTrue);
+      expect(dedicated.refreshes, 1);
+    });
+
+    test('the app tells its payments, which it makes before the gift\'s '
+        'state', () {
+      final main = File('lib/main.dart').readAsStringSync();
+      expect(
+        main,
+        contains('premiumExtended: ctx.read<BillingState>().premiumExtended'),
+      );
+      // A provider reads only the ones listed before it.
+      expect(
+        main.indexOf('=> BillingState('),
+        allOf(greaterThan(0), lessThan(main.indexOf('=> EventGiftState('))),
+      );
+    });
+
+    test('the seen report says that the card offered Premium days', () async {
+      final state = await made(_Dedicated(_premiumEvent()));
+      await state.shown(7, premiumDays: true);
+      await state.shown(7, premiumDays: true);
+      expect(seen, [('DEV-1', 7)]);
+      expect(premiumSeen, [true]);
+      await state.shown(8);
+      expect(premiumSeen, [true, false]);
+    });
   });
 
   for (final outcome in [
@@ -315,8 +459,10 @@ void main() {
       final state = EventGiftState(
         dedicated: _Dedicated(_event()),
         deviceId: () async => 'DEV-1',
-        claim: (_, _) async => const GiftClaim(GiftClaimOutcome.failed),
-        seen: (device, event) async => seen.add((device, event)),
+        claim: (_, _, {bool premiumDays = false}) async =>
+            const GiftClaim(GiftClaimOutcome.failed),
+        seen: (device, event, {bool premiumDays = false}) async =>
+            seen.add((device, event)),
       );
       addTearDown(state.dispose);
       await state.shown(7);

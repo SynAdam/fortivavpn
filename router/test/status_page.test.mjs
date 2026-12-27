@@ -480,6 +480,57 @@ test('the button takes the gift once, and the card turns into the added line', a
   assert.equal(p.gift.textContent, fill('eventGiftAdded'));
 });
 
+// The gift of an event for a router with Premium: 7 more days of it, and no
+// data. The router's Premium in the same status ends on PREMIUM_ENDS.
+const premiumGift = (o = {}) => giftEvent({ bytes_per_day: 0, premium_days: 7, ...o });
+const PREMIUM_ENDS = '2027-03-01T08:30:00Z';
+const PREMIUM_LATER = '2027-03-08T08:30:00Z';
+const dayOf = (iso) => new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
+const premium = (gift, until) => ({ ...CONNECTED, quota: { unlimited: true }, premium_until: until, gift_event: gift });
+const days = (key, n = '7 days') => APP[key].replace('{days}', n).replace('{date}', END);
+const wordsOf = (p) => p.gift.children[0].children[1].children.map((c) => (c instanceof Node ? c.textContent : c));
+
+test('the card with Premium days has the app\'s English words, and the days in place of the data', async () => {
+  let p = await page(premium(premiumGift(), PREMIUM_ENDS));
+  assert.deepEqual(wordsOf(p), [APP.eventGiftTitle, days('eventGiftPremiumBody'), '', APP.eventGiftButton]);
+  assert.match(wordsOf(p)[1], /^Get 7 days of Premium, added after your current Premium ends\. Take the gift by /);
+  assert.ok(p.gift.find('fortiva-gift-close'));
+  // The end is not named before the gift is taken.
+  assert.equal(p.gift.textContent.includes(dayOf(PREMIUM_ENDS)), false);
+  // The app's plural, as the page writes it.
+  assert.equal(APP.eventGiftDays, '{days, plural, one{{days} day} other{{days} days}}');
+  p = await page(premium(premiumGift({ premium_days: 1 }), PREMIUM_ENDS));
+  assert.equal(wordsOf(p)[1], days('eventGiftPremiumBody', '1 day'));
+  // The team's words, with the days and the date filled in.
+  const text = { language: 'en', title: 'A New Year gift', body: '{days} of Premium, by {date}', button: '', added: '' };
+  p = await page(premium(premiumGift({ text }), PREMIUM_ENDS));
+  assert.deepEqual(wordsOf(p), ['A New Year gift', `7 days of Premium, by ${END}`, '', APP.eventGiftButton]);
+});
+
+test('Premium days taken: the added line, and under it the new end of Premium', async () => {
+  const p = await page(premium(premiumGift(), PREMIUM_ENDS), { ok: true, until: ENDS, premium_days: 7, premium_until: PREMIUM_LATER });
+  p.during = async () => {
+    // The program's status has the new end once the claim is answered.
+    p.status = premium(premiumGift({ claimed: true }), PREMIUM_LATER);
+  };
+  await p.gift.find('fortiva-gift-take').on.click();
+  assert.deepEqual(p.asked, ['gift']);
+  const lines = () => p.gift.children.map((c) => c.textContent);
+  const until = (iso) => APP.eventGiftPremiumUntil.replace('{date}', dayOf(iso));
+  assert.deepEqual(lines(), ['Gift added: 7 days of Premium.', until(PREMIUM_LATER)]);
+  assert.equal(p.data(), 'Data' + APP.premiumActiveUntil.replace('{date}', dayOf(PREMIUM_LATER)));
+  // A later end in the status shows, and with no end only the line stays.
+  p.status = premium(premiumGift({ claimed: true }), '2027-04-01T08:30:00Z');
+  await p.poll();
+  assert.deepEqual(lines(), ['Gift added: 7 days of Premium.', until('2027-04-01T08:30:00Z')]);
+  p.status = premium(premiumGift({ claimed: true }), undefined);
+  await p.poll();
+  assert.deepEqual(lines(), ['Gift added: 7 days of Premium.']);
+  // A gift of data says nothing about the end of Premium.
+  const data = await page({ ...CONNECTED, premium_until: PREMIUM_ENDS, gift_event: giftEvent({ claimed: true }) });
+  assert.deepEqual(data.gift.children.map((c) => c.textContent), [fill('eventGiftAdded')]);
+});
+
 test('a gift that failed keeps the button and says to try again, one that ended goes, and one refused for a reason that can pass follows the status', async () => {
   for (const answer of [{ error: 'failed' }, new Error('no answer'), {}]) {
     const p = await page({ ...CONNECTED, gift_event: giftEvent() }, answer);

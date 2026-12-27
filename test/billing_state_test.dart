@@ -1701,6 +1701,61 @@ void main() {
     });
   });
 
+  // An event's gift gave Premium days: the new end shows at once, and the
+  // backend is asked again after any call already on its way.
+  group('Premium days from an event\'s gift', () {
+    final later = DateTime.utc(2026, 11, 15, 10);
+
+    test('the new end shows at once, and Premium is loaded again', () async {
+      final backend = _Backend()..info = _info(premium: true);
+      final billing = _state(backend);
+      await billing.refresh();
+      expect(billing.premium.until, DateTime.utc(2026, 11, 8, 10));
+      final ends = <DateTime?>[];
+      billing.addListener(() => ends.add(billing.premium.until));
+
+      backend.info = {
+        ..._info(premium: true, source: 'event_gift'),
+        'premium': {
+          ..._premium(active: true, source: 'event_gift'),
+          'until': '2026-11-15T10:00:00Z',
+        },
+      };
+      await billing.premiumExtended(later);
+      expect(ends.first, later);
+      expect(ends.toSet(), {later});
+      expect(backend.loads, 2);
+      expect(billing.premium.source, 'event_gift');
+      expect(billing.premium.active, isTrue);
+    });
+
+    test('without an end in the claim\'s answer it only loads again', () async {
+      final backend = _Backend()..info = _info(premium: true);
+      final billing = _state(backend);
+      await billing.refresh();
+      await billing.premiumExtended(null);
+      expect(backend.loads, 2);
+      expect(billing.premium.until, DateTime.utc(2026, 11, 8, 10));
+    });
+
+    test('a call already on its way does not bring the old end back, and '
+        'another call goes out after it', () async {
+      final backend = _Backend()..info = _info(premium: true);
+      final billing = _state(backend);
+      await billing.refresh();
+
+      final before = billing.refresh();
+      final extended = billing.premiumExtended(later);
+      expect(billing.premium.until, later);
+      await before;
+      // The call after it gets no answer: the end from the claim stays.
+      backend.refuse['/billing'] = _slow;
+      await extended;
+      expect(backend.loads, 3);
+      expect(billing.premium.until, later);
+    });
+  });
+
   // A return to the app loads the answer again only once it is old.
   group('back in the app', () {
     test('a return soon after a load loads nothing, and a return after '

@@ -1904,6 +1904,9 @@ class SId extends S {
   String get premiumSourceManual => 'Hadiah dari tim Fortiva';
 
   @override
+  String get premiumSourceEvent => 'Hadiah dari acara';
+
+  @override
   String get premiumYourKey => 'Kunci Anda';
 
   @override
@@ -3107,6 +3110,31 @@ class SId extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'Termasuk hadiah harian $amount';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days hari',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'Dapatkan $days Premium yang dimulai setelah Premium Anda saat ini berakhir. Hadiah bisa diambil sampai $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Hadiah ditambahkan: $days Premium.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Premium Anda sekarang berlaku sampai $date.';
   }
 
   @override

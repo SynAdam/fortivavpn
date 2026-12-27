@@ -1818,6 +1818,9 @@ class SKo extends S {
   String get premiumSourceManual => 'Fortiva 팀의 선물';
 
   @override
+  String get premiumSourceEvent => '이벤트 선물';
+
+  @override
   String get premiumYourKey => '내 키';
 
   @override
@@ -2960,6 +2963,31 @@ class SKo extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '매일 $amount 선물 포함';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days일',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '프리미엄 $days을 받으세요. 지금 쓰는 프리미엄이 끝난 뒤에 시작됩니다. $date까지 받을 수 있습니다.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return '선물이 추가되었습니다. 프리미엄 $days입니다.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return '이제 프리미엄을 $date까지 쓸 수 있습니다.';
   }
 
   @override

@@ -295,19 +295,22 @@ function giftTextOf(t) {
 // giftOf is an event's gift from the backend's answer (gift_event), as the
 // app reads it (GiftEvent.fromJson in lib/data/models/gift_event.dart): its
 // id, its end, the data it adds each day, its picture, whether this browser
-// took it, and the team's words. null for a missing key and for anything
-// that cannot be a gift: no positive whole id, no amount of a byte or more,
-// or no end time.
+// took it, and the team's words. A gift for a browser with Premium has
+// premiumDays, the Premium days it adds, and adds no data. null for a
+// missing key and for anything that cannot be a gift: no positive whole id,
+// neither an amount of a byte or more nor Premium days, or no end time.
 export function giftOf(g) {
   if (!g || typeof g !== 'object') return null;
-  const { id, bytes_per_day: bytes, ends_at: ends } = g;
+  const { id, bytes_per_day: bytes, premium_days: days, ends_at: ends } = g;
   if (!Number.isSafeInteger(id) || id <= 0) return null;
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 1) return null;
+  const premium = Number.isSafeInteger(days) && days > 0;
+  if (!premium && (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 1)) return null;
   if (typeof ends !== 'string' || !Number.isFinite(Date.parse(ends))) return null;
   return {
     id,
     endsAt: new Date(Date.parse(ends)).toISOString(),
-    bytesPerDay: Math.floor(bytes),
+    bytesPerDay: premium ? 0 : Math.floor(bytes),
+    ...(premium && { premiumDays: days }),
     picture: GIFT_PICTURES.includes(g.picture) ? g.picture : 'gift',
     claimed: g.claimed === true,
     text: giftTextOf(g.text),
@@ -1164,27 +1167,30 @@ export class Controller {
   // ("already"): the card turns into the "gift added" line, and the
   // proxies and the allowance are fetched again, so the allowance shows the
   // gift. A browser out of data that the gift brings back connects again
-  // (resumeIfData). Refused because the event ended: the card goes for
-  // good (giftGone). Refused because this browser cannot have it or gifts
-  // are off: the card goes until an answer names the event again
-  // (giftRefused, fetchConfigs). Any other failure leaves the card for
-  // another try. It returns the snapshot after it, with the outcome in
-  // giftOutcome.
+  // (resumeIfData). A gift of Premium days adds nothing to the day's data:
+  // this browser's Premium has its new end at once, from the claim's
+  // answer, and the backend is asked for it again. Refused because the
+  // event ended: the card goes for good (giftGone). Refused because this
+  // browser cannot have it or gifts are off: the card goes until an answer
+  // names the event again (giftRefused, fetchConfigs). Any other failure
+  // leaves the card for another try. It returns the snapshot after it, with
+  // the outcome in giftOutcome.
   claimGift(eventId) {
     return this.serial(async () => {
       if (!Number.isSafeInteger(eventId) || eventId <= 0) return { ...(await this.snapshot()), giftOutcome: 'failed' };
       const id = await this.deviceId();
+      const premium = await this.givesPremium(eventId);
       await this.register(id);
       let res = null;
       let outcome = 'added';
       try {
-        res = await this.env.api.claimGift(id, eventId);
+        res = await this.env.api.claimGift(id, eventId, premium);
       } catch (e) {
         outcome = giftOutcome(e);
       }
       const s = await this.env.store.get(['giftClaimed', 'giftGone', 'giftRefused', 'status']);
       if (outcome === 'added' || outcome === 'already') {
-        const quota = res && typeof res.quota === 'object' && res.quota !== null ? res.quota : null;
+        const quota = !premium && res && typeof res.quota === 'object' && res.quota !== null ? res.quota : null;
         await this.env.store.set({
           giftClaimed: withId(s.giftClaimed, eventId),
           // The allowance with the gift in it, from the claim's answer, in
@@ -1197,6 +1203,7 @@ export class Controller {
         } catch {
           // The allowance updates on the next check.
         }
+        if (premium) await this.premiumExtended(res && res.premium_until);
         await this.resumeIfData();
       } else if (outcome === 'ended') {
         await this.env.store.set({ giftGone: withId(s.giftGone, eventId) });
@@ -1205,6 +1212,36 @@ export class Controller {
       }
       return { ...(await this.snapshot()), giftOutcome: outcome };
     });
+  }
+
+  // givesPremium says whether the event's card offers Premium days
+  // (giftOf), which its claim and its seen report name.
+  async givesPremium(eventId) {
+    const gift = giftOf((await this.env.store.get(['giftEvent'])).giftEvent);
+    return !!gift && gift.id === eventId && gift.premiumDays > 0;
+  }
+
+  // premiumExtended keeps until, when this browser's Premium ends with an
+  // event's Premium days in it, from the claim's answer. Then it asks the
+  // backend about Premium again (askBilling), also within a minute of the
+  // last ask. An ask under way may bring the end from before the gift, so
+  // the new one starts after it. An ask that gets no answer leaves the end
+  // from the claim. Nothing waits for the new ask: its answer reaches an
+  // open popup through storage.
+  async premiumExtended(until) {
+    const premium = premiumOf({ active: true, until });
+    const keep = async () => {
+      if (!premium.until) return;
+      const { billing } = await this.env.store.get(['billing']);
+      await this.env.store.set({ billing: { ...(billing || billingOf({})), premium } });
+    };
+    await keep();
+    Promise.resolve(this.asking)
+      .then(keep)
+      .then(() => this.env.store.set({ billingAt: 0 }))
+      .then(() => this.billing())
+      .then((snap) => snap.billing || keep())
+      .catch(() => {});
   }
 
   // closeGift hides the card of an event. Until the gift is taken, a line
@@ -1229,7 +1266,7 @@ export class Controller {
       const { deviceId, giftSeen } = await this.env.store.get(['deviceId', 'giftSeen']);
       if (typeof deviceId !== 'string' || !UUID_RE.test(deviceId)) return;
       if (idsOf(giftSeen).includes(eventId) || !(await this.sharing())) return;
-      await this.env.api.giftSeen(deviceId, eventId);
+      await this.env.api.giftSeen(deviceId, eventId, await this.givesPremium(eventId));
       const { giftSeen: now } = await this.env.store.get(['giftSeen']);
       await this.env.store.set({ giftSeen: withId(now, eventId) });
     } catch {

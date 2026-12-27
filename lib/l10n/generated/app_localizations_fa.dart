@@ -1886,6 +1886,9 @@ class SFa extends S {
   String get premiumSourceManual => 'هدیه‌ای از طرف تیم فورتیوا';
 
   @override
+  String get premiumSourceEvent => 'هدیه مناسبتی';
+
+  @override
   String get premiumYourKey => 'کلید شما';
 
   @override
@@ -3070,6 +3073,31 @@ class SFa extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'شامل $amount هدیهٔ روزانه';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days روز',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$days پریمیوم هدیه بگیرید. بعد از تمام شدن پریمیوم فعلی‌تان شروع می‌شود. تا $date وقت دارید.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'هدیه اضافه شد: $days پریمیوم.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'پریمیوم شما حالا تا $date فعال است.';
   }
 
   @override

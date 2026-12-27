@@ -1974,6 +1974,9 @@ class SUk extends S {
   String get premiumSourceManual => 'Подарунок від команди Fortiva';
 
   @override
+  String get premiumSourceEvent => 'Подарунок за акцією';
+
+  @override
   String get premiumYourKey => 'Ваш ключ';
 
   @override
@@ -3270,6 +3273,34 @@ class SUk extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'Включно зі щоденним подарунком $amount';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days дня',
+      many: '$days днів',
+      few: '$days дні',
+      one: '$days день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'Отримайте $days Преміуму в подарунок. Він почнеться, коли закінчиться ваш поточний Преміум. Забрати можна до $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Подарунок додано: $days Преміуму.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Тепер Преміум діє до $date.';
   }
 
   @override

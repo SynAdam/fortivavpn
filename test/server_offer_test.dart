@@ -291,6 +291,7 @@ void main() {
           'door_pairs': true,
           'offers': true,
           'event_gifts': true,
+          'event_gifts_premium': true,
         });
       },
     );
@@ -308,6 +309,7 @@ void main() {
         'offers': true,
         'picked_server_id': _helsinki,
         'event_gifts': true,
+        'event_gifts_premium': true,
       });
     });
 

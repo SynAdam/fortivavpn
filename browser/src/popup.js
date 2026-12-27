@@ -10,7 +10,7 @@ import { LANGUAGES, NAMES, formatBytes, isRtl, pickLanguage, resetText, t } from
 import { outOfData } from './core.js';
 import {
   AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeAppliedLine, codeReady, codeRefusal,
-  codeTermsLines, faceOf, flagOf, giftPart, giftView, giftWords, headlineKey, isSnapshot, labelParts, leftShare,
+  codeTermsLines, faceOf, flagOf, giftPart, giftPremiumEnd, giftView, giftWords, headlineKey, isSnapshot, labelParts, leftShare,
   looksLikeKey, placeName, shownQuota, sitePage, spentWords, termsLine, unlimitedLine, yourCodeLines,
 } from './view.js';
 import { giftArt } from './gift_art.js';
@@ -233,7 +233,7 @@ function render(snap) {
   renderTerms();
   renderPlaces(snap, face);
   renderQuota(quota, snap.billing);
-  renderGift(snap.gift || null, quota);
+  renderGift(snap.gift || null, quota, snap.billing);
   renderBuy(snap.billing);
 
   $('codeRowTitle').textContent = t(lang, 'redeemTitle');
@@ -350,10 +350,11 @@ function drawPicture(svg, name) {
 
 // An event's gift, in the place giftView gives it: the card above the
 // allowance, or the line under it that says the gift waits or was added.
-// The allowance names the gift in it apart (giftPart). The first time a
-// card shows for an event, the background is told (giftShown), and it
-// tells the backend only with the person's leave.
-function renderGift(gift, quota) {
+// The allowance names the gift in it apart (giftPart). Once Premium days
+// were added, a second row says when Premium ends now (giftPremiumEnd). The
+// first time a card shows for an event, the background is told (giftShown),
+// and it tells the backend only with the person's leave.
+function renderGift(gift, quota, billing) {
   const part = giftPart(quota, lang);
   $('quotaGift').textContent = part;
   $('quotaGift').hidden = !part;
@@ -392,7 +393,8 @@ function renderGift(gift, quota) {
     getIt.setAttribute('aria-busy', String(claiming));
   } else {
     line.dataset.tone = 'added';
-    words($('giftLineText'), shown.added);
+    const end = giftPremiumEnd(gift, billing, lang);
+    words($('giftLineText'), { ...shown.added, text: end ? `${shown.added.text}\n${end}` : shown.added.text });
   }
 }
 

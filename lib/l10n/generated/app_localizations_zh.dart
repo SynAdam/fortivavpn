@@ -1793,6 +1793,9 @@ class SZh extends S {
   String get premiumSourceManual => '来自 Fortiva 团队的礼物';
 
   @override
+  String get premiumSourceEvent => '活动礼物';
+
+  @override
   String get premiumYourKey => '您的密钥';
 
   @override
@@ -2928,6 +2931,31 @@ class SZh extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '含每日 $amount 礼物';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days 天',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '领取 $days高级版，当前高级版到期后开始。请在 $date 前领取。';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return '礼物已添加：$days高级版。';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return '高级版现在可用至 $date。';
   }
 
   @override

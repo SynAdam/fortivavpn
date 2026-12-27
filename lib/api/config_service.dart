@@ -673,7 +673,8 @@ extension DedicatedConfigApi on ConfigService {
       // offers: it reads a path's spare mark, locations and pick, and dials
       // the servers Your servers does not list.
       // event_gifts: it shows an event's gift card on Home, in the
-      // language lang names (GiftEvent).
+      // language lang names (GiftEvent). event_gifts_premium: also the card
+      // that gives Premium days to a device with Premium.
       body: {
         'device_id': deviceId,
         'via_tunnel': ?viaTunnel,
@@ -681,6 +682,7 @@ extension DedicatedConfigApi on ConfigService {
         'offers': true,
         'picked_server_id': ?Server.backendId(pickedServerId),
         'event_gifts': true,
+        'event_gifts_premium': true,
         'lang': ?_language(),
       },
     );

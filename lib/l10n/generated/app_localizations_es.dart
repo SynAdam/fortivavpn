@@ -1943,6 +1943,9 @@ class SEs extends S {
   String get premiumSourceManual => 'Un regalo del equipo de Fortiva';
 
   @override
+  String get premiumSourceEvent => 'Un regalo de un evento';
+
+  @override
   String get premiumYourKey => 'Tu clave';
 
   @override
@@ -3181,6 +3184,32 @@ class SEs extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'Incluye un regalo diario de $amount';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days días',
+      one: '$days día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'Recibe $days de Premium para cuando termine tu Premium actual. Puedes aceptar el regalo hasta el $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Regalo añadido: $days de Premium.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Tu Premium ahora dura hasta el $date.';
   }
 
   @override

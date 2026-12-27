@@ -1902,6 +1902,9 @@ class SVi extends S {
   String get premiumSourceManual => 'Quà tặng từ đội ngũ Fortiva';
 
   @override
+  String get premiumSourceEvent => 'Quà từ sự kiện';
+
+  @override
   String get premiumYourKey => 'Khóa của bạn';
 
   @override
@@ -3102,6 +3105,31 @@ class SVi extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return 'Gồm quà $amount mỗi ngày';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days ngày',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return 'Nhận $days Premium, bắt đầu sau khi Premium hiện tại của bạn kết thúc. Bạn có thể nhận quà đến $date.';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'Đã thêm quà: $days Premium.';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'Premium của bạn giờ kéo dài đến $date.';
   }
 
   @override

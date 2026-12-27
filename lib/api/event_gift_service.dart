@@ -28,12 +28,15 @@ enum GiftClaimOutcome {
 /// The end of one claim: its [outcome], and with [GiftClaimOutcome.added]
 /// the allowance with the gift in it ([quota]) and when the gift ends
 /// ([until]). [until] can also come with [GiftClaimOutcome.already].
+/// [premiumUntil] comes with [GiftClaimOutcome.added] for a gift of Premium
+/// days: when this device's Premium ends with them.
 class GiftClaim {
-  const GiftClaim(this.outcome, {this.quota, this.until});
+  const GiftClaim(this.outcome, {this.quota, this.until, this.premiumUntil});
 
   final GiftClaimOutcome outcome;
   final QuotaStatus? quota;
   final DateTime? until;
+  final DateTime? premiumUntil;
 }
 
 /// The two calls behind the gift card. Both go through [ApiClient] with its
@@ -46,12 +49,19 @@ class EventGiftService {
 
   /// POST /api/v1/devices/{device_id}/event-gift/claim
   ///
-  /// Never throws: every failure is an outcome.
-  Future<GiftClaim> claim(String deviceId, int eventId) async {
+  /// [premiumDays] says that the card offered Premium days
+  /// (GiftEvent.givesPremium). The backend gives the gift the card showed or
+  /// refuses, so nobody gets another one. Never throws: every failure is an
+  /// outcome.
+  Future<GiftClaim> claim(
+    String deviceId,
+    int eventId, {
+    bool premiumDays = false,
+  }) async {
     try {
       final answer = await _client.post(
         '/api/v1/devices/${Uri.encodeComponent(deviceId)}/event-gift/claim',
-        body: {'event_id': eventId},
+        body: _body(eventId, premiumDays),
       );
       if (answer is! Map || answer['claimed'] != true) {
         return const GiftClaim(GiftClaimOutcome.failed);
@@ -63,6 +73,7 @@ class EventGiftService {
             ? QuotaStatus.fromJson(quota.cast<String, dynamic>())
             : null,
         until: _time(answer['until']),
+        premiumUntil: _time(answer['premium_until']),
       );
     } on ApiException catch (e) {
       return refusal(e);
@@ -73,14 +84,24 @@ class EventGiftService {
 
   /// POST /api/v1/devices/{device_id}/event-gift/seen
   ///
-  /// That the card was on screen, for the team's count. Throws
-  /// [ApiException] when it fails.
-  Future<void> seen(String deviceId, int eventId) async {
+  /// That the card was on screen, for the team's count. [premiumDays] as on
+  /// [claim]. Throws [ApiException] when it fails.
+  Future<void> seen(
+    String deviceId,
+    int eventId, {
+    bool premiumDays = false,
+  }) async {
     await _client.post(
       '/api/v1/devices/${Uri.encodeComponent(deviceId)}/event-gift/seen',
-      body: {'event_id': eventId},
+      body: _body(eventId, premiumDays),
     );
   }
+
+  /// A gift of data is named by its event alone, as before Premium days.
+  static Map<String, Object> _body(int eventId, bool premiumDays) => {
+    'event_id': eventId,
+    if (premiumDays) 'gift': 'premium_days',
+  };
 
   /// The outcome of a refusal [e]. The backend sends
   /// `{"detail": {"reason": ...}}`; a plain detail, as on a 429 or an

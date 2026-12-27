@@ -27,12 +27,12 @@ test('the call for proxies says what this version reads, and names the chosen se
   await a.browserConfigs('made-up-id', 0, 7);
   assert.deepEqual(sent.map((s) => s.path), Array(6).fill('/api/v1/configs/browser'));
   assert.deepEqual(sent.map((s) => s.body), [
-    { device_id: 'made-up-id', offers: true, event_gifts: true },
-    { device_id: 'made-up-id', offers: true, event_gifts: true },
-    { device_id: 'made-up-id', offers: true, event_gifts: true, picked_server_id: 31 },
-    { device_id: 'made-up-id', offers: true, event_gifts: true, lang: 'fa' },
-    { device_id: 'made-up-id', offers: true, event_gifts: true, picked_server_id: 31 },
-    { device_id: 'made-up-id', offers: true, event_gifts: true },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, event_gifts_premium: true },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, event_gifts_premium: true },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, event_gifts_premium: true, picked_server_id: 31 },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, event_gifts_premium: true, lang: 'fa' },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, event_gifts_premium: true, picked_server_id: 31 },
+    { device_id: 'made-up-id', offers: true, event_gifts: true, event_gifts_premium: true },
   ]);
 });
 
@@ -43,6 +43,18 @@ test('an event\'s gift is taken, and its card reported seen, at the device\'s ow
   assert.deepEqual(sent, [
     { path: '/api/v1/devices/made-up%20id/event-gift/claim', body: { event_id: 7 } },
     { path: '/api/v1/devices/made-up%20id/event-gift/seen', body: { event_id: 7 } },
+  ]);
+  // Premium days are named; a gift of data is claimed as before them.
+  sent.length = 0;
+  await a.claimGift('made-up id', 7, true);
+  await a.giftSeen('made-up id', 7, true);
+  await a.claimGift('made-up id', 7, false);
+  await a.giftSeen('made-up id', 7, false);
+  assert.deepEqual(sent.map((s) => s.body), [
+    { event_id: 7, gift: 'premium_days' },
+    { event_id: 7, gift: 'premium_days' },
+    { event_id: 7 },
+    { event_id: 7 },
   ]);
   // A refusal carries the backend's reason.
   const refused = raw(() => Response.json({ detail: { reason: 'already_claimed', until: '2027-01-20T20:30:00Z' } }, { status: 409 }));

@@ -28,7 +28,8 @@ class GiftLine {
 /// answer in the new one comes (EventGiftState.languageChanged).
 /// `{amount}` and `{date}` are filled from the backend's numbers: the gift
 /// for one day in the app's byte format, and the event's end as date and
-/// time on the phone's clock.
+/// time on the phone's clock. A gift of Premium days has `{days}` in place
+/// of `{amount}`: the number with its unit ("7 days").
 class GiftWords {
   const GiftWords({
     required this.title,
@@ -55,26 +56,41 @@ class GiftWords {
         : (rtlLanguages.contains(text.language)
               ? TextDirection.rtl
               : TextDirection.ltr);
-    final amount = giftAmount(context, event.bytesPerDay);
+    final premium = event.givesPremium;
+    // What the gift is, and its placeholder in the team's words.
+    final gift = premium
+        ? giftDays(context, event.premiumDays)
+        : giftAmount(context, event.bytesPerDay);
+    final placeholder = premium ? '{days}' : '{amount}';
     final date = giftEndText(context, event.endsAt);
     // Each value kept whole in a right to left line, as the data line does.
     String isolate(String s, TextDirection d) =>
         d == TextDirection.rtl ? '\u2068$s\u2069' : s;
-    final appAmount = isolate(amount, app);
+    final appGift = isolate(gift, app);
     final appEnd = isolate(date, app);
     GiftLine pick(String teamWords, String appWords) => teamWords.isEmpty
         ? GiftLine(appWords, app)
         : GiftLine(
             teamWords
-                .replaceAll('{amount}', isolate(amount, team))
+                .replaceAll(placeholder, isolate(gift, team))
                 .replaceAll('{date}', isolate(date, team)),
             team,
           );
     return GiftWords(
       title: pick(text?.title ?? '', l10n.eventGiftTitle),
-      body: pick(text?.body ?? '', l10n.eventGiftBody(appAmount, appEnd)),
+      body: pick(
+        text?.body ?? '',
+        premium
+            ? l10n.eventGiftPremiumBody(appGift, appEnd)
+            : l10n.eventGiftBody(appGift, appEnd),
+      ),
       button: pick(text?.button ?? '', l10n.eventGiftButton),
-      added: pick(text?.added ?? '', l10n.eventGiftAdded(appAmount, appEnd)),
+      added: pick(
+        text?.added ?? '',
+        premium
+            ? l10n.eventGiftPremiumAdded(appGift)
+            : l10n.eventGiftAdded(appGift, appEnd),
+      ),
     );
   }
 }
@@ -82,6 +98,11 @@ class GiftWords {
 /// [bytes] as an allowance is written ("3 GB"), in the language's digits.
 String giftAmount(BuildContext context, int bytes) =>
     QuotaCard.giftAmountOf(bytes, context);
+
+/// A gift of [days] Premium days with its unit ("7 days"), in the language's
+/// plural and digits.
+String giftDays(BuildContext context, int days) =>
+    NumberLocalizer.localize(S.of(context)!.eventGiftDays(days), context);
 
 /// [endsAt] as date and time on the phone's clock, in the app's language:
 /// the date as the app writes dates (appDate, the Iranian calendar in
@@ -298,7 +319,7 @@ enum EventGiftLineKind {
   /// The card was closed and the gift not taken. The row's action takes it.
   waiting,
 
-  /// The gift is taken and runs until the event ends.
+  /// The gift is taken. Shown until the event ends.
   added,
 
   /// The allowance holds a gift, and no row says so otherwise.
@@ -312,6 +333,7 @@ class EventGiftLine extends StatelessWidget {
     required this.kind,
     this.event,
     this.bytes = 0,
+    this.premiumUntil,
     this.claiming = false,
     this.failed = false,
     this.onClaim,
@@ -328,6 +350,10 @@ class EventGiftLine extends StatelessWidget {
 
   /// The gift's part of the day's allowance, for [EventGiftLineKind.part].
   final int bytes;
+
+  /// When this device's Premium ends, shown under the words of a gift of
+  /// Premium days once it is taken. Null while the app does not know it.
+  final DateTime? premiumUntil;
   final bool claiming;
   final bool failed;
   final VoidCallback? onClaim;
@@ -342,6 +368,7 @@ class EventGiftLine extends StatelessWidget {
     final style = AppDesign.textTheme.bodySmall;
     TextDirection? direction;
     String words;
+    String? premiumEnd;
     Color color;
     switch (kind) {
       case EventGiftLineKind.waiting:
@@ -352,6 +379,14 @@ class EventGiftLine extends StatelessWidget {
         words = shown?.text ?? '';
         direction = shown?.direction;
         color = AppDesign.protected;
+        final until = premiumUntil;
+        if (event != null && event.givesPremium && until != null) {
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          final date = appDate(context, until);
+          premiumEnd = l10n.eventGiftPremiumUntil(
+            rtl ? '\u2068$date\u2069' : date,
+          );
+        }
       case EventGiftLineKind.part:
         final rtl = Directionality.of(context) == TextDirection.rtl;
         final amount = giftAmount(context, bytes);
@@ -374,10 +409,18 @@ class EventGiftLine extends StatelessWidget {
             Icon(Icons.card_giftcard_rounded, size: 16, color: color),
             const SizedBox(width: AppDesign.space8),
             Expanded(
-              child: Text(
-                words,
-                textDirection: direction,
-                style: style?.copyWith(color: color),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    words,
+                    textDirection: direction,
+                    style: style?.copyWith(color: color),
+                  ),
+                  if (premiumEnd != null)
+                    Text(premiumEnd, style: style?.copyWith(color: color)),
+                ],
               ),
             ),
             if (kind == EventGiftLineKind.waiting && onClaim != null)

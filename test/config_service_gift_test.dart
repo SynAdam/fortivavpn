@@ -41,6 +41,16 @@ const _gift = {
   },
 };
 
+/// The card a device with Premium gets: Premium days, no data.
+const _premiumGift = {
+  'id': 7,
+  'picture': 'tree',
+  'ends_at': '2027-01-02T20:30:00Z',
+  'bytes_per_day': 0,
+  'premium_days': 7,
+  'claimed': false,
+};
+
 void main() {
   group('the answer', () {
     test('reads the event, its picture, its end and its words', () {
@@ -65,6 +75,43 @@ void main() {
       expect(a.giftEvent!.claimed, isTrue);
     });
 
+    test('a card with Premium days and no data is read', () {
+      final g = DedicatedConfigs.fromJson(
+        _answer(gift: _premiumGift),
+      ).giftEvent!;
+      expect(g.premiumDays, 7);
+      expect(g.givesPremium, isTrue);
+      expect(g.bytesPerDay, 0);
+      expect(g.endsAt, DateTime.utc(2027, 1, 2, 20, 30));
+      expect(g.claimed, isFalse);
+      expect(g.text, isNull);
+      // Taken, it still says how many days it gave.
+      expect(g.asClaimed.claimed, isTrue);
+      expect(g.asClaimed.premiumDays, 7);
+      final taken = DedicatedConfigs.fromJson(
+        _answer(gift: {..._premiumGift, 'claimed': true}),
+      ).giftEvent!;
+      expect(taken.claimed, isTrue);
+      expect(taken.givesPremium, isTrue);
+      // The amount is not needed beside the days.
+      final bare = DedicatedConfigs.fromJson(
+        _answer(gift: Map.of(_premiumGift)..remove('bytes_per_day')),
+      ).giftEvent!;
+      expect(bare.premiumDays, 7);
+      expect(bare.bytesPerDay, 0);
+    });
+
+    test('a card without Premium days is a gift of data, as before', () {
+      for (final days in <Object?>[null, 0, -7, '7', 7.5, true]) {
+        final g = DedicatedConfigs.fromJson(
+          _answer(gift: {..._gift, 'premium_days': days}),
+        ).giftEvent!;
+        expect(g.givesPremium, isFalse, reason: '$days');
+        expect(g.premiumDays, 0, reason: '$days');
+        expect(g.bytesPerDay, 3 << 30, reason: '$days');
+      }
+    });
+
     test('no key, no event: the answer is as before', () {
       final a = DedicatedConfigs.fromJson(_answer());
       expect(a.giftEvent, isNull);
@@ -87,6 +134,14 @@ void main() {
         {..._gift, 'ends_at': 'tomorrow'},
         {..._gift, 'ends_at': 1798920000},
         Map.of(_gift)..remove('ends_at'),
+        // Neither data nor Premium days.
+        {..._premiumGift, 'premium_days': 0},
+        {..._premiumGift, 'premium_days': -7},
+        {..._premiumGift, 'premium_days': '7'},
+        Map.of(_premiumGift)..remove('premium_days'),
+        // Premium days are no way around the rest.
+        {..._premiumGift, 'id': 0},
+        {..._premiumGift, 'ends_at': 'tomorrow'},
       ];
       for (final value in odd) {
         final a = DedicatedConfigs.fromJson(_answer(gift: value));
@@ -183,6 +238,7 @@ void main() {
         language: () => 'fa',
       ).getDedicatedConfigs('DEV-1');
       expect(bodies.single['event_gifts'], isTrue);
+      expect(bodies.single['event_gifts_premium'], isTrue);
       expect(bodies.single['lang'], 'fa');
       expect(answer.giftEvent!.id, 7);
     });
@@ -244,6 +300,41 @@ void main() {
       expect(result.quota!.eventGiftBytes, 3 << 30);
       expect(result.quota!.limitBytes, 6 << 30);
       expect(result.until, DateTime.utc(2027, 1, 2, 20, 30));
+    });
+
+    test('Premium days are claimed by name, and the answer says when '
+        'Premium ends', () async {
+      final result = await answering(200, {
+        'claimed': true,
+        'event_id': 7,
+        'bytes_per_day': 0,
+        'until': '2027-01-02T20:30:00Z',
+        'premium_days': 7,
+        'premium_until': '2027-02-14T09:00:00Z',
+        'quota': {
+          'unlimited': true,
+          'limit_bytes': 0,
+          'used_bytes': 0,
+          'remaining_bytes': 0,
+          'blocked': false,
+        },
+      }).claim('DEV-1', 7, premiumDays: true);
+      expect(jsonDecode(requests.single.body), {
+        'event_id': 7,
+        'gift': 'premium_days',
+      });
+      expect(result.outcome, GiftClaimOutcome.added);
+      expect(result.premiumUntil, DateTime.utc(2027, 2, 14, 9));
+
+      // An answer without the end, or with one that cannot be read.
+      for (final until in <Object?>[null, 'later', 7]) {
+        final bare = await answering(200, {
+          'claimed': true,
+          'premium_until': until,
+        }).claim('DEV-1', 7, premiumDays: true);
+        expect(bare.outcome, GiftClaimOutcome.added, reason: '$until');
+        expect(bare.premiumUntil, isNull, reason: '$until');
+      }
     });
 
     test('every refusal the backend names', () async {
@@ -325,6 +416,16 @@ void main() {
       await answering(200, {'accepted': true}).seen('DEV-1', 7);
       expect(requests.single.url.path, '/api/v1/devices/DEV-1/event-gift/seen');
       expect(jsonDecode(requests.single.body), {'event_id': 7});
+    });
+
+    test('the seen report of a card with Premium days says so', () async {
+      await answering(200, {
+        'accepted': true,
+      }).seen('DEV-1', 7, premiumDays: true);
+      expect(jsonDecode(requests.single.body), {
+        'event_id': 7,
+        'gift': 'premium_days',
+      });
     });
   });
 }

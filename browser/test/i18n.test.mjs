@@ -8,12 +8,12 @@ import { COUNTRIES } from '../src/countries.gen.js';
 import { DATES, INTL_VERSION } from '../src/dates.js';
 import {
   browserDates, hasDateData, browserLanguage, cityName, formatBytes, formatDate, LANGUAGES, NAMES, pickLanguage,
-  resetText, t, toJalali,
+  resetText, t, tn, toJalali,
 } from '../src/i18n.js';
-import { PLACES, SITE, STRINGS } from '../src/strings.gen.js';
+import { PLACES, PLURALS, SITE, STRINGS } from '../src/strings.gen.js';
 import { SITE_BASE } from '../src/view.js';
 import { dates, intlVersion, patternProblems, persianMonths } from '../tool/dates.mjs';
-import { build, countries, FROM_APP, places, site } from '../tool/strings.mjs';
+import { build, countries, FROM_APP, places, plurals, PLURALS_FROM_APP, site } from '../tool/strings.mjs';
 
 test('the extension has the app\'s 19 languages, each with every string', () => {
   assert.equal(LANGUAGES.length, 19);
@@ -29,6 +29,7 @@ test('the extension has the app\'s 19 languages, each with every string', () => 
   for (const lang of LANGUAGES) assert.deepEqual(Object.keys(STRINGS[lang]), keys, lang);
   // The generated files are what the tool makes from today's sources.
   assert.deepEqual(build(), STRINGS);
+  assert.deepEqual(plurals(), PLURALS);
   assert.deepEqual(countries(), COUNTRIES);
   for (const lang of LANGUAGES) assert.deepEqual(Object.keys(COUNTRIES[lang]), Object.keys(COUNTRIES.en), lang);
 });
@@ -36,6 +37,27 @@ test('the extension has the app\'s 19 languages, each with every string', () => 
 test('the app\'s own words are used where the app has them', () => {
   const fa = JSON.parse(readFileSync(new URL('../../lib/l10n/app_fa.arb', import.meta.url), 'utf8'));
   for (const key of FROM_APP) assert.equal(STRINGS.fa[key], fa[key], key);
+});
+
+test('a plural from the app has the language\'s own form and digits', () => {
+  assert.equal(tn('en', 'eventGiftDays', 1), '1 day');
+  assert.equal(tn('en', 'eventGiftDays', 7), '7 days');
+  assert.equal(tn('fa', 'eventGiftDays', 1), '۱ روز');
+  assert.equal(tn('fa', 'eventGiftDays', 7), '۷ روز');
+  assert.deepEqual([1, 3, 7, 11, 21].map((n) => tn('ru', 'eventGiftDays', n)), ['1 день', '3 дня', '7 дней', '11 дней', '21 день']);
+  assert.equal(tn('ar', 'eventGiftDays', 7), '٧ أيام');
+  for (const lang of LANGUAGES) {
+    for (const key of PLURALS_FROM_APP) {
+      // Every form the language can ask for is there.
+      const names = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+      for (let n = 1; n <= 100; n++) {
+        const text = tn(lang, key, n);
+        assert.doesNotMatch(text, /[{}]|undefined/, `${lang} ${key} ${n}`);
+      }
+      assert.ok(PLURALS[lang][key].other, lang);
+      for (const form of Object.keys(PLURALS[lang][key])) assert.ok(names.includes(form), `${lang} ${key} ${form}`);
+    }
+  }
 });
 
 // Japanese writes "per day" with a digit (1 日の, 1日最大). That names the

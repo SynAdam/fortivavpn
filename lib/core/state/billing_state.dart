@@ -938,6 +938,28 @@ class BillingState extends ChangeNotifier {
   Future<void> refresh() =>
       _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
 
+  /// An event's gift put Premium days after this device's Premium
+  /// (EventGiftState). [until] is when Premium ends with them, from the
+  /// claim's answer, so every place that names the end shows the new one at
+  /// once. Null when the answer named none. Then Premium is loaded again, by
+  /// a call that leaves after any call on its way, which may bring the end
+  /// from before the gift. Never throws.
+  Future<void> premiumExtended(DateTime? until) async {
+    void adopt() {
+      if (until == null) return;
+      _info = _info.withPremium(_info.premium.extendedTo(until));
+      _notify();
+    }
+
+    adopt();
+    final running = _refreshing;
+    if (running != null) {
+      await running;
+      adopt();
+    }
+    await refresh();
+  }
+
   Future<void> _refresh() async {
     final before = _loaded ? _info.premium : null;
     _loading = true;

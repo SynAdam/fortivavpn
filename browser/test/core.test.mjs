@@ -51,11 +51,14 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
     billingAnswer: null,
     // The language each configs call named.
     langs: [],
-    // The event ids of each gift claim and seen report, and the answers
-    // they get: data, an error to throw, or a function that gives either.
+    // The event ids of each gift claim and seen report, whether each named
+    // Premium days, and the answers they get: data, an error to throw, or a
+    // function that gives either.
     claims: [],
+    claimKinds: [],
     claimAnswer: null,
     seen: [],
+    seenKinds: [],
     seenAnswer: null,
   };
   w.env = {
@@ -110,18 +113,20 @@ function world({ proxies = [PROXY], quota = QUOTA, healthy = true, other = false
         if (a instanceof Error) throw a;
         return a;
       },
-      async claimGift(id, eventId) {
+      async claimGift(id, eventId, premiumDays) {
         w.calls.push('claimGift');
         w.claims.push(eventId);
+        w.claimKinds.push(premiumDays);
         const a = typeof w.claimAnswer === 'function' ? await w.claimAnswer() : w.claimAnswer;
         if (a instanceof Error) throw a;
         return a;
       },
-      async giftSeen(id, eventId) {
+      async giftSeen(id, eventId, premiumDays) {
         w.calls.push('giftSeen');
         const a = typeof w.seenAnswer === 'function' ? await w.seenAnswer() : w.seenAnswer;
         if (a instanceof Error) throw a;
         w.seen.push(eventId);
+        w.seenKinds.push(premiumDays);
         return a;
       },
       async redeem(id, code) {
@@ -2113,6 +2118,7 @@ test('taking the gift keeps the answer\'s allowance, fetches the proxies again, 
   const snap = await w.controller.claimGift(7);
   assert.equal(snap.giftOutcome, 'added');
   assert.deepEqual(w.claims, [7]);
+  assert.deepEqual(w.claimKinds, [false], 'a gift of data is claimed as before Premium days');
   assert.deepEqual(w.calls, ['claimGift', 'configs']);
   assert.equal(snap.gift.claimed, true);
   assert.equal(snap.quota.event_gift_bytes, 3 * 2 ** 30);
@@ -2368,6 +2374,157 @@ test('closing the card keeps it closed for that event only, and the gift can sti
   assert.equal(taken.gift.claimed, true);
 });
 
+// The card a browser with Premium gets: Premium days after the ones it has,
+// and no data.
+const PREMIUM_GIFT = {
+  id: 7,
+  picture: 'tree',
+  ends_at: '2027-01-20T20:30:00Z',
+  bytes_per_day: 0,
+  premium_days: 7,
+  claimed: false,
+};
+const UNLIMITED = { ...QUOTA, unlimited: true };
+
+// A world with Premium until 21 January 2027 (BILLING), whose configs
+// answer carries the gift of Premium days, and the answer of a claim that
+// took it.
+function premiumWorld(gift = PREMIUM_GIFT) {
+  const w = giftWorld(gift);
+  w.answer = () => ({ proxies: [PROXY], quota: UNLIMITED, refresh_after_s: 3600, gift_event: gift });
+  w.billingAnswer = BILLING;
+  w.claimAnswer = {
+    claimed: true, event_id: 7, bytes_per_day: 0, until: gift.ends_at, premium_days: 7, premium_until: '2027-01-28T12:00:00Z', quota: UNLIMITED,
+  };
+  return w;
+}
+// Every call premiumExtended started has ended.
+const settled = async (w) => {
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(w.controller.asking, null);
+};
+
+test('a gift of Premium days with no data is a gift, and one with neither is none', async () => {
+  const w = premiumWorld();
+  const snap = await w.controller.refreshQuota();
+  assert.deepEqual(snap.gift, {
+    id: 7,
+    endsAt: '2027-01-20T20:30:00.000Z',
+    bytesPerDay: 0,
+    premiumDays: 7,
+    picture: 'tree',
+    claimed: false,
+    closed: false,
+    text: null,
+  });
+  assert.equal(giftOf({ ...PREMIUM_GIFT, bytes_per_day: undefined }).premiumDays, 7);
+  for (const days of [0, -7, 7.5, '7', null, undefined, true]) {
+    assert.equal(giftOf({ ...PREMIUM_GIFT, premium_days: days }), null, String(days));
+    // Beside an amount, days that cannot be days leave a gift of data.
+    assert.deepEqual(giftOf({ ...GIFT, premium_days: days }), giftOf(GIFT), String(days));
+  }
+  assert.equal(giftOf({ ...PREMIUM_GIFT, id: 0 }), null);
+  assert.equal(giftOf({ ...PREMIUM_GIFT, ends_at: 'soon' }), null);
+  assert.equal('premiumDays' in giftOf(GIFT), false);
+});
+
+test('taking Premium days shows the new end at once, asks about Premium again, and leaves the allowance alone', async () => {
+  const w = premiumWorld();
+  await w.controller.refreshQuota();
+  await w.controller.billing();
+  assert.equal(w.data.billing.premium.until, '2027-01-21T12:00:00Z');
+  w.calls = [];
+  // An allowance in the claim's answer that must not be taken over, and a
+  // fetch after it that fails.
+  w.claimAnswer.quota = GIFT_QUOTA;
+  w.answer = () => new ApiError(0, 'network');
+  let answer;
+  w.billingAnswer = () => new Promise((r) => (answer = r));
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.giftOutcome, 'added');
+  assert.deepEqual(w.claims, [7]);
+  assert.deepEqual(w.claimKinds, [true]);
+  assert.equal(snap.gift.claimed, true);
+  assert.equal(snap.gift.premiumDays, 7);
+  assert.deepEqual(snap.quota, UNLIMITED);
+  assert.deepEqual(w.data.quota, UNLIMITED);
+  // The claim does not wait for the call about Premium.
+  assert.equal(snap.billing.premium.until, '2027-01-28T12:00:00Z');
+  assert.equal(snap.billing.codes, true, 'the rest of the answer about Premium stays');
+  while (!answer) await new Promise((r) => setImmediate(r));
+  answer({ ...BILLING, premium: { ...BILLING.premium, until: '2027-01-28T12:00:00Z', source: 'event_gift' } });
+  await settled(w);
+  assert.deepEqual(w.calls.filter((c) => c !== 'codes'), ['claimGift', 'configs', 'billing']);
+  assert.equal(w.data.billing.premium.until, '2027-01-28T12:00:00Z');
+});
+
+test('the new end stays when the call about Premium after it fails, and when one on its way brings the old end', async () => {
+  const w = premiumWorld();
+  await w.controller.refreshQuota();
+  let old;
+  w.billingAnswer = () => new Promise((r) => (old = r));
+  const before = w.controller.billing();
+  while (!old) await new Promise((r) => setImmediate(r));
+  await w.controller.claimGift(7);
+  assert.equal(w.data.billing.premium.until, '2027-01-28T12:00:00Z');
+  w.billingAnswer = new ApiError(503, '');
+  old(BILLING);
+  await before;
+  await settled(w);
+  assert.equal(asked(w), 2);
+  assert.equal(w.data.billing.premium.until, '2027-01-28T12:00:00Z');
+});
+
+test('Premium days taken before show as added, and Premium is asked about again', async () => {
+  const w = premiumWorld();
+  await w.controller.refreshQuota();
+  await w.controller.billing();
+  w.calls = [];
+  w.claimAnswer = new ApiError(409, 'already_claimed');
+  w.billingAnswer = { ...BILLING, premium: { ...BILLING.premium, until: '2027-01-28T12:00:00Z' } };
+  w.answer = () => ({ proxies: [PROXY], quota: UNLIMITED, refresh_after_s: 3600, gift_event: { ...PREMIUM_GIFT, claimed: true } });
+  const snap = await w.controller.claimGift(7);
+  assert.equal(snap.giftOutcome, 'already');
+  assert.equal(snap.gift.claimed, true);
+  await settled(w);
+  assert.deepEqual(w.calls.filter((c) => c !== 'codes'), ['claimGift', 'configs', 'billing']);
+  assert.equal(w.data.billing.premium.until, '2027-01-28T12:00:00Z');
+});
+
+test('Premium days refused hide the card, and nothing is asked again', async () => {
+  for (const reason of ['ended', 'not_eligible']) {
+    const w = premiumWorld();
+    await w.controller.refreshQuota();
+    await w.controller.billing();
+    w.calls = [];
+    w.claimAnswer = new ApiError(422, reason);
+    const snap = await w.controller.claimGift(7);
+    assert.equal(snap.giftOutcome, reason);
+    assert.equal(snap.gift, null, reason);
+    await settled(w);
+    assert.deepEqual(w.calls, ['claimGift'], reason);
+    assert.equal(w.data.billing.premium.until, '2027-01-21T12:00:00Z');
+  }
+});
+
+test('a gift of data asks nothing about Premium', async () => {
+  const w = giftWorld();
+  w.billingAnswer = BILLING;
+  await w.controller.refreshQuota();
+  await w.controller.claimGift(7);
+  await settled(w);
+  assert.equal(asked(w), 0);
+});
+
+test('the card with Premium days is reported seen as such', async () => {
+  const w = premiumWorld();
+  await w.controller.refreshQuota();
+  await w.controller.giftShown(7);
+  await w.controller.giftShown(7);
+  assert.deepEqual(w.seen, [7]);
+  assert.deepEqual(w.seenKinds, [true]);
+});
+
 test('the lists of events keep the newest 20', async () => {
   const w = giftWorld();
   for (let id = 1; id <= 25; id++) await w.controller.closeGift(id);
@@ -2384,6 +2541,7 @@ test('the card shown is reported once, and only with the person\'s leave', async
   await Promise.all([w.controller.giftShown(7), w.controller.giftShown(7)]);
   await w.controller.giftShown(7);
   assert.deepEqual(w.seen, [7]);
+  assert.deepEqual(w.seenKinds, [false]);
   // A call that failed is tried again the next time the card shows.
   w.seenAnswer = new ApiError(0, 'network');
   await w.controller.giftShown(8);

@@ -42,6 +42,22 @@ func (b *Billing) until() *time.Time {
 	return &at
 }
 
+// extendedTo is b with the router's Premium on until at, as the answer to a
+// claim of an event's Premium days says (ClaimGift), so the status has the
+// new end before the next answer about Premium. b itself without a time. b
+// is not changed.
+func (b *Billing) extendedTo(at string) *Billing {
+	if _, err := time.Parse(time.RFC3339, at); err != nil {
+		return b
+	}
+	var next Billing
+	if b != nil {
+		next = *b
+	}
+	next.Premium.Active, next.Premium.Until = true, at
+	return &next
+}
+
 // readBilling asks the backend about Premium in the background, so nothing
 // waits for it, a connect least of all. The calls go one at a time, and one
 // asked for while another is under way starts after it, so an answer from

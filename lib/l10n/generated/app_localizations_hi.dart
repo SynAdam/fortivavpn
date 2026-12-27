@@ -1924,6 +1924,9 @@ class SHi extends S {
   String get premiumSourceManual => 'Fortiva टीम की ओर से उपहार';
 
   @override
+  String get premiumSourceEvent => 'इवेंट का तोहफ़ा';
+
+  @override
   String get premiumYourKey => 'आपकी कुंजी';
 
   @override
@@ -3149,6 +3152,31 @@ class SHi extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '$amount का दैनिक तोहफ़ा शामिल है';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days दिन',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$days का प्रीमियम पाएँ। यह आपका मौजूदा प्रीमियम खत्म होने के बाद शुरू होगा। तोहफ़ा $date तक लें।';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'तोहफ़ा जोड़ दिया गया: $days का प्रीमियम।';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'आपका प्रीमियम अब $date तक चलेगा।';
   }
 
   @override

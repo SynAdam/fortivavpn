@@ -318,7 +318,7 @@ code, the next change of its terms, and why it cannot be used when it
 cannot (`codeTermsLines` in `src/view.js`, in the app's words). Apply then
 sends it to `codes/redeem`. A code the backend does not know as a
 creator's, or any code while codes are off, goes on to `billing/redeem` as
-before. The popup has no plural messages, so the gift's length is said as
+before. The sheet has no plural messages, so the gift's length is said as
 its last day. Under "Enter a code", "Your code" shows the creator's code in
 use, as the app's Settings card does (`yourCodeLines`).
 
@@ -409,6 +409,24 @@ goes with its card, the focus goes to the shield, as the remote's does on
 the app's TV home. Storage keeps the events taken, closed, ended and
 refused, the newest 20 of each. A card whose event has ended is not
 shown, also from an answer kept while the backend cannot be reached.
+
+A browser that has Premium gets Premium days in place of data. The
+extension says with every call for its proxies that it shows that card too
+(`event_gifts_premium`), and the backend then sends the gift with
+`premium_days` above 0 and `bytes_per_day` 0. A gift with neither is not
+shown. The card says how many days the gift adds, that they start after
+the current Premium ends, and the last moment to take it. The number with
+its unit ("7 days") is the app's plural message `eventGiftDays`:
+`tool/strings.mjs` takes it apart into its forms, and `tn` in
+`src/i18n.js` picks the language's own. In the team's words it fills
+`{days}`. The claim and the seen report name this gift
+(`"gift": "premium_days"`), because the backend gives the gift the card
+showed or refuses. Taken, the line under the allowance says how many days
+were added, and a second row says when Premium ends now
+(`giftPremiumEnd`). The end is the one in the claim's answer
+(`premium_until`), and the extension then asks about Premium again, also
+within a minute of the last ask (`premiumExtended` in `src/core.js`). The
+gift adds nothing to the allowance.
 
 A browser makes a popup as tall as what it holds, up to 600 pixels, and
 the rest has to be scrolled to. When the popup would be taller, it draws
@@ -504,10 +522,12 @@ To Fortiva's backend:
   changes reaches the backend with the next version.
 - A Premium key or gift code, when the person types one.
 - With every call for the proxies: that this version shows an event's gift
-  card (`event_gifts`) and the popup's language (`lang`), so the card's
+  card (`event_gifts`), also the one with Premium days
+  (`event_gifts_premium`), and the popup's language (`lang`), so the card's
   words come in it. When the person takes a gift: the event's id
   (`event-gift/claim`). The first time a card is in the popup: the
-  event's id (`event-gift/seen`), for the team's count of who saw it.
+  event's id (`event-gift/seen`), for the team's count of who saw it. Both
+  name the gift when it is Premium days.
   Firefox sends the language and the seen report only with the person's
   leave (below).
 - Nothing new when the popup asks about Premium (`devices/{id}/billing`):
@@ -681,7 +701,10 @@ within the first 600 pixels with the card above it, and the Persian card's
 words must run right to left. The test prints the popup's heights with the
 card.
 With Premium, the allowance must say "Unlimited data until" the day it
-ends. The Terms line must show under the shield of a new install and go
+ends. An event's card must then offer Premium days and no data. A click
+must claim them by name, turn the card into the "gift added" line with the
+new end of Premium under it, and move the end in the allowance. The two
+rows must also show in Persian, right to left. The Terms line must show under the shield of a new install and go
 for good with the first press; on the new install at the end, its link
 must open the fake website's Terms, in English and in Persian
 (`/fa/terms`), with the popup within 600 pixels. It needs Playwright and

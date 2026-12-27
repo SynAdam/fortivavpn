@@ -41,7 +41,8 @@ class Premium {
   /// The plan code, such as unlimited_30d.
   final String? plan;
 
-  /// How it was paid: voucher, crypto, stars, google_play or manual.
+  /// How it was paid: voucher, crypto, stars, google_play or manual, or
+  /// event_gift for the Premium days of an event's gift (GiftEvent).
   final String? source;
 
   /// Whether Google Play renews it. Null for anything not bought in Play.
@@ -57,6 +58,17 @@ class Premium {
   /// than keys on several devices: the key card then reads as it did for a
   /// key on one device.
   final int? devices;
+
+  /// This Premium, on and ending at [until].
+  Premium extendedTo(DateTime until) => Premium(
+    active: true,
+    until: until,
+    plan: plan,
+    source: source,
+    autoRenewing: autoRenewing,
+    code: code,
+    devices: devices,
+  );
 
   factory Premium.fromJson(Object? json) {
     if (json is! Map) return none;

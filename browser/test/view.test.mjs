@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { cityName, LANGUAGES, formatDate, isRtl, t } from '../src/i18n.js';
 import {
   AGAIN_MS, SITE_BASE, answerOf, buysOnWebsite, cleanCode, clickConnects, codeAppliedLine, codeReady, codeTermsLines,
-  countryName, faceOf, flagOf, giftAmount, giftEnd, giftPart, giftView, giftWords, headlineKey, isSnapshot, labelParts,
+  countryName, faceOf, flagOf, giftAmount, giftEnd, giftPart, giftPremiumEnd, giftView, giftWords, headlineKey, isSnapshot, labelParts,
   leftShare, looksLikeKey, placeName, shownQuota, sitePage, spentOf, spentWords, termsLine, unlimitedLine, yourCodeLines,
 } from '../src/view.js';
 import { giftArt } from '../src/gift_art.js';
@@ -516,6 +516,58 @@ test('every language has the card\'s words, filled, with no word for "refill"', 
     assert.ok(giftPart({ unlimited: false, event_gift_bytes: 2 ** 30 }, lang).trim(), lang);
   }
   for (const key of ['eventGiftBody', 'eventGiftAdded', 'eventGiftQuotaPart', 'eventGiftWaiting']) assert.doesNotMatch(t('en', key), /refill/i);
+});
+
+// The gift of a browser with Premium: 7 more days of it, and no data.
+const PREMIUM_GIFT = { ...giftOf({ id: 7, picture: 'tree', ends_at: '2027-01-20T20:30:00Z', bytes_per_day: 0, premium_days: 7 }), closed: false };
+const premiumUntil = (until) => ({ enabled: true, codes: false, premium: { active: true, until } });
+
+test('a gift of Premium days says how many, and that they start after the current Premium', () => {
+  assert.equal(giftView(PREMIUM_GIFT), 'card');
+  assert.equal(giftView({ ...PREMIUM_GIFT, claimed: true }), 'added');
+  const date = giftEnd(PREMIUM_GIFT.endsAt, 'en');
+  const en = giftWords(PREMIUM_GIFT, 'en');
+  assert.deepEqual(en, {
+    title: { text: 'A gift for you', dir: 'ltr' },
+    body: { text: `Get 7 days of Premium, added after your current Premium ends. Take the gift by ${date}.`, dir: 'ltr' },
+    button: { text: 'Get your gift', dir: 'ltr' },
+    added: { text: 'Gift added: 7 days of Premium.', dir: 'ltr' },
+  });
+  assert.equal(giftWords({ ...PREMIUM_GIFT, premiumDays: 1 }, 'en').added.text, 'Gift added: 1 day of Premium.');
+  const fa = giftWords(PREMIUM_GIFT, 'fa');
+  assert.equal(fa.added.text, `هدیه اضافه شد: ${LRI}۷ روز${PDI} پریمیوم.`);
+  assert.equal(fa.added.dir, 'rtl');
+  // The team's words, with the days and the date filled in.
+  const text = { language: 'fa', title: 'هدیه یلدا', body: '{days} پریمیوم تا {date}', button: '', added: '' };
+  assert.equal(giftWords({ ...PREMIUM_GIFT, text }, 'fa').body.text, `${LRI}۷ روز${PDI} پریمیوم تا ${LRI}${giftEnd(PREMIUM_GIFT.endsAt, 'fa')}${PDI}`);
+});
+
+test('every language has the words of Premium days, filled, for each plural form', () => {
+  for (const lang of LANGUAGES) {
+    for (const premiumDays of [1, 2, 3, 7, 11, 21, 30]) {
+      const words = giftWords({ ...PREMIUM_GIFT, premiumDays }, lang);
+      for (const [part, { text, dir }] of Object.entries(words)) {
+        assert.ok(text.trim(), `${lang} ${part}`);
+        assert.doesNotMatch(text, /[{}]|undefined/, `${lang} ${part}`);
+        assert.equal(dir, isRtl(lang) ? 'rtl' : 'ltr');
+      }
+    }
+    const end = giftPremiumEnd({ ...PREMIUM_GIFT, claimed: true }, premiumUntil('2027-02-14T09:00:00Z'), lang);
+    assert.ok(end.includes(formatDate('2027-02-14T09:00:00Z', lang)), lang);
+    assert.doesNotMatch(end, /[{}]/, lang);
+  }
+});
+
+test('the row under the added line has the new end of Premium, and only for Premium days', () => {
+  const until = '2027-02-14T09:00:00Z';
+  assert.equal(giftPremiumEnd(PREMIUM_GIFT, premiumUntil(until), 'en'), 'Your Premium now runs until Feb 14, 2027.');
+  assert.equal(giftPremiumEnd(PREMIUM_GIFT, premiumUntil(until), 'fa'), `پریمیوم شما حالا تا ${LRI}۲۵ بهمن ۱۴۰۵${PDI} فعال است.`);
+  assert.equal(giftPremiumEnd(GIFT, premiumUntil(until), 'en'), '');
+  assert.equal(giftPremiumEnd(null, premiumUntil(until), 'en'), '');
+  // No answer about Premium, no Premium in it, or no day.
+  for (const billing of [null, undefined, {}, { premium: { active: false, until } }, premiumUntil('')]) {
+    assert.equal(giftPremiumEnd(PREMIUM_GIFT, billing, 'en'), '', JSON.stringify(billing));
+  }
 });
 
 test('the allowance names the gift in it apart, only while it holds one', () => {

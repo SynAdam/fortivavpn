@@ -1931,6 +1931,9 @@ class SBn extends S {
   String get premiumSourceManual => 'Fortiva টিমের উপহার';
 
   @override
+  String get premiumSourceEvent => 'ইভেন্টের উপহার';
+
+  @override
   String get premiumYourKey => 'আপনার প্রিমিয়াম কী';
 
   @override
@@ -3169,6 +3172,31 @@ class SBn extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '$amount দৈনিক উপহারসহ';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days দিন',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$days প্রিমিয়াম পান। আপনার বর্তমান প্রিমিয়াম শেষ হলে এটি শুরু হবে। $date পর্যন্ত উপহারটি নেওয়া যাবে।';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'উপহার যোগ হয়েছে: $days প্রিমিয়াম।';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'আপনার প্রিমিয়াম এখন $date পর্যন্ত চলবে।';
   }
 
   @override

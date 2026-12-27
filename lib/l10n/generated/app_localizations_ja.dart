@@ -1819,6 +1819,9 @@ class SJa extends S {
   String get premiumSourceManual => 'Fortiva チームからのプレゼント';
 
   @override
+  String get premiumSourceEvent => 'イベントのギフト';
+
+  @override
   String get premiumYourKey => 'あなたのキー';
 
   @override
@@ -2958,6 +2961,31 @@ class SJa extends S {
   @override
   String eventGiftQuotaPart(String amount) {
     return '1日$amountのギフトを含む';
+  }
+
+  @override
+  String eventGiftDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days日間',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eventGiftPremiumBody(String days, String date) {
+    return '$daysのプレミアムを受け取れます。今のプレミアムが終わった後に始まります。受け取りは$dateまでです。';
+  }
+
+  @override
+  String eventGiftPremiumAdded(String days) {
+    return 'ギフトを追加しました。$daysのプレミアムです。';
+  }
+
+  @override
+  String eventGiftPremiumUntil(String date) {
+    return 'プレミアムは$dateまで使えます。';
   }
 
   @override

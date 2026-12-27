@@ -961,6 +961,26 @@ void main() {
       }
     }
 
+    testWidgets('Premium days from an event are named so', (tester) async {
+      final billing = _FixedBilling(
+        _info(
+          premium: Premium(
+            active: true,
+            until: DateTime(2026, 11, 15),
+            source: 'event_gift',
+          ),
+        ),
+      );
+      await tester.pumpWidget(_app(billing, const PremiumScreen()));
+      await tester.pump();
+      expect(find.text('A gift from an event'), findsOneWidget);
+      await tester.pumpWidget(
+        _app(billing, const PremiumScreen(), locale: 'fa'),
+      );
+      await tester.pump();
+      expect(find.text('هدیه مناسبتی'), findsOneWidget);
+    });
+
     testWidgets('the move limit is the one the backend sends', (tester) async {
       await tester.pumpWidget(
         _app(

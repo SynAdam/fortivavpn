@@ -19,6 +19,9 @@ const _keys = [
   'eventGiftBody',
   'eventGiftAdded',
   'eventGiftQuotaPart',
+  'eventGiftPremiumBody',
+  'eventGiftPremiumAdded',
+  'eventGiftPremiumUntil',
 ];
 
 final _fillWords = <String, RegExp>{

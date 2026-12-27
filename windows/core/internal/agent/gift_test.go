@@ -21,6 +21,15 @@ func giftJSON(id int, claimed bool) map[string]any {
 	}
 }
 
+// The gift of an event for a router with Premium: 7 more days of it, and no
+// data.
+func premiumGiftJSON(id int, claimed bool) map[string]any {
+	g := giftJSON(id, claimed)
+	g["bytes_per_day"], g["premium_days"] = 0, 7
+	delete(g, "text")
+	return g
+}
+
 // A gift that cannot be one is none, and never costs the router its doors.
 func TestAGiftIsReadAsTheAppReadsIt(t *testing.T) {
 	read := func(gift string) *Configs {
@@ -121,12 +130,15 @@ func TestTheRouterShowsAnEventsGiftAndTakesIt(t *testing.T) {
 	start(t, ag)
 	waitFor(t, "the status shows the gift", func() bool { return statusGift(t, ag) != nil })
 	asked := b.lastAsked()
-	if asked["event_gifts"] != true || asked["lang"] != "en" {
-		t.Fatalf("the call for the doors said event_gifts %v, lang %v", asked["event_gifts"], asked["lang"])
+	if asked["event_gifts"] != true || asked["event_gifts_premium"] != true || asked["lang"] != "en" {
+		t.Fatalf("the call for the doors said event_gifts %v, event_gifts_premium %v, lang %v", asked["event_gifts"], asked["event_gifts_premium"], asked["lang"])
 	}
 	shown := statusGift(t, ag)
 	if shown["id"] != float64(7) || shown["picture"] != "tree" || shown["bytes_per_day"] != float64(3<<30) || shown["claimed"] != false || shown["ends_at"] != gift["ends_at"] {
 		t.Fatalf("the status shows %v", shown)
+	}
+	if _, ok := shown["premium_days"]; ok {
+		t.Fatalf("the status names Premium days in a gift of data: %v", shown)
 	}
 	if text, _ := shown["text"].(map[string]any); text["title"] != "A New Year gift" || text["language"] != "en" {
 		t.Fatalf("the status shows the words %v", shown["text"])
@@ -148,8 +160,8 @@ func TestTheRouterShowsAnEventsGiftAndTakesIt(t *testing.T) {
 	b.mu.Lock()
 	claims := append([]map[string]any(nil), b.claims...)
 	b.mu.Unlock()
-	if len(claims) != 1 || claims[0]["event_id"] != float64(7) {
-		t.Fatalf("the backend got the claims %v", claims)
+	if want := []map[string]any{{"event_id": float64(7)}}; !reflect.DeepEqual(claims, want) {
+		t.Fatalf("the backend got the claims %v, want %v", claims, want)
 	}
 	waitFor(t, "the doors are fetched again", func() bool { return len(b.fetchTimes()) > fetched })
 	waitFor(t, "the allowance holds the gift", func() bool {
@@ -203,6 +215,168 @@ func TestTheRouterShowsAnEventsGiftAndTakesIt(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if g := statusGift(t, ag); g != nil {
 		t.Fatalf("a refused gift came back with the next answer: %v", g)
+	}
+}
+
+// A card with Premium days and no data is a gift; one with neither is none.
+func TestAGiftOfPremiumDaysIsRead(t *testing.T) {
+	read := func(days, bytes string) *GiftEvent {
+		t.Helper()
+		var g GiftEvent
+		raw := `{"id":7,"picture":"tree","ends_at":"2027-01-20T20:30:00Z"`
+		if days != "" {
+			raw += `,"premium_days":` + days
+		}
+		if bytes != "" {
+			raw += `,"bytes_per_day":` + bytes
+		}
+		if err := json.Unmarshal([]byte(raw+`,"claimed":false}`), &g); err != nil {
+			t.Fatal(err)
+		}
+		return &g
+	}
+	want := &GiftEvent{ID: 7, Picture: "tree", EndsAt: time.Date(2027, 1, 20, 20, 30, 0, 0, time.UTC), PremiumDays: 7}
+	for _, bytes := range []string{"0", ""} {
+		if got := read("7", bytes); !reflect.DeepEqual(got, want) {
+			t.Fatalf("with bytes_per_day %q read %+v, want %+v", bytes, got, want)
+		}
+	}
+	for _, days := range []string{"", "0", "-7", "7.5", `"7"`, "true", "null"} {
+		if got := read(days, "0"); got.ID != 0 {
+			t.Errorf("premium_days %s and no data read as %+v", days, got)
+		}
+		if got := read(days, "5"); got.ID != 7 || got.PremiumDays != 0 || got.BytesPerDay != 5 {
+			t.Errorf("premium_days %s beside data read as %+v", days, got)
+		}
+	}
+	// The answer saved on the flash reads back the same.
+	saved, _ := json.Marshal(want)
+	var back GiftEvent
+	if err := json.Unmarshal(saved, &back); err != nil || !reflect.DeepEqual(&back, want) {
+		t.Fatalf("saved %s, read back %+v (%v)", saved, back, err)
+	}
+}
+
+// billingAsked counts the calls about Premium the fake backend answered.
+func (b *backend) billingAsked() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.billingCalls
+}
+
+// A router with Premium takes the gift as Premium days: the claim names
+// them, the status has the new end at once, Premium is asked about again,
+// and the allowance stays as it was.
+func TestTheRouterTakesPremiumDays(t *testing.T) {
+	probeURL, _ := probe(t)
+	gift := premiumGiftJSON(7, false)
+	b := &backend{quota: Quota{Unlimited: true}, billing: sells(true, true, true)}
+	b.more = func(map[string]any) map[string]any { return map[string]any{"gift_event": gift} }
+	ag, _ := testAgent(t, b, probeURL, t.TempDir(), func(o *Options) { o.NoDataWait = time.Hour })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start(t, ag)
+	waitFor(t, "the status shows the gift and when Premium ends", func() bool {
+		_, until := premiumShown(t, ag)
+		return statusGift(t, ag) != nil && until == "2027-03-01T08:30:00Z"
+	})
+	if g := statusGift(t, ag); g["premium_days"] != float64(7) || g["bytes_per_day"] != float64(0) || g["claimed"] != false {
+		t.Fatalf("the status shows %v", g)
+	}
+
+	// The call about Premium after the claim is held, so the end in the
+	// status is the claim's.
+	hold := make(chan struct{})
+	b.mu.Lock()
+	b.holdBilling = hold
+	gift = premiumGiftJSON(7, true)
+	b.mu.Unlock()
+	asked, fetched := b.billingAsked(), len(b.fetchTimes())
+	want := map[string]any{"ok": true, "until": "2027-01-20T20:30:00Z", "premium_days": 7, "premium_until": extendedUntil}
+	if got := ag.ClaimGift(ctx); !reflect.DeepEqual(got, want) {
+		t.Fatalf("fortiva gift said %v, want %v", got, want)
+	}
+	if buy, until := premiumShown(t, ag); until != extendedUntil || buy != true {
+		t.Fatalf("after the claim the status says premium_until %v, buy_on_website %v", until, buy)
+	}
+	if g := statusGift(t, ag); g == nil || g["claimed"] != true || g["premium_days"] != float64(7) {
+		t.Fatalf("after the claim the status shows %v", g)
+	}
+	b.mu.Lock()
+	claims := append([]map[string]any(nil), b.claims...)
+	b.mu.Unlock()
+	if want := []map[string]any{{"event_id": float64(7), "gift": "premium_days"}}; !reflect.DeepEqual(claims, want) {
+		t.Fatalf("the backend got the claims %v, want %v", claims, want)
+	}
+	waitFor(t, "Premium is asked about again", func() bool { return b.billingAsked() > asked })
+	close(hold)
+	waitFor(t, "the doors are fetched again", func() bool { return len(b.fetchTimes()) > fetched })
+	if q := ag.Status().Quota; q == nil || !q.Unlimited || q.EventGiftBytes != 0 {
+		t.Fatalf("after the claim the allowance is %+v", q)
+	}
+	if _, until := premiumShown(t, ag); until != extendedUntil {
+		t.Fatalf("the status says premium_until %v", until)
+	}
+
+	// Taken before: the same without the end, which the backend is asked for.
+	b.mu.Lock()
+	b.claimStatus, b.claimBody = http.StatusConflict, `{"detail":{"reason":"already_claimed","message":"x","until":"2027-01-20T20:30:00Z","premium_days":7}}`
+	b.mu.Unlock()
+	asked = b.billingAsked()
+	want = map[string]any{"ok": true, "until": "2027-01-20T20:30:00Z", "premium_days": 7, "already": true}
+	if got := ag.ClaimGift(ctx); !reflect.DeepEqual(got, want) {
+		t.Fatalf("taken before, fortiva gift said %v, want %v", got, want)
+	}
+	waitFor(t, "Premium is asked about again", func() bool { return b.billingAsked() > asked })
+}
+
+// Premium days refused leave the status, and Premium stays as it was.
+func TestPremiumDaysRefusedLeaveTheStatus(t *testing.T) {
+	for _, reason := range []string{GiftEnded, GiftNotEligible} {
+		probeURL, _ := probe(t)
+		b := &backend{quota: Quota{Unlimited: true}, billing: sells(true, true, true)}
+		b.more = func(map[string]any) map[string]any { return map[string]any{"gift_event": premiumGiftJSON(7, false)} }
+		b.claimStatus, b.claimBody = http.StatusUnprocessableEntity, `{"detail":{"reason":"`+reason+`","message":"x"}}`
+		ag, _ := testAgent(t, b, probeURL, t.TempDir(), func(o *Options) { o.NoDataWait = time.Hour })
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		start(t, ag)
+		waitFor(t, "the status shows the gift and when Premium ends", func() bool {
+			_, until := premiumShown(t, ag)
+			return statusGift(t, ag) != nil && until != nil
+		})
+		if got := ag.ClaimGift(ctx); !reflect.DeepEqual(got, map[string]any{"error": reason}) {
+			t.Fatalf("%s: fortiva gift said %v", reason, got)
+		}
+		if g := statusGift(t, ag); g != nil {
+			t.Fatalf("%s: a refused gift stays in the status: %v", reason, g)
+		}
+		if _, until := premiumShown(t, ag); until != "2027-03-01T08:30:00Z" {
+			t.Fatalf("%s: the status says premium_until %v", reason, until)
+		}
+	}
+}
+
+// The new end of Premium from a claim's answer goes over what the router
+// knew. An answer without a time changes nothing.
+func TestAClaimMovesTheEndOfPremium(t *testing.T) {
+	var none *Billing
+	if got := none.extendedTo(extendedUntil); got == nil || got.until() == nil || got.until().Format(time.RFC3339) != extendedUntil {
+		t.Fatalf("with no answer about Premium: %+v", got)
+	}
+	b := &Billing{}
+	b.Premium.Until = "2027-03-01T08:30:00Z"
+	before := *b
+	if got := b.extendedTo(extendedUntil); !got.Premium.Active || got.Premium.Until != extendedUntil {
+		t.Fatalf("extended to %+v", got.Premium)
+	}
+	if !reflect.DeepEqual(*b, before) {
+		t.Fatal("the answer it came from was changed")
+	}
+	for _, odd := range []string{"", "later"} {
+		if got := b.extendedTo(odd); got != b {
+			t.Fatalf("an end of %q changed Premium to %+v", odd, got)
+		}
 	}
 }
 

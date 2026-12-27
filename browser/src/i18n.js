@@ -3,7 +3,7 @@
 // English.
 
 import { DATES } from './dates.js';
-import { PLACES, STRINGS } from './strings.gen.js';
+import { PLACES, PLURALS, STRINGS } from './strings.gen.js';
 
 export const LANGUAGES = Object.keys(STRINGS);
 
@@ -39,6 +39,16 @@ export function t(lang, key, params = {}) {
   const table = STRINGS[lang] || STRINGS.en;
   const text = table[key] ?? STRINGS.en[key] ?? key;
   return text.replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
+}
+
+// tn is the plural string key in lang for the number n, which stands in
+// for its one placeholder, in lang's digits. The form is the language's own
+// (Intl.PluralRules), as in the app. A browser that knows nothing of lang
+// may name a form it does not have, which reads as "other".
+export function tn(lang, key, n) {
+  const forms = (PLURALS[lang] || PLURALS.en)[key];
+  const text = forms[new Intl.PluralRules(lang).select(n)] ?? forms.other;
+  return localizeDigits(text.replace(/\{\w+\}/g, String(n)), lang);
 }
 
 // The app's city names by their English name, read without regard to case

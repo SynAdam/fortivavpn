@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortiva_vpn/api/api_client.dart';
+import 'package:fortiva_vpn/api/billing_service.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
 import 'package:fortiva_vpn/api/event_gift_service.dart';
+import 'package:fortiva_vpn/core/state/billing_state.dart';
 import 'package:fortiva_vpn/core/state/connect_flow.dart';
 import 'package:fortiva_vpn/core/state/dedicated_state.dart';
 import 'package:fortiva_vpn/core/state/event_gift_state.dart';
 import 'package:fortiva_vpn/core/state/locale_state.dart';
 import 'package:fortiva_vpn/core/state/server_state.dart';
+import 'package:fortiva_vpn/data/models/billing.dart';
 import 'package:fortiva_vpn/data/models/connection_info.dart';
 import 'package:fortiva_vpn/data/models/gift_event.dart';
 import 'package:fortiva_vpn/data/models/server.dart';
@@ -17,6 +21,8 @@ import 'package:fortiva_vpn/l10n/generated/app_localizations.dart';
 import 'package:fortiva_vpn/screens/home_screen.dart';
 import 'package:fortiva_vpn/services/vpn_service.dart';
 import 'package:fortiva_vpn/widgets/focus_ring.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -48,6 +54,31 @@ GiftEvent giftEvent({
   picture: picture,
   claimed: claimed,
   text: text,
+);
+
+/// The same event on a device with Premium: [days] Premium days, no data.
+GiftEvent premiumGiftEvent({
+  int id = 7,
+  int days = 7,
+  bool claimed = false,
+  GiftEventText? text,
+}) => GiftEvent(
+  id: id,
+  endsAt: DateTime.now().toUtc().add(const Duration(days: 3)),
+  bytesPerDay: 0,
+  premiumDays: days,
+  picture: GiftPicture.tree,
+  claimed: claimed,
+  text: text,
+);
+
+/// The allowance of a device with Premium.
+const unlimitedQuota = QuotaStatus(
+  unlimited: true,
+  limitBytes: 0,
+  usedBytes: 0,
+  remainingBytes: 0,
+  blocked: false,
 );
 
 QuotaStatus giftQuota({bool blocked = false, int giftBytes = 0}) => QuotaStatus(
@@ -152,11 +183,20 @@ class GiftBackend {
   final claims = <int>[];
   final seen = <int>[];
 
+  /// Whether each of [claims] and [seen] was for Premium days.
+  final premiumClaims = <bool>[];
+  final premiumSeen = <bool>[];
+
   /// The answer to the next claim. Each claim waits for its own.
   final _answers = <Completer<GiftClaim>>[];
 
-  Future<GiftClaim> claim(String deviceId, int eventId) {
+  Future<GiftClaim> claim(
+    String deviceId,
+    int eventId, {
+    bool premiumDays = false,
+  }) {
     claims.add(eventId);
+    premiumClaims.add(premiumDays);
     final answer = Completer<GiftClaim>();
     _answers.add(answer);
     return answer.future;
@@ -165,8 +205,42 @@ class GiftBackend {
   /// Answer the oldest claim still waiting.
   void answer(GiftClaim result) => _answers.removeAt(0).complete(result);
 
-  Future<void> seenCall(String deviceId, int eventId) async =>
-      seen.add(eventId);
+  Future<void> seenCall(
+    String deviceId,
+    int eventId, {
+    bool premiumDays = false,
+  }) async {
+    seen.add(eventId);
+    premiumSeen.add(premiumDays);
+  }
+}
+
+/// A device with Premium until [until], which asks the backend nothing.
+class GiftBilling extends BillingState {
+  GiftBilling({required DateTime until})
+    : super(
+        service: BillingService(
+          client: ApiClient.forTest(
+            direct: MockClient((_) async => throw http.ClientException('no')),
+          ),
+        ),
+        playBilling: () => null,
+        deviceId: () async => 'DEV-1',
+      ) {
+    adoptForTest(
+      BillingInfo(
+        enabled: true,
+        premium: Premium(active: true, until: until, source: 'voucher'),
+        plans: const [],
+        rails: const Rails(),
+      ),
+    );
+  }
+
+  int refreshes = 0;
+
+  @override
+  Future<void> refresh() async => refreshes++;
 }
 
 const _tunnel = MethodChannel('fortiva/tunnel');
@@ -192,19 +266,22 @@ void mockGiftChannels() {
 }
 
 /// Home in [locale] with [dedicated]'s event, and a gift state whose calls
-/// go to [backend]. Returns the gift state.
+/// go to [backend]. Returns the gift state. [billing] is the device's
+/// Premium; without it Home is built as without payments.
 Future<EventGiftState> pumpGiftHome(
   WidgetTester tester, {
   required GiftDedicated dedicated,
   required GiftBackend backend,
   Locale locale = const Locale('en'),
   bool sharing = true,
+  BillingState? billing,
 }) async {
   final gifts = EventGiftState(
     dedicated: dedicated,
     deviceId: () async => 'DEV-1',
     claim: backend.claim,
     seen: backend.seenCall,
+    premiumExtended: billing?.premiumExtended,
     sharing: () async => sharing,
   );
   addTearDown(gifts.dispose);
@@ -213,6 +290,8 @@ Future<EventGiftState> pumpGiftHome(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<DedicatedState>.value(value: dedicated),
+        if (billing != null)
+          ChangeNotifierProvider<BillingState>.value(value: billing),
         ChangeNotifierProvider<EventGiftState>.value(value: gifts),
         ChangeNotifierProvider<ServerState>.value(value: GiftServers()),
         ChangeNotifierProvider<VpnService>.value(value: vpn),
