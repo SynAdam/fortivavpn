@@ -51,13 +51,15 @@ class DedicatedState extends ChangeNotifier {
     @visibleForTesting DeviceService? deviceService,
     @visibleForTesting Duration registerWait = DedicatedState.registerWait,
     @visibleForTesting Duration Function()? giftEndWait,
+    @visibleForTesting Duration Function()? refillWait,
   }) : _prefs = prefs ?? SharedPreferences.getInstance,
        _now = now ?? DateTime.now,
        _fetch = fetch,
        _provision = provision,
        _deviceService = deviceService ?? DeviceService(),
        _registerWait = registerWait,
-       _giftEndWait = giftEndWait ?? _randomGiftEndWait;
+       _giftEndWait = giftEndWait ?? _randomGiftEndWait,
+       _refillWait = refillWait ?? _randomRefillWait;
 
   /// How long a new install's first server list call waits for its
   /// register (DeviceService.registerFirst). After that the call goes out
@@ -76,6 +78,16 @@ class DedicatedState extends ChangeNotifier {
 
   static Duration _randomGiftEndWait() =>
       Duration(seconds: Random().nextInt(giftEndSpread.inSeconds + 1));
+
+  /// The longest wait, after a spent allowance resets, before the servers
+  /// are asked for again (_watchRefill). The reset is the same moment for
+  /// everyone, so each phone waits a random part of this, and the phones
+  /// whose allowance is spent do not all call in the same second.
+  static const refillSpread = Duration(seconds: 30);
+  final Duration Function() _refillWait;
+
+  static Duration _randomRefillWait() =>
+      Duration(milliseconds: Random().nextInt(refillSpread.inMilliseconds + 1));
 
   final DeviceService _deviceService;
   final PingService _pingService = PingService();
@@ -1235,7 +1247,8 @@ class DedicatedState extends ChangeNotifier {
 
   /// Wake the screens at the reset time of a spent allowance, so the button
   /// and the cards follow it without waiting for something else to change,
-  /// and ask the backend again then.
+  /// and ask the backend again a random part of [refillSpread] later. A tap
+  /// on Connect in between asks by itself.
   Timer? _refillTimer;
 
   void _watchRefill() {
@@ -1249,7 +1262,10 @@ class DedicatedState extends ChangeNotifier {
     _refillTimer = Timer(wait + const Duration(seconds: 1), () {
       _refillTimer = null;
       notifyListeners();
-      unawaited(refresh());
+      _refillTimer = Timer(_refillWait(), () {
+        _refillTimer = null;
+        unawaited(refresh());
+      });
     });
   }
 

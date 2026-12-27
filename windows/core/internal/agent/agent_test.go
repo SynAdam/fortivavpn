@@ -1074,6 +1074,22 @@ func TestARouterOutOfDataWaitsWithoutDialling(t *testing.T) {
 	}
 }
 
+// The reset is the same moment for every router, so each one adds its own
+// random wait to it.
+func TestTheWaitAfterTheResetIsSpread(t *testing.T) {
+	seen := map[time.Duration]bool{}
+	for range 200 {
+		w := randomRefillWait()
+		if w < 0 || w > RefillSpread {
+			t.Fatalf("wait %v, want 0 to %v", w, RefillSpread)
+		}
+		seen[w.Truncate(time.Second)] = true
+	}
+	if len(seen) < 10 {
+		t.Fatalf("200 waits fell in %d different seconds", len(seen))
+	}
+}
+
 // An answer with no door says why: out_of_data only when the allowance is
 // used up, and no_doors while data is left. Until 2026-12-22 both said
 // out_of_data, and the router's page said the data was used up when it was

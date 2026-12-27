@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortiva_vpn/api/api_client.dart';
 import 'package:fortiva_vpn/api/config_service.dart';
@@ -199,6 +200,46 @@ void main() {
 
     clock = now.add(const Duration(minutes: 31));
     expect(s.isBlocked, isFalse);
+  });
+
+  test('the screens wake at the reset, and the backend is asked a while '
+      'later, so the phones do not all call at once', () {
+    fakeAsync((async) {
+      var calls = 0;
+      var woken = 0;
+      final s = DedicatedState(
+        now: () => now.add(async.elapsed),
+        refillWait: () => const Duration(seconds: 20),
+        fetch: ({bool? viaTunnel}) async {
+          calls++;
+          return DedicatedConfigs.fromJson(
+            calls == 1
+                ? answer(
+                    blocked: true,
+                    configs: const [],
+                    resetsAt: now
+                        .add(const Duration(minutes: 30))
+                        .toIso8601String(),
+                  )
+                : answer(),
+          );
+        },
+      );
+      unawaited(s.refresh());
+      async.flushMicrotasks();
+      expect(calls, 1);
+      expect(s.isBlocked, isTrue);
+
+      s.addListener(() => woken++);
+      async.elapse(const Duration(minutes: 30, seconds: 2));
+      expect(woken, 1);
+      expect(calls, 1);
+
+      async.elapse(const Duration(seconds: 20));
+      expect(calls, 2);
+      expect(s.isBlocked, isFalse);
+      s.dispose();
+    });
   });
 
   test('an answer that arrives after the account was deleted is neither '

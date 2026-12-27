@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	mathrand "math/rand/v2"
 	"net/http"
 	"sync"
 	"time"
@@ -682,7 +683,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			wait := a.o.NoDataWait
 			if r := cfg.Quota.ResetsAt; r != nil && time.Until(*r) > 0 && time.Until(*r) < wait {
-				wait = time.Until(*r) + 5*time.Second
+				wait = time.Until(*r) + time.Second + randomRefillWait()
 			}
 			a.sleep(ctx, wait)
 			a.markStale()
@@ -703,6 +704,16 @@ func (a *Agent) Run(ctx context.Context) error {
 		a.markStale()
 	}
 	return nil
+}
+
+// RefillSpread is the longest wait, after a spent allowance resets, before
+// the doors are asked for again. The reset is the same moment for everyone,
+// so each router waits a random part of it, as the app does
+// (DedicatedState.refillSpread).
+const RefillSpread = 30 * time.Second
+
+func randomRefillWait() time.Duration {
+	return time.Duration(mathrand.Int64N(int64(RefillSpread) + 1))
 }
 
 func (a *Agent) paused() bool {
