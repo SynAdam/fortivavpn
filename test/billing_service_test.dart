@@ -316,6 +316,16 @@ void main() {
       expect(jsonDecode(seen.single.body), {'events': events, 'store': 'play'});
     });
 
+    test('an event\'s code goes as it is given', () async {
+      final (client, seen) = _client(204, null);
+      final events = [
+        {'surface': 'play', 'action': 'play_no_price', 'code': 'not_found'},
+        {'surface': 'limit_sheet', 'action': 'buy_tapped'},
+      ];
+      await BillingService(client: client).upsellEvents('DEV-1', events);
+      expect(jsonDecode(seen.single.body)['events'], events);
+    });
+
     test('offer events carry the phone\'s clock as they go out', () async {
       final (client, seen) = _client(204, null);
       // The backend moves each event by the gap between this and its own

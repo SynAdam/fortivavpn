@@ -364,7 +364,7 @@ class SEn extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, whether you saw or tapped our messages, Premium offers and invite card, and when the app asked Google Play for a rating. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.';
+      'Sends connection reports, your carrier and country, phone model and Android version, where Google Play says you found the app, whether you saw or tapped our messages, Premium offers and invite card, when the app asked Google Play for a rating, whether Google Play sells Premium on your phone, and what happened when you tried to buy it. While it is on, the app also tests servers in the background, including public servers shared by others. Turning it off stops these tests. We never see the pages you open or what you send.';
 
   @override
   String get shareDiagnosticsBodyIos =>

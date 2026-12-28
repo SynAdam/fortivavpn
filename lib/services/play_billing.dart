@@ -1,17 +1,19 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart'
     show
         BillingChoiceMode,
+        BillingResponse,
         PricingPhaseWrapper,
         RecurrenceMode,
         ReplacementMode,
         SubscriptionOfferDetailsWrapper;
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
-import '../data/models/billing.dart' show PlayReplacementMode;
+import '../data/models/billing.dart' show PlayReplacementMode, upsellCode;
 
 /// One plan as Google Play sells it to this user.
 class PlayProduct {
@@ -316,6 +318,29 @@ class PlayPeriod {
   static final _iso = RegExp(r'^P(\d+)([DWMY])$');
 }
 
+/// What Google Play answered when asked for the products
+/// ([PlayBilling.products]).
+class PlayCatalog {
+  const PlayCatalog({
+    this.products = const [],
+    this.notFound = const {},
+    this.errorCode,
+  });
+
+  static const empty = PlayCatalog();
+
+  /// One per base plan, with Play's price.
+  final List<PlayProduct> products;
+
+  /// The ids asked for that Play did not return: it does not sell them to
+  /// this user, or its answer for them failed.
+  final Set<String> notFound;
+
+  /// The short code of the query's error, made with upsellCode, or null
+  /// when the query did not fail.
+  final String? errorCode;
+}
+
 /// Google Play could not say what this Google account owns.
 class PlayQueryException implements Exception {
   const PlayQueryException(this.message);
@@ -345,6 +370,7 @@ class PlayPurchase {
     required this.token,
     required this.status,
     this.needsCompleting = false,
+    this.errorCode,
     this.details,
   });
 
@@ -353,6 +379,11 @@ class PlayPurchase {
   /// The purchase token, which the backend verifies with Google.
   final String token;
   final PlayPurchaseStatus status;
+
+  /// For a purchase that failed or was canceled: Play's billing response
+  /// in lower snake case, such as item_unavailable or user_canceled. Null
+  /// when Play gave none.
+  final String? errorCode;
 
   /// Whether Play still waits for the app to complete (acknowledge) it.
   /// Play refunds a purchase nobody acknowledges within a few days.
@@ -380,8 +411,10 @@ abstract interface class PlayBilling {
   Future<bool> isAvailable();
 
   /// The products with these ids, one per base plan, each with the offer
-  /// Play gives this user on it, if any (see [PlayIntro]).
-  Future<List<PlayProduct>> products(Set<String> productIds);
+  /// Play gives this user on it, if any (see [PlayIntro]), and the ids Play
+  /// did not return. A query that failed is an answer too, with its error
+  /// code.
+  Future<PlayCatalog> products(Set<String> productIds);
 
   /// Opens Play's purchase sheet. [accountId] goes to Play as the
   /// obfuscated account id (BillingState.playAccountId). Google hands it
@@ -457,13 +490,31 @@ class GooglePlayBilling implements PlayBilling {
       .setBillingChoice(BillingChoiceMode.playBillingOnly);
 
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async {
-    if (productIds.isEmpty) return const [];
-    final response = await _iap.queryProductDetails(productIds);
-    return productsFrom([
-      for (final d in response.productDetails)
-        if (d is GooglePlayProductDetails) d,
-    ]);
+  Future<PlayCatalog> products(Set<String> productIds) async {
+    if (productIds.isEmpty) return PlayCatalog.empty;
+    return catalogFrom(await _iap.queryProductDetails(productIds));
+  }
+
+  /// The products in a query's answer.
+  ///
+  /// The plugin does not throw when the query fails. It reports a failure
+  /// of the call as [ProductDetailsResponse.error], whose code is the
+  /// platform's, and then returns no products, so every id is in
+  /// [ProductDetailsResponse.notFoundIDs] too. A Play that answered but
+  /// sells nothing here lists the ids there with no error. So does a Play
+  /// that answered the query with a billing error, such as
+  /// BILLING_UNAVAILABLE, because the plugin does not pass that response
+  /// on.
+  @visibleForTesting
+  static PlayCatalog catalogFrom(ProductDetailsResponse response) {
+    return PlayCatalog(
+      products: productsFrom([
+        for (final d in response.productDetails)
+          if (d is GooglePlayProductDetails) d,
+      ]),
+      notFound: response.notFoundIDs.toSet(),
+      errorCode: upsellCode(response.error?.code),
+    );
   }
 
   /// One [PlayProduct] per base plan in Play's answer.
@@ -724,6 +775,25 @@ class GooglePlayBilling implements PlayBilling {
     return [for (final p in response.pastPurchases) ?_purchase(p)];
   }
 
+  /// Play's billing response behind [error], in lower snake case, or null.
+  ///
+  /// For a failed purchase the plugin puts the response in the message, as
+  /// the enum prints itself ("BillingResponse.itemUnavailable"), and its
+  /// own code (purchase_error) in the code. Only a message that is exactly
+  /// one of the responses is read, so Play's own words never become a
+  /// code.
+  @visibleForTesting
+  static String? responseCode(IAPError? error) {
+    final message = error?.message.trim();
+    if (message == null || message.isEmpty) return null;
+    for (final response in BillingResponse.values) {
+      if (message == response.toString() || message == response.name) {
+        return upsellCode(response.name);
+      }
+    }
+    return null;
+  }
+
   /// Null for a purchase that says it was paid but carries no token,
   /// because there is nothing the backend could verify. When Play took an
   /// order and listed no purchase at all, as for a plan change that starts
@@ -752,12 +822,26 @@ class GooglePlayBilling implements PlayBilling {
       );
     }
     if (paid && token.isEmpty) return null;
+    final failed =
+        status == PlayPurchaseStatus.error ||
+        status == PlayPurchaseStatus.canceled;
     return PlayPurchase(
       productId: p.productID,
       token: token,
       status: status,
       needsCompleting: p.pendingCompletePurchase,
+      errorCode: failed ? responseCode(p.error) : null,
       details: p,
     );
   }
 }
+
+/// The short code of an error a call to Play threw, for the offer events:
+/// the platform's code of a [PlatformException], or the plugin's code of
+/// an [InAppPurchaseException], made with upsellCode. Null for anything
+/// else, because the text of an error is never sent.
+String? playErrorCode(Object error) => switch (error) {
+  PlatformException(:final code) => upsellCode(code),
+  InAppPurchaseException(:final code) => upsellCode(code),
+  _ => null,
+};

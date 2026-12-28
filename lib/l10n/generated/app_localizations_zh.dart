@@ -360,7 +360,7 @@ class SZh extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      '发送连接报告、您的运营商和国家/地区、手机型号和 Android 版本、Google Play 显示的您发现本应用的来源、您是否看过或点击过我们的消息、高级版优惠和邀请卡片，以及本应用何时通过 Google Play 请求评分。开启期间，应用还会在后台测试服务器，其中包括他人共享的公共服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
+      '发送连接报告、您的运营商和国家/地区、手机型号和 Android 版本、Google Play 显示的您发现本应用的来源、您是否看过或点击过我们的消息、高级版优惠和邀请卡片、本应用何时通过 Google Play 请求评分、Google Play 是否在您的手机上销售高级版，以及您尝试购买高级版时发生了什么。开启期间，应用还会在后台测试服务器，其中包括他人共享的公共服务器。关闭后，这些测试会停止。我们绝不会看到您打开的页面或您发送的内容。';
 
   @override
   String get shareDiagnosticsBodyIos =>

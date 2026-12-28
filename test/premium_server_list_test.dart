@@ -76,7 +76,8 @@ class _IdlePlay implements PlayBilling {
   @override
   Future<bool> isAvailable() async => true;
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async => const [];
+  Future<PlayCatalog> products(Set<String> productIds) async =>
+      PlayCatalog.empty;
   @override
   Future<bool> buy(PlayProduct product, {required String accountId}) async =>
       true;

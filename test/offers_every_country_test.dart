@@ -123,7 +123,8 @@ class _Play implements PlayBilling {
   @override
   Future<bool> isAvailable() async => true;
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async => _prices;
+  Future<PlayCatalog> products(Set<String> productIds) async =>
+      PlayCatalog(products: _prices);
   @override
   Future<bool> buy(PlayProduct product, {required String accountId}) async =>
       true;

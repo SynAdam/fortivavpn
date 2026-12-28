@@ -256,8 +256,8 @@ class _Play implements PlayBilling {
   Future<bool> isAvailable() async => true;
 
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async =>
-      GooglePlayBilling.productsFrom(_play());
+  Future<PlayCatalog> products(Set<String> productIds) async =>
+      PlayCatalog(products: GooglePlayBilling.productsFrom(_play()));
 
   @override
   Future<bool> buy(PlayProduct product, {required String accountId}) async {

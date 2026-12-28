@@ -322,6 +322,89 @@ enum UpsellSurface {
 /// What someone did with an offer, as the upsell events route takes it.
 enum UpsellAction { shown, tapped, dismissed }
 
+/// What Google Play answered when the app asked it for the prices, sent
+/// once per run of the app on the surface [surface], by the copy Google
+/// signed only (BillingState).
+enum PlayAnswer {
+  /// Play can sell here and gave a price for at least one plan on sale.
+  ready('play_ready'),
+
+  /// Play can sell here but gave no price for any plan on sale.
+  noPrice('play_no_price'),
+
+  /// Play's billing client said it cannot sell here, or asking it failed.
+  unavailable('play_unavailable');
+
+  const PlayAnswer(this.wire);
+
+  /// The surface these events are sent on.
+  static const surface = 'play';
+
+  /// The action on the wire, at most 16 characters.
+  final String wire;
+}
+
+/// What happened after a buy tap on the Premium screen, sent on the
+/// surface the screen was opened from (PremiumSource.wire), or
+/// [unknownSource]. Only for a purchase the user started in the app, never
+/// for one found in the background or restored.
+enum PurchaseStep {
+  /// The user tapped buy on a plan.
+  tapped('buy_tapped'),
+
+  /// Play's purchase sheet did not open.
+  sheetFailed('sheet_failed'),
+
+  /// The user closed Play's sheet without paying.
+  canceled('canceled'),
+
+  /// Play said the payment is pending.
+  pending('pending'),
+
+  /// Play reported an error, with its billing response as the code.
+  playError('play_error'),
+
+  /// Play said the purchase is paid. Sent before the backend confirmed it.
+  purchased('purchased'),
+
+  /// The backend refused the purchase for good, with its reason as the
+  /// code. A send that got no answer, or one the phone sends again later,
+  /// is not a refusal.
+  refused('refused');
+
+  const PurchaseStep(this.wire);
+
+  /// The surface of a step whose Premium screen has no source.
+  static const unknownSource = 'unknown';
+
+  /// The action on the wire, at most 16 characters.
+  final String wire;
+}
+
+/// [raw] as the code of an offer event: lower case letters, digits and
+/// underscores, 1 to [_codeMost] characters. CamelCase and upper case turn
+/// into lower snake case (itemUnavailable and ITEM_UNAVAILABLE are both
+/// item_unavailable), and any other character into an underscore.
+///
+/// Null for anything that cannot be a code: nothing, text with a space in
+/// it (a message, never a code), or a code that is still too long. A code
+/// is a name for what happened, never free text and never anything about
+/// the user.
+String? upsellCode(Object? raw) {
+  if (raw is! String) return null;
+  final text = raw.trim();
+  if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
+  final code = text
+      .replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]}_${m[2]}')
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+  if (code.isEmpty || code.length > _codeMost) return null;
+  return code;
+}
+
+const _codeMost = 40;
+
 /// Where the Premium screen was opened from. Sent with a purchase as
 /// `source`, so the backend can count which offers sell.
 enum PremiumSource {

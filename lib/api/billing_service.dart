@@ -166,8 +166,11 @@ class BillingService {
 
   /// POST /api/v1/devices/{device_id}/billing/upsell-events?store=play
   ///
-  /// When each offer was shown, tapped or closed, at most [maxEvents] at a
-  /// time. The backend answers 204 with no body.
+  /// When each offer was shown, tapped or closed, what Google Play answered
+  /// on this phone (PlayAnswer), and what happened after a buy tap
+  /// (PurchaseStep), at most [maxEvents] at a time. An event may carry a
+  /// short `code` (upsellCode). The backend answers 204 with no body, and
+  /// drops an event it does not know instead of refusing the batch.
   ///
   /// [sentAt] is the phone's clock as the batch goes out. The backend
   /// compares it with its own to move each event's `at` onto its clock, as

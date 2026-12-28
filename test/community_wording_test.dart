@@ -102,10 +102,20 @@ void main() {
       startsWith(
         'Sends connection reports, your carrier and country, phone model and '
         'Android version, where Google Play says you found the app, whether '
-        'you saw or tapped our messages, Premium offers and invite card, and '
-        'when the app asked Google Play for a rating.',
+        'you saw or tapped our messages, Premium offers and invite card, '
+        'when the app asked Google Play for a rating, whether Google Play '
+        'sells Premium on your phone, and what happened when you tried to '
+        'buy it.',
       ),
     );
+    // What Google Play answered and what a buy tap led to go under the
+    // switch too (BillingState, PlayAnswer and PurchaseStep), so every
+    // language names Google Play a third time, for them.
+    for (final lang in langs) {
+      final text = read(lang)['shareDiagnosticsBody'] as String;
+      final play = lang == 'fa' ? 'گوگل پلی' : 'Google Play';
+      expect(play.allMatches(text).length, 3, reason: lang);
+    }
     expect(body, contains('in the background'));
     expect(body, contains('Turning it off stops these tests'));
     final fa = read('fa')['shareDiagnosticsBody'] as String;

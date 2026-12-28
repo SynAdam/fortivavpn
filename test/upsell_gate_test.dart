@@ -170,9 +170,16 @@ class _Play implements PlayBilling {
   @override
   Future<bool> isAvailable() async => true;
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async => const [
-    PlayProduct(productId: 'premium', basePlanId: 'p30', price: 'EUR 4,99'),
-  ];
+  Future<PlayCatalog> products(Set<String> productIds) async =>
+      const PlayCatalog(
+        products: [
+          PlayProduct(
+            productId: 'premium',
+            basePlanId: 'p30',
+            price: 'EUR 4,99',
+          ),
+        ],
+      );
   @override
   Future<bool> buy(PlayProduct product, {required String accountId}) async =>
       true;

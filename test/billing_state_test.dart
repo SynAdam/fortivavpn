@@ -245,6 +245,14 @@ class _FakePlay implements PlayBilling {
   bool available = true;
   Object? availableError;
 
+  /// The code of a query for the prices that failed. The plugin then
+  /// returns no products, so every id is not found.
+  String? queryError;
+
+  /// What buy() says, and an error to throw instead.
+  bool opens = true;
+  Object? buyError;
+
   @override
   Stream<List<PlayPurchase>> get purchases {
     calls++;
@@ -259,21 +267,32 @@ class _FakePlay implements PlayBilling {
     return available;
   }
 
+  /// The ids asked for that the catalog does not have are not found, as
+  /// the plugin lists them.
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async {
+  Future<PlayCatalog> products(Set<String> productIds) async {
     calls++;
     productCalls++;
-    return [
+    if (queryError != null) {
+      return PlayCatalog(notFound: productIds, errorCode: queryError);
+    }
+    final found = [
       for (final p in catalog)
         if (productIds.contains(p.productId)) p,
     ];
+    return PlayCatalog(
+      products: found,
+      notFound: productIds.difference({for (final p in found) p.productId}),
+    );
   }
 
   @override
   Future<bool> buy(PlayProduct product, {required String accountId}) async {
     calls++;
     bought.add((product.productId, accountId));
-    return true;
+    final error = buyError;
+    if (error != null) throw error;
+    return opens;
   }
 
   @override

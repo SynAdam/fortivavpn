@@ -131,7 +131,9 @@ enum _Confirmed { yes, no, notAvailable, devicesFull }
 ///
 /// What each offer did is sent to the backend only while the user shares
 /// connection diagnostics (VpnEventReporter.sharePrefKey), as the in-app
-/// message receipts are.
+/// message receipts are. So are what Google Play answered on this phone
+/// (PlayAnswer, once per run) and what happened after a buy tap
+/// (PurchaseStep), in the same batches.
 class BillingState extends ChangeNotifier {
   BillingState({
     BillingService? service,
@@ -251,6 +253,9 @@ class BillingState extends ChangeNotifier {
   /// certificate. False until the check has answered, so a copy that cannot
   /// tell never touches Play.
   bool _googleSigned = false;
+
+  /// Whether what Play answered has been noted in this run (PlayAnswer).
+  bool _playReported = false;
 
   PlayBilling? _play;
   bool _playMade = false;
@@ -1046,22 +1051,55 @@ class BillingState extends ChangeNotifier {
     }
     _playLoading = true;
     _notify();
+    var catalog = PlayCatalog.empty;
+    String? failedWith;
     try {
       _playAvailable = await play.isAvailable();
       // The offers wait for this answer, not for the prices.
       _notify();
-      final found = _playAvailable
-          ? await play.products(ids)
-          : const <PlayProduct>[];
+      if (_playAvailable) catalog = await play.products(ids);
       _products = {
-        for (final p in found) _productKey(p.productId, p.basePlanId): p,
+        for (final p in catalog.products)
+          _productKey(p.productId, p.basePlanId): p,
       };
     } catch (e) {
       debugPrint('BillingState: could not load Play products ($e)');
       _playAvailable = false;
+      failedWith = playErrorCode(e);
     } finally {
       _playLoading = false;
       _notify();
+    }
+    _notePlayAnswer(catalog, failedWith: failedWith);
+  }
+
+  /// Note what Play answered, once per run, after the prices were asked
+  /// for: whether it sells here and whether it gave a price for a plan on
+  /// sale. Only the copy Google signed asks Play, so only it sends this.
+  /// [failedWith] is the code of the error asking Play threw, if any.
+  ///
+  /// With no price, the query's error code goes first. A query that failed
+  /// also lists every id as not found, because the plugin then returns no
+  /// products at all, so not_found alone would hide the error. not_found
+  /// also covers a query that Play answered with a billing error, because
+  /// the plugin passes that response on as ids not found, with no error.
+  void _notePlayAnswer(PlayCatalog catalog, {String? failedWith}) {
+    if (_playReported || !_googleSigned) return;
+    final PlayAnswer answer;
+    String? code;
+    if (!_playAvailable) {
+      answer = PlayAnswer.unavailable;
+      code = failedWith;
+    } else if (playPlans.isEmpty) {
+      answer = PlayAnswer.noPrice;
+      code =
+          catalog.errorCode ??
+          (catalog.notFound.isNotEmpty ? 'not_found' : null);
+    } else {
+      answer = PlayAnswer.ready;
+    }
+    if (_keepEvent(PlayAnswer.surface, answer.wire, code: code)) {
+      _playReported = true;
     }
   }
 
@@ -1102,6 +1140,7 @@ class BillingState extends ChangeNotifier {
     _buyingChange = change;
     _buyingSource = _screens.lastOrNull;
     _flowToken = null;
+    _notePurchase(PurchaseStep.tapped);
     _setFlow(PlayFlow.buying);
     try {
       final id = await _deviceId();
@@ -1110,16 +1149,37 @@ class BillingState extends ChangeNotifier {
           await play.isAvailable() &&
           await play.buy(product, accountId: playAccountId(id));
       if (!opened) {
+        _notePurchase(PurchaseStep.sheetFailed);
         _buying = null;
         _setFlow(PlayFlow.failed);
       }
       return opened;
     } catch (e) {
       debugPrint('BillingState: Play did not open ($e)');
+      _notePurchase(PurchaseStep.sheetFailed, code: playErrorCode(e));
       _buying = null;
       _setFlow(PlayFlow.failed);
       return false;
     }
+  }
+
+  /// Note a step of the purchase the user started in the app ([_buying]),
+  /// on the surface its Premium screen was opened from.
+  void _notePurchase(PurchaseStep step, {String? code}) {
+    _keepEvent(
+      _buyingSource?.wire ?? PurchaseStep.unknownSource,
+      step.wire,
+      code: code,
+    );
+  }
+
+  /// Whether [p] answers the purchase the user started in the app: one is
+  /// under way ([_buying]) and [p] is for its product, or for no product,
+  /// as Play's answer to a sheet that closed without a purchase is.
+  bool _answersBuy(PlayPurchase p) {
+    final product = _buying?.google?.productId;
+    if (product == null) return false;
+    return p.productId.isEmpty || p.productId == product;
   }
 
   void _setFlow(PlayFlow flow) {
@@ -1127,22 +1187,35 @@ class BillingState extends ChangeNotifier {
     _notify();
   }
 
+  /// What Play said about purchases as they happen. Each answer to the
+  /// purchase the user started in the app is noted as a step of it
+  /// (PurchaseStep). Anything else Play reports here, such as a purchase
+  /// made outside the app while it runs, is not.
   void _onPurchases(List<PlayPurchase> purchases) {
     for (final p in purchases) {
+      final ours = _answersBuy(p);
       switch (p.status) {
         case PlayPurchaseStatus.pending:
+          if (ours) _notePurchase(PurchaseStep.pending);
           _flowToken = p.token;
           _setFlow(PlayFlow.pending);
         case PlayPurchaseStatus.canceled:
+          if (ours) _notePurchase(PurchaseStep.canceled);
           _buying = null;
           if (_playFlow == PlayFlow.buying) _setFlow(PlayFlow.idle);
         case PlayPurchaseStatus.error:
+          if (ours) _notePurchase(PurchaseStep.playError, code: p.errorCode);
           _buying = null;
           if (_playFlow == PlayFlow.buying || _playFlow == PlayFlow.pending) {
             _setFlow(PlayFlow.failed);
           }
         case PlayPurchaseStatus.purchased:
         case PlayPurchaseStatus.restored:
+          // Once per purchase: Play may report it again while it is being
+          // sent to the backend.
+          if (ours && !_confirming.contains(p.token)) {
+            _notePurchase(PurchaseStep.purchased);
+          }
           // Bought in the app, so the user asked for it here.
           unawaited(_confirm(p, auto: false));
         case PlayPurchaseStatus.accepted:
@@ -1194,7 +1267,7 @@ class BillingState extends ChangeNotifier {
       _setFlow(PlayFlow.confirming);
     }
     try {
-      await _sendPlay(await _remember(purchase));
+      await _sendPlay(await _remember(purchase), boughtHere: bought && !auto);
       await _completeInPlay(p);
       if (show) _setFlow(PlayFlow.done);
       // The offers named for the old plan are out of date.
@@ -1286,7 +1359,14 @@ class BillingState extends ChangeNotifier {
   /// it is pending or being retried, it is settled here too, because a
   /// purchase sent again in the background never goes through [_confirm]
   /// with the line shown.
-  Future<void> _sendPlay(_SavedPurchase saved) async {
+  ///
+  /// A refusal for good of a purchase made in the app is noted here too
+  /// ([_noteRefused]). [boughtHere] is set for the first send of the
+  /// purchase the user just made on a Premium screen.
+  Future<void> _sendPlay(
+    _SavedPurchase saved, {
+    bool boughtHere = false,
+  }) async {
     final id = await _deviceId();
     try {
       final result = await _service.confirmPlay(
@@ -1311,9 +1391,33 @@ class BillingState extends ChangeNotifier {
         }
         await _forget(saved.token);
         _settleFlow(saved.token, _flowAfter(e));
+        _noteRefused(saved, e, boughtHere: boughtHere);
       }
       rethrow;
     }
+  }
+
+  /// Note `refused` for a purchase made in the app that the backend has
+  /// refused for good, so the phone stops sending it. That is the purchase
+  /// just made on a Premium screen ([boughtHere]), on the surface it was
+  /// opened from or `unknown`, or one saved with that surface and sent
+  /// again later, in this run or a later one. Each purchase is refused for
+  /// good once, because its token is forgotten then.
+  ///
+  /// A send that got no answer, or one the phone keeps sending (the
+  /// backend busy, too many calls, unknown_product), is not a refusal and
+  /// notes nothing: it may still go through. A purchase found in the
+  /// background or restored has no surface and notes nothing either.
+  void _noteRefused(
+    _SavedPurchase saved,
+    BillingException e, {
+    required bool boughtHere,
+  }) {
+    final surface = boughtHere
+        ? saved.source ?? PurchaseStep.unknownSource
+        : saved.source;
+    if (surface == null) return;
+    _keepEvent(surface, PurchaseStep.refused.wire, code: e.reason);
   }
 
   /// Move the line under the plans to [flow] when it is about [token] and
@@ -1546,16 +1650,29 @@ class BillingState extends ChangeNotifier {
     if (action == UpsellAction.shown) {
       if (premium.active || !_shownThisRun.add(surface)) return;
     }
+    _keepEvent(surface.wire, action.name);
+  }
+
+  /// Keep one event for the next batch, under the rules of [logUpsell]:
+  /// nothing while the user does not share connection diagnostics, at most
+  /// [BillingService.maxEvents] waiting, sent by the same timer. [code]
+  /// goes as `code` only when upsellCode makes a code of it. Returns
+  /// whether the event was kept. Never throws.
+  bool _keepEvent(String surface, String action, {String? code}) {
+    if (_disposed || !_sharing) return false;
+    final short = upsellCode(code);
     _upsellEvents.add({
-      'surface': surface.wire,
-      'action': action.name,
+      'surface': surface,
+      'action': action,
       'at': _now().toUtc().toIso8601String(),
+      'code': ?short,
     });
     _trimUpsellEvents();
     _upsellTimer ??= Timer(upsellSendEvery, () {
       _upsellTimer = null;
       unawaited(sendUpsellEvents());
     });
+    return true;
   }
 
   void _trimUpsellEvents() {
@@ -1691,6 +1808,8 @@ class BillingState extends ChangeNotifier {
     _buyingChange = false;
     _changeWaiting = null;
     _worked = false;
+    // The new device gets its own note of what Play answered.
+    _playReported = false;
     // They name the deleted device.
     _upsellEvents.clear();
     _upsellTimer?.cancel();

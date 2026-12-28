@@ -97,8 +97,8 @@ Map<String, Object?> _info({
   'discounts': discounts,
 };
 
-/// The backend: GET .../billing answers [info], and POST .../billing/google
-/// gives Premium.
+/// The backend: GET .../billing answers [info], POST .../billing/google
+/// gives Premium, and POST .../billing/upsell-events takes every batch.
 class _Backend {
   Map<String, Object?> info = _info();
   final requests = <http.Request>[];
@@ -108,6 +108,14 @@ class _Backend {
       if (r.url.path.endsWith('/billing')) r,
   ].length;
 
+  /// The actions of the offer events that arrived, in order.
+  List<String> get upsellActions => [
+    for (final r in requests)
+      if (r.url.path.endsWith('/billing/upsell-events'))
+        for (final e in (jsonDecode(r.body) as Map)['events'] as List)
+          (e as Map)['action'] as String,
+  ];
+
   ApiClient get client => ApiClient.forTest(
     direct: MockClient((request) async {
       requests.add(request);
@@ -116,6 +124,8 @@ class _Backend {
       final int status;
       if (path.endsWith('/billing')) {
         (status, body) = (200, info);
+      } else if (path.endsWith('/billing/upsell-events')) {
+        (status, body) = (204, null);
       } else if (path.endsWith('/billing/google')) {
         (status, body) = (
           200,
@@ -234,12 +244,14 @@ class _FakePlay implements PlayBilling {
   Future<bool> isAvailable() async => true;
 
   @override
-  Future<List<PlayProduct>> products(Set<String> productIds) async {
+  Future<PlayCatalog> products(Set<String> productIds) async {
     asked.addAll(productIds);
-    return [
-      for (final p in catalog)
-        if (productIds.contains(p.productId)) p,
-    ];
+    return PlayCatalog(
+      products: [
+        for (final p in catalog)
+          if (productIds.contains(p.productId)) p,
+      ],
+    );
   }
 
   @override
@@ -1097,6 +1109,12 @@ void main() {
       final sold = play.bought.single;
       expect(sold.offerId, 'winback-2027');
       expect(sold.replacing!.purchase.token, 'running-token');
+
+      // The tap waits in the queue of offer events, as any buy tap does,
+      // and goes out with the next batch.
+      await tester.pump(billing.upsellSendEvery);
+      await tester.runAsync(() => pumpEventQueue());
+      expect(backend.upsellActions, contains('buy_tapped'));
     });
 
     testWidgets('on a TV, the current plan and the plan change share the '

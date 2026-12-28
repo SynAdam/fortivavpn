@@ -363,7 +363,7 @@ class STr extends S {
 
   @override
   String get shareDiagnosticsBody =>
-      'Bağlantı raporları, operatörünüz ve ülkeniz, telefon modeli ve Android sürümü, Google Play\'e göre uygulamayı nereden bulduğunuz, mesajlarımızı, Premium tekliflerimizi ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız, ayrıca uygulamanın Google Play üzerinden ne zaman değerlendirme istediği gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
+      'Bağlantı raporları, operatörünüz ve ülkeniz, telefon modeli ve Android sürümü, Google Play\'e göre uygulamayı nereden bulduğunuz, mesajlarımızı, Premium tekliflerimizi ve davet kartımızı görüp görmediğiniz ya da onlara dokunup dokunmadığınız, uygulamanın Google Play üzerinden ne zaman değerlendirme istediği, Google Play\'in telefonunuzda Premium satıp satmadığı ve Premium\'u satın almaya çalıştığınızda ne olduğu gönderilir. Açık olduğu sürece uygulama arka planda sunucuları da test eder; bunlara başkalarının paylaştığı herkese açık sunucular da dahildir. Kapatmak bu testleri durdurur. Açtığınız sayfaları veya gönderdiklerinizi asla görmeyiz.';
 
   @override
   String get shareDiagnosticsBodyIos =>

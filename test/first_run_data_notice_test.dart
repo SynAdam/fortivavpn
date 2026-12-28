@@ -626,7 +626,7 @@ void main() {
       tester,
     ) async {
       FormFactor.isTvForTest = true;
-      screen(tester, const Size(960, 900));
+      screen(tester, const Size(960, 1000));
       final run = await pumpFirstRun(tester, prefs: closedOnNotice);
       expect(
         tester.state<ScrollableState>(textScroll).position.maxScrollExtent,
