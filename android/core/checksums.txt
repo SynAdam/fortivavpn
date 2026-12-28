@@ -18,4 +18,4 @@
 # Built in:           /build/fortiva-core, Linux x86_64
 #                     in a container: android/core/build-in-linux.sh, Dockerfile sha256 68e4bf3abaee7cc39a96f4d4a13bbd0de4924b66a26c0924f5b25d18aac54062
 
-0e151e84ea6a82fe3effe7d32b23b212bb0d061fc4daececfbcfde4cd83667a5  libv2ray.aar
+f2d5c17d1e6c66fd66349cc7d6cf4032d5834a1657fd4f4e8cde4b92f1f60656  libv2ray.aar
