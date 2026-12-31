@@ -8,7 +8,7 @@ Fortiva là VPN miễn phí, nhanh và bảo mật cho Android. Kết nối mi�
 ✓ Chúng tôi không bao giờ ghi lại các trang bạn mở
 
 VPN miễn phí mỗi ngày
-Cài Fortiva và kết nối ngay, hoàn toàn không cần tài khoản. Mỗi ngày bạn đều có dữ liệu miễn phí, và hạn mức tự động làm mới mỗi ngày.
+Cài Fortiva và kết nối ngay, hoàn toàn không cần tài khoản. Mỗi ngày bạn đều có dữ liệu miễn phí, và hạn mức tự động làm mới mỗi ngày. Bạn đang tìm proxy? Fortiva là VPN nhanh và an toàn cho cả điện thoại, không chỉ trong trình duyệt.
 
 Dành cho mạng bị chặn
 Fortiva được làm cho những mạng mà VPN thông thường không kết nối được. Máy chủ có sẵn trong ứng dụng và tự cập nhật, nên bạn không phải đi tìm cấu hình hay dán khóa. Mở Telegram, Facebook, YouTube, Instagram và các trang web bạn cần, trên cả 4G lẫn Wi-Fi.
